@@ -40,13 +40,16 @@ def _in_container() -> bool:
 
 def _rss_bytes() -> int | None:
     """Резидентная память процесса (пиковая, ru_maxrss): Linux даёт КБ, macOS/BSD — байты."""
-    try:
-        import resource  # noqa: PLC0415 — Unix only
+    if sys.platform != "win32":
+        try:
+            import resource  # noqa: PLC0415 — Unix only
 
-        maxrss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    except (ImportError, OSError, ValueError):
+            maxrss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        except (ImportError, OSError, ValueError):
+            return None
+        return maxrss * 1024 if sys.platform.startswith("linux") else maxrss
+    else:
         return None
-    return maxrss * 1024 if sys.platform.startswith("linux") else maxrss
 
 
 def detect_deployment() -> dict[str, Any]:
