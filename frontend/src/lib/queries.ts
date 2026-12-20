@@ -95,6 +95,8 @@ export const updateServer = (id: string, b: Record<string, unknown>) => http.pat
 export const deleteServer = (id: string) => http.del(`/servers/${id}`);
 export const archiveServer = (id: string) => http.post<Server>(`/servers/${id}/archive`);
 export const unarchiveServer = (id: string) => http.post<Server>(`/servers/${id}/unarchive`);
+export const changeProtection = (server: Server, mode: NonNullable<Server["protectionMode"]>) =>
+  http.post<Server>(`/servers/${server.id}/protection`, { mode, revision: server.protectionRevision, confirmed: true });
 export const checkServer = (id: string) => http.post<Server>(`/servers/${id}/check`);
 // миграция на новый VPS: новые SSH-реквизиты + фоновая переустановка установленных протоколов;
 // выданные конфиги помечаются revoked (перевыдача — материал сервера генерится заново)

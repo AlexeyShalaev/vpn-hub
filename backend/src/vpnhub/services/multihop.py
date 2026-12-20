@@ -21,6 +21,7 @@ from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services.protection import require_changes
 from vpnhub.services.provisioning import ProvisioningService
 
 log = structlog.get_logger(__name__)
@@ -114,6 +115,7 @@ class ChainService:
 
         prov = ProvisioningService(self.uow, self.settings)
         async with self.uow.query() as tx:
+            await require_changes(tx, [entry_sid, exit_sid], owner_id)
             entry = await self._owned(tx, owner_id, entry_sid)
             exit_srv = await self._owned(tx, owner_id, exit_sid)
             for srv in (entry, exit_srv):
@@ -184,6 +186,7 @@ class ChainService:
             link = await tx.session.get(m.ChainLink, chain_id)
             if link is None or link.owner_user_id != owner_id or link.entry_server_id != entry_sid:
                 raise NotFound(key="multihop.chain_not_found")
+            await require_changes(tx, [entry_sid, link.exit_server_id], owner_id)
             exit_srv = await tx.servers.get(link.exit_server_id)
             entry_sp = next((p for p in entry.protocols if p.proto == link.proto), None)
             # exit-протокол цепочки не хранится, поэтому клиента снимаем на том Xray-контейнере exit,

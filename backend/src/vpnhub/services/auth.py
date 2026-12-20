@@ -24,6 +24,7 @@ from vpnhub.infra.security import (
     verify_password,
 )
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services.protection import require_group
 
 _SEEN_THROTTLE = 60  # не чаще раза в минуту обновляем «последняя активность» сессии
 
@@ -185,6 +186,9 @@ class AuthService:
         """Привязать приглашённых участников (по телефону) к пользователю и активировать их."""
         matched = False
         for mb in await tx.groups.members_by_phone(normalize_phone(user.phone)):
+            group = await tx.groups.get(mb.group_id)
+            if group:
+                await require_group(tx, group)
             mb.user_id = user.id
             mb.status = "active"
             matched = True

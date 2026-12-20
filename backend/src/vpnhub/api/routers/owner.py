@@ -6,6 +6,7 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from vpnhub.api.deps import require_user, service
 from vpnhub.infra.providers_store import ProviderStore
@@ -15,6 +16,7 @@ from vpnhub.services.groups import GroupService
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.multihop import ChainService
 from vpnhub.services.pools import PoolService
+from vpnhub.services.protection import Mode
 from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.traffic import TrafficService
@@ -86,6 +88,24 @@ async def get_server(
     sid: str, ident: Identity = Depends(require_user), svc: ServerService = Depends(service(ServerService))
 ) -> dict:
     return await svc.get(ident.id, sid)
+
+
+class ProtectionChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Mode
+    revision: int = Field(strict=True, ge=0)
+    confirmed: StrictBool
+
+
+@router.post("/servers/{sid}/protection")
+async def change_protection(
+    sid: str,
+    body: ProtectionChange,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Owner-only change. Stale or unconfirmed requests return HTTP 409."""
+    return await svc.change_protection(ident.id, sid, body.mode, body.revision, body.confirmed)
 
 
 @router.patch("/servers/{sid}")

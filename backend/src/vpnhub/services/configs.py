@@ -32,6 +32,7 @@ from vpnhub.services.limits import (
     period_usage,
     used_clients,
 )
+from vpnhub.services.protection import require_changes
 from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService
 
 # протоколы Amnezia, которые объединяются в один vpn:// (multi-container).
@@ -428,6 +429,11 @@ class ConfigService:
     ) -> dict:
         if not device_id:
             raise BadRequest(key="config.select_device")
+        async with self.uow.query() as tx:
+            access, _ = await effective_access(tx, user_id)
+            if vpn_type not in access.get(server_id, set()):
+                raise Forbidden(key="config.no_vpn_access")
+            await require_changes(tx, [server_id])
         if vpn_type in PROVISIONED_VENDORS:
             # реальный provisioning: создаст клиента на сервере и сохранит DeviceConfig
             await self._generate_provisioned(
@@ -463,6 +469,7 @@ class ConfigService:
             )
             if target is None:
                 return {"ok": True}
+            await require_changes(tx, [server_id])
             cfg_id, client_id = target.id, target.client_id or ""
 
         if vpn_type in PROVISIONED_VENDORS and client_id:

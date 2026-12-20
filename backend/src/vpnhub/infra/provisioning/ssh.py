@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import secrets
 import shlex
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 import asyncssh
@@ -31,7 +32,8 @@ class ServerCreds:
     port: int
     username: str
     auth: str  # "key" | "password"
-    secret: str  # приватный ключ (PEM/OpenSSH) или пароль
+    secret: str = field(repr=False)
+    authorize: Callable[[], Awaitable[None]] | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,8 @@ class SshClient:
         await self.close()
 
     async def connect(self) -> None:
+        if self.creds.authorize:
+            await self.creds.authorize()
         opts: dict[str, Any] = {
             "host": self.creds.host,
             "port": int(self.creds.port or 22),
@@ -108,6 +112,8 @@ class SshClient:
 
     async def run(self, command: str) -> SshResult:
         """Выполнить команду/скрипт целиком; вернуть stdout/stderr/exit_status."""
+        if self.creds.authorize:
+            await self.creds.authorize()
         try:
             r = await self._c.run(command, check=False)
         except asyncssh.Error as e:
@@ -124,6 +130,8 @@ class SshClient:
     # ----------------------------------------------------------- file upload ---
 
     async def upload_to_host(self, data: str | bytes, remote_path: str) -> None:
+        if self.creds.authorize:
+            await self.creds.authorize()
         payload = data.encode() if isinstance(data, str) else data
         try:
             async with self._c.start_sftp_client() as sftp, sftp.open(remote_path, "wb") as f:

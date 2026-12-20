@@ -24,7 +24,6 @@ from vpnhub.infra.events import TOPIC_SERVER, EventBus, get_event_bus
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning import errors, templates
 from vpnhub.infra.provisioning.awg_params import AwgParams
-from vpnhub.infra.provisioning.creds import server_creds
 from vpnhub.infra.provisioning.provisioners import ClientMaterial, ConfigArtifact, ServerMaterial
 from vpnhub.infra.provisioning.provisioners.awg import AwgProvisioner
 from vpnhub.infra.provisioning.provisioners.hysteria2 import HysteriaProvisioner
@@ -37,6 +36,7 @@ from vpnhub.infra.provisioning.ssh import ServerCreds, SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services.protection import guarded_creds
 
 log = structlog.get_logger()
 
@@ -70,7 +70,7 @@ class ProvisioningService:
     # ------------------------------------------------------------ helpers ---
 
     def creds(self, server: m.Server) -> ServerCreds:
-        return server_creds(server, self.settings.secret_key)
+        return guarded_creds(self.uow, server, self.settings.secret_key)
 
     def _enc(self, obj: dict) -> str:
         return encrypt_secret(self.settings.secret_key, json.dumps(obj))
@@ -150,14 +150,16 @@ class ProvisioningService:
             sp.state, sp.error, sp.error_code, sp.installed, sp.running = "installing", None, None, False, False
 
     def schedule_install(
-        self, server_id: str, vendor: str, proto_ids: tuple[str, ...] | list[str] | None = None
+        self, server_id: str, vendor: str, proto_ids: tuple[str, ...] | list[str] | None = None, *, revision: int
     ) -> None:
-        _spawn(self._install_vendor(server_id, vendor, tuple(proto_ids) if proto_ids else None))
+        _spawn(self._install_vendor(server_id, vendor, tuple(proto_ids) if proto_ids else None, revision=revision))
 
-    async def _install_vendor(self, server_id: str, vendor: str, proto_ids: tuple[str, ...] | None = None) -> None:
+    async def _install_vendor(
+        self, server_id: str, vendor: str, proto_ids: tuple[str, ...] | None = None, *, revision: int
+    ) -> None:
         async with self.uow.query() as tx:
             server = await tx.servers.get(server_id)
-            if not server:
+            if not server or server.protection_revision != revision or server.protection_mode != "normal":
                 return
             creds = self.creds(server)
             server_ip, server_name = server.ip, server.name

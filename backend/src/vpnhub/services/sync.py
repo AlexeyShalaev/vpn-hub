@@ -407,7 +407,7 @@ class SyncService:
 
     async def run_tick(self) -> int:
         async with self.uow.query() as tx:
-            ids = [s.id for s in await tx.servers.active()]  # архивные не сверяем
+            ids = [s.id for s in await tx.servers.active() if s.protection_mode == "normal"]  # архивные не сверяем
         done = 0
         for sid in ids:
             try:

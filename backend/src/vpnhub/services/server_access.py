@@ -21,6 +21,7 @@ from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.security import decrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services.limits import used_clients
+from vpnhub.services.protection import require_changes
 from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService
 
 # из material отдаём только публичное (приватные ключи/psk наружу не уходят).
@@ -247,7 +248,7 @@ class ServerAccessService:
         if not name:
             raise BadRequest(key="serverAccess.name_required")
         async with self.uow.transaction() as tx:
-            await self._owned(tx, owner_id, sid)
+            await require_changes(tx, [sid], owner_id)
             cfg = await tx.session.get(m.DeviceConfig, config_id)
             if not cfg or cfg.server_id != sid:
                 raise NotFound(key="serverAccess.config_not_found")
@@ -258,7 +259,7 @@ class ServerAccessService:
     async def revoke_client(self, owner_id: str, sid: str, config_id: str) -> dict:
         prov = ProvisioningService(self.uow, self.settings)
         async with self.uow.query() as tx:
-            await self._owned(tx, owner_id, sid)
+            await require_changes(tx, [sid], owner_id)
             cfg = await tx.session.get(m.DeviceConfig, config_id)
             if not cfg or cfg.server_id != sid:
                 raise NotFound(key="serverAccess.config_not_found")
@@ -297,7 +298,7 @@ class ServerAccessService:
         """
         prov = ProvisioningService(self.uow, self.settings)
         async with self.uow.query() as tx:
-            await self._owned(tx, owner_id, sid)
+            await require_changes(tx, [sid], owner_id)
             cfg = await tx.session.get(m.DeviceConfig, config_id)
             if not cfg or cfg.server_id != sid:
                 raise NotFound(key="serverAccess.config_not_found")

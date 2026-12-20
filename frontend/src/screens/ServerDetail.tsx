@@ -923,6 +923,16 @@ export function ServerDetailScreen() {
     qc.invalidateQueries({ queryKey: ["servers"] });
   };
 
+  const protection = useMutation({
+    mutationFn: ({ snapshot, mode }: { snapshot: Server; mode: NonNullable<Server["protectionMode"]> }) =>
+      q.changeProtection(snapshot, mode),
+    onSuccess: invalidate,
+    onError: (e) => {
+      invalidate();
+      toast(e instanceof Error ? e.message : t("srvDetail.operationError"));
+    },
+  });
+
   const checkMut = useMutation({
     mutationFn: () => q.checkServer(serverId),
     onSuccess: (s) => {
@@ -1077,6 +1087,8 @@ export function ServerDetailScreen() {
   const checking = checkMut.isPending;
   // архивный сервер: только история и карточка; всё, что ходит на хост, выключено
   const archived = isArchived(server);
+  const locked = !!server.protectionMode && server.protectionMode !== "normal";
+  const isolated = server.protectionMode === "isolated";
   const online = server.status === "online" && !archived;
   const authLabel = server.auth === "key" ? t("srvDetail.sshKey") : t("srvDetail.password");
   const secretShown = reveal ? server.secret : "•".repeat(Math.max(6, server.secret.length || 6));
@@ -1100,27 +1112,54 @@ export function ServerDetailScreen() {
         onBack={() => go("servers")}
         action={
           <div className="rowflex" style={{ flexWrap: "nowrap" }}>
-            <Btn sm onClick={() => go("serverForm", { serverId })}>
+            <Btn sm disabled={locked} onClick={() => go("serverForm", { serverId })}>
               <Icon name="edit" size={16} />
               {t("common.edit")}
             </Btn>
             {archived ? (
-              <Btn sm onClick={() => unarchiveMut.mutate()} disabled={unarchiveMut.isPending}>
+              <Btn sm onClick={() => unarchiveMut.mutate()} disabled={unarchiveMut.isPending || locked}>
                 {unarchiveMut.isPending ? <Spinner /> : <Icon name="refresh" size={16} />}
                 {t("servers.restore")}
               </Btn>
             ) : (
-              <Btn sm onClick={() => setConfirmArchive(true)}>
+              <Btn sm disabled={locked} onClick={() => setConfirmArchive(true)}>
                 <Icon name="archive" size={16} />
                 {t("srvDetail.archive")}
               </Btn>
             )}
-            <Btn variant="danger" sm onClick={() => setConfirmDelete(true)}>
+            <Btn variant="danger" sm disabled={locked} onClick={() => setConfirmDelete(true)}>
               <Icon name="trash" size={16} />
             </Btn>
           </div>
         }
       />
+
+      {server.protectionMode && (
+        <section className="card stack" aria-label={t("protection.title")}>
+          <strong>
+            {t("protection.title")} · {t(`protection.${server.protectionMode}`)}
+          </strong>
+          <div>{t("protection.hint")}</div>
+          {locked && <div>{t("protection.resume")}</div>}
+          <div className="rowflex" style={{ flexWrap: "wrap" }}>
+            {(["normal", "locked", "isolated"] as const).map((mode) => (
+              <Btn
+                sm
+                key={mode}
+                disabled={mode === server.protectionMode || protection.isPending}
+                onClick={() => {
+                  const label = t(`protection.${mode}`);
+                  const warning = mode === "normal" ? t("protection.resume") : t("protection.hint");
+                  if (window.confirm(t("protection.confirm", { name: server.name, mode: label }) + "\n\n" + warning))
+                    protection.mutate({ snapshot: server, mode });
+                }}
+              >
+                {t(`protection.${mode}`)}
+              </Btn>
+            ))}
+          </div>
+        </section>
+      )}
 
       {archived && (
         <div
@@ -1136,7 +1175,7 @@ export function ServerDetailScreen() {
               {t("srvDetail.archivedBannerBody", { date: archivedDate(server, lang === "en" ? "en-GB" : "ru-RU") })}
             </div>
           </div>
-          <Btn sm variant="primary" onClick={() => unarchiveMut.mutate()} disabled={unarchiveMut.isPending}>
+          <Btn sm variant="primary" onClick={() => unarchiveMut.mutate()} disabled={unarchiveMut.isPending || locked}>
             {unarchiveMut.isPending ? <Spinner /> : <Icon name="refresh" size={16} />}
             {t("servers.restore")}
           </Btn>
@@ -1158,11 +1197,11 @@ export function ServerDetailScreen() {
             </span>
           </div>
           <div className="rowflex" style={{ flexWrap: "nowrap", display: archived ? "none" : undefined }}>
-            <Btn sm onClick={() => syncMut.mutate()} disabled={syncing}>
+            <Btn sm onClick={() => syncMut.mutate()} disabled={syncing || locked}>
               {syncing ? <Spinner /> : <Icon name="refresh" size={16} />}
               {syncing ? t("srvDetail.syncing") : t("srvDetail.synchronize")}
             </Btn>
-            <Btn sm onClick={() => checkMut.mutate()} disabled={checking}>
+            <Btn sm onClick={() => checkMut.mutate()} disabled={checking || isolated}>
               {checking ? <Spinner /> : <Icon name="refresh" size={16} />}
               {checking ? t("srvDetail.checking") : t("srvDetail.check")}
             </Btn>
@@ -1211,7 +1250,7 @@ export function ServerDetailScreen() {
               </div>
               <Btn
                 sm
-                disabled={archived}
+                disabled={archived || locked}
                 onClick={() =>
                   setMigrateForm({
                     ip: "",
@@ -1272,7 +1311,7 @@ export function ServerDetailScreen() {
       )}
 
       {activeTab === "protocols" && (
-        <fieldset disabled={archived} className="fieldset-reset">
+        <fieldset disabled={archived || locked} className="fieldset-reset">
           <div className="stack" role="tabpanel" id="server-tabpanel-protocols" aria-labelledby="server-tab-protocols">
             {/* VPN ПО */}
             <div className="card stack">
@@ -1608,7 +1647,7 @@ export function ServerDetailScreen() {
 
       {activeTab === "access" && (
         <div className="stack" role="tabpanel" id="server-tabpanel-access" aria-labelledby="server-tab-access">
-          <fieldset disabled={archived} className="fieldset-reset">
+          <fieldset disabled={archived || locked} className="fieldset-reset">
             <ServerAccessSections serverId={serverId} />
           </fieldset>
         </div>

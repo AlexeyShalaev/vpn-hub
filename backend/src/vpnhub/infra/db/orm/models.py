@@ -120,6 +120,8 @@ class Server(BaseTable, DatetimeColumnsMixin):
     provider_metadata: Mapped[dict[str, Any]] = mapped_column(JSON().with_variant(JSONB, "postgresql"), default=dict)
     # Архив (epoch секунд): сервер выключен и больше не используется. История остаётся, но фоновые
     # циклы его пропускают, SSH к нему не ходим, участникам не виден. NULL = обычный сервер.
+    protection_mode: Mapped[str] = mapped_column(String(12), default="normal", server_default="normal")
+    protection_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     archived_at: Mapped[float | None] = mapped_column(nullable=True)
 
     vpns: Mapped[list[ServerVpn]] = relationship(back_populates="server", cascade="all, delete-orphan", lazy="selectin")
