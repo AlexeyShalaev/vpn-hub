@@ -40,6 +40,7 @@ from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import encrypt_secret
 from vpnhub.infra.uow import Uow
+from vpnhub.services.evidence import record_services
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
 from vpnhub.services.provisioning import PROVISIONED_PROTO_IDS, PROVISIONED_VENDORS, ProvisioningService
 from vpnhub.services.sync_logic import (
@@ -91,6 +92,7 @@ class SyncService:
             server = await tx.servers.get(server_id)
             if not server:
                 return {"server": server_id, "reachable": False, "error": "not found"}
+            endpoint = server.ip, server.ssh_port, server.protection_revision
             creds = prov.creds(server)
             now = datetime.now(UTC)
             # пропускаем только СВЕЖИЕ installing (идёт установка); зависшие — сверяем
@@ -122,6 +124,7 @@ class SyncService:
         try:
             async with SshClient(creds, connect_timeout=self.settings.monitor_timeout) as ssh:
                 containers = await list_known_containers(ssh)
+                observed_at = time.time()
                 for pid in PROVISIONED_PROTO_IDS:
                     if pid in installing:
                         continue  # не мешаем идущей установке
@@ -164,7 +167,18 @@ class SyncService:
             return {"server": server_id, "reachable": False, "error": str(e)}
 
         # ── фаза 3: сверка и запись в БД ──
-        result = await self._apply(server_id, installing, observations, adopted, drained_by_proto, version_by_proto)
+        result = await self._apply(
+            server_id,
+            installing,
+            observations,
+            adopted,
+            drained_by_proto,
+            version_by_proto,
+            endpoint=endpoint,
+            observed_at=observed_at,
+        )
+        if result.get("error"):
+            return result
 
         # Сбор трафика перенесён в monitor-тик (HostMetricsService.collect_for) — та же SSH-сессия, что
         # и хост-метрики, чаще (monitor_interval) и с честным health-статусом. Здесь трафик не собираем.
@@ -305,12 +319,23 @@ class SyncService:
         adopted: dict,
         drained_by_proto: dict[str, set[str]],
         version_by_proto: dict[str, str],
+        *,
+        endpoint: tuple[str, str, int] | None = None,
+        observed_at: float | None = None,
     ) -> dict:
         revoked = active = external = 0
         async with self.uow.transaction() as tx:
-            server = await tx.servers.get(server_id)
+            server = await tx.session.get(m.Server, server_id, with_for_update=True)
             if not server:
                 return {"server": server_id, "reachable": True, "error": "deleted mid-sync"}
+            if (
+                server.archived_at is not None
+                or server.protection_mode != "normal"
+                or (endpoint is not None and endpoint != (server.ip, server.ssh_port, server.protection_revision))
+            ):
+                return {"server": server_id, "reachable": True, "error": "target changed mid-sync"}
+            if observed_at is not None:
+                record_services(server, observations, observed_at)
 
             rows = list(
                 (

@@ -483,7 +483,7 @@ export function MonitoringScreen() {
                     </td>
                     <td style={{ ...td, color: "var(--text-2)" }}>{c.serverName || "—"}</td>
                     <td style={{ ...td, textAlign: "center" }}>
-                      <OnlineDot online={c.online} title={c.online ? t("status.online") : t("status.offline")} />
+                      <OnlineDot online={c.online} title={c.online ? t("diag.clientActive") : t("diag.clientIdle")} />
                     </td>
                     <td style={num}>{fmtBytes(c.txTotal)}</td>
                     <td style={num}>{fmtBytes(c.rxTotal)}</td>
