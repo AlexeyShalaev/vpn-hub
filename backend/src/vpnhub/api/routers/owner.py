@@ -265,6 +265,22 @@ async def revoke_server_client(
     return await svc.revoke_client(ident.id, sid, cid)
 
 
+class ClientPauseBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[str] = Field(min_length=1, max_length=200)
+    pause: StrictBool
+
+
+@router.post("/servers/{sid}/clients/pause-batch")
+async def pause_server_clients(
+    sid: str,
+    body: ClientPauseBatch,
+    ident: Identity = Depends(require_user),
+    svc: ServerAccessService = Depends(service(ServerAccessService)),
+) -> dict:
+    return await svc.set_paused_many(ident.id, sid, body.ids, pause=body.pause)
+
+
 @router.post("/servers/{sid}/clients/{cid}/pause")
 async def pause_server_client(
     sid: str,

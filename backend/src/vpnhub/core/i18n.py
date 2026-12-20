@@ -373,9 +373,13 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Сервер офлайн — внешних клиентов не прочитать",
         "en": "Server is offline — cannot read external clients",
     },
+    "serverAccess.revoke_unconfirmed": {
+        "ru": "Отзыв на сервере не подтверждён. Ключ может работать. Проверьте конфигурацию сервера.",
+        "en": "Remote revocation unconfirmed. The key may still work. Check the server configuration.",
+    },
     "serverAccess.server_unreachable": {
-        "ru": "Сервер недоступен — не удалось изменить состояние конфига",
-        "en": "Server is unreachable — failed to change config state",
+        "ru": "Смена состояния не подтверждена. Проверьте сервер и журнал операций.",
+        "en": "State change unconfirmed. Check the server and operation log.",
     },
     "serverAccess.ssh_connect_failed": {
         "ru": "Не удалось подключиться к серверу: {error}",

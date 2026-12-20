@@ -518,6 +518,9 @@ export function VpnAdvancedModal({
           }
         >
           <p className="muted">{t("vpnAdv.revokeConfirmBody", { label: revoke.label })}</p>
+          {data?.clients.some((c) => c.id === revoke.cid && c.proto.startsWith("Xray")) && (
+            <p role="note">{t("srvAccess.xrayRestart")}</p>
+          )}
         </Modal>
       )}
     </>

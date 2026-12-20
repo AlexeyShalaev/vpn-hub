@@ -246,6 +246,13 @@ class SyncService:
         """
         to_revoke, drained = plan_drain(pending, obs)
         drained = set(drained)
+        if to_revoke and isinstance(provo, XrayProvisioner):
+            try:
+                await provo.change_clients(ssh, set(to_revoke), remove=True, revoke=True)
+                drained.update(to_revoke)
+            except Exception:
+                log.warning("sync: xray revoke pending", server=server_id, proto=pid, count=len(to_revoke))
+            return drained
         for cid in to_revoke:
             if provo is None:
                 break  # нечем снимать (нет материала) — оставляем долг до следующего тика

@@ -448,6 +448,11 @@ export function MonitoringScreen() {
           </div>
         ) : (
           <div style={{ overflowX: "auto" }}>
+            {rows.some((c) => !c.external && c.proto.startsWith("xray")) && (
+              <div role="note" style={{ fontSize: 13.5, padding: 12 }}>
+                {t("srvAccess.xrayRestart")}
+              </div>
+            )}
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
@@ -492,7 +497,7 @@ export function MonitoringScreen() {
                       {c.online ? t("mon.rightNow") : fmtAgo(t, c.lastSeen)}
                     </td>
                     <td style={{ ...td, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
-                      {!c.external && c.configId && c.serverId && c.status !== "revoked" && (
+                      {!c.external && c.configId && c.serverId && (c.status === "active" || c.status === "paused") && (
                         <Btn
                           variant="ghost"
                           sm
