@@ -2081,12 +2081,12 @@
   payments: [crypto, card, paypal, bank]
 - id: fornex
   name: Fornex
-  url: https://fornex.com/vps/
+  url: https://fornex.com/virtual-private-servers/
   blurb: 'Хостер с российскими корнями, юрлицо Fornex Hosting S.L. (Испания): KVM VPS на NVMe в Германии, Нидерландах, Испании, Швеции, Швейцарии и США. Принимает карты, в том числе МИР, криптовалюту и безнал.'
   blurbEn: 'Host with Russian roots, legal entity Fornex Hosting S.L. (Spain): KVM NVMe VPS in Germany, the Netherlands, Spain, Sweden, Switzerland and the USA. Accepts cards incl. MIR, crypto and bank transfer.'
   tags: []
   hq: ES
-  countries: [DE, NL, ES, SE, CH, US, RU]
+  countries: [DE, NL, ES, SE, CH, US]
   payments: [ru_card, crypto, card, bank]
 - id: gdms
   name: GDMS (Global Digital Management Solutions)
@@ -6421,14 +6421,30 @@
   hq: US
   countries: [US, CA, MX, BR, CL, IE, NL, GB, FR, DE, CH, AT, BE, 'NO', SE, PL, IT, ES, IL, QA, AE, ZA, IN, SG, ID, MY, HK, TW, JP, KR, AU, NZ]
   payments: [card, bank]
+- id: landvps
+  name: LandVPS
+  url: https://landvps.ru/
+  blurb: 'Облачные VPS в Москве, цены в рублях за месяц. Проверьте трафик и цену продления для выбранного срока.'
+  blurbEn: 'Cloud VPS in Moscow with monthly RUB pricing. Check the traffic allowance and renewal price for your term.'
+  countries: [RU]
+  payments: []
+  tags: []
+- id: aeza
+  name: Aeza
+  url: https://aeza.net/virtual-servers
+  blurb: 'Виртуальные серверы с почасовой или месячной оплатой. Доступность конфигураций зависит от города, например Варшавы или Вены.'
+  blurbEn: 'Virtual servers billed hourly or monthly. Check available configurations by city, including Warsaw and Vienna.'
+  countries: [PL, RU, DE, FR, NL, US, AT, SE, GB, FI]
+  payments: []
+  tags: []
 - id: mvps
   name: MVPS.net
   url: https://www.mvps.net/
-  blurb: 'Кипрская MVPS LTD (Ларнака): KVM VPS на NVMe с одинаковой ценой в 10 странах Европы (Нидерланды, Германия, Франция, Швеция, Великобритания и др.). Оплата картой, PayPal, банковским переводом или Paysera.'
-  blurbEn: 'Cyprus-based MVPS LTD (Larnaca): KVM NVMe VPS at the same price in 10 European countries (Netherlands, Germany, France, Sweden, UK and more). Pay by card, PayPal, bank transfer or Paysera.'
-  tags: [10+ стран, Не принимает клиентов из РФ]
+  blurb: 'Кипрская MVPS LTD (Ларнака): KVM VPS на NVMe с размещением в 8 странах Европы (Нидерланды, Германия, Франция, Швеция, Великобритания и др.). Оплата картой, PayPal, банковским переводом или Paysera.'
+  blurbEn: 'Cyprus-based MVPS LTD (Larnaca): KVM NVMe VPS in 8 European countries (Netherlands, Germany, France, Sweden, UK and more). Pay by card, PayPal, bank transfer or Paysera.'
+  tags: [Не принимает клиентов из РФ]
   hq: CY
-  countries: [NL, DE, FR, SE, GB, IE, ES, CY, GR, IT]
+  countries: [NL, DE, FR, SE, GB, IE, ES, CY]
   payments: [crypto, card, paypal, bank, local]
 - id: onidel
   name: Onidel Cloud
@@ -6730,11 +6746,11 @@
 - id: netcup
   name: netcup
   url: https://www.netcup.com/en/server/vps
-  blurb: 'Немецкий хостер netcup (группа Anexia): недорогие KVM VPS в Германии, Австрии и США. VPS 500 G12.5 (2 vCore, 4 ГБ, 64 ГБ), лучшая цена при контракте на 12 месяцев.'
-  blurbEn: 'German host netcup (Anexia group): low-cost KVM VPS in Germany, Austria and the US. VPS 500 G12.5 (2 vCores, 4 GB, 64 GB), best price on a 12-month contract.'
+  blurb: 'Немецкий хостер netcup (группа Anexia): недорогие KVM VPS в Европе, США и Сингапуре. Для G12.5 цена зависит от срока (1, 12 или 24 месяца) и страны НДС.'
+  blurbEn: 'German host netcup (Anexia group): low-cost KVM VPS in Europe, the US and Singapore. G12.5 prices depend on the term (1, 12 or 24 months) and VAT country.'
   tags: [Безлимитный трафик, Не принимает клиентов из РФ]
   hq: DE
-  countries: [DE, AT, US]
+  countries: [DE, AT, NL, US, SG]
   payments: [card, paypal, bank]
 - id: oracle-cloud
   name: Oracle Cloud Infrastructure

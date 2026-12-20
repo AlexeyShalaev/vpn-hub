@@ -45,10 +45,10 @@ async def providers(store: ProviderStore = Depends(service(ProviderStore))) -> l
 
 @router.get("/providers/{pid}/plans")
 async def provider_plans(pid: str, _: Identity = Depends(require_user)) -> list[dict]:
-    # справочные тарифные планы провайдера — для автозаполнения цены/квоты при создании сервера
+    """Provider plans with fetchedAt (Unix seconds) and staleReason (null, empty, source_error or missing_plans)."""
     from vpnhub.infra.provider_plans import plans_for  # noqa: PLC0415 — лёгкий локальный импорт
 
-    return await plans_for(pid)
+    return await plans_for(pid, with_status=True)
 
 
 @router.get("/fx/rates")

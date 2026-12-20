@@ -44,7 +44,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-async def _fetch_url(url: str, timeout: float) -> str:
+async def _fetch_url(url: str, timeout: float, *, redirects: bool = True) -> str:
     def _get() -> str:
         req = urllib.request.Request(  # noqa: S310 — URL берётся из provider-констант/whitelist
             url,
@@ -54,6 +54,13 @@ async def _fetch_url(url: str, timeout: float) -> str:
             },
         )
         ctx = ssl.create_default_context(cafile=certifi.where())
+        if not redirects:
+            opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=ctx))
+            with opener.open(req, timeout=timeout) as resp:
+                data: bytes = resp.read(2_500_001)
+                if len(data) > 2_500_000:
+                    raise ValueError("Catalog exceeds size limit")
+                return data.decode("utf-8")
         with urllib.request.urlopen(  # noqa: S310 — URL whitelist выше/в константах
             req, timeout=timeout, context=ctx
         ) as resp:

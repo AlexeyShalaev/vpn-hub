@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
+from decimal import Decimal
 from typing import Any
 
 TIB = 1024**4  # 1 ТБ (бинарно, как в UI: ГБ = 1024³)
@@ -95,7 +96,7 @@ def make_plan(
     disk_type: str,
     port_mbps: int,
     traffic_tb: float | None,
-    price: float,
+    price: float | Decimal,
     currency: str,
     source_url: str,
     period: str = "month",
