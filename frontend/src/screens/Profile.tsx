@@ -6,7 +6,7 @@ import { ApiError } from "../lib/api";
 import { LANG_LABEL, LANGS, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import type { Session } from "../lib/types";
-import { useNav } from "../nav";
+import { ROLE_HOME, useNav, type ViewRole } from "../nav";
 import { useStore } from "../store";
 
 const THEMES = ["system", "dark", "light"] as const;
@@ -73,9 +73,9 @@ export function ProfileScreen() {
 
   const sessions = sessionsQ.data ?? [];
 
-  function selectRole(role: "owner" | "member") {
+  function selectRole(role: ViewRole) {
     setViewRole(role);
-    go(role === "owner" ? "servers" : "available");
+    go(ROLE_HOME[role]);
   }
 
   const ROLE_OPTIONS = [
