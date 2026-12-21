@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.16.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.16.0...v0.16.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* keep AmneziaWG keys in step with the live interface and show leftover keys ([2ae01fc](https://github.com/AlexeyShalaev/vpn-hub/commit/2ae01fcfc369dc69fdf5c548dc4179d2a5c9a7b7))
+* keep AmneziaWG keys in step with the live interface and show leftover keys ([2fd9115](https://github.com/AlexeyShalaev/vpn-hub/commit/2fd91151863c701b0933271212df4141df694498))
+* serialize AmneziaWG config changes per server ([ad19b3e](https://github.com/AlexeyShalaev/vpn-hub/commit/ad19b3e28a2cd86c513bd9fba32e2e869f5193eb))
+* write AmneziaWG config with every section on its own line ([5fde9ce](https://github.com/AlexeyShalaev/vpn-hub/commit/5fde9ceaf11124a004aeaac1ee747fecd12599f2))
+
 ## [0.16.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.15.0...v0.16.0) - 2026-12-21
 
 - The diagnostic map now uses device reports: transfer and the route through the VPN are shown separately for home and mobile networks. The card lists facts, at most one hypothesis labelled "Hypothesis" and one next safe step. Runs without VPN are context only and never count as a working tunnel
