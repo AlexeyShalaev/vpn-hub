@@ -88,6 +88,7 @@ export interface Server {
   protectionMode?: "normal" | "locked" | "isolated";
   protectionRevision?: number;
   archivedAt?: number | null; // epoch секунд ухода в архив, null — рабочий сервер
+  preferredBackupId?: string | null; // ручной выбор резерва владельцем; Hub ничего не переключает сам
   vpns: Vpn[];
   protocols: Protocol[];
 }

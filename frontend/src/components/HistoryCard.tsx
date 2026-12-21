@@ -1,14 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  type Backups,
+  endMaintenance,
   formatPrice,
   type History,
+  type Incidents,
+  loadBackups,
   loadHistory,
+  loadIncidents,
   muteHistory,
   type Notes,
   type Period,
   type Series,
   saveNotes,
+  savePreferredBackup,
 } from "../lib/history";
 import { useT } from "../lib/i18n";
 import { listServers } from "../lib/queries";
@@ -17,6 +23,7 @@ import { useStore } from "../store";
 import { Btn } from "./ui";
 
 const sources = ["panel", "docker", "home", "mobile", "client"] as const;
+const durations = [15, 60, 240, 1440] as const;
 type Network = Observation["source"] | "all";
 const shortDate = (at: number, lang: string) =>
   new Date(at * 1000).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { dateStyle: "short", timeStyle: "short" });
@@ -115,6 +122,15 @@ function Summary({ row, history, compare }: { row: Series; history: History; com
             {row.hoursObserved}/{history.hours}
           </b>
         </div>
+        {row.windowsObserved != null && (
+          <div>
+            <div className="muted">{t("history.availability")}</div>
+            <b>{t("history.availabilityValue", { up: row.windowsUp ?? 0, n: row.windowsObserved })}</b>
+            {history.windows != null && (
+              <div>{t("history.coverageValue", { n: row.windowsObserved, total: history.windows })}</div>
+            )}
+          </div>
+        )}
         {row.latencyCount > 0 && (
           <div>
             <div className="muted">{t("history.latency")}</div>
@@ -122,6 +138,7 @@ function Summary({ row, history, compare }: { row: Series; history: History; com
               {row.medianMs ?? "—"} / {row.p95Ms ?? "—"}
             </b>
             <div>{t("history.measurements", { n: row.latencyCount })}</div>
+            {row.latencyApprox && <div className="muted">{t("history.approx")}</div>}
           </div>
         )}
       </div>
@@ -131,6 +148,7 @@ function Summary({ row, history, compare }: { row: Series; history: History; com
           {row.pairedWindows
             ? `${t("history.overlap")} · ${row.jointFailures}/${row.pairedWindows}`
             : t("history.unpaired")}
+          {row.pairedWindows && row.pairedBy === "network" ? ` · ${t("history.pairedNetwork")}` : null}
         </div>
       )}
       {(row.attempts < 20 || (compare && (row.pairedWindows ?? 0) < 20)) && (
@@ -157,18 +175,23 @@ export function HistoryView({
   id,
   network,
   protocol = "",
+  transport = "",
 }: {
   history: History;
   id: string;
   network: Network;
   protocol?: string;
+  transport?: string;
 }) {
   const t = useT();
   const lang = useStore((s) => s.lang);
   if (history.truncated) return <div role="alert">{t("history.incomplete")}</div>;
   const ids = [id, ...Object.keys(history.servers).filter((key) => key !== id)];
   const visible = history.series.filter(
-    (row) => (network === "all" || row.source === network) && (!protocol || protocol === row.protocol),
+    (row) =>
+      (network === "all" || row.source === network) &&
+      (!protocol || protocol === row.protocol) &&
+      (!transport || transport === row.transport),
   );
   return (
     <>
@@ -250,7 +273,9 @@ export function HistoryCard({ server }: { server: Server }) {
   const [period, setPeriod] = useState<Period>("24h");
   const [compare, setCompare] = useState("");
   const [protocol, setProtocol] = useState("");
+  const [transport, setTransport] = useState("");
   const [network, setNetwork] = useState<Network>("all");
+  const [minutes, setMinutes] = useState<(typeof durations)[number]>(60);
   const id = server.id;
   const base = ["server", id, "observationHistory"];
   const refresh = () => qc.invalidateQueries({ queryKey: base });
@@ -260,11 +285,15 @@ export function HistoryCard({ server }: { server: Server }) {
     queryFn: () => loadHistory(id, period, compare),
     retry: 1,
   });
-  const mute = useMutation({ mutationFn: () => muteHistory(id), onSuccess: refresh });
+  const mute = useMutation({ mutationFn: () => muteHistory(id, minutes), onSuccess: refresh });
+  const unmute = useMutation({ mutationFn: () => endMaintenance(id), onSuccess: refresh });
   const info = reports.data?.servers[id];
   const protocols = Array.from(new Set([protocol, ...(reports.data?.series.map((row) => row.protocol) ?? [])])).filter(
     (pid): pid is string => !!pid,
   );
+  const transports = Array.from(
+    new Set([transport, ...(reports.data?.series.map((row) => row.transport) ?? [])]),
+  ).filter((item): item is string => !!item);
   const writable = server.archivedAt == null && server.protectionMode === "normal";
   return (
     <section className="card stack" style={{ overflowWrap: "anywhere" }}>
@@ -303,6 +332,17 @@ export function HistoryCard({ server }: { server: Server }) {
           </select>
         </label>
         <label style={{ maxWidth: "100%" }}>
+          {t("history.transport")}
+          <select className="input" value={transport} onChange={(event) => setTransport(event.target.value)}>
+            <option value="">—</option>
+            {transports.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ maxWidth: "100%" }}>
           {t("history.compare")}
           <select className="input" value={compare} onChange={(event) => setCompare(event.target.value)}>
             <option value="">—</option>
@@ -324,19 +364,197 @@ export function HistoryCard({ server }: { server: Server }) {
       {info && writable && (
         <>
           <NetworkEditor id={id} notes={info.network} onSaved={refresh} />
-          {info.maintenanceUntil ? (
-            <div>{t("history.muted", { at: shortDate(info.maintenanceUntil, lang) })}</div>
-          ) : (
-            <div>
-              <Btn sm disabled={mute.isPending} onClick={() => mute.mutate()}>
-                {t("history.maintenance")}
+          <div style={controls}>
+            {info.maintenanceUntil && (
+              <span role="status">{t("history.muted", { at: shortDate(info.maintenanceUntil, lang) })}</span>
+            )}
+            <label>
+              {t("history.duration")}
+              <select
+                className="input"
+                value={minutes}
+                onChange={(event) => setMinutes(Number(event.target.value) as (typeof durations)[number])}
+              >
+                {durations.map((item) => (
+                  <option key={item} value={item}>
+                    {t(`history.duration${item}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Btn sm disabled={mute.isPending} onClick={() => mute.mutate()}>
+              {t("history.maintenance")}
+            </Btn>
+            {info.maintenanceUntil && (
+              <Btn sm disabled={unmute.isPending} onClick={() => unmute.mutate()}>
+                {t("history.endNow")}
               </Btn>
-            </div>
-          )}
-          {mute.isError && <span role="alert">{t("history.failed")}</span>}
+            )}
+          </div>
+          {(mute.isError || unmute.isError) && <span role="alert">{t("history.failed")}</span>}
         </>
       )}
-      {reports.data && <HistoryView history={reports.data} id={id} network={network} protocol={protocol} />}
+      {reports.data && (
+        <HistoryView history={reports.data} id={id} network={network} protocol={protocol} transport={transport} />
+      )}
+      {server.preferredBackupId && (
+        <div>
+          {t("history.preferredOf", {
+            name: servers.data?.find((s) => s.id === server.preferredBackupId)?.name ?? "—",
+          })}
+        </div>
+      )}
+      <BackupPanel server={server} period={period} writable={writable} />
     </section>
   );
+}
+
+export function BackupView({
+  data,
+  writable,
+  busy,
+  onChoose,
+}: {
+  data: Backups;
+  writable: boolean;
+  busy?: boolean;
+  onChoose?: (serverId: string | null) => void;
+}) {
+  const t = useT();
+  const lang = useStore((s) => s.lang);
+  const chosen = data.current.preferredBackupId;
+  const chosenName = chosen && data.candidates.find((row) => row.id === chosen)?.name;
+  const networkName = (source?: string) => (source ? t(`diag.${source as Observation["source"]}`) : "");
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <strong>{t("history.backups")}</strong>
+      <div className="muted">{t("history.backupsHint")}</div>
+      {chosen && (
+        <div>
+          {t("history.preferredOf", { name: chosenName || chosen })}{" "}
+          {writable && onChoose && (
+            <Btn sm disabled={busy} onClick={() => onChoose(null)}>
+              {t("history.clearChoice")}
+            </Btn>
+          )}
+        </div>
+      )}
+      {!data.candidates.length && <div>{t("diag.unknown")}</div>}
+      <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        {data.candidates.map((row) => (
+          <li key={row.id} style={{ padding: "10px 0", borderTop: "1px solid var(--border)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <b>
+                {row.name} · {row.provider}
+              </b>
+              <span className="badge neutral">{t(`history.verdict.${row.verdict}`)}</span>
+              {row.id === chosen && <span className="badge neutral">{t("history.preferred")}</span>}
+            </div>
+            <div className="muted">
+              {t("history.price")} ·{" "}
+              {row.cost
+                ? `${t("history.monthly", { price: formatPrice(row.cost.monthlyMicros), currency: row.cost.currency })}${
+                    row.cost.converted && data.rate
+                      ? ` · ${t("history.converted", { date: shortDate(data.rate.at, lang) })}`
+                      : ""
+                  }`
+                : t("diag.unknown")}
+            </div>
+            {row.networks.map((item) => (
+              <div key={item.source}>
+                {t("history.networkStats", {
+                  network: networkName(item.source),
+                  ok: item.successes,
+                  n: item.attempts,
+                  paired: item.pairedWindows,
+                  joint: item.jointFailures,
+                })}
+              </div>
+            ))}
+            {row.reasons.length > 0 && (
+              <ul style={{ margin: "4px 0", paddingInlineStart: 18 }}>
+                {row.reasons.map((reason) => (
+                  <li key={reason.code + (reason.source ?? "")}>
+                    {t(`history.reason.${reason.code}`, { network: networkName(reason.source) })}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {writable && onChoose && row.id !== chosen && (
+              <Btn sm disabled={busy} onClick={() => onChoose(row.id)}>
+                {t("history.choose")}
+              </Btn>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function BackupPanel({ server, period, writable }: { server: Server; period: Period; writable: boolean }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const key = ["server", server.id, "backupCandidates", period];
+  const backups = useQuery({ queryKey: key, queryFn: () => loadBackups(server.id, period), retry: 1 });
+  const choose = useMutation({
+    mutationFn: (serverId: string | null) => savePreferredBackup(server.id, serverId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["server", server.id] });
+      qc.invalidateQueries({ queryKey: ["servers"] });
+    },
+  });
+  return (
+    <details>
+      <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("history.backups")}</summary>
+      {backups.isPending && <div role="status">{t("common.loading")}</div>}
+      {backups.isError && <div role="alert">{t("history.error")}</div>}
+      {choose.isError && <div role="alert">{t("history.failed")}</div>}
+      {backups.data && (
+        <BackupView data={backups.data} writable={writable} busy={choose.isPending} onChoose={choose.mutate} />
+      )}
+    </details>
+  );
+}
+
+export function IncidentsView({ data, onOpen }: { data: Incidents; onOpen?: (serverId: string) => void }) {
+  const t = useT();
+  const lang = useStore((s) => s.lang);
+  if (!data.incidents.length) return <div className="muted">{t("history.noIncidents")}</div>;
+  return (
+    <section className="card stack" style={{ overflowWrap: "anywhere", gap: 6 }} aria-live="polite">
+      <strong>{t("history.incidents")}</strong>
+      <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+        {data.incidents.map((item) => (
+          <li key={[item.serverId, item.source, item.stage, item.protocol, item.transport].join("/")}>
+            {onOpen ? (
+              <Btn sm variant="ghost" onClick={() => onOpen(item.serverId)}>
+                {data.servers[item.serverId]?.name ?? item.serverId}
+              </Btn>
+            ) : (
+              data.servers[item.serverId]?.name
+            )}{" "}
+            ·{" "}
+            {[
+              t("history.failure"),
+              t("history.incidentSince", { at: shortDate(item.since, lang) }),
+              t(`diag.${item.source}`),
+              t(`diag.${item.stage}`),
+              item.protocol,
+              item.transport,
+              item.muted && t("history.incidentMuted"),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function IncidentsSummary({ onOpen }: { onOpen: (serverId: string) => void }) {
+  // Under the ["servers"] prefix: refreshed by the same live-update signal as the server list, no own polling.
+  const incidents = useQuery({ queryKey: ["servers", "incidents"], queryFn: loadIncidents, retry: 1 });
+  return incidents.data ? <IncidentsView data={incidents.data} onOpen={onOpen} /> : null;
 }

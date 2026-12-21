@@ -14,6 +14,8 @@ function typeOptions(t: TFunc): { value: string; label: string }[] {
     { value: "group.join", label: t("events.typeJoin") },
     { value: "config.download", label: t("events.typeConfig") },
     { value: "access.revoke", label: t("events.typeRevoke") },
+    { value: "access.grant", label: t("events.typeGrant") },
+    { value: "group.server_access", label: t("events.typeGroupAccess") },
     { value: "passkey.add", label: t("events.typePasskeyAdd") },
     { value: "passkey.remove", label: t("events.typePasskeyRemove") },
     { value: "server.archive", label: t("events.typeServerArchive") },
