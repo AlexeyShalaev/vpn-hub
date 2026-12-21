@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.16.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.15.0...v0.16.0) - 2026-12-21
+
+- The diagnostic map now uses device reports: transfer and the route through the VPN are shown separately for home and mobile networks. The card lists facts, at most one hypothesis labelled "Hypothesis" and one next safe step. Runs without VPN are context only and never count as a working tunnel
+- Each protected server shows how many keys may still work on it and what to do next. Deleting a group, removing a member and changing access first preview the impact on every server: which configs and members lose access and whether Xray restarts. An invite to a group with a protected server no longer blocks registration
+- Provider catalog: prices are stored and compared exactly, with no rounding errors. Renewal price, minimum term, setup fee, VAT and IPv4 are shown when the provider publishes them; unpublished terms are marked unknown. The last verified prices survive a panel restart. A broken or partial source response is labelled, and cards link to their source with a check date
+- Observation history is kept for up to 90 days as hourly totals. A failure counts only after two misses in a row or a matching miss in another network; a single failed check raises no alert. Maintenance windows run from 15 minutes to 7 days. A backup can be chosen from all your servers with a verdict and reasons, and confirmed failures of the last day appear on the Servers screen. Nothing switches over automatically
+- AmneziaWG: a build can be chosen at install time; unverified builds need explicit consent. A server can be updated to another build of the same profile: keys and clients are kept, and the old container stays if the update fails. A profile change (Legacy → 2.0, 2.0 → 3.1) is a preview of the consequences only. arm64 servers are refused before install, and a detected AWG 3.1 is marked unsupported
+- Fixed: after an AmneziaWG container or host restart, clients suspended for exceeding their traffic limit got access back. The suspension is now restored on every sync
+- The panel runs on Python 3.15
+
 ## [0.15.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.14.1...v0.15.0) - 2026-12-21
 
 - Server protection: each server can be set to "No protection", "TCP to SSH only" or "Full isolation". The panel leaves a protected server alone: no SSH, no sync, no access changes and no new configs. Full isolation also turns off TCP checks. Keys already issued keep working; pending revocations run once protection is lifted
