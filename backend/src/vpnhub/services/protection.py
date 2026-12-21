@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable
 from dataclasses import replace
 from typing import Literal
 
+import structlog
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from vpnhub.core.errors import DomainError, NotFound
 from vpnhub.infra.db.orm import models as m
@@ -15,6 +18,7 @@ from vpnhub.infra.provisioning.ssh import ServerCreds
 from vpnhub.infra.uow import Uow, UowTransaction
 
 Mode = Literal["normal", "locked", "isolated"]
+log = structlog.get_logger(__name__)
 
 
 def require_allowed(mode: str, *, tcp: bool = False) -> None:
@@ -71,4 +75,32 @@ def guarded_creds(uow: Uow, server: m.Server, secret_key: str) -> ServerCreds:
         if not await still_allowed(uow, sid, revision):
             raise DomainError("SERVER_PROTECTED", http_status=409, key="server.protected")
 
-    return replace(server_creds(server, secret_key), authorize=authorize)
+    owner = server.owner_user_id
+
+    async def restarted(proto_id: str) -> None:
+        await record_restart(uow, sid, owner, proto_id)
+
+    return replace(server_creds(server, secret_key), authorize=authorize, on_restart=restarted)
+
+
+async def record_restart(uow: Uow, sid: str, owner_id: str, proto_id: str) -> None:
+    """Timeline note for a container restart Hub performed. The restart already happened, so a failed
+    note is logged and never turns the finished operation into an error."""
+    from vpnhub.services import history  # noqa: PLC0415 — history imports services that import this module
+
+    try:
+        async with uow.transaction() as tx:
+            history.record(
+                tx,
+                sid,
+                stage="service",
+                source="panel",
+                protocol=proto_id,
+                transport=None,
+                at=time.time(),
+                result="changed",
+                reason="restart",
+                owner_id=owner_id,
+            )
+    except SQLAlchemyError:
+        log.warning("restart note failed", server=sid, proto=proto_id, exc_info=True)

@@ -153,6 +153,10 @@ class Settings(BaseSettings):
     server_metrics_retention_days: int = 14  # сколько дней хранить сырьё (фоновой purge)
     server_metrics_hourly_retention_days: int = 180  # почасовые агрегаты (0 = вечно — не поддержан, держим >0)
     server_metrics_history_limit: int = 120  # сколько последних сырых сэмплов отдавать для графиков (24h)
+    # история наблюдений серверов: подробные строки (шкала событий) → почасовые агрегаты (7/30 дней).
+    # UI-override metrics_raw_retention_days, если задан, действует и на подробные строки.
+    server_observations_retention_days: int = 30
+    server_observations_hourly_retention_days: int = 90
 
     # admin-дашборд здоровья инстанса: скрейп in-process метрик в metric_samples
     metrics_interval: int = 60  # период снятия сэмплов метрик, сек

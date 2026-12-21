@@ -103,7 +103,29 @@ class ServerService:
         return {**server_to_dict(s, self._secret(s)), "observations": evidence.observations(s, self.settings)}
 
     async def observation_history(self, owner_id: str, sid: str, period: history.Period, compare: str | None) -> dict:
-        return await history.overview(self.uow, owner_id, sid, period, compare)
+        async with self.uow.query() as tx:
+            days = await history.raw_retention_days(tx.session, self.settings)
+        return await history.overview(self.uow, owner_id, sid, period, compare, retention_days=days)
+
+    async def active_incidents(self, owner_id: str) -> dict:
+        return await history.active_incidents(self.uow, owner_id)
+
+    async def backup_candidates(self, owner_id: str, sid: str, period: history.Period) -> dict:
+        return await history.backup_candidates(self.uow, owner_id, sid, period)
+
+    async def set_preferred_backup(self, owner_id: str, sid: str, backup_id: str | None) -> dict:
+        """Remember the owner's manual backup choice. Changes no client, config or route."""
+        async with self.uow.transaction() as tx:
+            server = await self._mutable(tx, owner_id, sid)
+            if backup_id is not None:
+                backup = await tx.servers.get(backup_id)
+                if backup is None or backup.owner_user_id != owner_id:
+                    raise NotFound(key="server.not_found")
+                if backup.id == sid or backup.archived_at is not None:
+                    raise BadRequest(key="server.backup_invalid")
+            server.preferred_backup_id = backup_id
+        self.bus.publish(TOPIC_SERVER, sid)
+        return {"preferredBackupId": backup_id}
 
     async def update_network_notes(self, owner_id: str, sid: str, notes: history.NetworkNotes) -> dict:
         async with self.uow.transaction() as tx:
@@ -112,38 +134,62 @@ class ServerService:
         self.bus.publish(TOPIC_SERVER, sid)
         return {"ok": True}
 
-    async def begin_maintenance(self, owner_id: str, sid: str) -> dict:
+    async def begin_maintenance(self, owner_id: str, sid: str, minutes: int = 60) -> dict:
+        """Mute history alerts for `minutes`. Repeating sets the end of the active window to now + minutes."""
         async with self.uow.transaction() as tx:
             await self._owned_live(tx, owner_id, sid)
             now = time.time()
-            row = m.ServerObservation
-            previous = await tx.session.scalar(
-                select(row.at)
-                .where(
-                    row.server_id == sid,
-                    row.owner_user_id == owner_id,
-                    row.reason == "maintenance",
-                    row.at > now - 3600,
+            until = now + minutes * 60
+            active = await self._active_windows(tx, owner_id, sid, now)
+            if active:
+                for window in active:
+                    window.ends_at = until
+            else:
+                tx.session.add(
+                    m.ServerMaintenanceWindow(server_id=sid, owner_user_id=owner_id, starts_at=now, ends_at=until)
                 )
-                .order_by(row.at.desc())
-                .limit(1)
-            )
-            if previous is not None:
-                return {"until": previous + 3600}
-            history.record(
-                tx,
-                sid,
-                stage="service",
-                source="panel",
-                protocol=None,
-                transport=None,
-                at=now,
-                result="changed",
-                reason="maintenance",
-                owner_id=owner_id,
-            )
+            self._note(tx, owner_id, sid, now, "maintenance")
         self.bus.publish(TOPIC_SERVER, sid)
-        return {"until": now + 3600}
+        return {"until": until}
+
+    async def end_maintenance(self, owner_id: str, sid: str) -> dict:
+        """End the active maintenance window early. No-op when none is active."""
+        async with self.uow.transaction() as tx:
+            await self._owned_live(tx, owner_id, sid)
+            now = time.time()
+            active = await self._active_windows(tx, owner_id, sid, now)
+            for window in active:
+                window.ends_at = now
+            if active:
+                self._note(tx, owner_id, sid, now, "maintenanceEnd")
+        if active:
+            self.bus.publish(TOPIC_SERVER, sid)
+        return {"until": None}
+
+    @staticmethod
+    async def _active_windows(
+        tx: UowTransaction, owner_id: str, sid: str, now: float
+    ) -> builtins.list[m.ServerMaintenanceWindow]:
+        window = m.ServerMaintenanceWindow
+        query = select(window).where(
+            window.server_id == sid, window.owner_user_id == owner_id, window.starts_at <= now, window.ends_at > now
+        )
+        return list(await tx.session.scalars(query.with_for_update()))
+
+    @staticmethod
+    def _note(tx: UowTransaction, owner_id: str, sid: str, at: float, reason: str, protocol: str | None = None) -> None:
+        history.record(
+            tx,
+            sid,
+            stage="service",
+            source="panel",
+            protocol=protocol,
+            transport=None,
+            at=at,
+            result="changed",
+            reason=reason,
+            owner_id=owner_id,
+        )
 
     async def report_vpn(self, owner_id: str, sid: str, report: evidence.VpnReport) -> dict:
         async with self.uow.transaction() as tx:
@@ -860,6 +906,8 @@ class ServerService:
             if not component_versions.update_available(proto_id, sp.image_version):
                 raise BadRequest(key="server.update_not_available")
             await prov.mark_installing(tx, sid, spec.vendor, (proto_id,))
+            # the rebuild recreates the container: every connection to this protocol restarts
+            self._note(tx, owner_id, sid, time.time(), "rebuild", proto_id)
             await tx.session.flush()
             await tx.session.refresh(s)
             result = server_to_dict(s, self._secret(s))

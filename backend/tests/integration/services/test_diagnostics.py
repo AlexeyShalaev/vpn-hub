@@ -315,6 +315,11 @@ async def test_baseline_failures_never_alert_or_pair(uow, session_maker) -> None
     data = await history.overview(uow, "owner", a.id, "24h", b.id)
     tunnel = next(r for r in data["series"] if r["serverId"] == a.id and r["protocol"] == "awg")
     assert (tunnel["pairedWindows"], tunnel["jointFailures"]) == (1, 1)
+    # One failed run per server is a failed check, not a confirmed incident.
+    assert not [e for e in data["timeline"] if e.get("stage") == "transfer" and e["notice"]]
+    for server in (a, b):
+        await svc.ingest("owner", server.id, ClientReport.model_validate(failed(server.id) | {"at": at + 60}))
+    data = await history.overview(uow, "owner", a.id, "24h", b.id)
     alerts = [e for e in data["timeline"] if e.get("stage") == "transfer" and e["notice"]]
     assert {(e["serverId"], e["protocol"]) for e in alerts} == {(a.id, "awg"), (b.id, "awg")}
 

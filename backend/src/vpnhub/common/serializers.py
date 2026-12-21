@@ -133,6 +133,7 @@ def server_to_dict(s: m.Server, secret: str | None = None) -> dict:
         "protectionMode": s.protection_mode,
         "protectionRevision": s.protection_revision,
         "archivedAt": s.archived_at,  # epoch секунд, null = не в архиве
+        "preferredBackupId": s.preferred_backup_id,  # ручной выбор резерва владельцем, null = не выбран
         "vpns": [vpn_to_dict(v) for v in sorted(s.vpns, key=lambda x: x.type)],
         "protocols": [protocol_to_dict(p) for p in sorted(s.protocols, key=lambda x: x.proto)],
     }

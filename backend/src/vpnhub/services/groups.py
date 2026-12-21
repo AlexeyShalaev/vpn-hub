@@ -324,6 +324,26 @@ class GroupService:
             await self._prov().reconcile_users([removed_uid])
         return result
 
+    @staticmethod
+    async def _audit_access(
+        tx: UowTransaction, owner_id: str, g: m.Group, server_ids: builtins.list[str], change: dict
+    ) -> None:
+        """One event per affected server, so each server's history shows the group access change."""
+        owner = await tx.users.get(owner_id)
+        admin = bool(owner and await tx.admins.is_admin(owner_id))
+        for server_id in server_ids:
+            tx.audit.add_event(
+                at=time.time(),
+                actor_kind="admin" if admin else "user",
+                actor_id=owner_id,
+                actor_name=owner.name if owner else "",
+                type_=audit_types.GROUP_ACCESS,
+                target_kind="server",
+                target_id=server_id,
+                owner_user_id=owner_id,
+                meta_json=json.dumps({"group": g.name, "groupId": g.id, **change}, ensure_ascii=False),
+            )
+
     # ---- access ----
     # После сужения доступа reconcile снимает конфиги, к которым юзер потерял доступ.
     # Вызов идемпотентен (при расширении доступа reconcile — no-op), поэтому зовём всегда.
@@ -334,8 +354,11 @@ class GroupService:
             pool = await tx.pools.get(pool_id)
             if not pool or pool.owner_user_id != owner_id:
                 raise NotFound(key="pool.not_found")
-            await require_changes(tx, await tx.pools.server_ids(pool_id), owner_id)
+            pool_servers = await tx.pools.server_ids(pool_id)
+            await require_changes(tx, pool_servers, owner_id)
+            granted = pool_id not in await tx.groups.pool_ids(gid)
             await tx.groups.toggle_pool(gid, pool_id)
+            await self._audit_access(tx, owner_id, g, pool_servers, {"pool": pool.name, "granted": granted})
             await tx.session.flush()
             await tx.session.refresh(g)
             result = await self._ser(tx, g)
@@ -350,11 +373,12 @@ class GroupService:
             await require_changes(tx, [server_id], owner_id)
             current = await tx.groups.server_access(gid)
             if server_id in current:
-                await tx.groups.set_server_vpns(gid, server_id, [])
+                vpns: builtins.list[str] = []
             else:
                 srv = await tx.servers.get(server_id)
-                installed = [v.type for v in srv.vpns if v.installed] if srv else []
-                await tx.groups.set_server_vpns(gid, server_id, installed)
+                vpns = [v.type for v in srv.vpns if v.installed] if srv else []
+            await tx.groups.set_server_vpns(gid, server_id, vpns)
+            await self._audit_access(tx, owner_id, g, [server_id], {"vpns": sorted(vpns)})
             await tx.session.flush()
             await tx.session.refresh(g)
             result = await self._ser(tx, g)
@@ -374,6 +398,7 @@ class GroupService:
             else:
                 vpns.add(vtype)
             await tx.groups.set_server_vpns(gid, server_id, list(vpns))
+            await self._audit_access(tx, owner_id, g, [server_id], {"vpns": sorted(vpns)})
             await tx.session.flush()
             await tx.session.refresh(g)
             result = await self._ser(tx, g)

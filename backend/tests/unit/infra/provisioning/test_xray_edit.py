@@ -31,6 +31,10 @@ class FakeSSH:
         self.stream = {"security": "reality", "network": "tcp"}
         self.rows = []
         self.restarts = 0
+        self.reported: list[str] = []
+
+    async def restarted(self, proto_id: str) -> None:
+        self.reported.append(proto_id)
 
     async def run(self, cmd: str, *, stdin: str | None = None) -> SshResult:
         if not stdin:
@@ -66,6 +70,8 @@ async def test_concurrent_add_and_batched_revoke() -> None:
     assert ssh.clients == [{"id": "boot"}]
     assert not ssh.rows
     assert ssh.restarts == 3
+    # Every applied restart reaches the history timeline; the no-op second revoke reports nothing.
+    assert ssh.reported == ["xray"] * 3
 
 
 async def test_xhttp_matches_live_transport_and_export() -> None:

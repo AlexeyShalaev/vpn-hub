@@ -40,8 +40,12 @@ class RecSsh:
         self.cmds: list[str] = []
         self.uploads: list[tuple[str, str, str]] = []  # (container|host, path, text)
         self.files = files or {}
+        self.restarted_protos: list[str] = []
 
     creds = SimpleNamespace(host="example.invalid", port=22)
+
+    async def restarted(self, proto_id: str) -> None:
+        self.restarted_protos.append(proto_id)
 
     async def run(self, cmd: str, *, stdin: str | None = None) -> _Res:
         if stdin:
@@ -203,6 +207,7 @@ async def test__openvpn_suspend__enables_ccd_and_writes_disable() -> None:
     # записали ccd/<CN> с disable
     assert any(path.endswith("/ccd/CN1") and text.strip() == "disable" for _c, path, text in ssh.uploads)
     assert any("restart" in c for c in ssh.cmds)  # первый раз — рестарт контейнера
+    assert ssh.restarted_protos == ["openvpn"]  # и рестарт попадает в историю сервера
 
 
 async def test__openvpn_suspend__ccd_already_on__no_restart() -> None:
@@ -210,6 +215,7 @@ async def test__openvpn_suspend__ccd_already_on__no_restart() -> None:
     prov = OpenVpnProvisioner(pc.spec_by_id("openvpn"))
     await prov.suspend_client(ssh, ClientMaterial(client_id="CN1"))
     assert not any("restart" in c for c in ssh.cmds)  # уже включён — не рестартим
+    assert not ssh.restarted_protos
     assert any(path.endswith("/ccd/CN1") and "disable" in text for _c, path, text in ssh.uploads)
 
 

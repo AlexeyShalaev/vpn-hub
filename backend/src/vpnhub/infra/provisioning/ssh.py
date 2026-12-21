@@ -34,6 +34,8 @@ class ServerCreds:
     auth: str  # "key" | "password"
     secret: str = field(repr=False)
     authorize: Callable[[], Awaitable[None]] | None = field(default=None, repr=False, compare=False)
+    # Called with the protocol id after Hub itself restarted that protocol's container (history timeline).
+    on_restart: Callable[[str], Awaitable[None]] | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -126,6 +128,11 @@ class SshClient:
 
     # Amnezia runScript == выполнение всего скрипта (строки склеены через `\`).
     run_script = run
+
+    async def restarted(self, proto_id: str) -> None:
+        """Report a container restart done by Hub through this session."""
+        if self.creds.on_restart:
+            await self.creds.on_restart(proto_id)
 
     # ----------------------------------------------------------- file upload ---
 

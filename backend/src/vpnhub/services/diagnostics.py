@@ -197,6 +197,7 @@ class DiagnosticService:
                 run_id=report.run_id,
                 client_report=data,
             )
+            await history.refresh_hour(tx, sid, report.at)
         self.bus.publish(TOPIC_SERVER, sid)
         return {"duplicate": False}
 

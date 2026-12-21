@@ -177,14 +177,65 @@ async def update_network_notes(
     return await svc.update_network_notes(ident.id, sid, body)
 
 
+class MaintenanceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    minutes: int = Field(default=60, ge=15, le=7 * 24 * 60, strict=True)
+
+
+class PreferredBackup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    server_id: str | None = Field(alias="serverId", max_length=32)
+
+
 @router.post("/servers/{sid}/maintenance")
 async def begin_maintenance(
+    sid: str,
+    body: MaintenanceRequest | None = None,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Mute Hub history alerts. Without a body: one hour. Repeating sets the end to now + minutes."""
+    return await svc.begin_maintenance(ident.id, sid, (body or MaintenanceRequest()).minutes)
+
+
+@router.delete("/servers/{sid}/maintenance")
+async def end_maintenance(
     sid: str,
     ident: Identity = Depends(require_user),
     svc: ServerService = Depends(service(ServerService)),
 ) -> dict:
-    """Mute Hub history alerts for one hour. Repeating does not extend an active window."""
-    return await svc.begin_maintenance(ident.id, sid)
+    """End the active maintenance window now. Returns {"until": null}."""
+    return await svc.end_maintenance(ident.id, sid)
+
+
+@router.get("/observation-incidents")
+async def observation_incidents(
+    ident: Identity = Depends(require_user), svc: ServerService = Depends(service(ServerService))
+) -> dict:
+    """Confirmed incidents still open in the last day across the owner's servers. Reads stored data only."""
+    return await svc.active_incidents(ident.id)
+
+
+@router.get("/servers/{sid}/backup-candidates")
+async def backup_candidates(
+    sid: str,
+    period: Period = "7d",
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Explain each other owned server as a backup in this server's observed networks. Contacts no server."""
+    return await svc.backup_candidates(ident.id, sid, period)
+
+
+@router.put("/servers/{sid}/preferred-backup")
+async def set_preferred_backup(
+    sid: str,
+    body: PreferredBackup,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Store the owner's manual backup choice (null clears it). No client or config is changed."""
+    return await svc.set_preferred_backup(ident.id, sid, body.server_id)
 
 
 @router.get("/servers/{sid}/observation-history")
