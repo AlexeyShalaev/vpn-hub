@@ -5,6 +5,36 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.16.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.15.0...v0.16.0) (2026-12-21)
+
+
+### Features
+
+* AmneziaWG build manifest, build choice and explicit updates ([ac34b8c](https://github.com/AlexeyShalaev/vpn-hub/commit/ac34b8c7e3f5a03ec65f7335049e717a2ce24833))
+* **catalog:** exact plan money, persisted snapshots and honest source errors ([605f87f](https://github.com/AlexeyShalaev/vpn-hub/commit/605f87fcd527b83266b264858d8fe59051d26ebd))
+* **catalog:** source metadata, plan terms and exact finder math ([ed55cbc](https://github.com/AlexeyShalaev/vpn-hub/commit/ed55cbc8836673b93a38f583219de2793c5cca1f))
+* choose AmneziaWG builds and preview build or profile changes ([a7f059f](https://github.com/AlexeyShalaev/vpn-hub/commit/a7f059f188e00860e61e841eace0e8befc6bb739))
+* client reports in the diagnostic map and next safe step ([9c49c8c](https://github.com/AlexeyShalaev/vpn-hub/commit/9c49c8c3e4b23f7e8b37bfc71c04414cb075daaf))
+* confirm group access changes with the server preview ([d866935](https://github.com/AlexeyShalaev/vpn-hub/commit/d866935fd9c2927fbff890c2183d5244dfdd0010))
+* exact plan prices, persisted snapshots and honest catalog sources ([4ba69ee](https://github.com/AlexeyShalaev/vpn-hub/commit/4ba69ee23302ca400da825a0bf85e6fbb752ab13))
+* feed client reports into the diagnostic map and add next safe step ([4333100](https://github.com/AlexeyShalaev/vpn-hub/commit/4333100d300d7fae88bb505f0fb0cac6b6db86e5))
+* hourly observation aggregates, confirmed incidents and backup choice ([088fc7d](https://github.com/AlexeyShalaev/vpn-hub/commit/088fc7d8f727662caa7bef557375394909bc1996))
+* hourly observation aggregates, confirmed incidents and backup choice ([2224121](https://github.com/AlexeyShalaev/vpn-hub/commit/2224121b526e8a7b6de10da96d6ab400e6107934))
+* pin AmneziaWG builds in a manifest and update them explicitly ([968531a](https://github.com/AlexeyShalaev/vpn-hub/commit/968531a2bae01ead30af51a176974cce288a0773))
+* revoke debt, server-side access preview and protection follow-ups ([601e846](https://github.com/AlexeyShalaev/vpn-hub/commit/601e8469ebce7ec8e5904d769d379c03368d0999))
+* show availability, incidents, maintenance controls and backup choice ([121e3d5](https://github.com/AlexeyShalaev/vpn-hub/commit/121e3d5bb70fe33fd7b97f014470949c44be9a31))
+* show revoke debt and preview group access changes ([64e7129](https://github.com/AlexeyShalaev/vpn-hub/commit/64e712938695edc90f41c4c87c6240de211e8497))
+
+
+### Bug Fixes
+
+* **catalog:** recover from replaced plan lists and isolate outbound limits ([fe7a75e](https://github.com/AlexeyShalaev/vpn-hub/commit/fe7a75e9c2e6750d8ef6ff3c1295cd5f439316c2))
+* keep AmneziaWG rebuilds consistent with client operations and pauses ([2783ea2](https://github.com/AlexeyShalaev/vpn-hub/commit/2783ea28adf77712943e6d032c24bfd426c9b108))
+* keep the diagnostic summary to what the map shows ([326ebdf](https://github.com/AlexeyShalaev/vpn-hub/commit/326ebdfbb438d37511fdc4687eff411d76775bb1))
+* merge late client reports into their own hourly series ([f44ffc4](https://github.com/AlexeyShalaev/vpn-hub/commit/f44ffc449bee92c07ae8c76dbc685f9608316db8))
+* re-apply AmneziaWG traffic-limit suspension lost with the container ([7ec34c2](https://github.com/AlexeyShalaev/vpn-hub/commit/7ec34c2c965271696476698cf096eed0414ef8ac))
+* scope group revocations to the servers the operation changes ([084f7dd](https://github.com/AlexeyShalaev/vpn-hub/commit/084f7ddf1939a4fa9618903e2f27d307b4163c59))
+
 ## [0.15.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.14.1...v0.15.0) - 2026-12-21
 
 - Server protection: each server can be set to "No protection", "TCP to SSH only" or "Full isolation". The panel leaves a protected server alone: no SSH, no sync, no access changes and no new configs. Full isolation also turns off TCP checks. Keys already issued keep working; pending revocations run once protection is lifted
