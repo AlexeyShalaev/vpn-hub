@@ -16,6 +16,7 @@ from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
+from vpnhub.infra.provisioning.awg_profile import compatibility
 from vpnhub.infra.provisioning.provisioners.base import read_clients_table
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.security import decrypt_secret
@@ -130,6 +131,9 @@ class ServerAccessService:
                         params = json.loads(p.params_json)
                     except Exception:
                         params = None
+                awg = compatibility(p.proto, params if isinstance(params, dict) else None, p.image_version)
+                if awg and awg["savedProfile"] == "unsupported":
+                    params = None
                 keys: dict[str, str] = {}
                 if p.material_encrypted:
                     try:
@@ -150,6 +154,7 @@ class ServerAccessService:
                         "error": p.error,
                         "externalClients": p.external_clients,
                         "params": params,
+                        "awgCompatibility": awg,
                         "keys": keys,
                         # лимит числа конфигов (soft-cap владельца; null = без лимита) + текущая занятость
                         "maxClients": p.max_clients,
