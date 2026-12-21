@@ -278,6 +278,7 @@ export function VpnAdvancedModal({
     enabled: !!serverId,
   });
   const [revoke, setRevoke] = useState<{ cid: string; label: string } | null>(null);
+  const [revokeExt, setRevokeExt] = useState<{ proto: string; id: string; label: string } | null>(null);
   const [showExternal, setShowExternal] = useState(false);
 
   const externalQ = useQuery({
@@ -295,6 +296,16 @@ export function VpnAdvancedModal({
       qc.invalidateQueries({ queryKey: ["server-access", serverId] });
       setRevoke(null);
       toast(t("vpnAdv.toastConfigRevoked"));
+    },
+    onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error")),
+  });
+  const revokeExtMut = useMutation({
+    mutationFn: (v: { proto: string; id: string }) => q.revokeExternalClient(serverId, vtype, v.proto, v.id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["vpn-external", serverId, vtype] });
+      qc.invalidateQueries({ queryKey: ["vpn-advanced", serverId, vtype] });
+      setRevokeExt(null);
+      toast(t("vpnAdv.toastExternalRevoked"));
     },
     onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error")),
   });
@@ -442,6 +453,14 @@ export function VpnAdvancedModal({
                               >
                                 <span style={{ fontSize: 13, fontWeight: 600, minWidth: 0, wordBreak: "break-word" }}>
                                   {c.name || t("vpnAdv.unnamed")}
+                                  {c.liveOnly && (
+                                    <span
+                                      className="muted-3"
+                                      style={{ display: "block", fontSize: 11.5, fontWeight: 400 }}
+                                    >
+                                      {t("vpnAdv.liveOnly")}
+                                    </span>
+                                  )}
                                 </span>
                                 <span
                                   className="mono muted-3"
@@ -449,6 +468,16 @@ export function VpnAdvancedModal({
                                 >
                                   {c.id}
                                 </span>
+                                {c.revocable && (
+                                  <Btn
+                                    variant="ghost"
+                                    sm
+                                    aria-label={t("vpnAdv.revokeExternalAria", { label: c.name || c.id })}
+                                    onClick={() => setRevokeExt({ proto: p.proto, id: c.id, label: c.name || c.id })}
+                                  >
+                                    <Icon name="trash" size={14} />
+                                  </Btn>
+                                )}
                               </div>
                             ))}
                             {externalFor(p.proto).length === 0 && (
@@ -534,6 +563,28 @@ export function VpnAdvancedModal({
           {data?.clients.some((c) => c.id === revoke.cid && c.proto.startsWith("Xray")) && (
             <p role="note">{t("srvAccess.xrayRestart")}</p>
           )}
+        </Modal>
+      )}
+
+      {revokeExt && (
+        <Modal
+          title={t("vpnAdv.revokeExternalTitle")}
+          onClose={() => setRevokeExt(null)}
+          footer={
+            <>
+              <Btn onClick={() => setRevokeExt(null)}>{t("common.cancel")}</Btn>
+              <Btn
+                variant="danger"
+                block
+                disabled={revokeExtMut.isPending}
+                onClick={() => revokeExtMut.mutate({ proto: revokeExt.proto, id: revokeExt.id })}
+              >
+                {t("vpnAdv.revokeAction")}
+              </Btn>
+            </>
+          }
+        >
+          <p className="muted">{t("vpnAdv.revokeExternalBody", { label: revokeExt.label })}</p>
         </Modal>
       )}
     </>

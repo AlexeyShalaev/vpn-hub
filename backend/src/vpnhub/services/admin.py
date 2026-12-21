@@ -36,6 +36,12 @@ from vpnhub.services.metrics_retention import (
     metrics_disk_usage,
 )
 from vpnhub.services.protection import require_changes, require_group
+from vpnhub.services.provisioning import (
+    PROVISIONED_VENDORS,
+    ProvisioningService,
+    record_pending_revoke,
+    settle_pending_revoke,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -108,13 +114,38 @@ class AdminService:
             return user_to_dict(u)
 
     async def delete_user(self, uid: str) -> None:
+        """Delete the user with their devices, and revoke their keys on the servers.
+
+        Like DeviceService.delete: the keys go to the revoke ledger in the same transaction that
+        deletes the devices (their configs go by cascade), then a best-effort revoke runs; what it
+        could not confirm, sync revokes later. Before this, deleting a user left the devices and
+        configs behind and every key kept working.
+        """
         async with self.uow.transaction() as tx:
             u = await tx.users.get(uid)
-            if u:
-                await require_changes(tx, (s.id for s in await tx.servers.for_owner(uid)))
-                for group in await tx.groups.groups_for_user(uid):
-                    await require_group(tx, group)
-                await tx.session.delete(u)
+            if not u:
+                return
+            devices = await tx.devices.for_user(uid)
+            configs = [c for d in devices for c in d.configs]
+            await require_changes(tx, {s.id for s in await tx.servers.for_owner(uid)} | {c.server_id for c in configs})
+            for group in await tx.groups.groups_for_user(uid):
+                await require_group(tx, group)
+            refs = [
+                (c.server_id, c.proto or "", c.client_id)
+                for c in configs
+                if c.vpn_type in PROVISIONED_VENDORS and c.client_id
+            ]
+            await record_pending_revoke(tx, refs)
+            for d in devices:
+                await tx.session.delete(d)  # cascade deletes DeviceConfig
+            await tx.session.delete(u)
+        if not refs:
+            return
+        failed = await ProvisioningService(self.uow, self.settings).revoke_on_servers(refs)
+        confirmed = [ref for ref in refs if ref not in failed]
+        if confirmed:
+            async with self.uow.transaction() as tx:
+                await settle_pending_revoke(tx, confirmed)
 
     async def system(self, lang: Lang = DEFAULT_LANG) -> dict:
         pg = self.settings.postgres.connection

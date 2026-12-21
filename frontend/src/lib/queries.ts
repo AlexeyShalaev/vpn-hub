@@ -220,6 +220,8 @@ export const renameServerClient = (sid: string, cid: string, name: string) =>
   http.patch<{ ok: boolean }>(`/servers/${sid}/clients/${cid}`, { name });
 export const revokeServerClient = (sid: string, cid: string) =>
   http.del<{ ok: boolean }>(`/servers/${sid}/clients/${cid}`);
+export const revokeExternalClient = (sid: string, vtype: string, proto: string, clientId: string) =>
+  http.post<{ ok: boolean }>(`/servers/${sid}/vpns/${vtype}/external/revoke`, { proto, clientId });
 // ручная пауза/старт доступа по конфигу (cid = config_id); статус → paused/active
 export const pauseServerClients = (sid: string, ids: string[], pause: boolean) =>
   http.post<{ ok: boolean; status: string; applied: string[]; failed: string[] }>(

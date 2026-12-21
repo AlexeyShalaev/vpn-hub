@@ -269,6 +269,18 @@ async def test_lost_state_after_swap_keeps_the_host_backup() -> None:
     assert "drop-backup" not in host.ops and host.backup is not None
 
 
+async def test_rebuild_repairs_a_glued_config_before_the_new_container_reads_it() -> None:
+    """A section header glued to the previous line would keep the new container's interface down."""
+    host = FakeHost()
+    first, second = _PEERS.split("[Peer]\nPublicKey = peer-b", 1)
+    glued = f"{first.rstrip()}[Peer]\nPublicKey = peer-b{second}"  # "PublicKey = peer-a[Peer]"
+    assert re.search(r"\S\[Peer\]", glued)
+    host.containers[_AWG.container]["files"][_CONF] = glued
+    await _prov().rebuild(host, "192.0.2.1", "55424")  # type: ignore[arg-type]
+    restored = host.containers[_AWG.container]["files"][_CONF]
+    assert re.search(r"\S\[Peer\]", restored) is None and "peer-a" in restored and "peer-b" in restored
+
+
 async def test_rebuild_refuses_3_1_config_before_touching_the_node() -> None:
     host = FakeHost()
     host.containers[_AWG.container]["files"][_CONF] = _PEERS + "HeaderProtectionKey = synthetic\n"

@@ -621,7 +621,13 @@ export interface VpnAdvanced {
 }
 
 export interface VpnExternal {
-  external: { proto: string; label: string; clients: { id: string; name: string }[] }[];
+  // revocable: AmneziaWG key read from the live peer list; the owner can revoke it from the panel.
+  // liveOnly: the key works on the live interface but is missing from the config file.
+  external: {
+    proto: string;
+    label: string;
+    clients: { id: string; name: string; revocable?: boolean; liveOnly?: boolean }[];
+  }[];
 }
 
 export interface SystemInfo {

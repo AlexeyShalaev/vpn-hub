@@ -350,6 +350,23 @@ async def server_vpn_external(
     return await svc.external_clients(ident.id, sid, vtype)
 
 
+class ExternalRevoke(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    proto: str = Field(min_length=1, max_length=32)
+    client_id: str = Field(alias="clientId", min_length=1, max_length=64)
+
+
+@router.post("/servers/{sid}/vpns/{vtype}/external/revoke")
+async def revoke_server_vpn_external(
+    sid: str,
+    vtype: str,
+    body: ExternalRevoke,
+    ident: Identity = Depends(require_user),
+    svc: ServerAccessService = Depends(service(ServerAccessService)),
+) -> dict:
+    return await svc.revoke_external(ident.id, sid, vtype, body.proto, body.client_id)
+
+
 @router.patch("/servers/{sid}/clients/{cid}")
 async def rename_server_client(
     sid: str,
