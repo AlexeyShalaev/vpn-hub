@@ -1,0 +1,33 @@
+{
+    "containers": [
+        {
+            "container": "amnezia-awg2",
+            "awg": {
+                "port": "55424",
+                "subnet_address": "10.8.1.0",
+                "subnet_cidr": "24",
+                "protocol_version": "2",
+                "Jc": "4",
+                "Jmin": "10",
+                "Jmax": "50",
+                "S1": "72",
+                "S2": "56",
+                "H1": "100000000-199999999",
+                "H2": "200000000-299999999",
+                "H3": "300000000-399999999",
+                "H4": "400000000-499999999",
+                "I1": "<r 2><b 0x858000010001000000000669636c6f756403636f6d0000010001c00c000100010000105a00044d583737>",
+                "I2": "",
+                "I3": "",
+                "I4": "",
+                "I5": "",
+                "S3": "32",
+                "S4": "16",
+                "last_config": "{\"config\":\"[Interface]\\nAddress = 10.8.1.1/32\\nDNS = 1.1.1.1, 1.0.0.1\\nPrivateKey = Zml4dHVyZS1jbGllbnQtcHJpdmF0ZTAwMDAwMDAwMDA=\\nJc = 4\\nJmin = 10\\nJmax = 50\\nS1 = 72\\nS2 = 56\\nS3 = 32\\nS4 = 16\\nH1 = 100000000-199999999\\nH2 = 200000000-299999999\\nH3 = 300000000-399999999\\nH4 = 400000000-499999999\\nI1 = <r 2><b 0x858000010001000000000669636c6f756403636f6d0000010001c00c000100010000105a00044d583737>\\nI2 = \\nI3 = \\nI4 = \\nI5 = \\n\\n[Peer]\\nPublicKey = Zml4dHVyZS1zZXJ2ZXItcHVibGljMDAwMDAwMDAwMDA=\\nPresharedKey = Zml4dHVyZS1wc2swMDAwMDAwMDAwMDAwMDAwMDAwMDA=\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = 192.0.2.10:55424\\nPersistentKeepalive = 25\\n\",\"hostName\":\"192.0.2.10\",\"port\":55424,\"client_ip\":\"10.8.1.1\",\"client_priv_key\":\"Zml4dHVyZS1jbGllbnQtcHJpdmF0ZTAwMDAwMDAwMDA=\",\"client_pub_key\":\"Zml4dHVyZS1wZWVyLW9uZTAwMDAwMDAwMDAwMDAwMDA=\",\"server_pub_key\":\"Zml4dHVyZS1zZXJ2ZXItcHVibGljMDAwMDAwMDAwMDA=\",\"psk_key\":\"Zml4dHVyZS1wc2swMDAwMDAwMDAwMDAwMDAwMDAwMDA=\",\"clientId\":\"Zml4dHVyZS1wZWVyLW9uZTAwMDAwMDAwMDAwMDAwMDA=\",\"allowed_ips\":[\"0.0.0.0/0\",\"::/0\"],\"persistent_keep_alive\":\"25\",\"mtu\":\"1376\",\"Jc\":\"4\",\"Jmin\":\"10\",\"Jmax\":\"50\",\"S1\":\"72\",\"S2\":\"56\",\"H1\":\"100000000-199999999\",\"H2\":\"200000000-299999999\",\"H3\":\"300000000-399999999\",\"H4\":\"400000000-499999999\",\"I1\":\"<r 2><b 0x858000010001000000000669636c6f756403636f6d0000010001c00c000100010000105a00044d583737>\",\"I2\":\"\",\"I3\":\"\",\"I4\":\"\",\"I5\":\"\",\"S3\":\"32\",\"S4\":\"16\",\"isObfuscationEnabled\":false}"
+            }
+        }
+    ],
+    "defaultContainer": "amnezia-awg2",
+    "description": "Fixture",
+    "hostName": "192.0.2.10"
+}

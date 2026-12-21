@@ -75,6 +75,9 @@ def _scenario(conn: Connection, schema: str) -> None:
     ]
     # No backfill: the upgrade itself records no observations and fakes no history.
     assert conn.execute(text("SELECT count(*) FROM server_observations")).scalar_one() == 0
+    # No invented AWG build record: protocols installed before the record stay unknown.
+    unknown = "SELECT count(*) FROM server_protocols WHERE build_id IS NULL AND build_image IS NULL"
+    assert conn.execute(text(unknown)).scalar_one() == before["server_protocols"]
 
     # Downgrade must not silently drop a protection the owner enabled.
     conn.execute(text("UPDATE servers SET protection_mode = 'isolated', protection_revision = 1 WHERE id = 's2'"))

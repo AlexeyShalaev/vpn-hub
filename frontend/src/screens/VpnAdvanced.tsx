@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { AwgCompatibilityBlock } from "../components/AwgCompatibility";
 import { Btn, Field, Icon, Modal, Spinner } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { useT } from "../lib/i18n";
@@ -364,25 +365,13 @@ export function VpnAdvancedModal({
                     {p.awgCompatibility && (
                       <details>
                         <summary style={{ cursor: "pointer" }}>{t("awg.compatibility")}</summary>
-                        <div className="stack" style={{ overflowWrap: "anywhere" }}>
-                          <span>
-                            {t("awg.profile")} ·{" "}
-                            {p.awgCompatibility.savedProfile === "unknown"
-                              ? t("awg.unknown")
-                              : p.awgCompatibility.savedProfile === "unsupported"
-                                ? t("awg.unsupported")
-                                : p.awgCompatibility.savedProfile}
-                          </span>
-                          <span>vpn:// · {p.awgCompatibility.exportFormat ?? t("awg.unknown")}</span>
-                          <span>
-                            {t("awg.server")} · {p.awgCompatibility.observedBinary ?? t("awg.unknown")}
-                          </span>
-                          <span>
-                            {t("awg.expected")} · {p.awgCompatibility.platform}
-                          </span>
-                          <code>{p.awgCompatibility.expectedBase}</code>
-                          <p>{t("awg.preview")}</p>
-                        </div>
+                        <AwgCompatibilityBlock
+                          serverId={serverId}
+                          vtype={vtype}
+                          proto={p.proto}
+                          info={p.awgCompatibility}
+                          installed={p.installed}
+                        />
                       </details>
                     )}
                     {Object.entries(p.keys).map(([k, v]) => (

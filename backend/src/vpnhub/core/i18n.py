@@ -83,6 +83,39 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "en": "Size limit cannot be negative",
     },
     "admin.user_not_found": {"ru": "Пользователь не найден", "en": "User not found"},
+    "awg.already_on_build": {
+        "ru": "Протокол уже работает на этой сборке AmneziaWG",
+        "en": "The protocol already runs this AmneziaWG build",
+    },
+    "awg.build_not_selected": {
+        "ru": "Сборка относится к протоколу, который не выбран для установки",
+        "en": "The build belongs to a protocol that is not selected for install",
+    },
+    "awg.cross_profile": {
+        "ru": "Смена профиля AmneziaWG доступна только как предпросмотр последствий",
+        "en": "Changing the AmneziaWG profile is available only as a consequences preview",
+    },
+    "awg.experimental_confirmation_required": {
+        "ru": "Сборка не проверена на стенде. Подтвердите экспериментальную сборку",
+        "en": "The build is not verified on a stand. Confirm the experimental build",
+    },
+    "awg.no_params": {
+        "ru": "Для протокола не сохранены параметры AmneziaWG — пересборка невозможна",
+        "en": "No AmneziaWG parameters are saved for the protocol, so it cannot be rebuilt",
+    },
+    "awg.unknown_build": {"ru": "Неизвестная сборка AmneziaWG", "en": "Unknown AmneziaWG build"},
+    "awg.unsupported_profile": {
+        "ru": "На узле обнаружен профиль 3.1, который Hub не поддерживает",
+        "en": "The node runs a 3.1 profile that Hub does not support",
+    },
+    "awg.update_confirm_required": {
+        "ru": "Сначала откройте предпросмотр и подтвердите пересборку",
+        "en": "Open the preview and confirm the rebuild first",
+    },
+    "awg.update_in_progress": {
+        "ru": "Протокол уже пересобирается или устанавливается",
+        "en": "The protocol is already being rebuilt or installed",
+    },
     "auth.account_blocked": {
         "ru": "Аккаунт заблокирован. Обратитесь к администратору.",
         "en": "Account is blocked. Please contact the administrator.",
@@ -302,6 +335,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     "server.invalid_host": {"ru": "Некорректный IP или хост сервера", "en": "Invalid server IP or hostname"},
     "server.location_required": {"ru": "Локация обязательна", "en": "Location is required"},
     "server.must_be_online": {"ru": "Сервер должен быть онлайн", "en": "Server must be online"},
+    "server.protocol_busy": {
+        "ru": "Протокол сейчас устанавливается или пересобирается. Повторите после завершения",
+        "en": "The protocol is being installed or rebuilt. Try again when it finishes",
+    },
     "server.new_ip_required": {"ru": "Укажите IP нового сервера", "en": "Specify the IP of the new server"},
     "server.no_current_obfuscation_params": {
         "ru": "Нет текущих параметров обфускации",

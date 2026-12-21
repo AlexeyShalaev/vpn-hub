@@ -15,6 +15,7 @@ from vpnhub.api.config import Settings
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
+from vpnhub.infra.provisioning import awg_profile
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning.awg_profile import compatibility
 from vpnhub.infra.provisioning.provisioners.base import read_clients_table
@@ -28,6 +29,14 @@ from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningServic
 # из material отдаём только публичное (приватные ключи/psk наружу не уходят).
 # short_id/site публичны сами по себе — они видны в vless://-ссылке; нужны UI для формы Reality.
 _PUBLIC_MATERIAL = ("server_public_key", "xray_public_key", "short_id", "site")
+
+
+def _params(sp: m.ServerProtocol) -> dict | None:
+    try:
+        params = json.loads(sp.params_json) if sp.params_json else None
+    except ValueError:
+        return None
+    return params if isinstance(params, dict) else None
 
 
 class ServerAccessService:
@@ -132,7 +141,15 @@ class ServerAccessService:
                         params = json.loads(p.params_json)
                     except Exception:
                         params = None
-                awg = compatibility(p.proto, params if isinstance(params, dict) else None, p.image_version)
+                awg = compatibility(
+                    p.proto,
+                    params if isinstance(params, dict) else None,
+                    p.image_version,
+                    build_id=p.build_id,
+                    build_image=p.build_image,
+                    observed_image=p.observed_image,
+                    new_fields_detected=p.error_code == "awg_unsupported",
+                )
                 if awg and awg["savedProfile"] == "unsupported":
                     params = None
                 keys: dict[str, str] = {}
@@ -187,6 +204,60 @@ class ServerAccessService:
                 )
 
             return {"vendor": vtype, "protocols": protocols, "clients": clients}
+
+    async def _awg_protocol(
+        self, tx: UowTransaction, owner_id: str, sid: str, proto: str
+    ) -> tuple[m.Server, m.ServerProtocol]:
+        s = await self._owned(tx, owner_id, sid)
+        sp = next((p for p in s.protocols if p.proto == proto), None)
+        if proto not in awg_profile.PROTO_PROFILE or sp is None or not sp.installed:
+            raise BadRequest(key="server.protocol_not_installed")
+        return s, sp
+
+    async def awg_update_preview(self, owner_id: str, sid: str, proto: str, build_id: str | None) -> dict:
+        """Same-profile build update: what changes before the owner confirms (read-only, no SSH)."""
+        async with self.uow.query() as tx:
+            _, sp = await self._awg_protocol(tx, owner_id, sid, proto)
+            return awg_profile.update_preview(
+                proto,
+                _params(sp),
+                build_id=sp.build_id,
+                build_image=sp.build_image,
+                observed_image=sp.observed_image,
+                new_fields_detected=sp.error_code == "awg_unsupported",
+                target_id=build_id,
+                peers=await used_clients(tx.session, sp),
+            )
+
+    async def awg_migration_preview(self, owner_id: str, sid: str, proto: str) -> dict:
+        """Cross-profile change preview (Legacy → 2.0, 2.0 → 3.1). Hub does not perform the migration."""
+        async with self.uow.query() as tx:
+            s, sp = await self._awg_protocol(tx, owner_id, sid, proto)
+            label = pc.spec_by_id(proto).label
+            rows = (
+                await tx.session.execute(
+                    select(m.Device.user_id)
+                    .join(m.DeviceConfig, m.DeviceConfig.device_id == m.Device.id)
+                    .where(
+                        m.DeviceConfig.server_id == sid,
+                        m.DeviceConfig.proto == label,
+                        m.DeviceConfig.status.in_(("active", "suspended", "paused")),
+                    )
+                )
+            ).all()
+            installed = {p.proto for p in s.protocols if p.installed}
+            preview = awg_profile.migration_preview(
+                proto,
+                _params(sp),
+                new_fields_detected=sp.error_code == "awg_unsupported",
+                configs=len(rows),
+                users=len({uid for (uid,) in rows}),
+                external_clients=sp.external_clients or 0,
+                installed=installed,
+            )
+            if preview is None:
+                raise BadRequest(key="server.protocol_not_installed")
+            return preview
 
     async def external_clients(self, owner_id: str, sid: str, vtype: str) -> dict:
         """Живое чтение внешних клиентов (заведённых мимо панели) по SSH: живой список минус наши id.
@@ -270,6 +341,7 @@ class ServerAccessService:
                 raise NotFound(key="serverAccess.config_not_found")
             vpn_type, proto, client_id, cfg_id = cfg.vpn_type, cfg.proto, cfg.client_id, cfg.id
             device_id, client_name = cfg.device_id, cfg.client_name
+            await ProvisioningService.require_not_busy(tx, sid, [proto or ""])
 
         if (
             vpn_type in PROVISIONED_VENDORS
@@ -335,6 +407,7 @@ class ServerAccessService:
                 clients[cfg.id] = cfg.client_id
             if len(set(clients.values())) != len(clients):
                 raise BadRequest(key="serverAccess.pause_not_supported")
+            await ProvisioningService.require_not_busy(tx, sid, [cfg.proto or "" for cfg in configs])
         done = await (prov.suspend_configs(refs) if pause else prov.resume_configs(refs))
         new_status = "paused" if pause else "active"
         applied = []

@@ -209,7 +209,18 @@ class ConfigService:
             if not device or device.user_id != user_id:
                 raise NotFound(key="config.device_not_found")
             # только установленные протоколы вендора (в каталожном порядке) — их отдаём и из них выбираем
-            installed_ids = {p.proto for p in s.protocols if p.vendor == vpn_type and p.installed}
+            # (конфиг AWG 3.1 на узле — sync пометил awg_unsupported — не выдаём: параметры Hub к нему не подходят;
+            # пересобираемый протокол тоже: восстановление состояния после замены контейнера потеряло бы клиента)
+            if requested is not None:
+                await ProvisioningService.require_not_busy(tx, server_id, [requested.label])
+            installed_ids = {
+                p.proto
+                for p in s.protocols
+                if p.vendor == vpn_type
+                and p.installed
+                and p.error_code != "awg_unsupported"
+                and p.state != "installing"
+            }
             installed_labels = [
                 lbl for lbl in PROTOS.get(vpn_type, []) if (x := pc.spec_by_label(lbl)) and x.id in installed_ids
             ]
@@ -386,6 +397,8 @@ class ConfigService:
             for sp in s.protocols:
                 if sp.vendor != pc.VENDOR_AMNEZIA or not sp.installed or sp.proto not in _BUNDLABLE_AMNEZIA:
                     continue
+                if sp.error_code == "awg_unsupported" or sp.state == "installing":
+                    continue
                 spec = pc.spec_by_id(sp.proto)
                 existing = self._find_config(device, server_id, spec)
                 client = self._client_from_config(existing) if existing else None
@@ -476,6 +489,7 @@ class ConfigService:
             if target is None:
                 return {"ok": True}
             await require_changes(tx, [server_id])
+            await ProvisioningService.require_not_busy(tx, server_id, [proto or ""])
             cfg_id, client_id = target.id, target.client_id or ""
 
         if (

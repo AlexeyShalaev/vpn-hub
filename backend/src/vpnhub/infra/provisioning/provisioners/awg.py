@@ -6,22 +6,41 @@
 
 from __future__ import annotations
 
+import contextlib
+import posixpath
 import re
 
+from vpnhub.infra.provisioning import awg_builds, errors, ipalloc, keys, script_runner, templates, vpn_uri
 from vpnhub.infra.provisioning import constants as c
-from vpnhub.infra.provisioning import errors, ipalloc, keys, script_runner, templates, vpn_uri
+from vpnhub.infra.provisioning.awg_builds import AwgBuild
 from vpnhub.infra.provisioning.awg_params import AwgParams, rewrite_interface_params
 from vpnhub.infra.provisioning.awg_params import generate as gen_params
 from vpnhub.infra.provisioning.provisioners import base
 from vpnhub.infra.provisioning.provisioners.base import ClientMaterial, ConfigArtifact, ServerMaterial
-from vpnhub.infra.provisioning.ssh import SshClient
+from vpnhub.infra.provisioning.ssh import SshClient, SshError
+
+_PEER_KEY_RE = re.compile(r"PublicKey\s*=\s*(\S+)")
+_MACHINE_RE = re.compile(r"[A-Za-z0-9_.-]{1,32}")
+
+
+def _peer_keys(conf: str) -> set[str]:
+    return {m.group(1) for m in _PEER_KEY_RE.finditer(conf)}
 
 
 class AwgProvisioner:
-    def __init__(self, spec: c.ProtoSpec, params: AwgParams | None = None, material: ServerMaterial | None = None):
+    def __init__(
+        self,
+        spec: c.ProtoSpec,
+        params: AwgParams | None = None,
+        material: ServerMaterial | None = None,
+        build: AwgBuild | None = None,
+    ):
         self.spec = spec
         self._params = params
         self._material = material
+        self.build = build or awg_builds.default(spec.id)
+        if self.build.proto != spec.id:
+            raise ValueError(f"AwgProvisioner: build {self.build.id} is not for {spec.id}")
 
     # ---- доступ к состоянию ----
 
@@ -43,7 +62,7 @@ class AwgProvisioner:
 
     # ---- переменные скриптов ----
 
-    def install_vars(self, server_ip: str, port: str) -> dict[str, str]:
+    def install_vars(self, server_ip: str, port: str, platform: str = "") -> dict[str, str]:
         variables = {
             "$REMOTE_HOST": server_ip,
             "$CONTAINER_NAME": self.spec.container,
@@ -52,19 +71,99 @@ class AwgProvisioner:
             "$PRIMARY_SERVER_DNS": c.SERVER_PRIMARY_DNS,
             "$SECONDARY_SERVER_DNS": c.SERVER_SECONDARY_DNS,
             "$AWG_SERVER_PORT": port or self.spec.default_port,
+            # Dockerfile FROM/LABEL come from the build manifest (awg_builds)
+            "$AWG_BASE_IMAGE": self.build.image,
+            "$AWG_BASE_NAME": f"{self.build.repo}:{self.build.tag}",
+            "$AWG_BASE_DIGEST": self.build.index_digest,
+            "$AWG_BUILD_ID": self.build.id,
+            "$DOCKER_PLATFORM_FLAG": f"--platform {platform}" if platform else "",
         }
         variables.update(self.params.script_vars())
         return variables
 
     # ---- install ----
 
+    async def preflight(self, ssh: SshClient) -> str:
+        """Host architecture → Docker platform of the build; fail before any pull if there is none."""
+        try:
+            machine = (await ssh.run("uname -m")).stdout.strip()
+        except SshError as e:
+            raise errors.make("ssh", str(e)) from e
+        platform = awg_builds.platform_for(machine)
+        if platform is None or platform not in self.build.platform_names:
+            shown = machine if _MACHINE_RE.fullmatch(machine) else "?"
+            raise errors.make(
+                "awg_arch_unsupported", f"{shown}; {self.build.tag}: {', '.join(self.build.platform_names)}"
+            )
+        return platform
+
     async def install(self, ssh: SshClient, server_ip: str, port: str) -> ServerMaterial:
-        variables = self.install_vars(server_ip, port)
+        platform = await self.preflight(ssh)
+        variables = self.install_vars(server_ip, port, platform)
         await script_runner.setup_container(ssh, self.spec, variables)
         server_pub = await ssh.read_container_text(self.spec.container, self.spec.server_pubkey_path)
         psk = await ssh.read_container_text(self.spec.container, self.spec.server_psk_path)
         self._material = ServerMaterial(server_public_key=server_pub, psk=psk)
         return self._material
+
+    async def rebuild(self, ssh: SshClient, server_ip: str, port: str) -> None:
+        """Rebuild the container from self.build keeping keys, peers and obfuscation params.
+
+        Order: checks → build the new image (the old container keeps serving) → copy the state
+        directory (server keys, awg0.conf with peers, clientsTable) to the host and read the peer set
+        right before the swap → replace the container and copy the state back → compare peers and
+        the server key. The host copy is deleted only after that check passes. Client operations on
+        the protocol are refused while it is being rebuilt (state "installing"), so the copy taken
+        right before the swap is current. Every failure is a RebuildError with an honest `intact`.
+        """
+        container, conf_path = self.spec.container, self.spec.server_config_path
+        state_dir = posixpath.dirname(conf_path)
+        backup = f"/opt/amnezia/{container}-hub-restore"
+        fail = script_runner.RebuildError
+        try:
+            platform = await self.preflight(ssh)
+            conf = await ssh.read_container_text(container, conf_path)
+            AwgParams.from_server_conf(conf, self.spec.is_awg2)  # refuses 3.1 fields before anything changes
+            variables = self.install_vars(server_ip, port, platform)
+        except Exception as e:
+            raise script_runner.rebuild_error(e, intact=True) from e
+        if "[Interface]" not in conf:
+            raise fail(errors.make("awg_backup_failed", "server config is not readable"), intact=True)
+        old_image = await script_runner.build_replacement(ssh, self.spec, variables, backup)
+        await script_runner.backup_state(ssh, container, state_dir, backup)
+        try:
+            peers = _peer_keys(await ssh.read_container_text(container, conf_path))
+        except Exception as e:
+            raise script_runner.rebuild_error(e, intact=True) from e
+        await script_runner.swap_container(ssh, self.spec, variables, state_dir, backup, old_image)
+        try:
+            restored = await ssh.read_container_text(container, conf_path)
+            server_pub = await ssh.read_container_text(container, self.spec.server_pubkey_path)
+        except Exception as e:
+            raise script_runner.rebuild_error(e, intact=False) from e
+        same_peers = "[Interface]" in restored and _peer_keys(restored) == peers
+        if not same_peers or server_pub != self.material.server_public_key:
+            raise fail(errors.make("awg_restore_mismatch", backup), intact=False)
+        # the rebuild is verified; a copy left behind only blocks the next rebuild with a clear message
+        with contextlib.suppress(SshError):
+            await script_runner.drop_backup(ssh, backup)
+
+    async def observe(self, ssh: SshClient) -> tuple[str | None, bool | None]:
+        """(base image `repo@sha256:…` or None, 3.1 fields in the live config). Read-only.
+
+        The second value is None when the config could not be read (an empty read is a failed
+        `docker exec`, not a config without 3.1 fields).
+        """
+        res = await ssh.run(awg_builds.observe_command(self.spec.container, self.spec.id))
+        image = awg_builds.parse_observation(res.stdout)
+        conf = await ssh.read_container_text(self.spec.container, self.spec.server_config_path)
+        if "[Interface]" not in conf:
+            return image, None
+        try:
+            AwgParams.from_server_conf(conf, self.spec.is_awg2)
+        except errors.ProvisioningError as e:
+            return image, True if e.code == "awg_unsupported" else None
+        return image, False
 
     # ---- clients ----
 
@@ -154,7 +253,7 @@ class AwgProvisioner:
         conf = await ssh.read_container_text(self.spec.container, self.spec.server_config_path)
         if "[Interface]" not in conf:
             raise errors.make("internal", f"{self.spec.id}: не удалось прочитать server config (awg0.conf)")
-        return {m.group(1) for m in re.finditer(r"PublicKey\s*=\s*(\S+)", conf)}
+        return _peer_keys(conf)
 
     async def adopt(self, ssh: SshClient) -> tuple[ServerMaterial, AwgParams]:
         """Считать материал и параметры уже установленного (в т.ч. внешним клиентом) контейнера."""

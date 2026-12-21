@@ -1,0 +1,30 @@
+{
+    "containers": [
+        {
+            "container": "amnezia-awg",
+            "awg": {
+                "port": "55425",
+                "subnet_address": "10.8.1.0",
+                "subnet_cidr": "24",
+                "Jc": "4",
+                "Jmin": "10",
+                "Jmax": "50",
+                "S1": "72",
+                "S2": "56",
+                "H1": "1029384756",
+                "H2": "1122334455",
+                "H3": "2033445566",
+                "H4": "3044556677",
+                "I1": "",
+                "I2": "",
+                "I3": "",
+                "I4": "",
+                "I5": "",
+                "last_config": "{\"config\":\"[Interface]\\nAddress = 10.8.1.1/32\\nDNS = 1.1.1.1, 1.0.0.1\\nPrivateKey = Zml4dHVyZS1jbGllbnQtcHJpdmF0ZTAwMDAwMDAwMDA=\\nJc = 4\\nJmin = 10\\nJmax = 50\\nS1 = 72\\nS2 = 56\\nH1 = 1029384756\\nH2 = 1122334455\\nH3 = 2033445566\\nH4 = 3044556677\\nI1 = \\nI2 = \\nI3 = \\nI4 = \\nI5 = \\n\\n[Peer]\\nPublicKey = Zml4dHVyZS1zZXJ2ZXItcHVibGljMDAwMDAwMDAwMDA=\\nPresharedKey = Zml4dHVyZS1wc2swMDAwMDAwMDAwMDAwMDAwMDAwMDA=\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = 192.0.2.10:55425\\nPersistentKeepalive = 25\\n\",\"hostName\":\"192.0.2.10\",\"port\":55425,\"client_ip\":\"10.8.1.1\",\"client_priv_key\":\"Zml4dHVyZS1jbGllbnQtcHJpdmF0ZTAwMDAwMDAwMDA=\",\"client_pub_key\":\"Zml4dHVyZS1wZWVyLW9uZTAwMDAwMDAwMDAwMDAwMDA=\",\"server_pub_key\":\"Zml4dHVyZS1zZXJ2ZXItcHVibGljMDAwMDAwMDAwMDA=\",\"psk_key\":\"Zml4dHVyZS1wc2swMDAwMDAwMDAwMDAwMDAwMDAwMDA=\",\"clientId\":\"Zml4dHVyZS1wZWVyLW9uZTAwMDAwMDAwMDAwMDAwMDA=\",\"allowed_ips\":[\"0.0.0.0/0\",\"::/0\"],\"persistent_keep_alive\":\"25\",\"mtu\":\"1376\",\"Jc\":\"4\",\"Jmin\":\"10\",\"Jmax\":\"50\",\"S1\":\"72\",\"S2\":\"56\",\"H1\":\"1029384756\",\"H2\":\"1122334455\",\"H3\":\"2033445566\",\"H4\":\"3044556677\",\"I1\":\"\",\"I2\":\"\",\"I3\":\"\",\"I4\":\"\",\"I5\":\"\",\"isObfuscationEnabled\":false}"
+            }
+        }
+    ],
+    "defaultContainer": "amnezia-awg",
+    "description": "Fixture",
+    "hostName": "192.0.2.10"
+}

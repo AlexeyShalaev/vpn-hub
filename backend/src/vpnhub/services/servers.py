@@ -28,7 +28,7 @@ from vpnhub.infra import metrics
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_SERVER, EventBus, get_event_bus
 from vpnhub.infra.probe import ProbeResult, probe_tcp
-from vpnhub.infra.provisioning import awg_params, component_versions, reality, remediation
+from vpnhub.infra.provisioning import awg_builds, awg_params, awg_profile, component_versions, reality, remediation
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning.awg_params import AwgParams
 from vpnhub.infra.provisioning.errors import ProvisioningError
@@ -47,6 +47,18 @@ from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningServic
 log = structlog.get_logger(__name__)
 
 VPN_TYPES = ("amnezia", "openvpn", "outline", "hysteria2")
+
+
+def _awg_build_choice(build_id: str, planned: tuple[str, ...], experimental: bool) -> dict[str, str]:
+    """Owner's AmneziaWG build for a new install → {proto: build id}. Unverified builds need explicit opt-in."""
+    build = awg_builds.get(build_id)
+    if build is None:
+        raise BadRequest(key="awg.unknown_build")
+    if build.proto not in planned:
+        raise BadRequest(key="awg.build_not_selected")
+    if build.status == "unverified" and not experimental:
+        raise BadRequest(key="awg.experimental_confirmation_required")
+    return {build.proto: build.id}
 
 
 def _parse_port(raw: str | None, default: int = 22) -> int:
@@ -749,11 +761,23 @@ class ServerService:
             log.warning("server_metrics_update_failed", exc_info=True)
 
     async def vpn_op(
-        self, owner_id: str, sid: str, vtype: str, op: str, protos: builtins.list[str] | None = None
+        self,
+        owner_id: str,
+        sid: str,
+        vtype: str,
+        op: str,
+        protos: builtins.list[str] | None = None,
+        *,
+        awg_build: str | None = None,
+        experimental: bool = False,
     ) -> dict:
         async with chain_operation(sid):
             if vtype not in VPN_TYPES:
                 raise BadRequest(key="server.unknown_vpn_type")
+            builds: dict[str, str] | None = None
+            if awg_build and op == "install":
+                planned = ProvisioningService.resolve_proto_ids(vtype, protos) if vtype == pc.VENDOR_AMNEZIA else ()
+                builds = _awg_build_choice(awg_build, planned, experimental)
             if op in ("fix", "install", "remove") and vtype == pc.VENDOR_AMNEZIA:
                 planned = ProvisioningService.resolve_proto_ids(vtype, protos if op == "install" else None)
                 if any(pc.spec_by_id(pid).kind == "xray" for pid in planned):
@@ -765,7 +789,7 @@ class ServerService:
             if op not in ("install", "remove", "start", "stop"):
                 raise BadRequest(key="server.unknown_operation")
             # все вендоры (amnezia/openvpn/outline/hysteria2) — реальный provisioning
-            return await self._provisioned_op(owner_id, sid, vtype, op, protos)
+            return await self._provisioned_op(owner_id, sid, vtype, op, protos, builds)
 
     async def apply_fix(self, owner_id: str, sid: str, vtype: str) -> dict:
         """Автофикс ошибки установки вендора: устранить причину по SSH и переустановить.
@@ -800,7 +824,13 @@ class ServerService:
         return result
 
     async def _provisioned_op(
-        self, owner_id: str, sid: str, vendor: str, op: str, protos: builtins.list[str] | None = None
+        self,
+        owner_id: str,
+        sid: str,
+        vendor: str,
+        op: str,
+        protos: builtins.list[str] | None = None,
+        builds: dict[str, str] | None = None,
     ) -> dict:
         """Реальный provisioning вендора: install(фон, выбранные протоколы)/remove/start/stop."""
         prov = ProvisioningService(self.uow, self.settings)
@@ -820,7 +850,8 @@ class ServerService:
                 await tx.session.flush()
                 await tx.session.refresh(s)
                 result = server_to_dict(s, self._secret(s))
-            prov.schedule_install(sid, vendor, proto_ids, revision=s.protection_revision)  # долгая установка — в фоне
+            # долгая установка — в фоне
+            prov.schedule_install(sid, vendor, proto_ids, revision=s.protection_revision, builds=builds)
             return result
 
         if op == "remove":
@@ -882,20 +913,42 @@ class ServerService:
             await tx.session.refresh(s)
             return server_to_dict(s, self._secret(s))
 
-    async def protocol_op(self, owner_id: str, sid: str, proto_id: str, op: str) -> dict:
+    async def protocol_op(
+        self, owner_id: str, sid: str, proto_id: str, op: str, body: dict[str, Any] | None = None
+    ) -> dict:
         """Операция над ОДНИМ протоколом: remove (снос+отзыв) / start / stop (свитчер контейнера)."""
         if proto_id not in pc.PROTOCOLS:
             raise BadRequest(key="server.unknown_protocol")
         if op == "remove":
             return await self.remove_protocol(owner_id, sid, proto_id)
         if op == "update":
-            return await self.update_protocol(owner_id, sid, proto_id)
+            body = body or {}
+            return await self.update_protocol(
+                owner_id,
+                sid,
+                proto_id,
+                awg_build=body.get("awgBuild") if isinstance(body.get("awgBuild"), str) else None,
+                confirmed=body.get("confirmed") is True,
+                experimental=body.get("experimental") is True,
+            )
         if op not in ("start", "stop"):
             raise BadRequest(key="server.unknown_operation")
         return await self._lifecycle_protocol(owner_id, sid, proto_id, op)
 
-    async def update_protocol(self, owner_id: str, sid: str, proto_id: str) -> dict:
+    async def update_protocol(
+        self,
+        owner_id: str,
+        sid: str,
+        proto_id: str,
+        *,
+        awg_build: str | None = None,
+        confirmed: bool = False,
+        experimental: bool = False,
+    ) -> dict:
         """Обновить серверный компонент протокола до эталонной версии релиза панели.
+
+        AmneziaWG: пересборка на другую сборку того же профиля из манифеста (awg_builds) после
+        предпросмотра и явного подтверждения; ключи, пиры и параметры сохраняются (см. _update_awg).
 
         Идемпотентная пересборка контейнера: install гоняет `docker build --no-cache --pull`,
         то есть тянет свежий образ/бинарник и пересоздаёт контейнер. Разрешаем только когда
@@ -909,6 +962,8 @@ class ServerService:
         if proto_id not in pc.PROTOCOLS:
             raise BadRequest(key="server.unknown_protocol")
         spec = pc.spec_by_id(proto_id)
+        if spec.kind == "wireguard":
+            return await self._update_awg(owner_id, sid, proto_id, awg_build, confirmed, experimental)
         prov = ProvisioningService(self.uow, self.settings)
         async with chain_operation(sid), self.uow.transaction() as tx:
             s = await self._owned_live(tx, owner_id, sid)
@@ -930,6 +985,45 @@ class ServerService:
         prov.schedule_install(
             sid, spec.vendor, (proto_id,), revision=s.protection_revision
         )  # rebuild --no-cache --pull → фон
+        return result
+
+    async def _update_awg(
+        self, owner_id: str, sid: str, proto_id: str, build_id: str | None, confirmed: bool, experimental: bool
+    ) -> dict:
+        """Same-profile AmneziaWG build update. Same lock, protection and online checks as other updates."""
+        prov = ProvisioningService(self.uow, self.settings)
+        async with chain_operation(sid), self.uow.transaction() as tx:
+            s = await self._owned_live(tx, owner_id, sid)
+            if s.status != "online":
+                raise BadRequest(key="server.must_be_online")
+            sp = next((p for p in s.protocols if p.proto == proto_id), None)
+            if not sp or not sp.installed or not sp.running:
+                raise BadRequest(key="server.protocol_not_installed_or_stopped")
+            if sp.state == "installing":
+                raise BadRequest(key="awg.update_in_progress")
+            preview = awg_profile.update_preview(
+                proto_id,
+                json.loads(sp.params_json) if sp.params_json else None,
+                build_id=sp.build_id,
+                build_image=sp.build_image,
+                observed_image=sp.observed_image,
+                new_fields_detected=sp.error_code == "awg_unsupported",
+                target_id=build_id,
+                peers=0,
+            )
+            if preview["blocked"]:
+                raise BadRequest(key=preview["blocked"])
+            if not confirmed:
+                raise BadRequest(key="awg.update_confirm_required")
+            if preview["requiresExperimental"] and not experimental:
+                raise BadRequest(key="awg.experimental_confirmation_required")
+            sp.state, sp.error, sp.error_code = "installing", None, None
+            # the rebuild replaces the container: every connection to this protocol restarts
+            self._note(tx, owner_id, sid, time.time(), "rebuild", proto_id)
+            await tx.session.flush()
+            await tx.session.refresh(s)
+            result = server_to_dict(s, self._secret(s))
+        prov.schedule_rebuild(sid, proto_id, str(build_id), revision=s.protection_revision)
         return result
 
     async def _lifecycle_protocol(self, owner_id: str, sid: str, proto_id: str, op: str) -> dict:
@@ -996,6 +1090,8 @@ class ServerService:
             sp = next((p for p in s.protocols if p.proto == proto_id), None)
             if not sp or not sp.installed or not sp.running:
                 raise BadRequest(key="server.protocol_not_installed_or_stopped")
+            if sp.state == "installing":  # a rebuild restores the old config over this change
+                raise BadRequest(key="server.protocol_busy")
 
             current = AwgParams.from_dict(json.loads(sp.params_json)) if sp.params_json else None
             if current is None:

@@ -361,3 +361,54 @@ async def test__generate__single_bundlable_vs_bundle__containers_count(uow, sett
     both = await svc._generate_provisioned("amnezia", owner.id, server.id, dev.id, None, "ios", peek=False, bundle=True)
     assert both["uri"].startswith("vpn://")
     assert len(vpn_uri.decode_vpn_url(both["uri"])["containers"]) == 2
+
+
+async def test__generate__awg_marked_3_1__is_not_offered_or_bundled(uow, settings, session_maker):
+    """Sync marked the AWG container as 3.1 (awg_unsupported): Hub's 2.0 params do not fit it, so no config."""
+    awg_material = encrypt_secret(
+        settings.secret_key, json.dumps(ServerMaterial(server_public_key="SPUB", psk="PSK").as_dict())
+    )
+    xray_material = encrypt_secret(
+        settings.secret_key,
+        json.dumps(ServerMaterial(xray_public_key="XPBK", short_id="0123456789abcdef", site="www.bing.com").as_dict()),
+    )
+    async with seed(session_maker) as s:
+        owner = await make_user(s)
+        server = await make_server(s, owner_id=owner.id, status="online")
+        awg = await make_server_protocol(
+            s,
+            server_id=server.id,
+            proto="awg",
+            vendor="amnezia",
+            container="amnezia-awg2",
+            state="error",
+            installed=True,
+            running=True,
+            material_encrypted=awg_material,
+            params_json=json.dumps(gen_awg_params(is_awg2=True).as_dict()),
+        )
+        awg.error_code = "awg_unsupported"
+        await make_server_protocol(
+            s,
+            server_id=server.id,
+            proto="xray",
+            vendor="amnezia",
+            container="amnezia-xray",
+            state="installed",
+            installed=True,
+            running=True,
+            material_encrypted=xray_material,
+        )
+        dev = await make_device(s, user_id=owner.id)
+        await make_device_config(
+            s, device_id=dev.id, server_id=server.id, vpn_type="amnezia", proto="AmneziaWG", client_id="WGPUB"
+        )
+        await make_device_config(
+            s, device_id=dev.id, server_id=server.id, vpn_type="amnezia", proto="Xray", client_id="xray-uuid-1"
+        )
+    svc = ConfigService(uow, settings)
+
+    res = await svc._generate_provisioned("amnezia", owner.id, server.id, dev.id, "AmneziaWG", "ios", peek=True)
+    assert "AmneziaWG" not in res["protos"] and "AmneziaWG" not in res["bundle"]
+    doc = vpn_uri.decode_vpn_url(await svc._build_amnezia_bundle(owner.id, server.id, dev.id) or "")
+    assert [c["container"] for c in doc["containers"]] == ["amnezia-xray"]

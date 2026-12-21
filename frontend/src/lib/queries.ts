@@ -5,6 +5,9 @@ import type {
   AdminUser,
   AuditEvent,
   AvailableServer,
+  AwgBuild,
+  AwgMigrationPreview,
+  AwgUpdatePreview,
   ChainLink,
   ConfigResult,
   CostReport,
@@ -115,8 +118,26 @@ export const migrateServer = (
   );
 export const syncServer = (id: string) => http.post<Server & { syncSucceeded?: boolean }>(`/servers/${id}/sync`);
 // install: protos — выбранные протоколы вендора (id); пусто → все. Для start/stop/remove тело игнорируется.
-export const vpnOp = (id: string, type: string, op: string, protos?: string[]) =>
-  http.post<Server>(`/servers/${id}/vpns/${type}/${op}`, protos?.length ? { protos } : undefined);
+// awg: сборка AmneziaWG для новой установки (нет → по умолчанию); experimental — согласие на непроверенную.
+export const vpnOp = (
+  id: string,
+  type: string,
+  op: string,
+  protos?: string[],
+  awg?: { awgBuild: string; experimental: boolean },
+) =>
+  http.post<Server>(
+    `/servers/${id}/vpns/${type}/${op}`,
+    protos?.length || awg ? { ...(protos?.length ? { protos } : {}), ...awg } : undefined,
+  );
+export const awgBuilds = () => http.get<AwgBuild[]>("/awg/builds");
+export const awgUpdatePreview = (id: string, proto: string, build: string) =>
+  http.get<AwgUpdatePreview>(`/servers/${id}/protocols/${proto}/awg-update?build=${encodeURIComponent(build)}`);
+export const awgMigrationPreview = (id: string, proto: string) =>
+  http.get<AwgMigrationPreview>(`/servers/${id}/protocols/${proto}/awg-migration`);
+// пересборка AmneziaWG на другую сборку того же профиля (после предпросмотра и явного подтверждения)
+export const updateAwgBuild = (id: string, proto: string, awgBuild: string, experimental: boolean) =>
+  http.post<Server>(`/servers/${id}/protocols/${proto}/update`, { awgBuild, confirmed: true, experimental });
 // автофикс ошибки установки: устранить причину по SSH и переустановить (роутится через {op}=fix)
 export const vpnFix = (id: string, type: string) => http.post<Server>(`/servers/${id}/vpns/${type}/fix`);
 // операция над одним протоколом: op ∈ {start, stop, remove}

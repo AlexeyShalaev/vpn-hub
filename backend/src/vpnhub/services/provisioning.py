@@ -20,11 +20,11 @@ import structlog
 from sqlalchemy import select
 
 from vpnhub.api.config import Settings
-from vpnhub.core.errors import DomainError
+from vpnhub.core.errors import BadRequest, DomainError
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_SERVER, EventBus, get_event_bus
+from vpnhub.infra.provisioning import awg_builds, errors, templates
 from vpnhub.infra.provisioning import constants as pc
-from vpnhub.infra.provisioning import errors, templates
 from vpnhub.infra.provisioning.awg_params import AwgParams
 from vpnhub.infra.provisioning.provisioners import ClientMaterial, ConfigArtifact, ServerMaterial
 from vpnhub.infra.provisioning.provisioners.awg import AwgProvisioner
@@ -33,11 +33,12 @@ from vpnhub.infra.provisioning.provisioners.openvpn import OpenVpnProvisioner
 from vpnhub.infra.provisioning.provisioners.outline import OutlineProvisioner
 from vpnhub.infra.provisioning.provisioners.xray import XrayProvisioner
 from vpnhub.infra.provisioning.remediation import FIXES
-from vpnhub.infra.provisioning.script_runner import already_installed_containers, remove_container
+from vpnhub.infra.provisioning.script_runner import RebuildError, already_installed_containers, remove_container
 from vpnhub.infra.provisioning.ssh import ServerCreds, SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services import history
 from vpnhub.services.protection import guarded_creds
 from vpnhub.services.sync_logic import dump_pending, parse_pending
 
@@ -163,6 +164,27 @@ class ProvisioningService:
         return sp
 
     @staticmethod
+    async def require_not_busy(tx: UowTransaction, server_id: str, proto_labels: Iterable[str]) -> None:
+        """Refuse client operations on a protocol that is being installed or rebuilt.
+
+        A rebuild copies the container state back after the swap, so a peer added, revoked, paused or
+        resumed meanwhile would be silently undone. Callers that must not lose a revoke use the
+        pending-revoke ledger instead (revoke_on_servers leaves such clients unconfirmed).
+        """
+        ids = {spec.id for label in proto_labels if (spec := pc.spec_by_label(label or ""))}
+        if not ids:
+            return
+        busy = await tx.session.scalar(
+            select(m.ServerProtocol.id).where(
+                m.ServerProtocol.server_id == server_id,
+                m.ServerProtocol.proto.in_(ids),
+                m.ServerProtocol.state == "installing",
+            )
+        )
+        if busy is not None:
+            raise BadRequest(key="server.protocol_busy")
+
+    @staticmethod
     async def _refresh_vendor_flags(tx: UowTransaction, server_id: str, vendor: str) -> None:
         """Свести ServerVpn(vendor).installed/running из per-protocol состояния (any)."""
         server = await tx.servers.get(server_id)
@@ -194,12 +216,29 @@ class ProvisioningService:
             sp.state, sp.error, sp.error_code, sp.installed, sp.running = "installing", None, None, False, False
 
     def schedule_install(
-        self, server_id: str, vendor: str, proto_ids: tuple[str, ...] | list[str] | None = None, *, revision: int
+        self,
+        server_id: str,
+        vendor: str,
+        proto_ids: tuple[str, ...] | list[str] | None = None,
+        *,
+        revision: int,
+        builds: dict[str, str] | None = None,
     ) -> None:
-        _spawn(self._install_vendor(server_id, vendor, tuple(proto_ids) if proto_ids else None, revision=revision))
+        """builds: proto_id → AmneziaWG manifest build id (validated by the caller); missing → default."""
+        _spawn(
+            self._install_vendor(
+                server_id, vendor, tuple(proto_ids) if proto_ids else None, revision=revision, builds=builds
+            )
+        )
 
     async def _install_vendor(
-        self, server_id: str, vendor: str, proto_ids: tuple[str, ...] | None = None, *, revision: int
+        self,
+        server_id: str,
+        vendor: str,
+        proto_ids: tuple[str, ...] | None = None,
+        *,
+        revision: int,
+        builds: dict[str, str] | None = None,
     ) -> None:
         async with self.uow.query() as tx:
             server = await tx.servers.get(server_id)
@@ -209,18 +248,29 @@ class ProvisioningService:
             server_ip, server_name = server.ip, server.name
 
         for proto_id in self.resolve_proto_ids(vendor, proto_ids):
-            await self._install_one(server_id, proto_id, creds, server_ip, server_name)
+            build = awg_builds.get((builds or {}).get(proto_id))
+            await self._install_one(server_id, proto_id, creds, server_ip, server_name, build=build)
 
         async with self.uow.transaction() as tx:
             await self._refresh_vendor_flags(tx, server_id, vendor)
 
-    async def _install_one(self, server_id: str, proto_id: str, creds: ServerCreds, server_ip: str, name: str) -> None:
+    async def _install_one(
+        self,
+        server_id: str,
+        proto_id: str,
+        creds: ServerCreds,
+        server_ip: str,
+        name: str,
+        *,
+        build: awg_builds.AwgBuild | None = None,
+    ) -> None:
         spec = pc.spec_by_id(proto_id)
         params = AwgProvisioner.new_params(spec.is_awg2) if spec.kind == "wireguard" else None
+        awg = AwgProvisioner(spec, params=params, build=build) if spec.kind == "wireguard" else None
         try:
             async with SshClient(creds) as ssh:
-                if spec.kind == "wireguard":
-                    material = await AwgProvisioner(spec, params=params).install(ssh, server_ip, spec.default_port)
+                if awg is not None:
+                    material = await awg.install(ssh, server_ip, spec.default_port)
                 elif spec.kind == "openvpn":
                     material = await OpenVpnProvisioner(spec).install(ssh, server_ip, spec.default_port)
                 elif spec.kind == "outline":
@@ -246,6 +296,8 @@ class ProvisioningService:
                 sp.material_encrypted = self._enc(material.as_dict())
                 if params is not None:
                     sp.params_json = json.dumps(params.as_dict())
+                if awg is not None:  # what this install was built from; sync fills observed_image
+                    sp.build_id, sp.build_image, sp.observed_image = awg.build.id, awg.build.image, None
                 await self._refresh_vendor_flags(tx, server_id, spec.vendor)  # видно сразу, не дожидаясь всех
             self.bus.publish(TOPIC_SERVER, server_id)  # пуш: прогресс установки виден без поллинга
             log.info("protocol installed", server=server_id, proto=proto_id)
@@ -258,6 +310,106 @@ class ProvisioningService:
                 await self._refresh_vendor_flags(tx, server_id, spec.vendor)
             self.bus.publish(TOPIC_SERVER, server_id)  # пуш: ошибка видна без ожидания поллинга
             log.warning("protocol install failed", server=server_id, proto=proto_id, error=str(e))
+
+    # ------------------------------------------- AmneziaWG build update ---
+
+    def schedule_rebuild(self, server_id: str, proto_id: str, build_id: str, *, revision: int) -> None:
+        _spawn(self._rebuild_one(server_id, proto_id, build_id, revision=revision))
+
+    async def _rebuild_one(self, server_id: str, proto_id: str, build_id: str, *, revision: int) -> None:
+        """Rebuild one AmneziaWG container from another build of the same profile (keys and peers kept).
+
+        Called only after ServerService.update_protocol validated the build and the owner confirmed.
+        A failure before the old container was replaced leaves it running (installed/running stay true);
+        any failure after that, or one that cannot be classified, marks it not running.
+        Suspended and paused clients are cut off with iptables rules in the container's network
+        namespace, which the new container does not have: they are re-applied in the same session.
+        """
+        build = awg_builds.get(build_id)
+        async with self.uow.query() as tx:
+            server = await tx.servers.get(server_id)
+            sp = await self._get_sp(tx, server_id, proto_id)
+            if (
+                build is None
+                or not server
+                or sp is None
+                or server.protection_revision != revision
+                or server.protection_mode != "normal"
+            ):
+                return
+            creds = self.creds(server)
+            server_ip = server.ip
+            loaded = self.loaded_provisioner(sp)
+            port = sp.port or loaded.spec.default_port
+        if not isinstance(loaded, AwgProvisioner):
+            return
+        awg = AwgProvisioner(loaded.spec, params=loaded.params, material=loaded.material, build=build)
+        intact, error, code, observed, started = True, None, None, None, False
+        try:
+            async with SshClient(creds) as ssh:
+                started = True
+                await awg.rebuild(ssh, server_ip, port)
+                await self._reapply_held(ssh, awg, server_id)
+                try:
+                    observed, _ = await awg.observe(ssh)
+                except Exception as e:  # the rebuild itself succeeded; observation is best-effort
+                    log.warning("awg observe after rebuild failed", server=server_id, proto=proto_id, error=str(e))
+        except Exception as e:
+            # only a RebuildError knows whether the old container survived; nothing ran before `started`
+            intact = e.intact if isinstance(e, RebuildError) else not started
+            error = str(e)
+            code = getattr(e, "code", None) or ("ssh" if isinstance(e, SshError) else "internal")
+        async with self.uow.transaction() as tx:
+            sp = await self._get_or_create_sp(tx, server_id, proto_id)
+            previous = sp.build_id
+            if error is None:
+                sp.state, sp.installed, sp.running, sp.error, sp.error_code = "installed", True, True, None, None
+                sp.build_id, sp.build_image, sp.observed_image = build.id, build.image, observed
+            else:
+                sp.state, sp.error, sp.error_code = "error", error, code
+                sp.installed = sp.running = intact
+            history.record(
+                tx,
+                server_id,
+                stage="service",
+                source="panel",
+                protocol=proto_id,
+                transport=None,
+                at=time.time(),
+                result="changed" if error is None else "failure",
+                reason="version",
+            )
+            await self._refresh_vendor_flags(tx, server_id, awg.spec.vendor)
+        self.bus.publish(TOPIC_SERVER, server_id)
+        log.info(
+            "awg build update finished",
+            server=server_id,
+            proto=proto_id,
+            previous=previous,
+            build=build.id,
+            ok=error is None,
+            intact=intact,
+        )
+
+    async def _reapply_held(self, ssh: SshClient, awg: AwgProvisioner, server_id: str) -> None:
+        """Re-apply suspension (traffic limit) and manual pauses after a container was replaced."""
+        async with self.uow.query() as tx:
+            held = [
+                self.material_from_config(c)
+                for c in await tx.session.scalars(
+                    select(m.DeviceConfig).where(
+                        m.DeviceConfig.server_id == server_id,
+                        m.DeviceConfig.proto == awg.spec.label,
+                        m.DeviceConfig.status.in_(("suspended", "paused")),
+                        m.DeviceConfig.client_id.isnot(None),
+                    )
+                )
+            ]
+        for material in held:
+            try:
+                await awg.suspend_client(ssh, material)
+            except Exception as e:  # sync re-asserts held clients on its next pass
+                log.warning("awg re-suspend after rebuild failed", server=server_id, error=str(e))
 
     # ------------------------------------------------ remove / lifecycle ---
 
@@ -465,7 +617,8 @@ class ProvisioningService:
                         continue
                     if proto_label not in jobs:
                         sp = await self._get_sp(tx, server_id, spec.id)
-                        if not sp or not sp.installed or not sp.material_encrypted:
+                        # installing/rebuilding: stays unconfirmed (ledger or retry), never reported done
+                        if not sp or not sp.installed or not sp.material_encrypted or sp.state == "installing":
                             continue
                         jobs[proto_label] = (self.loaded_provisioner(sp), set())
                     jobs[proto_label][1].add(client_id)
@@ -620,7 +773,8 @@ class ProvisioningService:
                         continue
                     if spec.id not in jobs:
                         sp = await self._get_sp(tx, server_id, spec.id)
-                        if not sp or not sp.installed or not sp.material_encrypted:
+                        # a rebuild would undo the change; the caller keeps the old status and retries
+                        if not sp or not sp.installed or not sp.material_encrypted or sp.state == "installing":
                             continue
                         jobs[spec.id] = (self.loaded_provisioner(sp), [])
                     jobs[spec.id][1].append(mat)

@@ -349,7 +349,7 @@ async def test_timeline_records_operations_and_access(uow, settings, session_mak
 
     await svc.protocol_op(owner.id, server.id, "awg", "stop")
     await svc.protocol_op(owner.id, server.id, "awg", "start")
-    await svc.update_protocol(owner.id, server.id, "awg")
+    await svc.update_protocol(owner.id, server.id, "xray")
     async with uow.query() as tx:
         target = await tx.servers.get(server.id)
     await SshClient(guarded_creds(uow, target, settings.secret_key)).restarted("xray")
@@ -367,7 +367,7 @@ async def test_timeline_records_operations_and_access(uow, settings, session_mak
     assert kinds >= {
         ("stop", "awg"),
         ("start", "awg"),
-        ("rebuild", "awg"),
+        ("rebuild", "xray"),
         ("restart", "xray"),
         ("version", "xray"),
         ("groupAccess", None),

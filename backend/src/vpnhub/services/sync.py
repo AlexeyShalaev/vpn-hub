@@ -30,6 +30,7 @@ from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_SERVER, TOPIC_SYNC, EventBus, get_event_bus
 from vpnhub.infra.provisioning import component_versions
 from vpnhub.infra.provisioning import constants as pc
+from vpnhub.infra.provisioning.errors import MESSAGES
 from vpnhub.infra.provisioning.provisioners.awg import AwgProvisioner
 from vpnhub.infra.provisioning.provisioners.hysteria2 import HysteriaProvisioner
 from vpnhub.infra.provisioning.provisioners.openvpn import OpenVpnProvisioner
@@ -63,6 +64,12 @@ INSTALLING_GRACE_SECONDS = 600
 # не должны идти параллельно на одном сервере — иначе двойной счёт дельт трафика и гонки suspend/resume).
 # Один процесс/один event-loop → module-level dict корректен.
 _SERVER_SYNC_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+def _netns_suspension(proto_label: str | None) -> bool:
+    """Suspension lives in volatile iptables rules inside the container (AmneziaWG)."""
+    spec = pc.spec_by_label(proto_label or "")
+    return spec is not None and spec.id in (pc.AWG.id, pc.AWG_LEGACY.id)
 
 
 def _server_sync_lock(server_id: str) -> asyncio.Lock:
@@ -121,6 +128,8 @@ class SyncService:
         observations: dict[str, ProtocolObservation] = {}
         drained_by_proto: dict[str, set[str]] = {}  # погашенный долг на снятие (для записи в фазе 3)
         version_by_proto: dict[str, str] = {}  # версия бинарника компонента в контейнере (best-effort)
+        # AWG: (base image, 3.1 fields in the live config; None = config not readable this pass)
+        awg_by_proto: dict[str, tuple[str | None, bool | None]] = {}
         try:
             async with SshClient(creds, connect_timeout=self.settings.monitor_timeout) as ssh:
                 containers = await list_known_containers(ssh)
@@ -150,6 +159,11 @@ class SyncService:
                                 version_by_proto[pid] = ver
                         except Exception as e:
                             log.warning("sync: version read failed", server=server_id, proto=pid, error=str(e))
+                        if spec.kind == "wireguard":  # read-only: what the container runs, refused 3.1 configs
+                            try:
+                                awg_by_proto[pid] = await AwgProvisioner(spec).observe(ssh)
+                            except Exception as e:
+                                log.warning("sync: awg observe failed", server=server_id, proto=pid, error=str(e))
                         # доводим мониторинг: включаем точную статистику, если её ещё нет (усыновлённые/
                         # внешне поставленные протоколы через _install_one не проходили). Идемпотентно.
                         await self._ensure_monitoring(ssh, server_id, spec, stats_ok)
@@ -176,6 +190,7 @@ class SyncService:
             version_by_proto,
             endpoint=endpoint,
             observed_at=observed_at,
+            awg_by_proto=awg_by_proto,
         )
         if result.get("error"):
             return result
@@ -198,6 +213,11 @@ class SyncService:
         # (cfg_id, client_id, (server_id, proto_label, material))
         to_suspend: list[tuple[str, str, tuple[str, str, Any]]] = []
         to_resume: list[tuple[str, str, tuple[str, str, Any]]] = []
+        # AWG suspends with iptables rules in the container's network namespace. A container rebuild,
+        # restart or host reboot drops them while the config stays "suspended" in the DB, so they are
+        # re-applied every sync (idempotent `-C || -I`, no restart). Other protocols persist suspension
+        # in their own config and are not touched again.
+        to_reassert: list[tuple[str, str, Any]] = []
         async with self.uow.query() as tx:
             server = await tx.servers.get(server_id)
             if not server:
@@ -211,12 +231,18 @@ class SyncService:
                         m.DeviceConfig.server_id == server_id,
                         m.DeviceConfig.client_id.isnot(None),
                         m.DeviceConfig.vpn_type.in_(list(PROVISIONED_VENDORS)),
-                        m.DeviceConfig.status.in_(["active", "suspended"]),
+                        m.DeviceConfig.status.in_(["active", "suspended", "paused"]),
                     )
                 )
             ).all()
             by_user: dict[str, list[m.DeviceConfig]] = defaultdict(list)
             for cfg, uid in rows:
+                if cfg.status == "paused":
+                    # manual pause is owned by the owner, never by the limit; for AWG it lives in the same
+                    # volatile netns rules, so it is re-applied regardless of the limit
+                    if _netns_suspension(cfg.proto):
+                        to_reassert.append((server_id, cfg.proto or "", prov.material_from_config(cfg)))
+                    continue
                 if uid:
                     by_user[uid].append(cfg)
             for uid, cfgs in by_user.items():
@@ -231,9 +257,13 @@ class SyncService:
                         to_suspend.append((cfg.id, cfg.client_id or "", ref))
                     elif not over and cfg.status == "suspended":
                         to_resume.append((cfg.id, cfg.client_id or "", ref))
+                    elif over and _netns_suspension(cfg.proto):
+                        to_reassert.append(ref)
 
         await self._apply_reconcile(prov, to_suspend, suspend=True)
         await self._apply_reconcile(prov, to_resume, suspend=False)
+        if to_reassert:
+            await prov.suspend_configs(to_reassert)
 
     async def _apply_reconcile(
         self, prov: ProvisioningService, items: list[tuple[str, str, tuple[str, str, Any]]], *, suspend: bool
@@ -329,6 +359,7 @@ class SyncService:
         *,
         endpoint: tuple[str, str, int] | None = None,
         observed_at: float | None = None,
+        awg_by_proto: dict[str, tuple[str | None, bool | None]] | None = None,
     ) -> dict:
         revoked = active = external = 0
         async with self.uow.transaction() as tx:
@@ -403,6 +434,30 @@ class SyncService:
                                 reason="version",
                             )
                         sp.image_version = version_by_proto[pid]
+                    if awg_by_proto and pid in awg_by_proto:
+                        image, new_fields = awg_by_proto[pid]
+                        if image and sp.observed_image and image != sp.observed_image and observed_at is not None:
+                            history.record(
+                                tx,
+                                server_id,
+                                owner_id=server.owner_user_id,
+                                stage="service",
+                                source="docker",
+                                protocol=pid,
+                                transport=None,
+                                at=observed_at,
+                                result="changed",
+                                reason="version",
+                            )
+                        sp.observed_image = image
+                        # Hub refuses to manage 3.1 configs: say so instead of a generic error. An unreadable
+                        # config (None) proves nothing either way, so the previous verdict stays.
+                        if new_fields is True:
+                            sp.state, sp.error_code, sp.error = "error", "awg_unsupported", MESSAGES["awg_unsupported"]
+                        elif new_fields is False and sp.error_code == "awg_unsupported":
+                            sp.error_code = sp.error = None
+                        elif new_fields is None and sp.error_code == "awg_unsupported":
+                            sp.state = "error"
                 elif sp is not None:
                     sp.installed = sp.running = False
                     sp.state = "absent"
