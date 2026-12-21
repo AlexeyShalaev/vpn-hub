@@ -95,7 +95,11 @@ describe("diagnose", () => {
 
   it("asks for a transfer check, not a refresh, when only a fresh session mark exists", () => {
     const result = diagnose(
-      server([...healthy, transfer("home", "success"), row("vpn", "mobile", "success", { reason: "session_established" })]),
+      server([
+        ...healthy,
+        transfer("home", "success"),
+        row("vpn", "mobile", "success", { reason: "session_established" }),
+      ]),
       t,
       stamp,
     );
