@@ -25,6 +25,11 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    groups:
+      # init и analyze должны совпадать по версии, иначе CodeQL падает с configuration error.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
     open-pull-requests-limit: 5
 
   - package-ecosystem: "docker"
