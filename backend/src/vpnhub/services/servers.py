@@ -38,6 +38,7 @@ from vpnhub.infra.provisioning.ssh import SshError
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services import evidence, history
+from vpnhub.services.groups import bind_waiting_invites
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
 from vpnhub.services.multihop import chain_operation, require_detached
 from vpnhub.services.protection import Mode, require_allowed, require_changes, still_allowed
@@ -182,6 +183,7 @@ class ServerService:
                 raise NotFound(key="server.not_found")
             if not confirmed or server.protection_revision != revision or mode not in ("normal", "locked", "isolated"):
                 raise DomainError("POLICY_CHANGED", http_status=409, key="server.policy_changed")
+            lifted = mode == "normal" and server.protection_mode != "normal"
             if mode != server.protection_mode:
                 previous = server.protection_mode
                 server.protection_mode = mode
@@ -193,6 +195,10 @@ class ServerService:
                             protocol.error_code = "SERVER_PROTECTED"
                 await self._audit(tx, owner_id, audit_types.SERVER_PROTECTION, server, previous)
             result = server_to_dict(server, self._secret(server))
+        if lifted:
+            # приглашения, отложенные защитой, привязываются сразу, без повторного входа участника
+            async with self.uow.transaction() as tx:
+                await bind_waiting_invites(tx, owner_id)
         self.bus.publish(TOPIC_SERVER)
         return result
 
@@ -480,7 +486,9 @@ class ServerService:
             )
         if user_ids:
             try:
-                await ProvisioningService(self.uow, self.settings).reconcile_users(user_ids)
+                await ProvisioningService(self.uow, self.settings).reconcile_users(
+                    user_ids, owner_id=owner_id, server_ids=[sid]
+                )
             except Exception as e:  # best-effort: хост может ещё не подняться, сверка повторится позже
                 log.warning("unarchive_reconcile_failed", server_id=sid, error=str(e))
         self.bus.publish(TOPIC_SERVER, sid)

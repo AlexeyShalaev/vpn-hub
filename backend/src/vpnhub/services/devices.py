@@ -2,21 +2,19 @@
 
 from __future__ import annotations
 
-import builtins
-from collections import defaultdict
-
-from sqlalchemy import select
-
 from vpnhub.api.config import Settings
 from vpnhub.common.serializers import device_to_dict
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
-from vpnhub.infra.provisioning import constants as pc
-from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.infra.uow import Uow
 from vpnhub.services.limits import effective_device_limit, used_devices
 from vpnhub.services.protection import require_changes
-from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService
-from vpnhub.services.sync_logic import dump_pending, parse_pending
+from vpnhub.services.provisioning import (
+    PROVISIONED_VENDORS,
+    ProvisioningService,
+    record_pending_revoke,
+    settle_pending_revoke,
+)
 
 
 class DeviceService:
@@ -72,26 +70,12 @@ class DeviceService:
             if not d or d.user_id != user_id:
                 return
             await require_changes(tx, (c.server_id for c in d.configs))
-            await self._enqueue_revoke(tx, refs)
+            await record_pending_revoke(tx, refs)
             await tx.session.delete(d)  # cascade удалит DeviceConfig
-        await prov.revoke_on_servers(refs)  # быстрый путь (best-effort); недоснятое погасит sync
-
-    @staticmethod
-    async def _enqueue_revoke(tx: UowTransaction, refs: builtins.list[tuple[str, str, str]]) -> None:
-        """Добавить client_id в ledger pending_revoke_json соответствующих ServerProtocol (дедуп)."""
-        by_proto: dict[tuple[str, str], set[str]] = defaultdict(set)
-        for server_id, proto_label, client_id in refs:
-            spec = pc.spec_by_label(proto_label)
-            if spec and client_id:
-                by_proto[(server_id, spec.id)].add(client_id)
-        for (server_id, proto_id), cids in by_proto.items():
-            sp = (
-                await tx.session.execute(
-                    select(m.ServerProtocol).where(
-                        m.ServerProtocol.server_id == server_id,
-                        m.ServerProtocol.proto == proto_id,
-                    )
-                )
-            ).scalar_one_or_none()
-            if sp is not None:
-                sp.pending_revoke_json = dump_pending(parse_pending(sp.pending_revoke_json) | cids)
+        # Быстрый путь (best-effort). Устройство уже удалено: если сервер успели защитить или SSH
+        # недоступен, ошибку не показываем — ключ остаётся в долге, его снимет sync.
+        failed = await prov.revoke_on_servers(refs)
+        confirmed = [ref for ref in refs if ref not in failed]
+        if confirmed:
+            async with self.uow.transaction() as tx:
+                await settle_pending_revoke(tx, confirmed)

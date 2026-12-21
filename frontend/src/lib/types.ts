@@ -43,6 +43,7 @@ export interface Protocol {
   errorCode?: string | null;
   remediation?: Remediation | null;
   externalClients: number;
+  pendingRevocations?: number; // ключи удалены в Hub, но ещё не сняты на VPS (долг на отзыв)
   imageVersion?: string | null; // версия бинарника в контейнере (xray/hysteria2), читает sync
   latestVersion?: string | null; // эталон релиза панели (null — детект не поддержан)
   updateAvailable?: boolean; // эталон строго новее того, что на сервере
@@ -90,6 +91,7 @@ export interface Server {
   providerMetadata?: Record<string, unknown>; // провайдерская метадата: тариф, external id и т.п.
   protectionMode?: "normal" | "locked" | "isolated";
   protectionRevision?: number;
+  pendingRevocations?: number; // сумма долга на отзыв по протоколам
   archivedAt?: number | null; // epoch секунд ухода в архив, null — рабочий сервер
   vpns: Vpn[];
   protocols: Protocol[];
@@ -312,6 +314,41 @@ export interface Group {
   maxBytes: number | null; // override лимита трафика участников (байт/период); null = глобальный дефолт
   members: Member[];
   access: { pools: string[]; servers: Record<string, VpnType[]> };
+}
+
+// Отзыв, который Hub не подтвердил после групповой операции (по серверу и протоколу).
+export interface RevokeFailure {
+  serverId: string;
+  serverName: string;
+  proto: string;
+  configs: number;
+  reason: "protected" | "unconfirmed"; // protected — ключи в долге на отзыв; unconfirmed — конфиг сохранён
+}
+
+export type GroupChangeResult<T = Group> = T & { revokeFailed?: RevokeFailure[] };
+
+export type GroupChange =
+  | { action: "delete" }
+  | { action: "removeMember"; memberId: string }
+  | { action: "togglePool"; poolId: string }
+  | { action: "toggleServer"; serverId: string }
+  | { action: "toggleServerVpn"; serverId: string; vpn: VpnType };
+
+// Пробный прогон групповой операции на сервере: ничего не пишет и не ходит на узлы.
+export interface GroupChangePreview {
+  allowed: boolean; // false — защита отклонит всю операцию
+  configs: number;
+  xrayRestart: boolean;
+  servers: {
+    serverId: string;
+    name: string;
+    protectionMode: NonNullable<Server["protectionMode"]>;
+    blocked: boolean;
+    configs: number;
+    members: number;
+    protocols: string[];
+    xrayRestart: boolean;
+  }[];
 }
 
 export interface DeviceLimit {

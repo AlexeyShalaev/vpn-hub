@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from sqlalchemy import select
 
 from tests.factories.orm import (
     add_member,
@@ -553,3 +554,39 @@ async def test_batch_pause_checks_scope_then_applies_once_per_container(
         await svc.revoke_client(owner.id, srv.id, ids[2])
     async with session_maker() as s:
         assert [(await s.get(m.DeviceConfig, cid)).status for cid in ids] == ["paused", "paused", "active"]
+
+
+async def test_single_revoke_unconfirmed_keeps_config_and_reports_it(svc, session_maker, settings, monkeypatch) -> None:
+    """A failed remote apply is never shown as a revoke: config stays, no audit record, clear error key."""
+    from contextlib import nullcontext
+
+    from tests.factories.orm import make_device_config, make_server_protocol
+    from vpnhub.infra.provisioning.errors import ProvisioningError
+    from vpnhub.services import provisioning
+
+    async with seed(session_maker) as s:
+        owner = await make_user(s)
+        srv = await make_server(s, owner_id=owner.id)
+        await make_server_protocol(
+            s,
+            server_id=srv.id,
+            proto="xray",
+            installed=True,
+            material_encrypted=encrypt_secret(settings.secret_key, "{}"),
+        )
+        device = await make_device(s, user_id=owner.id)
+        cfg = await make_device_config(
+            s, device_id=device.id, server_id=srv.id, vpn_type="amnezia", proto="Xray", client_id="x1"
+        )
+
+    async def fail(self, ssh, ids, *, remove, revoke=False) -> None:
+        raise ProvisioningError("xray_apply", "simulated rollback")
+
+    monkeypatch.setattr(provisioning, "SshClient", lambda creds: nullcontext())
+    monkeypatch.setattr(provisioning.XrayProvisioner, "change_clients", fail)
+    with pytest.raises(BadRequest) as error:
+        await svc.revoke_client(owner.id, srv.id, cfg.id)
+    assert error.value.key == "serverAccess.revoke_unconfirmed"
+    async with session_maker() as s:
+        assert await s.get(m.DeviceConfig, cfg.id) is not None
+        assert (await s.scalars(select(m.AuditEvent))).all() == []

@@ -292,6 +292,7 @@ def test__protocol_to_dict__maps_external_clients_to_camelcase() -> None:
         "errorCode": None,
         "remediation": None,
         "externalClients": 3,
+        "pendingRevocations": 0,
         "imageVersion": None,
         "latestVersion": None,  # awg: детект версий не поддержан
         "updateAvailable": False,
@@ -363,6 +364,19 @@ def test__server_to_dict__provider_metadata__mapped_to_camelcase() -> None:
     result = s.server_to_dict(srv)
     # Assert
     assert result["providerMetadata"] == {"providerPlan": "MSK-highmem-KVM-SSD-2"}
+
+
+def test__server_to_dict__pending_revocations__counted_per_protocol_and_total() -> None:
+    """Долг на отзыв виден владельцу: сколько ключей ещё не сняты на VPS (битый JSON — ноль)."""
+    srv = _make_server()
+    srv.protocols = [
+        m.ServerProtocol(id="p1", server_id="s1", vendor="amnezia", proto="awg", pending_revoke_json='["a", "b"]'),
+        m.ServerProtocol(id="p2", server_id="s1", vendor="xray", proto="xray", pending_revoke_json='["c"]'),
+        m.ServerProtocol(id="p3", server_id="s1", vendor="openvpn", proto="openvpn", pending_revoke_json="{bad"),
+    ]
+    result = s.server_to_dict(srv)
+    assert result["pendingRevocations"] == 3
+    assert {p["proto"]: p["pendingRevocations"] for p in result["protocols"]} == {"awg": 2, "openvpn": 0, "xray": 1}
 
 
 def test__server_to_dict__vpns__sorted_by_type() -> None:

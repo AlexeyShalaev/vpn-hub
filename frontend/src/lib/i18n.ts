@@ -1126,9 +1126,28 @@ const ru = {
   "protection.locked": "Только TCP к SSH",
   "protection.isolated": "Полная изоляция",
   "protection.hint":
-    "Блокировка запрещает SSH, изменение групп и выдачу конфигов. Изоляция также отключает TCP и автоматические бэкапы всей панели. Уже начатые операции могут завершиться. Выданные ключи могут продолжать работать.",
+    "Блокировка запрещает SSH, изменение групп и выдачу конфигов. Изоляция также отключает TCP и автоматические бэкапы всей панели. Выданные ключи могут продолжать работать.",
   "protection.confirm": "Изменить защиту сервера {name} на «{mode}»?",
   "protection.resume": "После снятия защиты возобновятся фоновые задачи и отложенные отзывы.",
+  "protection.inFlight":
+    "Включение защиты не отменяет операцию, которая уже выполняется на сервере: она может завершиться. Отклоняются только новые операции.",
+  "protection.pendingRevocations": {
+    one: "{n} ключ ещё может работать на VPS",
+    two: "{n} ключа ещё могут работать на VPS",
+    five: "{n} ключей ещё могут работать на VPS",
+  },
+  "protection.pendingLift":
+    "Они удалены в Hub, но не сняты на сервере. Снимите защиту, чтобы Hub отозвал их при следующей синхронизации.",
+  "protection.pendingSync": "Они удалены в Hub, но не сняты на сервере. Hub отзовёт их при следующей синхронизации.",
+  "protection.previewConfigs": { one: "отзыв {n} конфига", two: "отзыв {n} конфигов", five: "отзыв {n} конфигов" },
+  "protection.previewMembers": { one: "{n} участник", two: "{n} участника", five: "{n} участников" },
+  "protection.previewNone": "конфиги не отзываются",
+  "protection.previewFailed": "Не удалось проверить последствия. Операция не выполнена.",
+  "protection.revokeFailed": "Hub не подтвердил отзыв. Эти ключи могут продолжать работать:",
+  "protection.revokeProtected": "сервер защищён, отзыв отложен до снятия защиты",
+  "protection.revokeUnconfirmed": "сервер не подтвердил, конфиги сохранены",
+  "protection.revokeFailedHint":
+    "Для защищённых серверов снимите защиту — Hub отзовёт ключи при синхронизации. Остальные конфиги отзовите на вкладке «Доступ» сервера после проверки.",
   "srvDetail.checkedAt": "проверен: {time}",
   "srvDetail.checking": "Проверка…",
   "srvDetail.client": "Клиент",
@@ -2778,9 +2797,29 @@ const en = {
   "protection.locked": "SSH port TCP only",
   "protection.isolated": "Full isolation",
   "protection.hint":
-    "Locking blocks SSH, membership changes and config issuance. Isolation also stops TCP and automatic backups for the entire Hub. Operations in progress may finish. Existing keys may still work.",
+    "Locking blocks SSH, membership changes and config issuance. Isolation also stops TCP and automatic backups for the entire Hub. Existing keys may still work.",
   "protection.confirm": "Change protection for {name} to “{mode}”?",
   "protection.resume": "Unlocking resumes background jobs and pending revocations.",
+  "protection.inFlight":
+    "Turning protection on does not cancel an operation already running on the server; it may still finish. Only new operations are rejected.",
+  "protection.pendingRevocations": {
+    one: "{n} key may still work on the VPS",
+    two: "{n} keys may still work on the VPS",
+    five: "{n} keys may still work on the VPS",
+  },
+  "protection.pendingLift":
+    "They are deleted in the Hub but not removed from the server. Lift protection so the Hub revokes them on the next sync.",
+  "protection.pendingSync":
+    "They are deleted in the Hub but not removed from the server. The Hub revokes them on the next sync.",
+  "protection.previewConfigs": { one: "revokes {n} config", two: "revokes {n} configs", five: "revokes {n} configs" },
+  "protection.previewMembers": { one: "{n} member", two: "{n} members", five: "{n} members" },
+  "protection.previewNone": "no configs revoked",
+  "protection.previewFailed": "Could not check the consequences. Nothing was changed.",
+  "protection.revokeFailed": "The Hub could not confirm these revocations. The keys may still work:",
+  "protection.revokeProtected": "server protected, revocation waits until protection is lifted",
+  "protection.revokeUnconfirmed": "server did not confirm, configs kept",
+  "protection.revokeFailedHint":
+    "For protected servers, lift protection and the Hub revokes the keys on sync. Revoke the other configs on the server's Access tab after checking it.",
   "srvDetail.checkedAt": "checked: {time}",
   "srvDetail.checking": "Checking…",
   "srvDetail.client": "Client",
