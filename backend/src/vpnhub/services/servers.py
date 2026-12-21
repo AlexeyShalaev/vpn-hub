@@ -1024,6 +1024,8 @@ class ServerService:
             sp = next((p for p in s.protocols if p.proto == proto_id), None)
             if not sp or not sp.installed or not sp.running:
                 raise BadRequest(key="server.protocol_not_installed_or_stopped")
+            if sp.state == "installing":  # a rebuild restores the old config over this change
+                raise BadRequest(key="server.protocol_busy")
 
             current = AwgParams.from_dict(json.loads(sp.params_json)) if sp.params_json else None
             if current is None:

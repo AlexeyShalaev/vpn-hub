@@ -128,7 +128,8 @@ class SyncService:
         observations: dict[str, ProtocolObservation] = {}
         drained_by_proto: dict[str, set[str]] = {}  # погашенный долг на снятие (для записи в фазе 3)
         version_by_proto: dict[str, str] = {}  # версия бинарника компонента в контейнере (best-effort)
-        awg_by_proto: dict[str, tuple[str | None, bool]] = {}  # AWG: (base image, 3.1 fields in live config)
+        # AWG: (base image, 3.1 fields in the live config; None = config not readable this pass)
+        awg_by_proto: dict[str, tuple[str | None, bool | None]] = {}
         try:
             async with SshClient(creds, connect_timeout=self.settings.monitor_timeout) as ssh:
                 containers = await list_known_containers(ssh)
@@ -230,12 +231,18 @@ class SyncService:
                         m.DeviceConfig.server_id == server_id,
                         m.DeviceConfig.client_id.isnot(None),
                         m.DeviceConfig.vpn_type.in_(list(PROVISIONED_VENDORS)),
-                        m.DeviceConfig.status.in_(["active", "suspended"]),
+                        m.DeviceConfig.status.in_(["active", "suspended", "paused"]),
                     )
                 )
             ).all()
             by_user: dict[str, list[m.DeviceConfig]] = defaultdict(list)
             for cfg, uid in rows:
+                if cfg.status == "paused":
+                    # manual pause is owned by the owner, never by the limit; for AWG it lives in the same
+                    # volatile netns rules, so it is re-applied regardless of the limit
+                    if _netns_suspension(cfg.proto):
+                        to_reassert.append((server_id, cfg.proto or "", prov.material_from_config(cfg)))
+                    continue
                 if uid:
                     by_user[uid].append(cfg)
             for uid, cfgs in by_user.items():
@@ -352,7 +359,7 @@ class SyncService:
         *,
         endpoint: tuple[str, str, int] | None = None,
         observed_at: float | None = None,
-        awg_by_proto: dict[str, tuple[str | None, bool]] | None = None,
+        awg_by_proto: dict[str, tuple[str | None, bool | None]] | None = None,
     ) -> dict:
         revoked = active = external = 0
         async with self.uow.transaction() as tx:
@@ -443,10 +450,14 @@ class SyncService:
                                 reason="version",
                             )
                         sp.observed_image = image
-                        if new_fields:  # Hub refuses to manage 3.1 configs: say so instead of a generic error
+                        # Hub refuses to manage 3.1 configs: say so instead of a generic error. An unreadable
+                        # config (None) proves nothing either way, so the previous verdict stays.
+                        if new_fields is True:
                             sp.state, sp.error_code, sp.error = "error", "awg_unsupported", MESSAGES["awg_unsupported"]
-                        elif sp.error_code == "awg_unsupported":
+                        elif new_fields is False and sp.error_code == "awg_unsupported":
                             sp.error_code = sp.error = None
+                        elif new_fields is None and sp.error_code == "awg_unsupported":
+                            sp.state = "error"
                 elif sp is not None:
                     sp.installed = sp.running = False
                     sp.state = "absent"

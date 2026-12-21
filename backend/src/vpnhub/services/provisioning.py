@@ -13,12 +13,14 @@ import asyncio
 import json
 import time
 from collections import defaultdict
+from collections.abc import Iterable
 from typing import Any
 
 import structlog
 from sqlalchemy import select
 
 from vpnhub.api.config import Settings
+from vpnhub.core.errors import BadRequest
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_SERVER, EventBus, get_event_bus
 from vpnhub.infra.provisioning import awg_builds, errors, templates
@@ -31,7 +33,7 @@ from vpnhub.infra.provisioning.provisioners.openvpn import OpenVpnProvisioner
 from vpnhub.infra.provisioning.provisioners.outline import OutlineProvisioner
 from vpnhub.infra.provisioning.provisioners.xray import XrayProvisioner
 from vpnhub.infra.provisioning.remediation import FIXES
-from vpnhub.infra.provisioning.script_runner import already_installed_containers, remove_container
+from vpnhub.infra.provisioning.script_runner import RebuildError, already_installed_containers, remove_container
 from vpnhub.infra.provisioning.ssh import ServerCreds, SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
@@ -118,6 +120,27 @@ class ProvisioningService:
             tx.session.add(sp)
             await tx.session.flush()
         return sp
+
+    @staticmethod
+    async def require_not_busy(tx: UowTransaction, server_id: str, proto_labels: Iterable[str]) -> None:
+        """Refuse client operations on a protocol that is being installed or rebuilt.
+
+        A rebuild copies the container state back after the swap, so a peer added, revoked, paused or
+        resumed meanwhile would be silently undone. Callers that must not lose a revoke use the
+        pending-revoke ledger instead (revoke_on_servers leaves such clients unconfirmed).
+        """
+        ids = {spec.id for label in proto_labels if (spec := pc.spec_by_label(label or ""))}
+        if not ids:
+            return
+        busy = await tx.session.scalar(
+            select(m.ServerProtocol.id).where(
+                m.ServerProtocol.server_id == server_id,
+                m.ServerProtocol.proto.in_(ids),
+                m.ServerProtocol.state == "installing",
+            )
+        )
+        if busy is not None:
+            raise BadRequest(key="server.protocol_busy")
 
     @staticmethod
     async def _refresh_vendor_flags(tx: UowTransaction, server_id: str, vendor: str) -> None:
@@ -255,7 +278,10 @@ class ProvisioningService:
         """Rebuild one AmneziaWG container from another build of the same profile (keys and peers kept).
 
         Called only after ServerService.update_protocol validated the build and the owner confirmed.
-        A failure before the old container was replaced leaves it running (installed/running stay true).
+        A failure before the old container was replaced leaves it running (installed/running stay true);
+        any failure after that, or one that cannot be classified, marks it not running.
+        Suspended and paused clients are cut off with iptables rules in the container's network
+        namespace, which the new container does not have: they are re-applied in the same session.
         """
         build = awg_builds.get(build_id)
         async with self.uow.query() as tx:
@@ -276,16 +302,19 @@ class ProvisioningService:
         if not isinstance(loaded, AwgProvisioner):
             return
         awg = AwgProvisioner(loaded.spec, params=loaded.params, material=loaded.material, build=build)
-        intact, error, code, observed = True, None, None, None
+        intact, error, code, observed, started = True, None, None, None, False
         try:
             async with SshClient(creds) as ssh:
+                started = True
                 await awg.rebuild(ssh, server_ip, port)
+                await self._reapply_held(ssh, awg, server_id)
                 try:
                     observed, _ = await awg.observe(ssh)
                 except Exception as e:  # the rebuild itself succeeded; observation is best-effort
                     log.warning("awg observe after rebuild failed", server=server_id, proto=proto_id, error=str(e))
         except Exception as e:
-            intact = getattr(e, "intact", True)
+            # only a RebuildError knows whether the old container survived; nothing ran before `started`
+            intact = e.intact if isinstance(e, RebuildError) else not started
             error = str(e)
             code = getattr(e, "code", None) or ("ssh" if isinstance(e, SshError) else "internal")
         async with self.uow.transaction() as tx:
@@ -319,6 +348,26 @@ class ProvisioningService:
             ok=error is None,
             intact=intact,
         )
+
+    async def _reapply_held(self, ssh: SshClient, awg: AwgProvisioner, server_id: str) -> None:
+        """Re-apply suspension (traffic limit) and manual pauses after a container was replaced."""
+        async with self.uow.query() as tx:
+            held = [
+                self.material_from_config(c)
+                for c in await tx.session.scalars(
+                    select(m.DeviceConfig).where(
+                        m.DeviceConfig.server_id == server_id,
+                        m.DeviceConfig.proto == awg.spec.label,
+                        m.DeviceConfig.status.in_(("suspended", "paused")),
+                        m.DeviceConfig.client_id.isnot(None),
+                    )
+                )
+            ]
+        for material in held:
+            try:
+                await awg.suspend_client(ssh, material)
+            except Exception as e:  # sync re-asserts held clients on its next pass
+                log.warning("awg re-suspend after rebuild failed", server=server_id, error=str(e))
 
     # ------------------------------------------------ remove / lifecycle ---
 
@@ -522,7 +571,8 @@ class ProvisioningService:
                         continue
                     if proto_label not in jobs:
                         sp = await self._get_sp(tx, server_id, spec.id)
-                        if not sp or not sp.installed or not sp.material_encrypted:
+                        # installing/rebuilding: stays unconfirmed (ledger or retry), never reported done
+                        if not sp or not sp.installed or not sp.material_encrypted or sp.state == "installing":
                             continue
                         jobs[proto_label] = (self.loaded_provisioner(sp), set())
                     jobs[proto_label][1].add(client_id)
@@ -616,7 +666,8 @@ class ProvisioningService:
                         continue
                     if spec.id not in jobs:
                         sp = await self._get_sp(tx, server_id, spec.id)
-                        if not sp or not sp.installed or not sp.material_encrypted:
+                        # a rebuild would undo the change; the caller keeps the old status and retries
+                        if not sp or not sp.installed or not sp.material_encrypted or sp.state == "installing":
                             continue
                         jobs[spec.id] = (self.loaded_provisioner(sp), [])
                     jobs[spec.id][1].append(mat)

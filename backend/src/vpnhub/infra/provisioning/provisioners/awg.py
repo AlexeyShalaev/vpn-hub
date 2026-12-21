@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import posixpath
 import re
 
@@ -108,43 +109,60 @@ class AwgProvisioner:
     async def rebuild(self, ssh: SshClient, server_ip: str, port: str) -> None:
         """Rebuild the container from self.build keeping keys, peers and obfuscation params.
 
-        The whole state directory (server keys, awg0.conf with peers, clientsTable) is copied to the
-        host before the swap and back into the new container; the peers and the server key are
-        compared afterwards. The host copy is deleted only after that check passes.
+        Order: checks → build the new image (the old container keeps serving) → copy the state
+        directory (server keys, awg0.conf with peers, clientsTable) to the host and read the peer set
+        right before the swap → replace the container and copy the state back → compare peers and
+        the server key. The host copy is deleted only after that check passes. Client operations on
+        the protocol are refused while it is being rebuilt (state "installing"), so the copy taken
+        right before the swap is current. Every failure is a RebuildError with an honest `intact`.
         """
+        container, conf_path = self.spec.container, self.spec.server_config_path
+        state_dir = posixpath.dirname(conf_path)
+        backup = f"/opt/amnezia/{container}-hub-restore"
         fail = script_runner.RebuildError
-        platform = await self.preflight(ssh)
         try:
-            conf = await ssh.read_container_text(self.spec.container, self.spec.server_config_path)
-        except SshError as e:
-            raise fail(errors.make("ssh", str(e)), intact=True) from e
+            platform = await self.preflight(ssh)
+            conf = await ssh.read_container_text(container, conf_path)
+            AwgParams.from_server_conf(conf, self.spec.is_awg2)  # refuses 3.1 fields before anything changes
+            variables = self.install_vars(server_ip, port, platform)
+        except Exception as e:
+            raise script_runner.rebuild_error(e, intact=True) from e
         if "[Interface]" not in conf:
-            raise fail(errors.make("awg_backup_failed"), intact=True)
-        AwgParams.from_server_conf(conf, self.spec.is_awg2)  # refuses 3.1 fields before anything changes
-        peers = _peer_keys(conf)
-        state_dir = posixpath.dirname(self.spec.server_config_path)
-        backup = f"/opt/amnezia/{self.spec.container}-hub-restore"
-        variables = self.install_vars(server_ip, port, platform)
-        await script_runner.rebuild_container(ssh, self.spec, variables, state_dir, backup)
+            raise fail(errors.make("awg_backup_failed", "server config is not readable"), intact=True)
+        old_image = await script_runner.build_replacement(ssh, self.spec, variables, backup)
+        await script_runner.backup_state(ssh, container, state_dir, backup)
         try:
-            restored = await ssh.read_container_text(self.spec.container, self.spec.server_config_path)
-            server_pub = await ssh.read_container_text(self.spec.container, self.spec.server_pubkey_path)
-        except SshError as e:
-            raise fail(errors.make("ssh", str(e)), intact=False) from e
+            peers = _peer_keys(await ssh.read_container_text(container, conf_path))
+        except Exception as e:
+            raise script_runner.rebuild_error(e, intact=True) from e
+        await script_runner.swap_container(ssh, self.spec, variables, state_dir, backup, old_image)
+        try:
+            restored = await ssh.read_container_text(container, conf_path)
+            server_pub = await ssh.read_container_text(container, self.spec.server_pubkey_path)
+        except Exception as e:
+            raise script_runner.rebuild_error(e, intact=False) from e
         same_peers = "[Interface]" in restored and _peer_keys(restored) == peers
         if not same_peers or server_pub != self.material.server_public_key:
             raise fail(errors.make("awg_restore_mismatch", backup), intact=False)
-        await script_runner.drop_backup(ssh, backup)
+        # the rebuild is verified; a copy left behind only blocks the next rebuild with a clear message
+        with contextlib.suppress(SshError):
+            await script_runner.drop_backup(ssh, backup)
 
-    async def observe(self, ssh: SshClient) -> tuple[str | None, bool]:
-        """(base image `repo@sha256:…` or None, whether the live config has 3.1 fields). Read-only."""
+    async def observe(self, ssh: SshClient) -> tuple[str | None, bool | None]:
+        """(base image `repo@sha256:…` or None, 3.1 fields in the live config). Read-only.
+
+        The second value is None when the config could not be read (an empty read is a failed
+        `docker exec`, not a config without 3.1 fields).
+        """
         res = await ssh.run(awg_builds.observe_command(self.spec.container, self.spec.id))
         image = awg_builds.parse_observation(res.stdout)
         conf = await ssh.read_container_text(self.spec.container, self.spec.server_config_path)
+        if "[Interface]" not in conf:
+            return image, None
         try:
             AwgParams.from_server_conf(conf, self.spec.is_awg2)
         except errors.ProvisioningError as e:
-            return image, e.code == "awg_unsupported"
+            return image, True if e.code == "awg_unsupported" else None
         return image, False
 
     # ---- clients ----

@@ -341,6 +341,7 @@ class ServerAccessService:
                 raise NotFound(key="serverAccess.config_not_found")
             vpn_type, proto, client_id, cfg_id = cfg.vpn_type, cfg.proto, cfg.client_id, cfg.id
             device_id, client_name = cfg.device_id, cfg.client_name
+            await ProvisioningService.require_not_busy(tx, sid, [proto or ""])
 
         if (
             vpn_type in PROVISIONED_VENDORS
@@ -406,6 +407,7 @@ class ServerAccessService:
                 clients[cfg.id] = cfg.client_id
             if len(set(clients.values())) != len(clients):
                 raise BadRequest(key="serverAccess.pause_not_supported")
+            await ProvisioningService.require_not_busy(tx, sid, [cfg.proto or "" for cfg in configs])
         done = await (prov.suspend_configs(refs) if pause else prov.resume_configs(refs))
         new_status = "paused" if pause else "active"
         applied = []

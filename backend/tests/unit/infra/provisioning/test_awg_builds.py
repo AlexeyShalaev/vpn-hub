@@ -102,11 +102,27 @@ def test_observe_command_is_read_only() -> None:
         assert f"docker {verb}" not in cmd
 
 
+class ProtectedError(Exception):
+    """Stands in for DomainError("SERVER_PROTECTED") raised by the guarded SSH session mid-rebuild."""
+
+    code = "SERVER_PROTECTED"
+
+
 class FakeHost:
     """In-memory docker host: one AWG container, its files and the image tag it was built from."""
 
-    def __init__(self, machine: str = "x86_64", *, build_ok: bool = True, restore_ok: bool = True) -> None:
+    def __init__(
+        self,
+        machine: str = "x86_64",
+        *,
+        build_ok: bool = True,
+        restore_ok: bool = True,
+        platform_flag: bool = True,
+        during_build=None,
+        fail_run: Exception | None = None,
+    ) -> None:
         self.machine, self.build_ok, self.restore_ok = machine, build_ok, restore_ok
+        self.platform_flag, self.during_build, self.fail_run = platform_flag, during_build, fail_run
         self.images = {_AWG.container: "sha256:" + "1" * 64}
         files = {_CONF: _PEERS, _PUB: "PUB"}
         self.containers = {_AWG.container: {"image": self.images[_AWG.container], "files": files}}
@@ -119,22 +135,31 @@ class FakeHost:
         name = _AWG.container
         if cmd == "uname -m":
             out = self.machine + "\n"
+        elif "docker build --help" in cmd:
+            out = "Options:\n      --platform string   Set platform\n" if self.platform_flag else "Options:\n  -t\n"
         elif "docker inspect -f '{{.Image}}'" in cmd:
             out = self.containers[name]["image"] if name in self.containers else ""
         elif "docker image inspect -f '{{.Id}}'" in cmd:
             out = self.images.get(name, "")
+        elif "HUB_BACKUP_EXISTS" in cmd:
+            out = "HUB_BACKUP_EXISTS" if self.backup is not None else ""
         elif "docker cp" in cmd and "HUB_BACKUP_OK" in cmd:
-            self.backup = dict(self.containers[name]["files"])
-            self.ops.append("backup")
-            out = "HUB_BACKUP_OK"
+            if self.backup is None:
+                self.backup = dict(self.containers[name]["files"])
+                self.ops.append("backup")
+                out = "HUB_BACKUP_OK"
         elif "docker build" in cmd:
             self.ops.append("build:" + cmd.strip())
+            if self.during_build:
+                self.during_build(self)
             if self.build_ok:
                 self.images[name] = "sha256:" + "2" * 64
         elif cmd.startswith(f"sudo docker rm -f {name}"):
             self.containers.pop(name, None)
             self.ops.append("rm")
         elif "docker run" in cmd:
+            if self.fail_run:
+                raise self.fail_run
             self.containers[name] = {"image": self.images[name], "files": {}}
             self.ops.append("run")
         elif "docker cp" in cmd and "-hub-restore/." in cmd:
@@ -167,6 +192,10 @@ def _prov(build: awg_builds.AwgBuild | None = None) -> AwgProvisioner:
     return AwgProvisioner(_AWG, params=params, material=ServerMaterial(server_public_key="PUB"), build=build)
 
 
+def _steps(host: FakeHost) -> list[str]:
+    return [op.split(":", 1)[0] for op in host.ops]
+
+
 async def test_install_fails_on_unsupported_arch_before_any_docker_command() -> None:
     host = FakeHost("aarch64")
     with pytest.raises(ProvisioningError) as error:
@@ -176,17 +205,33 @@ async def test_install_fails_on_unsupported_arch_before_any_docker_command() -> 
     assert host.ops == [] and host.dockerfile == ""
 
 
-async def test_rebuild_keeps_keys_and_peers_and_builds_before_removing() -> None:
+async def test_rebuild_builds_first_then_backs_up_and_keeps_keys_and_peers() -> None:
     target = next(b for b in awg_builds.for_proto("awg") if b.status == "unverified")
     host = FakeHost()
     await _prov(target).rebuild(host, "192.0.2.1", "55424")  # type: ignore[arg-type]
-    steps = [op.split(":", 1)[0] for op in host.ops]
-    assert steps == ["backup", "build", "rm", "run", "restore", "drop-backup"]
-    assert "--platform linux/amd64" in host.ops[1]
+    assert _steps(host) == ["build", "backup", "rm", "run", "restore", "drop-backup"]
+    assert "--platform linux/amd64" in host.ops[0]
     assert host.dockerfile.splitlines()[0] == f"FROM {target.image}"
     files = host.containers[_AWG.container]["files"]
     assert files[_CONF] == _PEERS and files[_PUB] == "PUB"
     assert host.containers[_AWG.container]["image"] == "sha256:" + "2" * 64
+
+
+async def test_peer_removed_during_the_build_is_not_restored() -> None:
+    def revoke_peer_b(host: FakeHost) -> None:
+        files = host.containers[_AWG.container]["files"]
+        files[_CONF] = files[_CONF].replace("\n[Peer]\nPublicKey = peer-b\n", "")
+
+    host = FakeHost(during_build=revoke_peer_b)
+    await _prov().rebuild(host, "192.0.2.1", "55424")  # type: ignore[arg-type]
+    restored = host.containers[_AWG.container]["files"][_CONF]
+    assert "peer-a" in restored and "peer-b" not in restored
+
+
+async def test_old_docker_without_platform_flag_builds_without_it() -> None:
+    host = FakeHost(platform_flag=False)
+    await _prov().rebuild(host, "192.0.2.1", "55424")  # type: ignore[arg-type]
+    assert "--platform" not in host.ops[0] and "$DOCKER_PLATFORM_FLAG" not in host.ops[0]
 
 
 async def test_failed_build_leaves_the_running_container_untouched() -> None:
@@ -194,8 +239,26 @@ async def test_failed_build_leaves_the_running_container_untouched() -> None:
     with pytest.raises(script_runner.RebuildError) as error:
         await _prov().rebuild(host, "192.0.2.1", "55424")  # type: ignore[arg-type]
     assert error.value.intact is True
-    assert "rm" not in host.ops and host.ops[-1] == "drop-backup"
+    assert _steps(host) == ["build"] and host.backup is None
     assert host.containers[_AWG.container]["files"][_CONF] == _PEERS
+
+
+async def test_leftover_recovery_copy_is_never_overwritten() -> None:
+    host = FakeHost()
+    host.backup = {_CONF: "earlier state"}
+    with pytest.raises(script_runner.RebuildError) as error:
+        await _prov().rebuild(host, "192.0.2.1", "55424")  # type: ignore[arg-type]
+    assert error.value.intact is True and error.value.code == "awg_backup_failed"
+    assert "/opt/amnezia/amnezia-awg2-hub-restore" in error.value.message
+    assert host.ops == [] and host.backup == {_CONF: "earlier state"}
+
+
+async def test_any_failure_after_the_swap_is_not_intact() -> None:
+    host = FakeHost(fail_run=ProtectedError("server protected"))
+    with pytest.raises(script_runner.RebuildError) as error:
+        await _prov().rebuild(host, "192.0.2.1", "55424")  # type: ignore[arg-type]
+    assert error.value.intact is False and error.value.code == "SERVER_PROTECTED"
+    assert _AWG.container not in host.containers and host.backup is not None
 
 
 async def test_lost_state_after_swap_keeps_the_host_backup() -> None:
@@ -212,3 +275,12 @@ async def test_rebuild_refuses_3_1_config_before_touching_the_node() -> None:
     with pytest.raises(ProvisioningError) as error:
         await _prov().rebuild(host, "192.0.2.1", "55424")  # type: ignore[arg-type]
     assert error.value.code == "awg_unsupported" and host.ops == []
+
+
+async def test_observe_does_not_decide_3_1_from_an_unreadable_config() -> None:
+    host = FakeHost()
+    assert (await _prov().observe(host))[1] is False  # type: ignore[arg-type]
+    host.containers[_AWG.container]["files"][_CONF] = _PEERS + "HeaderProtectionKey = synthetic\n"
+    assert (await _prov().observe(host))[1] is True  # type: ignore[arg-type]
+    host.containers[_AWG.container]["files"][_CONF] = ""  # failed docker exec reads as empty
+    assert (await _prov().observe(host))[1] is None  # type: ignore[arg-type]

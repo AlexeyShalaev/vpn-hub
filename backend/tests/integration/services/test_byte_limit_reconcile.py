@@ -157,7 +157,7 @@ async def test__sync_apply__does_not_clobber_suspended(session_maker, uow, setti
 
 async def test__reconcile__ignores_manual_paused(session_maker, uow, settings) -> None:
     """Ручная пауза (status="paused") не трогается авто-реконсиляцией лимита даже при превышении:
-    реконсиляция работает только со статусами active/suspended, поэтому ручная пауза с ней не воюет.
+    статус не меняется и resume не происходит. Для AWG правило паузы лишь переутверждается (идемпотентно).
     """
     async with seed(session_maker) as s:
         srv_id, cfg_id = await _setup(
@@ -166,7 +166,8 @@ async def test__reconcile__ignores_manual_paused(session_maker, uow, settings) -
     fake = _FakeProv()
     await SyncService(uow, settings)._reconcile_byte_limits(srv_id, fake)
 
-    assert not fake.suspended and not fake.resumed  # paused не суспендится и не резюмится авто
+    assert not fake.resumed  # paused не резюмится авто
+    assert [mat.client_id for _s, _p, mat in fake.suspended] == ["pk1"]  # только re-assert правила AWG
     async with uow.query() as tx:
         assert (await tx.session.get(m.DeviceConfig, cfg_id)).status == "paused"  # ручная пауза цела
 
@@ -206,3 +207,31 @@ async def test__reconcile__no_limit__does_nothing(session_maker, uow, settings) 
     async with uow.query() as tx:
         cfg = await tx.session.get(m.DeviceConfig, cfg_id)
         assert cfg.status == "active"
+
+
+@pytest.mark.parametrize("limit_bytes", [0, _GB])
+async def test__reconcile__reasserts_manual_awg_pause_regardless_of_limit(session_maker, uow, settings, limit_bytes):
+    """A manual AWG pause lives in the same volatile netns rules: re-applied with or without a limit,
+    never resumed by the limit logic."""
+    async with seed(session_maker) as s:
+        srv_id, cfg_id = await _setup(
+            s, phone="+79005550010", token="grp-paused", limit_bytes=limit_bytes, used_bytes=0, status="paused"
+        )
+    fake = _FakeProv()
+    await SyncService(uow, settings)._reconcile_byte_limits(srv_id, fake)
+
+    assert [(proto, mat.client_id) for _s, proto, mat in fake.suspended] == [(_AWG, "pk1")]
+    assert not fake.resumed
+    async with uow.query() as tx:
+        assert (await tx.session.get(m.DeviceConfig, cfg_id)).status == "paused"
+
+
+async def test__reconcile__does_not_reassert_manual_xray_pause(session_maker, uow, settings) -> None:
+    async with seed(session_maker) as s:
+        srv_id, cfg_id = await _setup(
+            s, phone="+79005550011", token="grp-xpause", limit_bytes=0, used_bytes=0, status="paused"
+        )
+        (await s.get(m.DeviceConfig, cfg_id)).proto = pc.spec_by_id("xray").label
+    fake = _FakeProv()
+    await SyncService(uow, settings)._reconcile_byte_limits(srv_id, fake)
+    assert not fake.suspended and not fake.resumed

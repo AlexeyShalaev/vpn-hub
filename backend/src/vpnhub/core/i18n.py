@@ -335,6 +335,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     "server.invalid_host": {"ru": "Некорректный IP или хост сервера", "en": "Invalid server IP or hostname"},
     "server.location_required": {"ru": "Локация обязательна", "en": "Location is required"},
     "server.must_be_online": {"ru": "Сервер должен быть онлайн", "en": "Server must be online"},
+    "server.protocol_busy": {
+        "ru": "Протокол сейчас устанавливается или пересобирается. Повторите после завершения",
+        "en": "The protocol is being installed or rebuilt. Try again when it finishes",
+    },
     "server.new_ip_required": {"ru": "Укажите IP нового сервера", "en": "Specify the IP of the new server"},
     "server.no_current_obfuscation_params": {
         "ru": "Нет текущих параметров обфускации",

@@ -19,8 +19,10 @@ from vpnhub.infra.provisioning import awg_builds, script_runner
 from vpnhub.infra.provisioning.errors import make as make_error
 from vpnhub.infra.provisioning.provisioners.awg import AwgProvisioner
 from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
-from vpnhub.infra.provisioning.ssh import SshResult
+from vpnhub.infra.provisioning.ssh import SshError, SshResult
 from vpnhub.infra.security import encrypt_secret
+from vpnhub.services.configs import ConfigService
+from vpnhub.services.devices import DeviceService
 from vpnhub.services.provisioning import ProvisioningService
 from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.servers import ServerService
@@ -282,3 +284,134 @@ async def test_sync_marks_refused_3_1_takeover_and_stores_observed_image(uow, se
     assert sp.material_encrypted is None and sp.params_json is None  # nothing adopted
     assert sp.observed_image == NEWER.image and sp.build_id is None
     assert "synthetic" not in (sp.error or "")
+
+
+class _NoSsh:
+    """Any SSH attempt fails the test: refused operations must not reach the node."""
+
+    def __init__(self, creds, *, connect_timeout=20.0):
+        raise AssertionError("SSH must not be opened for a protocol that is being rebuilt")
+
+
+async def _rebuilding_with_client(session_maker, settings) -> tuple[str, str, str, str, str]:
+    owner, sid = await _server(session_maker, settings)
+    async with seed(session_maker) as s:
+        sp = (await s.execute(select(m.ServerProtocol).where(m.ServerProtocol.server_id == sid))).scalar_one()
+        sp.state = "installing"  # what _update_awg sets for the duration of the rebuild
+        device = await make_device(s, user_id=owner)
+        cfg = m.DeviceConfig(
+            device_id=device.id, server_id=sid, vpn_type="amnezia", proto="AmneziaWG", status="active", client_id="pk"
+        )
+        s.add(cfg)
+        await s.flush()
+        return owner, sid, cfg.id, device.id, "pk"
+
+
+async def test_client_operations_are_refused_while_rebuilding(uow, settings, session_maker, monkeypatch) -> None:
+
+    owner, sid, cfg_id, device_id, client_id = await _rebuilding_with_client(session_maker, settings)
+    monkeypatch.setattr(prov_mod, "SshClient", _NoSsh)
+    access = ServerAccessService(uow, settings)
+    for operation in (
+        lambda: access.revoke_client(owner, sid, cfg_id),
+        lambda: access.set_paused_many(owner, sid, [cfg_id], pause=True),
+        lambda: ConfigService(uow, settings)._generate_provisioned(
+            "amnezia", owner, sid, device_id, "AmneziaWG", "ios"
+        ),
+        lambda: ServerService(uow, settings).set_protocol_params(owner, sid, "awg", preset="mobile"),
+    ):
+        with pytest.raises(BadRequest) as error:
+            await operation()
+        assert error.value.key == "server.protocol_busy"
+    # revokes that cannot wait stay unconfirmed (never reported done) …
+    prov = ProvisioningService(uow, settings)
+    ref = (sid, "AmneziaWG", client_id)
+    assert await prov.revoke_on_servers([ref]) == {ref}
+    assert (
+        await prov.suspend_configs([(sid, "AmneziaWG", prov.material_from_config(m.DeviceConfig(client_id=client_id)))])
+        == set()
+    )
+    # … and deleting the device keeps the revoke in the ledger for sync to drain after the rebuild
+    await DeviceService(uow, settings).delete(owner, device_id)
+    sp = await _sp(uow, sid)
+    assert json.loads(sp.pending_revoke_json) == [client_id]
+    async with uow.query() as tx:
+        assert await tx.session.get(m.DeviceConfig, cfg_id) is None
+
+
+async def test_rebuild_reapplies_suspended_and_paused_clients(uow, settings, session_maker, monkeypatch) -> None:
+    owner, sid = await _server(session_maker, settings)
+    async with seed(session_maker) as s:
+        device = await make_device(s, user_id=owner)
+        for status, cid in (("suspended", "held-limit"), ("paused", "held-owner"), ("active", "free")):
+            s.add(
+                m.DeviceConfig(
+                    device_id=device.id,
+                    server_id=sid,
+                    vpn_type="amnezia",
+                    proto="AmneziaWG",
+                    status=status,
+                    client_id=cid,
+                    client_ip="10.8.1.5",
+                )
+            )
+    monkeypatch.setattr(prov_mod, "SshClient", _FakeSsh)
+    held: list[str] = []
+
+    async def ok(self, ssh, ip, port):
+        return None
+
+    async def observe(self, ssh):
+        return NEWER.image, False
+
+    async def suspend(self, ssh, material):
+        held.append(material.client_id)
+
+    monkeypatch.setattr(AwgProvisioner, "rebuild", ok)
+    monkeypatch.setattr(AwgProvisioner, "observe", observe)
+    monkeypatch.setattr(AwgProvisioner, "suspend_client", suspend)
+    await ProvisioningService(uow, settings)._rebuild_one(sid, "awg", NEWER.id, revision=0)
+    assert sorted(held) == ["held-limit", "held-owner"]
+    assert (await _sp(uow, sid)).state == "installed"
+
+
+async def test_rebuild_failure_is_not_intact_unless_proven(uow, settings, session_maker, monkeypatch) -> None:
+    _, sid = await _server(session_maker, settings)
+    monkeypatch.setattr(prov_mod, "SshClient", _FakeSsh)
+
+    async def unexpected(self, ssh, ip, port):
+        raise RuntimeError("bug after the swap")
+
+    monkeypatch.setattr(AwgProvisioner, "rebuild", unexpected)
+    prov = ProvisioningService(uow, settings)
+    await prov._rebuild_one(sid, "awg", NEWER.id, revision=0)
+    sp = await _sp(uow, sid)
+    assert (sp.state, sp.installed, sp.running) == ("error", False, False)
+
+    class _Unreachable(_FakeSsh):
+        async def __aenter__(self):
+            raise SshError("down")
+
+    async with seed(session_maker) as s:
+        row = (await s.execute(select(m.ServerProtocol).where(m.ServerProtocol.server_id == sid))).scalar_one()
+        row.installed = row.running = True
+    monkeypatch.setattr(prov_mod, "SshClient", _Unreachable)
+    await prov._rebuild_one(sid, "awg", NEWER.id, revision=0)
+    sp = await _sp(uow, sid)
+    assert (sp.state, sp.error_code, sp.installed, sp.running) == ("error", "ssh", True, True)  # nothing ran
+
+
+async def test_sync_keeps_3_1_mark_when_config_is_unreadable(uow, settings, session_maker, monkeypatch) -> None:
+    _, sid = await _server(session_maker, settings)
+    async with seed(session_maker) as s:
+        sp = (await s.execute(select(m.ServerProtocol).where(m.ServerProtocol.server_id == sid))).scalar_one()
+        sp.state, sp.error_code = "error", "awg_unsupported"
+    monkeypatch.setattr(sync_mod, "SshClient", _FakeSsh)
+
+    async def containers(_ssh):
+        return {"amnezia-awg2": True}
+
+    monkeypatch.setattr(sync_mod, "list_known_containers", containers)
+    await SyncService(uow, settings).sync_server(sid)  # _FakeSsh.files is empty: every read fails
+    sp = await _sp(uow, sid)
+    assert (sp.state, sp.error_code) == ("error", "awg_unsupported")
