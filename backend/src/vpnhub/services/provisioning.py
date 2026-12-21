@@ -13,6 +13,7 @@ import asyncio
 import json
 import time
 from collections import defaultdict
+from collections.abc import Iterable
 from typing import Any
 
 import structlog
@@ -78,10 +79,16 @@ async def _ledgers(tx: UowTransaction, refs: list[RevokeRef]) -> dict[m.ServerPr
     return out
 
 
-async def record_pending_revoke(tx: UowTransaction, refs: list[RevokeRef]) -> None:
-    """Add client ids to the per-protocol revoke ledger. Sync revokes them once SSH is allowed."""
-    for sp, cids in (await _ledgers(tx, refs)).items():
+async def record_pending_revoke(tx: UowTransaction, refs: list[RevokeRef]) -> set[RevokeRef]:
+    """Add client ids to the per-protocol revoke ledger. Sync revokes them once SSH is allowed.
+
+    Returns the refs that were recorded; a ref without a ledger row (unknown protocol) is not.
+    """
+    ledgers = await _ledgers(tx, refs)
+    for sp, cids in ledgers.items():
         sp.pending_revoke_json = dump_pending(parse_pending(sp.pending_revoke_json) | cids)
+    covered = {(sp.server_id, sp.proto) for sp in ledgers}
+    return {ref for ref in refs if ref[2] and (spec := pc.spec_by_label(ref[1])) and (ref[0], spec.id) in covered}
 
 
 async def settle_pending_revoke(tx: UowTransaction, refs: list[RevokeRef]) -> None:
@@ -489,70 +496,93 @@ class ProvisioningService:
                 log.warning("revoke: server protected during revoke", server=server_id)
         return failed
 
-    async def reconcile_user(self, user_id: str) -> list[dict]:
-        """Снять и удалить provisioned-конфиги (amnezia/openvpn) пользователя, к которым он потерял доступ."""
-        return await self.reconcile_users([user_id])
-
     @staticmethod
-    async def revoke_plan(tx: UowTransaction, user_ids: list[str]) -> list[tuple[str, str, str, str, str]]:
-        """Configs the users lost access to: (config_id, user_id, server_id, proto_label, client_id)."""
+    async def revoke_plan(
+        tx: UowTransaction, user_ids: list[str], *, owner_id: str, server_ids: Iterable[str]
+    ) -> list[tuple[str, str, str, str, str]]:
+        """Configs the users lost access to: (config_id, user_id, server_id, proto_label, client_id).
+
+        Only the acting owner's live servers in `server_ids` (those the operation changed) are
+        planned, so one owner's operation never touches another owner's servers. Configs that
+        sync already marked revoked hold no key on the server and are skipped.
+        """
         from vpnhub.services.access import effective_access  # noqa: PLC0415 — локальный импорт: избегаем цикла
 
+        scope = set(
+            (
+                await tx.session.scalars(
+                    select(m.Server.id).where(
+                        m.Server.id.in_(set(server_ids)),
+                        m.Server.owner_user_id == owner_id,
+                        m.Server.archived_at.is_(None),
+                    )
+                )
+            ).all()
+        )
         drop: list[tuple[str, str, str, str, str]] = []
-        archived = await tx.servers.archived_ids()
+        if not scope:
+            return drop
         for user_id in sorted({uid for uid in user_ids if uid}):
             access, _ = await effective_access(tx, user_id)
             for device in await tx.devices.for_user(user_id):
                 for cfg in device.configs:
-                    if cfg.vpn_type not in PROVISIONED_VENDORS or not cfg.client_id:
+                    if cfg.vpn_type not in PROVISIONED_VENDORS or not cfg.client_id or cfg.status == "revoked":
                         continue
-                    if cfg.server_id in archived:
+                    if cfg.server_id not in scope:
                         continue
                     if cfg.vpn_type not in access.get(cfg.server_id, set()):
                         drop.append((cfg.id, user_id, cfg.server_id, cfg.proto or "", cfg.client_id))
         return drop
 
-    async def reconcile_users(self, user_ids: list[str]) -> list[dict]:
+    async def reconcile_users(self, user_ids: list[str], *, owner_id: str, server_ids: Iterable[str]) -> list[dict]:
         """Собрать общий план отзыва по затронутым пользователям до открытия SSH.
 
-        Возвращает неподтверждённые отзывы по серверу и протоколу. На защищённом сервере SSH
-        запрещён: конфиг удаляется в Hub, а ключ попадает в долг на отзыв (его снимет sync после
-        снятия защиты). При сбое SSH на обычном сервере конфиг остаётся для повторной попытки.
+        Сверяются только серверы владельца из `server_ids` (см. revoke_plan). Возвращает
+        неподтверждённые отзывы по серверу и протоколу. На защищённом сервере SSH запрещён:
+        конфиг удаляется в Hub, а ключ попадает в долг на отзыв (его снимет sync после снятия
+        защиты). Если долг записать некуда или SSH на обычном сервере не подтвердил отзыв,
+        конфиг остаётся для повторной попытки.
         """
         async with self.uow.query() as tx:
-            drop = await self.revoke_plan(tx, user_ids)
+            drop = await self.revoke_plan(tx, user_ids, owner_id=owner_id, server_ids=server_ids)
         if not drop:
             return []
         failed = await self.revoke_on_servers([(sid, proto, cid) for _cfg, _uid, sid, proto, cid in drop])
-        unconfirmed: dict[tuple[str, str], dict] = {}
+        unconfirmed: dict[tuple[str, str, str], dict] = {}
         async with self.uow.transaction() as tx:
             sids = {sid for _cfg, _uid, sid, _proto, _cid in drop}
             servers = {s.id: s for s in (await tx.session.scalars(select(m.Server).where(m.Server.id.in_(sids)))).all()}
-            deferred: list[RevokeRef] = []
+            protected = {sid for sid, s in servers.items() if s.protection_mode != "normal"}
+            recorded = await record_pending_revoke(
+                tx,
+                [
+                    (sid, proto, cid)
+                    for _cfg, _uid, sid, proto, cid in drop
+                    if (sid, proto, cid) in failed and sid in protected
+                ],
+            )
             for cfg_id, _uid, sid, proto, cid in drop:
                 ref = (sid, proto, cid)
-                server = servers.get(sid)
-                protected = server is not None and server.protection_mode != "normal"
                 if ref in failed:
+                    reason = "protected" if ref in recorded else "unconfirmed"
+                    server = servers.get(sid)
                     row = unconfirmed.setdefault(
-                        (sid, proto),
+                        (sid, proto, reason),
                         {
                             "serverId": sid,
                             "serverName": server.name if server else "",
                             "proto": proto,
                             "configs": 0,
-                            "reason": "protected" if protected else "unconfirmed",
+                            "reason": reason,
                         },
                     )
                     row["configs"] += 1
-                    if not protected:
+                    if ref not in recorded:
                         continue
-                    deferred.append(ref)
                 obj = await tx.session.get(m.DeviceConfig, cfg_id)
                 if obj is not None:
                     await tx.session.delete(obj)
-            await record_pending_revoke(tx, deferred)
-        return sorted(unconfirmed.values(), key=lambda r: (r["serverName"], r["proto"]))
+        return sorted(unconfirmed.values(), key=lambda r: (r["serverName"], r["proto"], r["reason"]))
 
     # ---- suspend / resume по лимиту трафика (Этап 3b) ---------------------------
 

@@ -378,18 +378,25 @@ class GroupService:
         """Проверить защиту всех затронутых серверов до записи, применить, затем снять конфиги.
 
         В ответе `revokeFailed` — отзывы, которые Hub не подтвердил (по серверу и протоколу).
+        Сверяются только серверы, доступ к которым меняет операция (как в пробном прогоне).
         """
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
             await require_group(tx, g)
-            await require_changes(tx, await self._targets(tx, owner_id, change), owner_id)
+            targets = await self._targets(tx, owner_id, change)
+            await require_changes(tx, targets, owner_id)
+            scope = await group_server_ids(tx, g) | set(targets)
             user_ids = await self._apply(tx, g, change)
             await tx.session.flush()
             result: dict = {"ok": True}
             if change.action != "delete":
                 await tx.session.refresh(g)
                 result = await self._ser(tx, g)
-        failed = await self._prov().reconcile_users(user_ids) if user_ids is not None else []
+        failed = (
+            await self._prov().reconcile_users(user_ids, owner_id=owner_id, server_ids=scope)
+            if user_ids is not None
+            else []
+        )
         return {**result, "revokeFailed": failed}
 
     async def _targets(self, tx: UowTransaction, owner_id: str, change: AccessChange) -> builtins.list[str]:
@@ -457,10 +464,11 @@ class GroupService:
         checked.update(targets)
         user_ids = await self._apply(tx, g, change)
         await tx.session.flush()
-        plan = await ProvisioningService.revoke_plan(tx, user_ids or [])
-        ids = checked | {sid for _cfg, _uid, sid, _proto, _cid in plan}
+        plan = await ProvisioningService.revoke_plan(tx, user_ids or [], owner_id=owner_id, server_ids=checked)
         servers = (
-            await tx.session.scalars(select(m.Server).where(m.Server.id.in_(ids), m.Server.owner_user_id == owner_id))
+            await tx.session.scalars(
+                select(m.Server).where(m.Server.id.in_(checked), m.Server.owner_user_id == owner_id)
+            )
         ).all()
         rows = []
         for s in sorted(servers, key=lambda x: (x.name, x.id)):

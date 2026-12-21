@@ -341,7 +341,8 @@ async def test_restore_refuses_while_any_server_is_protected(uow, settings, sess
 
 
 async def test_reconcile_skips_protected_server_and_records_debt(uow, settings, session_maker, monkeypatch) -> None:
-    """A stale config on a protected server never stops the plan or opens SSH."""
+    """A reconcile that meets a protected server (protection switched on after the group check)
+    never stops the plan or opens SSH, records only real debt and keeps what it cannot record."""
     ssh = AsyncMock()
     monkeypatch.setattr("asyncssh.connect", ssh)
     async with seed(session_maker) as session:
@@ -350,30 +351,83 @@ async def test_reconcile_skips_protected_server_and_records_debt(uow, settings, 
         protected = await make_server(session, owner_id=owner.id, name="protected", installed_vpns=("amnezia",))
         plain = await make_server(session, owner_id=owner.id, name="plain", ip="192.0.2.3", installed_vpns=("amnezia",))
         await make_server_protocol(session, server_id=protected.id, proto="awg", installed=True)
-        group = await make_group(session, owner_id=owner.id)
-        mb = await add_member(session, group_id=group.id, user_id=member.id)
-        await grant_group_server(session, group_id=group.id, server_id=plain.id, vpn_type="amnezia")
         device = await make_device(session, user_id=member.id)
-        stale = await make_device_config(
-            session, device_id=device.id, server_id=protected.id, vpn_type="amnezia", proto="AmneziaWG", client_id="k1"
-        )
-        kept = await make_device_config(
-            session, device_id=device.id, server_id=plain.id, vpn_type="amnezia", proto="AmneziaWG", client_id="k2"
-        )
+
+        async def config(server, client_id, proto="AmneziaWG", vpn_type="amnezia", status="active"):
+            return await make_device_config(
+                session,
+                device_id=device.id,
+                server_id=server.id,
+                vpn_type=vpn_type,
+                proto=proto,
+                client_id=client_id,
+                status=status,
+            )
+
+        stale = await config(protected, "k1")
+        gone = await config(protected, "k3", status="revoked")  # sync saw the key removed already
+        orphan = await config(protected, "k4", proto="OpenVPN", vpn_type="openvpn")  # no ledger row
+        kept = await config(plain, "k2")
     servers = ServerService(uow, settings)
     await servers.change_protection(owner.id, protected.id, "isolated", 0, True)
-    result = await GroupService(uow, settings).remove_member(owner.id, group.id, mb.id)
-    assert [(r["serverName"], r["configs"], r["reason"]) for r in result["revokeFailed"]] == [
-        ("plain", 1, "unconfirmed"),
-        ("protected", 1, "protected"),
+    prov = ProvisioningService(uow, settings)
+    assert await prov.reconcile_users([member.id], owner_id="other", server_ids=[protected.id, plain.id]) == []
+    result = await prov.reconcile_users([member.id], owner_id=owner.id, server_ids=[protected.id, plain.id])
+    assert [(r["serverName"], r["proto"], r["configs"], r["reason"]) for r in result] == [
+        ("plain", "AmneziaWG", 1, "unconfirmed"),
+        ("protected", "AmneziaWG", 1, "protected"),
+        ("protected", "OpenVPN", 1, "unconfirmed"),
     ]
     ssh.assert_not_called()
     async with session_maker() as session:
         assert await session.get(m.DeviceConfig, stale.id) is None
+        assert (await session.get(m.DeviceConfig, gone.id)).status == "revoked"
+        assert await session.get(m.DeviceConfig, orphan.id) is not None
         assert await session.get(m.DeviceConfig, kept.id) is not None  # повторит следующая сверка
     shown = await servers.get(owner.id, protected.id)
     assert shown["pendingRevocations"] == 1
     assert [p["pendingRevocations"] for p in shown["protocols"]] == [1]
+
+
+async def test_group_change_never_touches_another_owner_server(uow, settings, session_maker, monkeypatch) -> None:
+    """A stale config on owner B's protected server is out of scope for owner A's group change."""
+    ssh = AsyncMock()
+    monkeypatch.setattr("asyncssh.connect", ssh)
+    async with seed(session_maker) as session:
+        a = await make_user(session, phone="+79001110001", name="A")
+        b = await make_user(session, phone="+79001110002", name="B")
+        user = await make_user(session, phone="+79001110003", name="U")
+        server_a = await make_server(session, owner_id=a.id, name="a-node", installed_vpns=("amnezia",))
+        server_b = await make_server(session, owner_id=b.id, name="b-node", ip="192.0.2.7", installed_vpns=("amnezia",))
+        await make_server_protocol(session, server_id=server_b.id, proto="awg", installed=True)
+        pool_b = await make_pool(session, owner_id=b.id, server_ids=(server_b.id,))
+        group_b = await make_group(session, owner_id=b.id, token="grp-b")
+        await grant_group_pool(session, group_id=group_b.id, pool_id=pool_b.id)
+        await add_member(session, group_id=group_b.id, user_id=user.id)
+        group_a = await make_group(session, owner_id=a.id, token="grp-a")
+        await grant_group_server(session, group_id=group_a.id, server_id=server_a.id, vpn_type="amnezia")
+        member_a = await add_member(session, group_id=group_a.id, user_id=user.id)
+        device = await make_device(session, user_id=user.id)
+        stale = await make_device_config(
+            session, device_id=device.id, server_id=server_b.id, vpn_type="amnezia", proto="AmneziaWG", client_id="kb"
+        )
+    # B narrows the pool (pools do not reconcile), then isolates the server
+    await PoolService(uow, settings).update(b.id, pool_b.id, "B pool", [])
+    await ServerService(uow, settings).change_protection(b.id, server_b.id, "isolated", 0, True)
+    groups = GroupService(uow, settings)
+    preview = await groups.preview(a.id, group_a.id, AccessChange("removeMember", member_id=member_a.id))
+    assert (preview["allowed"], preview["configs"]) == (True, 0)
+    assert [r["serverId"] for r in preview["servers"]] == [server_a.id]
+    result = await groups.remove_member(a.id, group_a.id, member_a.id)
+    assert result["revokeFailed"] == []
+    assert server_b.id not in json.dumps(result) and "b-node" not in json.dumps(result)
+    ssh.assert_not_called()
+    async with session_maker() as session:
+        assert await session.get(m.DeviceConfig, stale.id) is not None
+        ledger = await session.scalar(
+            select(m.ServerProtocol.pending_revoke_json).where(m.ServerProtocol.server_id == server_b.id)
+        )
+        assert ledger is None
 
 
 async def test_device_delete_survives_isolation_after_commit(uow, settings, session_maker, monkeypatch) -> None:

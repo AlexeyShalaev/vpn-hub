@@ -478,7 +478,9 @@ class ServerService:
             )
         if user_ids:
             try:
-                await ProvisioningService(self.uow, self.settings).reconcile_users(user_ids)
+                await ProvisioningService(self.uow, self.settings).reconcile_users(
+                    user_ids, owner_id=owner_id, server_ids=[sid]
+                )
             except Exception as e:  # best-effort: хост может ещё не подняться, сверка повторится позже
                 log.warning("unarchive_reconcile_failed", server_id=sid, error=str(e))
         self.bus.publish(TOPIC_SERVER, sid)

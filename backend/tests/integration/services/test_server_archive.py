@@ -138,8 +138,8 @@ async def test__unarchive__reconciles_users_with_configs_on_server(
         await make_device_config(s, device_id=dev.id, server_id=srv.id, vpn_type="amnezia", client_id="c1")
     seen: list[list[str]] = []
 
-    async def fake_reconcile(self, user_ids):
-        seen.append(sorted(user_ids))
+    async def fake_reconcile(self, user_ids, *, owner_id, server_ids):
+        seen.append((sorted(user_ids), owner_id, list(server_ids)))
 
     monkeypatch.setattr(ProvisioningService, "reconcile_users", fake_reconcile)
     svc = ServerService(uow, settings)
@@ -147,7 +147,7 @@ async def test__unarchive__reconciles_users_with_configs_on_server(
 
     await svc.unarchive(owner.id, srv.id)
 
-    assert seen == [[member.id]]
+    assert seen == [([member.id], owner.id, [srv.id])]
 
 
 # --- SSH-операции заблокированы -------------------------------------------------
@@ -335,7 +335,7 @@ async def test__reconcile_user__keeps_configs_on_archived_server_without_ssh(
         )
     await ServerService(uow, settings).archive(owner.id, srv.id)
 
-    await ProvisioningService(uow, settings).reconcile_user(member.id)
+    await ProvisioningService(uow, settings).reconcile_users([member.id], owner_id=owner.id, server_ids=[srv.id])
 
     async with session_maker() as s:
         assert await s.get(m.DeviceConfig, cfg.id) is not None

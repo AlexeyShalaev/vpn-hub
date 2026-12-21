@@ -27,7 +27,9 @@ def reconcile_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """Мок ProvisioningService.reconcile_users: пишет переданные user_ids в список вызовов."""
     calls: list[list[str]] = []
 
-    async def fake_reconcile(self: prov_mod.ProvisioningService, user_ids: list[str]) -> list[dict]:
+    async def fake_reconcile(
+        self: prov_mod.ProvisioningService, user_ids: list[str], *, owner_id: str, server_ids: object
+    ) -> list[dict]:
         calls.append(list(user_ids))
         return []
 
