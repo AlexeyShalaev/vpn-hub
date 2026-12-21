@@ -66,6 +66,12 @@ INSTALLING_GRACE_SECONDS = 600
 _SERVER_SYNC_LOCKS: dict[str, asyncio.Lock] = {}
 
 
+def _netns_suspension(proto_label: str | None) -> bool:
+    """Suspension lives in volatile iptables rules inside the container (AmneziaWG)."""
+    spec = pc.spec_by_label(proto_label or "")
+    return spec is not None and spec.id in (pc.AWG.id, pc.AWG_LEGACY.id)
+
+
 def _server_sync_lock(server_id: str) -> asyncio.Lock:
     lock = _SERVER_SYNC_LOCKS.get(server_id)
     if lock is None:
@@ -206,6 +212,11 @@ class SyncService:
         # (cfg_id, client_id, (server_id, proto_label, material))
         to_suspend: list[tuple[str, str, tuple[str, str, Any]]] = []
         to_resume: list[tuple[str, str, tuple[str, str, Any]]] = []
+        # AWG suspends with iptables rules in the container's network namespace. A container rebuild,
+        # restart or host reboot drops them while the config stays "suspended" in the DB, so they are
+        # re-applied every sync (idempotent `-C || -I`, no restart). Other protocols persist suspension
+        # in their own config and are not touched again.
+        to_reassert: list[tuple[str, str, Any]] = []
         async with self.uow.query() as tx:
             server = await tx.servers.get(server_id)
             if not server:
@@ -239,9 +250,13 @@ class SyncService:
                         to_suspend.append((cfg.id, cfg.client_id or "", ref))
                     elif not over and cfg.status == "suspended":
                         to_resume.append((cfg.id, cfg.client_id or "", ref))
+                    elif over and _netns_suspension(cfg.proto):
+                        to_reassert.append(ref)
 
         await self._apply_reconcile(prov, to_suspend, suspend=True)
         await self._apply_reconcile(prov, to_resume, suspend=False)
+        if to_reassert:
+            await prov.suspend_configs(to_reassert)
 
     async def _apply_reconcile(
         self, prov: ProvisioningService, items: list[tuple[str, str, tuple[str, str, Any]]], *, suspend: bool
