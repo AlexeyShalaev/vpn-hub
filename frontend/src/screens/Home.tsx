@@ -3,6 +3,7 @@
 // Главная/Серверы/Профиль, а всё остальное открывается отсюда. Агрегаты (серверы/расходы/группы)
 // считаются на клиенте из уже существующих запросов — новых backend-эндпоинтов не заводим.
 import { useQuery } from "@tanstack/react-query";
+import { NavLink } from "../components/NavLink";
 import { OnboardingChecklist } from "../components/OnboardingChecklist";
 import { Btn, Icon, ScreenHeader } from "../components/ui";
 import { countUniqueNonSelfGroupMembers } from "../lib/groupMembers";
@@ -95,13 +96,13 @@ export function HomeScreen() {
 
       <div className="launcher-grid">
         {tiles.map(({ id, sub }) => (
-          <button key={id} type="button" className="launcher-tile" onClick={() => go(id)}>
+          <NavLink key={id} to={id} className="launcher-tile">
             <span className="launcher-icon">
               <Icon name={NAV_META[id].icon} size={24} />
             </span>
             <span className="launcher-label">{t(NAV_META[id].labelKey)}</span>
             <span className="launcher-sub">{sub}</span>
-          </button>
+          </NavLink>
         ))}
       </div>
 

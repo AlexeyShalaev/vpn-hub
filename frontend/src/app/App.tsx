@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
+import { NavLink } from "../components/NavLink";
 import { PhoneField } from "../components/PhoneField";
 import { RoleSwitch, RoleToggle, useSwitchRole } from "../components/RoleSwitch";
 import { Btn, Field, FilePicker, Icon, KeyInput } from "../components/ui";
@@ -11,7 +12,7 @@ import * as q from "../lib/queries";
 import { downloadRecoveryKey } from "../lib/recoveryKey";
 import type { Me } from "../lib/types";
 import { conditionalMediationAvailable, isUserCancel, originMatches, passkeysSupported } from "../lib/webauthn";
-import { NAV_META, ROLE_HOME, screenRole, useNav } from "../nav";
+import { NAV_META, ROLE_HOME, type Screen, screenRole, useNav } from "../nav";
 import { AccessScreen } from "../screens/Access";
 import { AvailableScreen } from "../screens/Available";
 import { CatalogScreen } from "../screens/Catalog";
@@ -503,7 +504,7 @@ function SetupScreen({ keyFromEnv }: { keyFromEnv: boolean }) {
 }
 
 function Shell({ me }: { me: Me }) {
-  const { screen, go } = useNav();
+  const screen = useNav((s) => s.screen);
   const viewRole = useStore((s) => s.viewRole);
   const setViewRole = useStore((s) => s.setViewRole);
   const switchRole = useSwitchRole();
@@ -521,15 +522,15 @@ function Shell({ me }: { me: Me }) {
     if (role && role !== viewRole) setViewRole(role);
   }, [screen, viewRole, setViewRole]);
 
-  const ownerItems = ["home", "servers", "monitoring", "finance", "groups", "access", "events"];
-  const memberItems = ["home", "available", "devices", "setup"];
+  const ownerItems: Screen[] = ["home", "servers", "monitoring", "finance", "groups", "access", "events"];
+  const memberItems: Screen[] = ["home", "available", "devices", "setup"];
   const main = viewRole === "owner" ? ownerItems : memberItems;
-  const adminItems = me.isAdmin ? ["users", "system"] : [];
+  const adminItems: Screen[] = me.isAdmin ? ["users", "system"] : [];
 
   // Мобильная нижняя навигация — компактно: Главная, основной раздел роли, Профиль и переключатель
   // режима. Остальные разделы открываются с «Главной» (лаунчер-грид, как в супераппе).
-  const bottomItems = ["home", ROLE_HOME[viewRole], "profile"];
-  const bottomActive = (id: string): boolean => {
+  const bottomItems: Screen[] = ["home", ROLE_HOME[viewRole], "profile"];
+  const bottomActive = (id: Screen): boolean => {
     if (id === "profile") return screen === "profile";
     if (id === activeTop) return true;
     // «Главная» подсвечена и когда открыт раздел из лаунчера (не серверы/доступные/профиль).
@@ -584,11 +585,15 @@ function Shell({ me }: { me: Me }) {
     }
   };
 
-  const NavItem = ({ id }: { id: string }) => (
-    <button className={`nav-btn ${activeTop === id ? "active" : ""}`} onClick={() => go(id as never)}>
+  const NavItem = ({ id }: { id: Screen }) => (
+    <NavLink
+      to={id}
+      className={`nav-btn ${activeTop === id ? "active" : ""}`}
+      aria-current={activeTop === id ? "page" : undefined}
+    >
       <Icon name={NAV_META[id].icon} />
       {t(NAV_META[id].labelKey)}
-    </button>
+    </NavLink>
   );
 
   return (
@@ -616,10 +621,14 @@ function Shell({ me }: { me: Me }) {
           </>
         )}
         <div className="spacer" />
-        <button className={`nav-btn ${screen === "profile" ? "active" : ""}`} onClick={() => go("profile")}>
+        <NavLink
+          to="profile"
+          className={`nav-btn ${screen === "profile" ? "active" : ""}`}
+          aria-current={screen === "profile" ? "page" : undefined}
+        >
           <Icon name="profile" />
           {me.name}
-        </button>
+        </NavLink>
       </aside>
 
       <main className="main">
@@ -630,10 +639,15 @@ function Shell({ me }: { me: Me }) {
 
       <nav className="bottom-nav">
         {bottomItems.map((id) => (
-          <button key={id} className={bottomActive(id) ? "active" : ""} onClick={() => go(id as never)}>
+          <NavLink
+            key={id}
+            to={id}
+            className={bottomActive(id) ? "active" : ""}
+            aria-current={bottomActive(id) ? "page" : undefined}
+          >
             <Icon name={NAV_META[id].icon} size={22} />
             {t(NAV_META[id].labelKey)}
-          </button>
+          </NavLink>
         ))}
         <RoleToggle viewRole={viewRole} onSwitch={switchRole} />
       </nav>
