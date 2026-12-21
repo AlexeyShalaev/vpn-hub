@@ -66,6 +66,9 @@ export interface Observation {
   result: EvidenceState;
   reason: string;
   latencyMs: number | null;
+  // Transfer rows from client reports: the last measurement of the run. Absent on older API responses.
+  receivedBytes?: number | null;
+  expectedBytes?: number | null;
 }
 
 export interface Server {

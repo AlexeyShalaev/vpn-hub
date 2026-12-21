@@ -10,6 +10,7 @@ import asyncio
 import builtins
 import json
 import time
+from collections.abc import Sequence
 from typing import Any, cast
 
 import structlog
@@ -97,10 +98,17 @@ class ServerService:
 
     async def list(self, owner_id: str) -> list[dict]:
         async with self.uow.query() as tx:
-            return [self._with_evidence(s) for s in await tx.servers.for_owner(owner_id)]
+            servers = await tx.servers.for_owner(owner_id)
+            runs = await evidence.client_runs(tx.session, owner_id, [s.id for s in servers])
+            return [self._with_evidence(s, runs.get(s.id, [])) for s in servers]
 
-    def _with_evidence(self, s: m.Server) -> dict:
-        return {**server_to_dict(s, self._secret(s)), "observations": evidence.observations(s, self.settings)}
+    def _with_evidence(self, s: m.Server, client: Sequence[evidence.ClientRun]) -> dict:
+        observed = evidence.observations(s, self.settings, client)
+        return {**server_to_dict(s, self._secret(s)), "observations": observed}
+
+    async def _evidence(self, tx: UowTransaction, s: m.Server) -> dict:
+        runs = await evidence.client_runs(tx.session, s.owner_user_id, [s.id])
+        return self._with_evidence(s, runs.get(s.id, []))
 
     async def observation_history(self, owner_id: str, sid: str, period: history.Period, compare: str | None) -> dict:
         return await history.overview(self.uow, owner_id, sid, period, compare)
@@ -202,7 +210,7 @@ class ServerService:
     async def get(self, owner_id: str, sid: str) -> dict:
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
-            return self._with_evidence(s)
+            return await self._evidence(tx, s)
 
     async def create(self, owner_id: str, data: dict) -> dict:
         name = (data.get("name") or "").strip()
@@ -515,7 +523,7 @@ class ServerService:
             history.record_snapshot(tx, s, evidence.observations(s, self.settings), s.last_check_at, "panel")
             await tx.session.flush()
             await tx.session.refresh(s)
-            return self._with_evidence(s)
+            return await self._evidence(tx, s)
 
     async def sync(self, owner_id: str, sid: str) -> dict:
         """Сверить реальное состояние сервера (контейнеры/клиенты) с нашей БД по запросу."""
@@ -527,7 +535,7 @@ class ServerService:
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
             return {
-                **self._with_evidence(s),
+                **(await self._evidence(tx, s)),
                 "syncSucceeded": bool(outcome.get("reachable") and not outcome.get("error")),
             }
 
