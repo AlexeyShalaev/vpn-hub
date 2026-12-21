@@ -16,6 +16,8 @@ import {
   planProviderDisplayName,
   planSpecs,
   providerNameById,
+  selectRegionalPlan,
+  snapshotLabel,
 } from "../lib/providerPlans";
 import * as q from "../lib/queries";
 import {
@@ -146,10 +148,6 @@ function providerPlanLooseMatchKey(name: string): string {
   return ishostingPlan?.[1] ?? base;
 }
 
-function sameRegion(a: string, b: string): boolean {
-  return a.trim().localeCompare(b.trim(), "ru", { sensitivity: "accent" }) === 0;
-}
-
 function findProviderPlanByTariff(plans: ProviderPlan[], tariff: string, region = ""): ProviderPlan | null {
   const target = providerPlanMatchKey(tariff);
   const targetBase = providerPlanBaseMatchKey(tariff);
@@ -167,8 +165,7 @@ function findProviderPlanByTariff(plans: ProviderPlan[], tariff: string, region 
     exactMatches.length > 0 || !region.trim()
       ? exactMatches
       : plans.filter((p) => providerPlanLooseMatchKey(providerPlanLabel(p)) === targetLoose);
-  const regionMatch = region.trim() ? matches.find((p) => sameRegion(p.region, region)) : null;
-  return regionMatch ?? matches[0] ?? null;
+  return selectRegionalPlan(matches, region);
 }
 
 function withProviderPlan(
@@ -717,6 +714,7 @@ export function ServerFormScreen() {
                     </span>
                   ) : (
                     <>
+                      <span style={{ fontSize: 13 }}>{snapshotLabel(plans[0])}</span>
                       <div
                         style={{
                           display: "grid",

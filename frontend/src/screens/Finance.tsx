@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { LineChart } from "../components/chart";
 import { Btn, Empty, Icon, ScreenHeader, Spinner, StatusBadge } from "../components/ui";
 import { type TFunc, useT } from "../lib/i18n";
-import { currencySymbol, fmtMoney, sumCostIn } from "../lib/providerPlans";
+import { currencySymbol, datedRates, fmtMoney, sumCostIn } from "../lib/providerPlans";
 import * as q from "../lib/queries";
 import type { CostByCurrency, FinanceServerRow, FinanceUsageUser } from "../lib/types";
 import { useNav } from "../nav";
@@ -387,22 +387,24 @@ export function FinanceScreen() {
     retry: 2,
   });
 
-  const rates = fxQ.data?.rates ?? { RUB: 1 };
+  const rates = datedRates(fxQ.data);
   const conv = useMemo(() => (items: CostByCurrency[]) => sumCostIn(items, cur, rates), [cur, rates]);
   const report = reportQ.data;
   const usage = usageQ.data;
   const totals = report?.totals;
 
-  // список валют: базовые + выбранная + те, в которых реально тарифицированы серверы (и есть курс)
+  // Даже без курсов можно выбрать исходную валюту и увидеть расходы в ней.
   const currencyOpts = useMemo(() => {
     const used = new Set<string>([...BASE_CURRENCIES, cur]);
     for (const s of report?.servers ?? []) for (const c of s.costByCurrency) used.add(c.currency);
-    return [...used].filter((c) => c === cur || c === "RUB" || (rates[c] ?? 0) > 0).sort();
-  }, [report, rates, cur]);
+    return [...used].sort();
+  }, [report, cur]);
 
   const expense = totals ? conv(totals.costByCurrency) : { amount: 0, partial: false };
-  const prevAmount = totals ? conv(totals.prevCostByCurrency).amount : 0;
-  const deltaPct = prevAmount > 0 ? ((expense.amount - prevAmount) / prevAmount) * 100 : null;
+  const previous = totals ? conv(totals.prevCostByCurrency) : { amount: 0, partial: false };
+  const prevAmount = previous.amount;
+  const deltaPct =
+    !expense.partial && !previous.partial && prevAmount > 0 ? ((expense.amount - prevAmount) / prevAmount) * 100 : null;
   const windowSec = Math.max(1, range.end - range.start);
   const runRate = expense.amount * (MONTH_SECONDS / windowSec);
   // трафик за КВАДРАТ ОКНА [start,end] (usage_report из traffic_daily) — тот же горизонт, что расход;
@@ -472,6 +474,14 @@ export function FinanceScreen() {
           ))}
         </select>
       </div>
+
+      {fxQ.data && (
+        <div className="muted" style={{ fontSize: 13 }}>
+          {Object.keys(rates).length > 0
+            ? t("catalog.fxDate", { time: new Date(fxQ.data.at * 1000).toLocaleString() })
+            : t("catalog.fxNoteFallback")}
+        </div>
+      )}
 
       {reportQ.isLoading ? (
         <div className="card" style={{ display: "flex", justifyContent: "center", padding: 42 }}>

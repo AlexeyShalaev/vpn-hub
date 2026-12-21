@@ -72,6 +72,9 @@ export interface Server {
 }
 
 export interface ProviderPlan {
+  fetchedAt?: number; // Unix seconds of last accepted response
+  staleReason?: "empty" | "source_error" | "missing_plans" | null;
+  priceDecimal?: string; // exact source amount where published
   id: string;
   name: string;
   region: string;
