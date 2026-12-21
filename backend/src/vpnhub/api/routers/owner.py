@@ -14,6 +14,7 @@ from vpnhub.services.auth import Identity
 from vpnhub.services.evidence import VpnReport
 from vpnhub.services.finance import FinanceService
 from vpnhub.services.groups import GroupService
+from vpnhub.services.history import NetworkNotes, Period
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.multihop import ChainService
 from vpnhub.services.pools import PoolService
@@ -163,6 +164,39 @@ async def check_server(
     sid: str, ident: Identity = Depends(require_user), svc: ServerService = Depends(service(ServerService))
 ) -> dict:
     return await svc.check(ident.id, sid)
+
+
+@router.put("/servers/{sid}/network-notes")
+async def update_network_notes(
+    sid: str,
+    body: NetworkNotes,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Replace manual network notes. Empty object clears them."""
+    return await svc.update_network_notes(ident.id, sid, body)
+
+
+@router.post("/servers/{sid}/maintenance")
+async def begin_maintenance(
+    sid: str,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Mute Hub history alerts for one hour. Repeating does not extend an active window."""
+    return await svc.begin_maintenance(ident.id, sid)
+
+
+@router.get("/servers/{sid}/observation-history")
+async def observation_history(
+    sid: str,
+    period: Period = "24h",
+    compare: str | None = Query(None, max_length=32),
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Owner-scoped hourly attempt counts and timeline. Does not contact either server."""
+    return await svc.observation_history(ident.id, sid, period, compare)
 
 
 @router.post("/servers/{sid}/vpn-report")
