@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.16.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.16.0...v0.16.1) - 2026-12-21
+
+- Fixed: after an AmneziaWG key was revoked, the server config file could be written with two lines glued together, and no later change reached the running interface. Revoked keys kept working and new ones never connected. The file is now always written whole, and an already glued file is repaired on the next change
+- Issuing or revoking an AmneziaWG key counts as done only once the key is added to or removed from both the config file and the running interface. Otherwise the panel shows an error with the server's response instead of silently deleting the config. Changes on one server run one at a time
+- Keys on a server with no config in the panel no longer appear in Monitoring as nameless rows: they are marked "outside panel". "Show external" lists all such keys, including ones that are live but missing from the config file, and each can be revoked. Check this list before the first change after updating: keys missing from the file will be disconnected
+- Fixed: deleting a user did not revoke the keys of their devices, and a failure while issuing a multi-protocol bundle left keys on the server that the panel did not know about
+
 ## [0.16.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.15.0...v0.16.0) - 2026-12-21
 
 - The diagnostic map now uses device reports: transfer and the route through the VPN are shown separately for home and mobile networks. The card lists facts, at most one hypothesis labelled "Hypothesis" and one next safe step. Runs without VPN are context only and never count as a working tunnel

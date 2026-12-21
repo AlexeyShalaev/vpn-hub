@@ -27,6 +27,28 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.16.1",
+        "date": "2026-12-21",
+        "notes": [
+            {
+                "ru": "Исправлено: после отзыва ключа AmneziaWG файл конфигурации сервера мог записаться со склеенной строкой, и дальше ни одно изменение не доходило до работающего интерфейса. Отозванные ключи продолжали работать, а новые не подключались. Файл теперь всегда пишется целиком, а уже склеенный чинится при следующем изменении",  # noqa: E501
+                "en": "Fixed: after an AmneziaWG key was revoked, the server config file could be written with two lines glued together, and no later change reached the running interface. Revoked keys kept working and new ones never connected. The file is now always written whole, and an already glued file is repaired on the next change",  # noqa: E501
+            },
+            {
+                "ru": "Выдача и отзыв ключа AmneziaWG считаются выполненными, только когда ключ появился или пропал и в файле, и на работающем интерфейсе. Иначе панель показывает ошибку с ответом сервера, а не молча удаляет конфиг. Изменения на одном сервере выполняются по очереди",  # noqa: E501
+                "en": "Issuing or revoking an AmneziaWG key counts as done only once the key is added to or removed from both the config file and the running interface. Otherwise the panel shows an error with the server's response instead of silently deleting the config. Changes on one server run one at a time",  # noqa: E501
+            },
+            {
+                "ru": "Ключи на сервере без конфига в панели больше не показываются в «Мониторинге» безымянными строками: они помечены «вне панели». В «Показать внешних» видны все такие ключи, включая те, что работают, но отсутствуют в файле, и каждый можно отозвать. Перед первым изменением после обновления проверьте этот список: ключи, которых нет в файле, отключатся",  # noqa: E501
+                "en": 'Keys on a server with no config in the panel no longer appear in Monitoring as nameless rows: they are marked "outside panel". "Show external" lists all such keys, including ones that are live but missing from the config file, and each can be revoked. Check this list before the first change after updating: keys missing from the file will be disconnected',  # noqa: E501
+            },
+            {
+                "ru": "Исправлено: удаление пользователя не отзывало ключи его устройств, а сбой при выдаче комплекта на несколько протоколов оставлял на сервере ключи, о которых панель не знала",  # noqa: E501
+                "en": "Fixed: deleting a user did not revoke the keys of their devices, and a failure while issuing a multi-protocol bundle left keys on the server that the panel did not know about",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.16.0",
         "date": "2026-12-21",
         "notes": [
