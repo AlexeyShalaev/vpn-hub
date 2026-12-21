@@ -48,7 +48,28 @@ export interface Protocol {
   updateAvailable?: boolean; // эталон строго новее того, что на сервере
 }
 
+export type EvidenceState = "success" | "failure" | "degraded" | "stale" | "unknown" | "not_applicable" | "disabled";
+export type VpnReport = {
+  network: "home" | "mobile";
+  protocol: string;
+  result: "connection_failed" | "session_established" | "session_interrupted";
+};
+export interface Observation {
+  stage: "tcp" | "ssh" | "service" | "vpn" | "dns" | "route" | "transfer";
+  source: "panel" | "docker" | "home" | "mobile" | "client";
+  protocol: string | null;
+  transport: string | null;
+  at: number | null;
+  lastSuccessAt: number | null;
+  ageSeconds: number | null;
+  state: EvidenceState;
+  result: EvidenceState;
+  reason: string;
+  latencyMs: number | null;
+}
+
 export interface Server {
+  observations?: Observation[];
   id: string;
   name: string;
   provider: string;
@@ -64,12 +85,17 @@ export interface Server {
   bandwidthQuota: number | null; // квота трафика тарифа за период (байт), null = безлимит
   billingDay: number | null; // день сброса периода (1..31), null → 1-е число
   providerMetadata?: Record<string, unknown>; // провайдерская метадата: тариф, external id и т.п.
+  protectionMode?: "normal" | "locked" | "isolated";
+  protectionRevision?: number;
   archivedAt?: number | null; // epoch секунд ухода в архив, null — рабочий сервер
   vpns: Vpn[];
   protocols: Protocol[];
 }
 
 export interface ProviderPlan {
+  fetchedAt?: number; // Unix seconds of last accepted response
+  staleReason?: "empty" | "source_error" | "missing_plans" | null;
+  priceDecimal?: string; // exact source amount where published
   id: string;
   name: string;
   region: string;
@@ -414,6 +440,13 @@ export interface ServerAccess {
 }
 
 export interface VpnAdvancedProtocol {
+  awgCompatibility?: {
+    savedProfile: "unknown" | "unsupported" | "legacy" | "2.0";
+    exportFormat: string | null;
+    expectedBase: string;
+    observedBinary: string | null;
+    platform: string;
+  } | null;
   proto: string;
   label: string;
   container: string;

@@ -20,6 +20,7 @@ class PlanSource:
 
 PLAN_SOURCES: tuple[PlanSource, ...] = (
     PlanSource("firstbyte", "FirstByte"),
+    PlanSource("mvps", "MVPS.net"),
     PlanSource("ufo", "UFO Hosting"),
     PlanSource("ishosting", "ISHOSTING", ("ishosting.com",)),
     PlanSource("ahost", "AHost", ("ahost.eu",)),

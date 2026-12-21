@@ -10,6 +10,7 @@ export interface PlanSource {
 
 export const PLAN_SOURCES: readonly PlanSource[] = [
   { id: "firstbyte", label: "FirstByte", aliases: [] },
+  { id: "mvps", label: "MVPS.net", aliases: [] },
   { id: "ufo", label: "UFO Hosting", aliases: [] },
   { id: "ishosting", label: "ISHOSTING", aliases: ["ishosting.com"] },
   { id: "ahost", label: "AHost", aliases: ["ahost.eu"] },

@@ -1,0 +1,74 @@
+"""Server policy. Only TCP observations are allowed while changes are locked."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import replace
+from typing import Literal
+
+from sqlalchemy import select
+
+from vpnhub.core.errors import DomainError, NotFound
+from vpnhub.infra.db.orm import models as m
+from vpnhub.infra.provisioning.creds import server_creds
+from vpnhub.infra.provisioning.ssh import ServerCreds
+from vpnhub.infra.uow import Uow, UowTransaction
+
+Mode = Literal["normal", "locked", "isolated"]
+
+
+def require_allowed(mode: str, *, tcp: bool = False) -> None:
+    if mode != "normal" and not (tcp and mode == "locked"):
+        raise DomainError("SERVER_PROTECTED", http_status=409, key="server.protected")
+
+
+async def require_changes(tx: UowTransaction, ids: Iterable[str], owner: str | None = None) -> None:
+    """Check all targets in stable lock order before changing any membership."""
+    targets = set(ids)
+    if not targets:
+        return
+    query = select(m.Server.id, m.Server.protection_mode).where(m.Server.id.in_(targets))
+    if owner is not None:
+        query = query.where(m.Server.owner_user_id == owner)
+    rows = (await tx.session.execute(query.order_by(m.Server.id).with_for_update())).all()
+    if owner is not None and len(rows) != len(targets):
+        raise NotFound(key="server.not_found")
+    for _, mode in rows:
+        require_allowed(mode)
+
+
+async def require_group(tx: UowTransaction, group: m.Group) -> None:
+    direct = select(m.GroupServerAccess.server_id).where(m.GroupServerAccess.group_id == group.id)
+    pooled = (
+        select(m.PoolServer.server_id)
+        .join(m.GroupPoolAccess, m.GroupPoolAccess.pool_id == m.PoolServer.pool_id)
+        .where(m.GroupPoolAccess.group_id == group.id)
+    )
+    await require_changes(tx, (await tx.session.scalars(direct.union(pooled))).all(), group.owner_user_id)
+
+
+async def still_allowed(uow: Uow, sid: str, revision: int, *, tcp: bool = False) -> bool:
+    async with uow.query() as tx:
+        modes = ("normal", "locked") if tcp else ("normal",)
+        return bool(
+            await tx.session.scalar(
+                select(m.Server.id).where(
+                    m.Server.id == sid,
+                    m.Server.protection_mode.in_(modes),
+                    m.Server.protection_revision == revision,
+                    m.Server.archived_at.is_(None),
+                )
+            )
+        )
+
+
+def guarded_creds(uow: Uow, server: m.Server, secret_key: str) -> ServerCreds:
+    """Fence stale jobs, including retries in an already opened SSH session."""
+    require_allowed(server.protection_mode)
+    sid, revision = server.id, server.protection_revision
+
+    async def authorize() -> None:
+        if not await still_allowed(uow, sid, revision):
+            raise DomainError("SERVER_PROTECTED", http_status=409, key="server.protected")
+
+    return replace(server_creds(server, secret_key), authorize=authorize)

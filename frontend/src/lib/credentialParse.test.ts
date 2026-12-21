@@ -274,3 +274,22 @@ describe("parseServerInfo: определение провайдера", () => {
     expect(r.providerId).toBeUndefined(); // в тексте провайдер не упомянут
   });
 });
+
+it.each([
+  ["MVPS.net", "mvps"],
+  ["netcup", "netcup"],
+  ["Fornex", "fornex"],
+  ["BlueVPS", "bluevps"],
+  ["LandVPS", "landvps"],
+  ["Aeza", "aeza"],
+  ["EDIS Global", "edis-global"],
+  ["XorekCloud", "xorek"],
+  ["FirstVDS", "firstvds"],
+])("recognises an explicit %s provider label", (name, id) => {
+  expect(parseServerInfo(`Provider: ${name}\r\nPlan: Test-01\r\nIP: 192.0.2.1`)).toMatchObject({
+    providerId: id,
+    tariff: "Test-01",
+    ip: "192.0.2.1",
+  });
+  expect(parseServerInfo(`Plan: ${name}`).providerId).toBeUndefined();
+});

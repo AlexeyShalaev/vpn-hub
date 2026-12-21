@@ -46,6 +46,7 @@ from .providers.fourvps import discover_fourvps_clusters, fetch_fourvps_plans, p
 from .providers.hetzner import fetch_hetzner_plans, parse_hetzner_plans
 from .providers.ishosting import discover_ishosting_plan_urls, fetch_ishosting_plans, parse_ishosting_plans
 from .providers.linode import fetch_linode_plans, parse_linode_plans
+from .providers.mvps import fetch_mvps_plans
 from .providers.serverspace import fetch_serverspace_plans, parse_serverspace_plans
 from .providers.timeweb import fetch_timeweb_plans, parse_timeweb_plans
 from .providers.ufo import discover_ufo_countries, fetch_ufo_plans, parse_ufo_plans
@@ -78,6 +79,7 @@ for _name, _module in _COMPAT_MODULES.items():
 # глобальные имена модуля, чтобы monkeypatch `provider_plans.fetch_*` в тестах продолжал работать.
 _FETCHER_NAMES: dict[str, str] = {
     "firstbyte": "fetch_firstbyte_plans",
+    "mvps": "fetch_mvps_plans",
     "ufo": "fetch_ufo_plans",
     "ishosting": "fetch_ishosting_plans",
     "ahost": "fetch_ahost_plans",
@@ -96,7 +98,7 @@ _FETCHER_NAMES: dict[str, str] = {
 }
 
 
-async def plans_for(provider_id: str) -> list[dict[str, Any]]:
+async def plans_for(provider_id: str, *, with_status: bool = False) -> list[dict[str, Any]]:
     module = sys.modules[__name__]
     fetchers: dict[str, Callable[[], Awaitable[list[dict[str, Any]]]]] = {
         pid: getattr(module, name) for pid, name in _FETCHER_NAMES.items()
@@ -105,7 +107,7 @@ async def plans_for(provider_id: str) -> list[dict[str, Any]]:
     fetchers.update({pid: partial(fetch_whmcs_plans, pid, pages) for pid, pages in WHMCS_STORES.items()})
     # провайдеры на BILLmanager: общий загрузчик публичного прайса (providers/billmanager_sources.py)
     fetchers.update({pid: partial(fetch_billmanager_plans, pid, src) for pid, src in BILLMANAGER_SOURCES.items()})
-    return await _plans_for(provider_id, fetchers)
+    return await _plans_for(provider_id, fetchers, with_status=with_status)
 
 
 __all__ = [
@@ -141,6 +143,7 @@ __all__ = [
     "fetch_ishosting_plans",
     "fetch_linode_plans",
     "fetch_mammoth_plans",
+    "fetch_mvps_plans",
     "fetch_serverspace_plans",
     "fetch_timeweb_plans",
     "fetch_ufo_plans",
