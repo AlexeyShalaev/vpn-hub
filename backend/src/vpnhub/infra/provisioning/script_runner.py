@@ -153,7 +153,9 @@ async def _build_container(ssh: SshClient, spec: ProtoSpec, script_vars: dict[st
     dockerfile = templates.replace_vars(templates.load_protocol(spec.script_folder, "Dockerfile"), script_vars)
     await ssh.run(f"sudo rm -f {folder}/Dockerfile")
     await ssh.upload_to_host(dockerfile, f"{folder}/Dockerfile")
-    build_sh = templates.replace_vars(templates.load_shared("build_container.sh"), script_vars)
+    # --platform is set only for images with a pinned per-platform digest (AmneziaWG manifest)
+    build_vars = {"$DOCKER_PLATFORM_FLAG": "", **script_vars}
+    build_sh = templates.replace_vars(templates.load_shared("build_container.sh"), build_vars)
     out = (await ssh.run_script(build_sh)).output
     _check_docker_run_output(out)
 
@@ -204,6 +206,66 @@ async def setup_container(
         await _startup_container(ssh, spec, script_vars)
     except SshError as e:
         raise errors.make("ssh", str(e)) from e
+
+
+class RebuildError(errors.ProvisioningError):
+    """Rebuild failure; `intact` is True while the old container was still untouched."""
+
+    def __init__(self, error: errors.ProvisioningError, *, intact: bool) -> None:
+        super().__init__(error.code, error.message)
+        self.intact = intact
+
+
+async def rebuild_container(
+    ssh: SshClient, spec: ProtoSpec, script_vars: dict[str, str], state_dir: str, backup_dir: str
+) -> None:
+    """Rebuild a running container from a new image and keep its state directory.
+
+    Order keeps the old container serving until the new image exists: back up `state_dir` to the
+    host, build (a failed build or pull leaves everything as it was), then replace the container,
+    copy the state back and start it. The backup stays on the host until the caller confirms the
+    restored state (see drop_backup), so a failure after the swap can still be recovered by hand.
+    """
+    _assert_safe_vars(script_vars)
+    container = spec.container
+    image_fmt = "'{{.Image}}'"
+    id_fmt = "'{{.Id}}'"
+    try:
+        old_image = (await ssh.run(f"sudo docker inspect -f {image_fmt} {container}")).stdout.strip()
+        out = (
+            await ssh.run(
+                f"sudo rm -rf {backup_dir} && sudo docker cp {container}:{state_dir} {backup_dir}"
+                f" && sudo chmod -R go-rwx {backup_dir} && echo HUB_BACKUP_OK"
+            )
+        ).output
+        if not old_image.startswith("sha256:") or "HUB_BACKUP_OK" not in out:
+            raise RebuildError(errors.make("awg_backup_failed"), intact=True)
+        try:
+            await _build_container(ssh, spec, script_vars)
+            # the tag moves only when the build succeeded; the old container keeps its image
+            new_image = (await ssh.run(f"sudo docker image inspect -f {id_fmt} {container}")).stdout.strip()
+            if not new_image.startswith("sha256:") or new_image == old_image:
+                raise errors.make("docker_failed", "image was not rebuilt")
+        except errors.ProvisioningError as e:
+            await drop_backup(ssh, backup_dir)
+            raise RebuildError(e, intact=True) from e
+        await ssh.run(f"sudo docker rm -f {container}")
+    except SshError as e:
+        raise RebuildError(errors.make("ssh", str(e)), intact=True) from e
+    try:
+        await _run_container(ssh, spec, script_vars)
+        await ssh.run(f"sudo docker cp {backup_dir}/. {container}:{state_dir}/")
+        await _setup_firewall(ssh, script_vars)
+        await _startup_container(ssh, spec, script_vars)
+        await ssh.run(f"sudo docker rmi {old_image} 2>/dev/null; true")
+    except errors.ProvisioningError as e:
+        raise RebuildError(e, intact=False) from e
+    except SshError as e:
+        raise RebuildError(errors.make("ssh", str(e)), intact=False) from e
+
+
+async def drop_backup(ssh: SshClient, backup_dir: str) -> None:
+    await ssh.run(f"sudo rm -rf {backup_dir}")
 
 
 async def remove_container(ssh: SshClient, script_vars: dict[str, str]) -> None:

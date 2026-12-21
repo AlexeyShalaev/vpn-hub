@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from vpnhub.api.deps import require_user, service
 from vpnhub.infra.providers_store import ProviderStore
+from vpnhub.infra.provisioning import awg_builds
 from vpnhub.services.auth import Identity
 from vpnhub.services.evidence import VpnReport
 from vpnhub.services.finance import FinanceService
@@ -358,8 +359,41 @@ async def vpn_op(
     svc: ServerService = Depends(service(ServerService)),
 ) -> dict:
     # install: body.protos — выбранные протоколы вендора (id); пусто/нет → все (обратная совместимость)
+    # install: body.awgBuild — сборка AmneziaWG из манифеста (GET /awg/builds); нет → сборка по умолчанию.
+    # Непроверенная сборка требует body.experimental=true (явное согласие владельца).
     protos = body.get("protos") if isinstance(body, dict) else None
-    return await svc.vpn_op(ident.id, sid, vtype, op, protos)
+    awg_build = body.get("awgBuild") if isinstance(body, dict) and isinstance(body.get("awgBuild"), str) else None
+    experimental = isinstance(body, dict) and body.get("experimental") is True
+    return await svc.vpn_op(ident.id, sid, vtype, op, protos, awg_build=awg_build, experimental=experimental)
+
+
+@router.get("/awg/builds")
+async def awg_builds_manifest(_: Identity = Depends(require_user)) -> list[dict]:
+    """AmneziaWG build manifest: id, repo, tag, digests per platform, profile, status and missing evidence."""
+    return [awg_builds.public(b) for b in awg_builds.BUILDS]
+
+
+@router.get("/servers/{sid}/protocols/{proto}/awg-update")
+async def awg_update_preview(
+    sid: str,
+    proto: str,
+    build: str = Query(default="", max_length=64),
+    ident: Identity = Depends(require_user),
+    svc: ServerAccessService = Depends(service(ServerAccessService)),
+) -> dict:
+    """Preview of a same-profile build update; apply with POST …/protocols/{proto}/update {awgBuild, confirmed}."""
+    return await svc.awg_update_preview(ident.id, sid, proto, build or None)
+
+
+@router.get("/servers/{sid}/protocols/{proto}/awg-migration")
+async def awg_migration_preview(
+    sid: str,
+    proto: str,
+    ident: Identity = Depends(require_user),
+    svc: ServerAccessService = Depends(service(ServerAccessService)),
+) -> dict:
+    """Consequences of a cross-profile change (Legacy → 2.0, 2.0 → 3.1). Preview only."""
+    return await svc.awg_migration_preview(ident.id, sid, proto)
 
 
 @router.patch("/servers/{sid}/protocols/{proto}/params")
@@ -548,11 +582,13 @@ async def protocol_op(
     sid: str,
     proto: str,
     op: str,
+    body: dict[str, Any] = Body(default={}),
     ident: Identity = Depends(require_user),
     svc: ServerService = Depends(service(ServerService)),
 ) -> dict:
-    # op ∈ {start, stop, remove}: свитчер контейнера одного протокола или снос с отзывом конфигов
-    return await svc.protocol_op(ident.id, sid, proto, op)
+    # op ∈ {start, stop, remove, update}: свитчер контейнера одного протокола или снос с отзывом конфигов.
+    # update для AmneziaWG: body {awgBuild, confirmed: true, experimental?} после GET …/awg-update.
+    return await svc.protocol_op(ident.id, sid, proto, op, body if isinstance(body, dict) else None)
 
 
 # ---------- pools ----------

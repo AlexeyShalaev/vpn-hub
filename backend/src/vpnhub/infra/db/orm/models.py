@@ -227,6 +227,12 @@ class ServerProtocol(BaseTable, DatetimeColumnsMixin):
     # Сравнивается с эталоном релиза панели (component_versions) → флаг «доступно обновление».
     # None = не читалась/детект не поддержан для протокола.
     image_version: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    # AmneziaWG build (infra/provisioning/awg_builds) Hub installed with: manifest id + `repo@sha256:…`.
+    # None = installed before the record existed or taken over from outside Hub (shown as unknown).
+    build_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    build_image: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    # base image `repo@sha256:…` of the running container as last read by sync; None = not identified
+    observed_image: Mapped[str | None] = mapped_column(String(160), nullable=True)
     params_json: Mapped[str | None] = mapped_column(Text, nullable=True)  # AwgParams (для awg/awg_legacy)
     material_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)  # Fernet(JSON ServerMaterial)
     # долг на снятие: JSON list[str] client_id, которые обязаны снять на этом (server, proto).

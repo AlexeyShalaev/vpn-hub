@@ -1,6 +1,7 @@
-FROM amneziavpn/amnezia-wg@sha256:ea050861bd2012a6265817636ce7c0c15764ef955782d953cef42e05c1381250
+FROM $AWG_BASE_IMAGE
 
 LABEL maintainer="AmneziaVPN"
+LABEL org.opencontainers.image.base.name="$AWG_BASE_NAME" org.opencontainers.image.base.digest="$AWG_BASE_DIGEST" io.vpnhub.awg.build="$AWG_BUILD_ID"
 
 #Install required packages
 RUN apk add --no-cache bash curl dumb-init

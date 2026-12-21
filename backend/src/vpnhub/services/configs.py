@@ -209,7 +209,12 @@ class ConfigService:
             if not device or device.user_id != user_id:
                 raise NotFound(key="config.device_not_found")
             # только установленные протоколы вендора (в каталожном порядке) — их отдаём и из них выбираем
-            installed_ids = {p.proto for p in s.protocols if p.vendor == vpn_type and p.installed}
+            # (конфиг AWG 3.1 на узле — sync пометил awg_unsupported — не выдаём: параметры Hub к нему не подходят)
+            installed_ids = {
+                p.proto
+                for p in s.protocols
+                if p.vendor == vpn_type and p.installed and p.error_code != "awg_unsupported"
+            }
             installed_labels = [
                 lbl for lbl in PROTOS.get(vpn_type, []) if (x := pc.spec_by_label(lbl)) and x.id in installed_ids
             ]
@@ -385,6 +390,8 @@ class ConfigService:
             plan: list[tuple[pc.ProtoSpec, str, Any, ClientMaterial | None]] = []
             for sp in s.protocols:
                 if sp.vendor != pc.VENDOR_AMNEZIA or not sp.installed or sp.proto not in _BUNDLABLE_AMNEZIA:
+                    continue
+                if sp.error_code == "awg_unsupported":
                     continue
                 spec = pc.spec_by_id(sp.proto)
                 existing = self._find_config(device, server_id, spec)
