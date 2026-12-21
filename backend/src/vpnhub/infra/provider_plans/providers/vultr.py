@@ -113,5 +113,5 @@ async def fetch_vultr_plans(timeout: float = _VULTR_TIMEOUT) -> list[dict[str, A
         regions = await _fetch_json(f"{_VULTR_API}/regions?per_page=500", timeout)
     except (TimeoutError, OSError, ValueError, AttributeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="vultr", url=_VULTR_API, error=str(exc))
-        return []
+        raise
     return parse_vultr_plans(plans, regions)

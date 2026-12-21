@@ -355,6 +355,19 @@ class AuditRepo(_Repo):
         return int(res.rowcount or 0)  # type: ignore[attr-defined]
 
 
+class PlanSnapshotRepo(_Repo):
+    model = m.ProviderPlanSnapshot
+
+    async def put(self, provider_id: str, fetched_at: int, plans: list[dict[str, Any]], keys: list[list[str]]) -> None:
+        row = await self.session.get(m.ProviderPlanSnapshot, provider_id)
+        if row is None:
+            self.session.add(
+                m.ProviderPlanSnapshot(provider_id=provider_id, fetched_at=fetched_at, plans=plans, plan_keys=keys)
+            )
+            return
+        row.fetched_at, row.plans, row.plan_keys = fetched_at, plans, keys
+
+
 class SettingRepo(_Repo):
     model = m.Setting
 

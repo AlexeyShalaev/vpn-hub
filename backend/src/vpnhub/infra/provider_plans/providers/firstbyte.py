@@ -12,8 +12,8 @@ from typing import Any
 
 import structlog
 
-from ..common import _int, _norm
-from ..http import _fetch_url
+from ..common import SourceFormatError, _int, _norm, checked_pages
+from ..http import _fetch_url, page_gone
 
 log = structlog.get_logger(__name__)
 
@@ -184,24 +184,26 @@ def discover_firstbyte_plan_urls(pages: Mapping[str, str], sitemap_xml: str = ""
     return sorted(set(filtered))[:_FIRSTBYTE_MAX_PAGES]
 
 
-async def _fetch_many(urls: Iterable[str], timeout: float) -> dict[str, str]:
-    async def one(url: str) -> tuple[str, str]:
+async def _fetch_many(urls: Iterable[str], timeout: float) -> tuple[dict[str, str], int, int]:
+    """(страницы, сколько не загрузилось, сколько запрошено); снятая страница (404/410) — не сбой."""
+
+    async def one(url: str) -> tuple[str, str, bool]:
         try:
-            return url, await _fetch_url(url, timeout)
+            return url, await _fetch_url(url, timeout), False
         except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
             log.warning("provider_plans_fetch_failed", provider="firstbyte", url=url, error=str(exc))
-            return url, ""
+            return url, "", not page_gone(exc)
 
     pairs = await asyncio.gather(*(one(u) for u in sorted(set(urls))))
-    return {url: html for url, html in pairs if html}
+    return {url: html for url, html, _ in pairs if html}, sum(failed for *_, failed in pairs), len(pairs)
 
 
-async def _fetch_sitemap(timeout: float) -> str:
+async def _fetch_sitemap(timeout: float) -> str | None:
     try:
         return await _fetch_url(_FIRSTBYTE_SITEMAP, timeout)
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_sitemap_failed", provider="firstbyte", error=str(exc))
-        return ""
+        return None
 
 
 def _find_idx(headers: list[str], needle: str) -> int | None:
@@ -320,42 +322,57 @@ def _plans_from_table(table: list[list[str]], source_url: str) -> list[dict[str,
         if not tariff or cpu is None or ram is None or disk is None or port is None or price is None:
             continue
         region = _region(_cell(row, idx_region))
-        out.append(
-            {
-                "id": _plan_id(tariff),
-                "name": f"{tariff} · {region}",
-                "region": region,
-                "cpu": cpu,
-                "ramGb": ram,
-                "diskGb": disk,
-                "diskType": disk_type,
-                "portMbps": port,
-                "trafficTb": _traffic_tb(channel),
-                "price": price,
-                "currency": "RUB",
-                "period": "month",
-                "available": _available(row[-1] if row else ""),
-                "sourceUrl": source_url,
-            }
-        )
+        plan: dict[str, Any] = {
+            "id": _plan_id(tariff),
+            "name": f"{tariff} · {region}",
+            "region": region,
+            "cpu": cpu,
+            "ramGb": ram,
+            "diskGb": disk,
+            "diskType": disk_type,
+            "portMbps": port,
+            "trafficTb": _traffic_tb(channel),
+            "price": price,
+            "currency": "RUB",
+            "period": "month",
+            "available": _available(row[-1] if row else ""),
+            "sourceUrl": source_url,
+        }
+        if re.search(r"\d\s*тб\s*/\s*мес", channel.lower()):  # «5 Тб/мес» — квота за месяц
+            plan["trafficPeriod"] = "month"
+        out.append(plan)
     return out
 
 
 def parse_firstbyte_plans(pages: Mapping[str, str]) -> list[dict[str, Any]]:
-    """Распарсить тарифы FirstByte из уже скачанных HTML-страниц."""
+    """Распарсить тарифы FirstByte из уже скачанных HTML-страниц.
+
+    Таблицы тарифов есть, но ни одна не разобралась (переименованы колонки) — `SourceFormatError`:
+    это смена формата, а не «тарифов нет».
+    """
     by_id: dict[str, dict[str, Any]] = {}
+    tables = 0
     for url, html in pages.items():
         parser = _PlanHtmlParser(url)
         parser.feed(html)
+        tables += len(parser.tables)
         for table in parser.tables:
             for plan in _plans_from_table(table, url):
                 by_id.setdefault(str(plan["id"]), plan)
+    if tables and not by_id:
+        raise SourceFormatError("FirstByte plan tables changed format")
     return sorted(by_id.values(), key=lambda p: (str(p["region"]).lower(), str(p["id"])))
 
 
 async def fetch_firstbyte_plans(timeout: float = _FIRSTBYTE_TIMEOUT) -> list[dict[str, Any]]:
-    """Скачать сайт FirstByte и вернуть текущие тарифы."""
-    seeds, sitemap = await asyncio.gather(_fetch_many(_FIRSTBYTE_SEEDS, timeout), _fetch_sitemap(timeout))
-    urls = discover_firstbyte_plan_urls(seeds, sitemap)
-    pages = {**seeds, **await _fetch_many((u for u in urls if u not in seeds), timeout)}
-    return parse_firstbyte_plans(pages)
+    """Скачать сайт FirstByte и вернуть текущие тарифы.
+
+    Не открылась ни одна страница — ошибка источника; часть страниц (или карта сайта) — `PartialCatalogError`.
+    """
+    (seeds, failed, total), sitemap = await asyncio.gather(
+        _fetch_many(_FIRSTBYTE_SEEDS, timeout), _fetch_sitemap(timeout)
+    )
+    urls = discover_firstbyte_plan_urls(seeds, sitemap or "")
+    more, more_failed, more_total = await _fetch_many((u for u in urls if u not in seeds), timeout)
+    plans = parse_firstbyte_plans({**seeds, **more})
+    return checked_pages(plans, failed + more_failed + (sitemap is None), total + more_total + 1)

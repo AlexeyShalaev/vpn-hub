@@ -87,5 +87,5 @@ async def fetch_beget_plans(timeout: float = _BEGET_TIMEOUT) -> list[dict[str, A
         html = await _fetch_browser_url(_BEGET_URL, timeout)
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="beget", url=_BEGET_URL, error=str(exc))
-        return []
+        raise
     return parse_beget_plans({_BEGET_URL: html})

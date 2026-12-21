@@ -577,6 +577,19 @@ class ServerMetricHourly(BaseTable):
     )
 
 
+class ProviderPlanSnapshot(BaseTable):
+    """Последний принятый снимок тарифов источника из реестра: переживает перезапуск панели.
+
+    Одна строка на источник; `plan_keys` — пары (id, регион) для проверки массового исчезновения.
+    """
+
+    __tablename__ = "provider_plan_snapshots"
+    provider_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    fetched_at: Mapped[int] = mapped_column(BigInteger)  # epoch секунд принятого ответа
+    plans: Mapped[list[dict[str, Any]]] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    plan_keys: Mapped[list[list[str]]] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+
+
 class Setting(BaseTable):
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(64), primary_key=True)

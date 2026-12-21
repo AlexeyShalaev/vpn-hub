@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from vpnhub.api.deps import require_user, service
 from vpnhub.infra.providers_store import ProviderStore
+from vpnhub.infra.uow import Uow
 from vpnhub.services.auth import Identity
 from vpnhub.services.evidence import VpnReport
 from vpnhub.services.finance import FinanceService
@@ -48,11 +49,18 @@ async def providers(store: ProviderStore = Depends(service(ProviderStore))) -> l
 
 
 @router.get("/providers/{pid}/plans")
-async def provider_plans(pid: str, _: Identity = Depends(require_user)) -> list[dict]:
-    """Provider plans with fetchedAt (Unix seconds) and staleReason (null, empty, source_error or missing_plans)."""
-    from vpnhub.infra.provider_plans import plans_for  # noqa: PLC0415 — лёгкий локальный импорт
+async def provider_plans(pid: str, _: Identity = Depends(require_user), uow: Uow = Depends(service(Uow))) -> list[dict]:
+    """Provider plans with fetchedAt (Unix seconds) and staleReason.
 
-    return await plans_for(pid, with_status=True)
+    staleReason: null (accepted snapshot), empty, source_error, missing_plans or partial (some source pages
+    failed). Money: `price` is a compatible number, `priceDecimal` the exact amount; renewPrice, promoPrice,
+    setupFee and ipv4Price are exact decimal strings in the plan currency. Optional terms are absent when the
+    source does not publish them (unknown is not zero).
+    """
+    from vpnhub.infra.provider_plans import plans_for  # noqa: PLC0415 — лёгкий локальный импорт
+    from vpnhub.infra.provider_plans.snapshots import DbPlanSnapshotStore  # noqa: PLC0415
+
+    return await plans_for(pid, with_status=True, store=DbPlanSnapshotStore(uow))
 
 
 @router.get("/fx/rates")
