@@ -40,7 +40,7 @@ from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import encrypt_secret
 from vpnhub.infra.uow import Uow
-from vpnhub.services.evidence import record_services
+from vpnhub.services import evidence, history
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
 from vpnhub.services.provisioning import PROVISIONED_PROTO_IDS, PROVISIONED_VENDORS, ProvisioningService
 from vpnhub.services.sync_logic import (
@@ -342,7 +342,8 @@ class SyncService:
             ):
                 return {"server": server_id, "reachable": True, "error": "target changed mid-sync"}
             if observed_at is not None:
-                record_services(server, observations, observed_at)
+                evidence.record_services(server, observations, observed_at)
+                history.record_snapshot(tx, server, evidence.observations(server, self.settings), observed_at, "docker")
 
             rows = list(
                 (
@@ -388,6 +389,19 @@ class SyncService:
                     sp.external_clients = len(ext)
                     external += len(ext)
                     if pid in version_by_proto:  # прочитанную версию компонента сохраняем как есть
+                        if sp.image_version and sp.image_version != version_by_proto[pid] and observed_at is not None:
+                            history.record(
+                                tx,
+                                server_id,
+                                owner_id=server.owner_user_id,
+                                stage="service",
+                                source="docker",
+                                protocol=pid,
+                                transport=None,
+                                at=observed_at,
+                                result="changed",
+                                reason="version",
+                            )
                         sp.image_version = version_by_proto[pid]
                 elif sp is not None:
                     sp.installed = sp.running = False
