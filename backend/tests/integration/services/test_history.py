@@ -213,7 +213,8 @@ async def test_rollup_idempotent_and_matches_detailed_rows(uow, session_maker) -
         await history.refresh_hour(tx, a.id, start + 10)
     late = await history.overview(uow, "owner", a.id, "7d", None)
     home = next(r for r in late["series"] if r["source"] == "home")
-    assert home["attempts"] == next(r for r in detailed["series"] if r["source"] == "home")["attempts"] + 1
+    before = next(r for r in detailed["series"] if r["serverId"] == a.id and r["source"] == "home")
+    assert home["attempts"] == before["attempts"] + 1
 
 
 async def test_retention_keeps_aggregates_longer(uow, settings, session_maker) -> None:
@@ -380,7 +381,7 @@ async def test_backup_candidates_explain_verdicts(uow, settings, session_maker, 
         current = await make_server(session, owner_id="owner", name="current")
         good = await make_server(session, owner_id="owner", name="good")
         twin = await make_server(session, owner_id="owner", name="twin")
-        empty = await make_server(session, owner_id="owner", name="empty")
+        await make_server(session, owner_id="owner", name="empty")
         foreign = await make_server(session, owner_id="other", name="foreign")
         for item, provider, asn in ((current, "Alpha", 64500), (good, "Beta", 64501), (twin, "alpha", 64500)):
             item.provider, item.network_notes = provider, {"asn": asn}

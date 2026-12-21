@@ -170,6 +170,25 @@ function history(server, compare) {
   return { hours: 24, truncated: false, series, timeline: [], servers: info };
 }
 
+function backups(server) {
+  const describe = (s) => ({ id: s.id, name: s.name, provider: s.provider, network: {}, cost: null });
+  return {
+    period: "7d",
+    truncated: false,
+    rate: null,
+    current: { ...describe(server), preferredBackupId: null, networks: ["home"] },
+    candidates: servers
+      .filter((s) => s.id !== server.id)
+      .map((s) => ({
+        ...describe(s),
+        verdict: "insufficient",
+        reasons: [{ code: "smallSample", source: "home" }],
+        flags: { sameProvider: false, sameAsn: false, samePrefix: false },
+        networks: [],
+      })),
+  };
+}
+
 function api(path, query) {
   if (path === "/auth/me")
     return {
@@ -182,6 +201,7 @@ function api(path, query) {
     };
   if (path === "/setup/status") return { needed: false, keyFromEnv: false };
   if (path === "/servers") return servers;
+  if (path === "/observation-incidents") return { truncated: false, servers: {}, incidents: [] };
   const server = servers.find((s) => path.startsWith(`/servers/${s.id}`));
   if (server) {
     if (path.endsWith(`/${server.id}`)) return server;
@@ -189,6 +209,7 @@ function api(path, query) {
     if (path.endsWith("/metrics")) return { current: null, samples: [] };
     if (path.endsWith("/diagnostics/reports")) return reports(server);
     if (path.endsWith("/observation-history")) return history(server, query.get("compare"));
+    if (path.endsWith("/backup-candidates")) return backups(server);
   }
   throw new Error(`Unmocked API path ${path}`);
 }
