@@ -5,6 +5,38 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.15.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.14.1...v0.15.0) (2026-12-21)
+
+
+### Features
+
+* add opt-in client transfer checks and owner report imports ([7df1e0b](https://github.com/AlexeyShalaev/vpn-hub/commit/7df1e0bcadb8ef6715e86698b12ec285e1f43c24))
+* compare observation history and overlapping failures ([8c1f8e3](https://github.com/AlexeyShalaev/vpn-hub/commit/8c1f8e332cd3ca1d7a5c75dd78d6f8a29400aa35))
+* compare owner observation histories and concurrent failures ([ed1b6ca](https://github.com/AlexeyShalaev/vpn-hub/commit/ed1b6ca67d66e8202154ec56671407a870d6146a))
+* distinguish panel, container and owner VPN observations ([15e5916](https://github.com/AlexeyShalaev/vpn-hub/commit/15e5916a54e713475c5e8b9f8519b06cfb3e6f51))
+* enforce owner-controlled server protection across jobs, access and SSH ([a1781f1](https://github.com/AlexeyShalaev/vpn-hub/commit/a1781f12c5205b56459a71031614ca5f075c2b1c))
+* opt-in client transfer checks and owner report import ([1522eb4](https://github.com/AlexeyShalaev/vpn-hub/commit/1522eb4ec807e11be77ae56f83e159a1b7e5ef48))
+* pin AWG base images and disclose profile compatibility ([f49192d](https://github.com/AlexeyShalaev/vpn-hub/commit/f49192dc8ec31662cd44067b14977060b6ade7ab))
+* pin AWG base images and disclose profile compatibility ([18804ae](https://github.com/AlexeyShalaev/vpn-hub/commit/18804ae1a7c039693f3b20385627a072c2a3c1af))
+* protect servers across jobs, SSH and access changes ([1085a9b](https://github.com/AlexeyShalaev/vpn-hub/commit/1085a9b72152afc5004eaf093328b63ccdde5cf1))
+* separate TCP, SSH banner, service and VPN observations ([40281a6](https://github.com/AlexeyShalaev/vpn-hub/commit/40281a6d3c94ad462e1bdb34f80a8ee0e7e536f8))
+* switch between owner and member views from the main navigation ([2744dab](https://github.com/AlexeyShalaev/vpn-hub/commit/2744dab6fb3ad1631abcb9424de0aee69e3ae905))
+* switch between owner and member views from the main navigation ([5da2af2](https://github.com/AlexeyShalaev/vpn-hub/commit/5da2af278125628fef5e6b22916034bf32369d0d))
+* verify catalog sources and retain last good provider prices ([adcd0ad](https://github.com/AlexeyShalaev/vpn-hub/commit/adcd0ad6d4eea14af09551ac4c9b1155a17f0fcb))
+* verify catalog sources and retain last good provider prices ([b924b2f](https://github.com/AlexeyShalaev/vpn-hub/commit/b924b2fdb0f55f5dc7fc070bc9632b8bc2920ed6))
+
+
+### Bug Fixes
+
+* keep client report import available under protection and record early transfer failures ([52a44ed](https://github.com/AlexeyShalaev/vpn-hub/commit/52a44ed2c6a56c1407d110ca387a4f6890acb656))
+* keep multihop links until both endpoints confirm cleanup ([87d77b6](https://github.com/AlexeyShalaev/vpn-hub/commit/87d77b65585178c8978af82bfbccb628ac28f3bf))
+* keep system diagnostics available without Unix resource module ([4d2eccb](https://github.com/AlexeyShalaev/vpn-hub/commit/4d2eccb058e5b5b85eadfe905907c0075eea2695))
+* keep system diagnostics available without Unix resource module ([4794d7f](https://github.com/AlexeyShalaev/vpn-hub/commit/4794d7ffcf5790787722fd49aebe131019237d55))
+* narrow Unix resource usage for Windows type checking ([1d43313](https://github.com/AlexeyShalaev/vpn-hub/commit/1d43313cdc08769794a7cb255a9190cdf3d7c1a0))
+* preserve multihop links until both endpoints confirm cleanup ([7a31ae3](https://github.com/AlexeyShalaev/vpn-hub/commit/7a31ae367902272480cb35da46fa24709fda473c))
+* validate and serialize Xray updates and batch access changes ([a127276](https://github.com/AlexeyShalaev/vpn-hub/commit/a127276edaf42a142d3bd7e9dc2629f9b1071a2c))
+* validate Xray updates and batch access changes per container ([49d7a06](https://github.com/AlexeyShalaev/vpn-hub/commit/49d7a067b64346bf3a49aabc49c11a64b3cd0ad9))
+
 ## [0.14.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.14.0...v0.14.1) - 2026-11-13
 
 - Fixed: the panel could offer an update before the new version's image was published, and in Kubernetes it stopped opening after clicking Update. While the image is being built, System now shows a "version … is on its way" badge, and the update becomes available once the image is in the registry
