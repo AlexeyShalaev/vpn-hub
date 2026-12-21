@@ -72,6 +72,9 @@ export interface Server {
 }
 
 export interface ProviderPlan {
+  fetchedAt?: number; // Unix seconds of last accepted response
+  staleReason?: "empty" | "source_error" | "missing_plans" | null;
+  priceDecimal?: string; // exact source amount where published
   id: string;
   name: string;
   region: string;
@@ -416,6 +419,13 @@ export interface ServerAccess {
 }
 
 export interface VpnAdvancedProtocol {
+  awgCompatibility?: {
+    savedProfile: "unknown" | "unsupported" | "legacy" | "2.0";
+    exportFormat: string | null;
+    expectedBase: string;
+    observedBinary: string | null;
+    platform: string;
+  } | null;
   proto: string;
   label: string;
   container: string;

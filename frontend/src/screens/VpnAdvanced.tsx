@@ -361,6 +361,30 @@ export function VpnAdvancedModal({
                         {t("vpnAdv.errorPrefix", { error: p.error })}
                       </div>
                     )}
+                    {p.awgCompatibility && (
+                      <details>
+                        <summary style={{ cursor: "pointer" }}>{t("awg.compatibility")}</summary>
+                        <div className="stack" style={{ overflowWrap: "anywhere" }}>
+                          <span>
+                            {t("awg.profile")} ·{" "}
+                            {p.awgCompatibility.savedProfile === "unknown"
+                              ? t("awg.unknown")
+                              : p.awgCompatibility.savedProfile === "unsupported"
+                                ? t("awg.unsupported")
+                                : p.awgCompatibility.savedProfile}
+                          </span>
+                          <span>vpn:// · {p.awgCompatibility.exportFormat ?? t("awg.unknown")}</span>
+                          <span>
+                            {t("awg.server")} · {p.awgCompatibility.observedBinary ?? t("awg.unknown")}
+                          </span>
+                          <span>
+                            {t("awg.expected")} · {p.awgCompatibility.platform}
+                          </span>
+                          <code>{p.awgCompatibility.expectedBase}</code>
+                          <p>{t("awg.preview")}</p>
+                        </div>
+                      </details>
+                    )}
                     {Object.entries(p.keys).map(([k, v]) => (
                       <div
                         key={k}
