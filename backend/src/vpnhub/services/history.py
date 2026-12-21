@@ -631,7 +631,15 @@ async def backup_candidates(uow: Uow, owner_id: str, sid: str, period: Period) -
                 .limit(_CANDIDATES)
             )
         )
-        ids = {sid, *(item.id for item in others)}
+        # The chosen backup is always described, even beyond the candidate limit or after archiving.
+        preferred = next((item for item in others if item.id == current.preferred_backup_id), None)
+        if preferred is None and current.preferred_backup_id is not None:
+            preferred = await tx.session.scalar(
+                select(server).where(server.id == current.preferred_backup_id, server.owner_user_id == owner_id)
+            )
+            if preferred is not None and preferred.archived_at is None:
+                others.append(preferred)
+        ids = {sid, *(item.id for item in others), *([preferred.id] if preferred else [])}
         prices = {segment.server_id: segment for segment in await tx.session.scalars(_current_prices(ids, now))}
         streams, truncated = await _load_series(tx, owner_id, ids, since, now, hourly=period != "24h")
     rates_payload = await fx.cached_rates()
@@ -719,7 +727,14 @@ async def backup_candidates(uow: Uow, owner_id: str, sid: str, period: Period) -
         "period": period,
         "truncated": truncated,
         "rate": {"at": rates_payload["at"], "source": rates_payload["source"]} if rates_payload and rates else None,
-        "current": {**describe(current), "preferredBackupId": current.preferred_backup_id, "networks": needed},
+        "current": {
+            **describe(current),
+            "preferredBackupId": current.preferred_backup_id,
+            "preferredBackup": {**describe(preferred), "archived": preferred.archived_at is not None}
+            if preferred
+            else None,
+            "networks": needed,
+        },
         "candidates": [row for _, row in candidates],
     }
 
@@ -749,6 +764,38 @@ class _Hour:
         elif result == "failure":
             self.failures += 1
             self.masks[2] |= bit
+
+    def columns(self) -> dict[str, Any]:
+        return {
+            "attempts": self.attempts,
+            "successes": self.successes,
+            "failures": self.failures,
+            "degraded": self.attempts - self.successes - self.failures,
+            "window_mask": self.masks[0],
+            "success_mask": self.masks[1],
+            "failure_mask": self.masks[2],
+            "latency_count": sum(self.hist.values()),
+            "latency_min": self.low,
+            "latency_max": self.high,
+            "latency_hist": [[index, self.hist[index]] for index in sorted(self.hist)] or None,
+        }
+
+    def merge_into(self, row: m.ServerObservationHourly) -> None:
+        row.attempts += self.attempts
+        row.successes += self.successes
+        row.failures += self.failures
+        row.degraded += self.attempts - self.successes - self.failures
+        row.window_mask |= self.masks[0]
+        row.success_mask |= self.masks[1]
+        row.failure_mask |= self.masks[2]
+        if self.hist:
+            hist: dict[int, int] = dict(row.latency_hist or ())  # type: ignore[arg-type]
+            for index, count in self.hist.items():
+                hist[index] = hist.get(index, 0) + count
+            row.latency_hist = [[index, hist[index]] for index in sorted(hist)]
+            row.latency_count += sum(self.hist.values())
+            row.latency_min = min(v for v in (row.latency_min, self.low) if v is not None)
+            row.latency_max = max(v for v in (row.latency_max, self.high) if v is not None)
 
 
 async def _rebuild(tx: UowTransaction, *conditions: Any) -> int:
@@ -788,17 +835,7 @@ async def _rebuild(tx: UowTransaction, *conditions: Any) -> int:
                     "stage": stage,
                     "protocol": proto,
                     "transport": transport,
-                    "attempts": acc.attempts,
-                    "successes": acc.successes,
-                    "failures": acc.failures,
-                    "degraded": acc.attempts - acc.successes - acc.failures,
-                    "window_mask": acc.masks[0],
-                    "success_mask": acc.masks[1],
-                    "failure_mask": acc.masks[2],
-                    "latency_count": sum(acc.hist.values()),
-                    "latency_min": acc.low,
-                    "latency_max": acc.high,
-                    "latency_hist": [[index, acc.hist[index]] for index in sorted(acc.hist)] or None,
+                    **acc.columns(),
                 }
                 for (server_id, owner, hour, source, stage, proto, transport), acc in hours.items()
             ],
@@ -806,12 +843,29 @@ async def _rebuild(tx: UowTransaction, *conditions: Any) -> int:
     return len(hours)
 
 
-async def rollup(uow: Uow, now: float) -> int:
-    """Recompute closed hours from the newest aggregate onward. Idempotent; the open hour stays detailed."""
+async def _lock_watermark(tx: UowTransaction) -> None:
+    """Serialise rollups and late merges (PostgreSQL row lock; SQLite has a single writer anyway).
+
+    Both take this lock first, so a late row is either read from the detailed table by the rollup or
+    merged after it against the new watermark, and the hourly unique key never sees two writers.
+    """
+    agg = m.ServerObservationHourly
+    await tx.session.scalar(select(agg.id).order_by(agg.bucket.desc(), agg.id.desc()).limit(1).with_for_update())
+
+
+async def rollup(uow: Uow, now: float, *, retained_from: float) -> int:
+    """Recompute closed hours from the newest aggregate onward. Idempotent; the open hour stays detailed.
+
+    The newest aggregated hour is recomputed (rows written at the hour boundary may commit late) only
+    while all its detailed rows are retained, i.e. it starts at or after `retained_from`.
+    """
     closed = bucket_start(now, 3600)
     agg, row = m.ServerObservationHourly, m.ServerObservation
     async with uow.transaction() as tx:
+        await _lock_watermark(tx)
         watermark = await tx.session.scalar(select(func.max(agg.bucket)))
+        if watermark is not None and watermark < retained_from:
+            watermark += 3600
         oldest = await tx.session.scalar(select(func.min(row.at)))
         start = recompute_from(watermark, oldest, 3600)
         if start is None or start >= closed:
@@ -820,13 +874,45 @@ async def rollup(uow: Uow, now: float) -> int:
         return await _rebuild(tx, row.at >= start, row.at < closed)
 
 
-async def refresh_hour(tx: UowTransaction, sid: str, at: float) -> None:
-    """Re-aggregate one already rolled hour after a late row (imported client reports may be days old)."""
-    agg, row = m.ServerObservationHourly, m.ServerObservation
-    hour = bucket_start(at, 3600)
+async def merge_late(
+    tx: UowTransaction,
+    sid: str,
+    owner_id: str,
+    *,
+    source: str,
+    stage: str,
+    protocol: str | None,
+    transport: str | None,
+    at: float,
+    result: str,
+    latency_ms: int | None,
+) -> None:
+    """Add one late row (imported client reports may be days old) to its already rolled hour.
+
+    Only the row's own series changes. The hour is never rebuilt from detailed rows: older ones may
+    already be purged by retention or the size cap, and a rebuild would drop their totals.
+    """
+    if result not in {"success", "failure", "degraded"}:
+        return
+    agg = m.ServerObservationHourly
+    await _lock_watermark(tx)
     watermark = await tx.session.scalar(select(func.max(agg.bucket)))
+    hour = bucket_start(at, 3600)
     if watermark is None or hour > watermark:
         return  # the hourly job has not reached this hour yet and will include the row
-    await tx.session.flush()
-    await tx.session.execute(sa_delete(agg).where(agg.server_id == sid, agg.bucket == hour))
-    await _rebuild(tx, row.server_id == sid, row.at >= hour, row.at < hour + 3600)
+    acc = _Hour()
+    acc.add(at, hour, result, latency_ms)
+    key = {
+        "server_id": sid,
+        "owner_user_id": owner_id,
+        "bucket": hour,
+        "source": source,
+        "stage": stage,
+        "protocol": protocol or "",
+        "transport": transport or "",
+    }
+    existing = await tx.session.scalar(select(agg).filter_by(**key))
+    if existing is None:
+        tx.session.add(agg(**key, **acc.columns()))
+    else:
+        acc.merge_into(existing)

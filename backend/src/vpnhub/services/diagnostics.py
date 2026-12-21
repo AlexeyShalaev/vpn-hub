@@ -182,13 +182,14 @@ class DiagnosticService:
             result = "success" if last.integrity else "failure"
             if last.integrity and report.mode == "tunnel" and any(r.route != "matched" for r in report.measurements):
                 result, reason = "degraded", "route_unconfirmed"
+            protocol = report.protocol if report.mode == "tunnel" else history.BASELINE
             history.record(
                 tx,
                 sid,
                 owner_id=owner,
                 stage="transfer",
                 source=report.network,
-                protocol=report.protocol if report.mode == "tunnel" else history.BASELINE,
+                protocol=protocol,
                 transport="HTTPS",
                 at=report.at,
                 result=result,
@@ -197,7 +198,18 @@ class DiagnosticService:
                 run_id=report.run_id,
                 client_report=data,
             )
-            await history.refresh_hour(tx, sid, report.at)
+            await history.merge_late(
+                tx,
+                sid,
+                owner,
+                source=report.network,
+                stage="transfer",
+                protocol=protocol,
+                transport="HTTPS",
+                at=report.at,
+                result=result,
+                latency_ms=last.ttfb_ms,
+            )
         self.bus.publish(TOPIC_SERVER, sid)
         return {"duplicate": False}
 

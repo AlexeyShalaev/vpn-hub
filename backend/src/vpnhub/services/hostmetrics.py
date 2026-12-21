@@ -483,14 +483,15 @@ class HostMetricsService:
 
     async def _observations(self, now: float) -> dict[str, int]:
         """Roll closed hours of history first, then trim detailed rows and old aggregates."""
-        rolled = await history.rollup(self.uow, now)
         async with self.uow.query() as tx:
             raw_days = await history.raw_retention_days(tx.session, self.settings)
+        raw_cutoff = now - raw_days * 86400
+        rolled = await history.rollup(self.uow, now, retained_from=raw_cutoff)
         row, agg = m.ServerObservation, m.ServerObservationHourly
         hourly_cutoff = now - self.settings.server_observations_hourly_retention_days * 86400
         return {
             "observations_hourly": rolled,
-            "purged_observations": await chunked_delete(self.uow, row, row.at < now - raw_days * 86400),
+            "purged_observations": await chunked_delete(self.uow, row, row.at < raw_cutoff),
             "purged_observations_hourly": await chunked_delete(self.uow, agg, agg.bucket < hourly_cutoff),
         }
 

@@ -117,7 +117,7 @@ async def test_comparison_deduplicates_incidents_and_pairs_matching_sources(uow,
     assert sum(event["notice"] for event in timeline) == 1
 
 
-async def test_confirmed_failure_rule_and_fleet_incidents(uow, settings, session_maker) -> None:
+async def test_confirmed_failure_rule_and_fleet_incidents(uow, settings, session_maker, monkeypatch) -> None:
     async with seed(session_maker) as session:
         single = await make_server(session, owner_id="owner", name="single")
         repeated = await make_server(session, owner_id="owner", name="repeated")
@@ -154,6 +154,9 @@ async def test_confirmed_failure_rule_and_fleet_incidents(uow, settings, session
     assert data["servers"][repeated.id]["maintenanceUntil"] > time.time()
     assert (await svc.active_incidents("other"))["servers"].keys() == {foreign.id}
     assert not (await svc.active_incidents("nobody"))["incidents"]
+    assert not data["truncated"]
+    monkeypatch.setattr(history, "_MAX_ROWS", 3)
+    assert (await svc.active_incidents("owner"))["truncated"]
 
 
 async def test_rollup_idempotent_and_matches_detailed_rows(uow, session_maker) -> None:
@@ -174,13 +177,13 @@ async def test_rollup_idempotent_and_matches_detailed_rows(uow, session_maker) -
     await add_rows(uow, rows)
     detailed = await history.overview(uow, "owner", a.id, "7d", b.id, hourly=False)
 
-    assert await history.rollup(uow, time.time()) > 0
+    assert await history.rollup(uow, time.time(), retained_from=0) > 0
     async with uow.query() as tx:
         first = sorted(
             (r.server_id, r.owner_user_id, r.bucket, r.source, r.protocol, r.attempts, r.successes, r.window_mask)
             for r in await tx.session.scalars(select(m.ServerObservationHourly))
         )
-    await history.rollup(uow, time.time())
+    await history.rollup(uow, time.time(), retained_from=0)
     async with uow.query() as tx:
         second = sorted(
             (r.server_id, r.owner_user_id, r.bucket, r.source, r.protocol, r.attempts, r.successes, r.window_mask)
@@ -210,7 +213,8 @@ async def test_rollup_idempotent_and_matches_detailed_rows(uow, session_maker) -
     async with uow.transaction() as tx:
         record(tx, a.id, owner_id="owner", stage="vpn", source="home", protocol="awg", transport="udp",
                at=start + 10, result="failure", reason="late")  # fmt: skip
-        await history.refresh_hour(tx, a.id, start + 10)
+        await history.merge_late(tx, a.id, "owner", source="home", stage="vpn", protocol="awg", transport="udp",
+                                 at=start + 10, result="failure", latency_ms=None)  # fmt: skip
     late = await history.overview(uow, "owner", a.id, "7d", None)
     home = next(r for r in late["series"] if r["source"] == "home")
     before = next(r for r in detailed["series"] if r["serverId"] == a.id and r["source"] == "home")
@@ -461,6 +465,20 @@ async def test_preferred_backup_is_a_manual_owned_choice(uow, settings, session_
     assert {s["id"]: s["preferredBackupId"] for s in await svc.list("owner")}[current.id] == backup.id
     data = await svc.backup_candidates("owner", current.id, "7d")
     assert data["current"]["preferredBackupId"] == backup.id
+    assert data["current"]["preferredBackup"]["name"] == "backup"
+    # Beyond the candidate limit the chosen backup is still compared; once archived it is still named.
+    async with seed(session_maker) as session:
+        for i in range(21):
+            await make_server(session, owner_id="owner", name=f"a{i:02}")
+    data = await svc.backup_candidates("owner", current.id, "7d")
+    assert len(data["candidates"]) == 21 and backup.id in {row["id"] for row in data["candidates"]}
+    await svc.archive("owner", backup.id)
+    data = await svc.backup_candidates("owner", current.id, "7d")
+    assert backup.id not in {row["id"] for row in data["candidates"]}
+    assert (data["current"]["preferredBackup"]["name"], data["current"]["preferredBackup"]["archived"]) == (
+        "backup",
+        True,
+    )
     await svc.change_protection("owner", current.id, "locked", 0, True)
     with pytest.raises(DomainError):
         await svc.set_preferred_backup("owner", current.id, None)

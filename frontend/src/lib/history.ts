@@ -110,7 +110,12 @@ export type Backups = {
   period: Period;
   truncated: boolean;
   rate: { at: number; source: string } | null;
-  current: CandidateInfo & { preferredBackupId: string | null; networks: Observation["source"][] };
+  current: CandidateInfo & {
+    preferredBackupId: string | null;
+    // always present when a backup is chosen, even beyond the candidate list or after archiving
+    preferredBackup?: (CandidateInfo & { archived: boolean }) | null;
+    networks: Observation["source"][];
+  };
   candidates: Candidate[];
 };
 

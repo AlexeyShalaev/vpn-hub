@@ -348,6 +348,8 @@ const ru = {
   "history.preferredOf": "Резерв: {name}",
   "history.incidents": "Подтверждённые сбои за сутки",
   "history.noIncidents": "Открытых подтверждённых сбоев нет",
+  "history.incidentsIncomplete":
+    "За сутки слишком много наблюдений, список сбоев может быть неполным. Откройте историю нужного сервера.",
   "history.incidentSince": "с {at}",
   "history.incidentMuted": "оповещения отключены",
   "transfer.unconfirmed": "Маршрут через VPN не подтверждён",
@@ -1979,6 +1981,8 @@ const en = {
   "history.preferredOf": "Backup: {name}",
   "history.incidents": "Confirmed failures in the last day",
   "history.noIncidents": "No open confirmed failures",
+  "history.incidentsIncomplete":
+    "Too many observations in the last day, so this list may be incomplete. Open the history of a server.",
   "history.incidentSince": "since {at}",
   "history.incidentMuted": "alerts muted",
   "transfer.unconfirmed": "VPN route unconfirmed",

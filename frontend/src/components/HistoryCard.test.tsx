@@ -130,6 +130,7 @@ const backups: Backups = {
     network: {},
     cost: null,
     preferredBackupId: "c",
+    preferredBackup: { id: "c", name: "Twin", provider: "Alpha", network: {}, cost: null, archived: false },
     networks: ["home"],
   },
   candidates: [
@@ -192,6 +193,28 @@ it("explains every backup verdict and offers only a manual choice", () => {
   const readOnly = renderToStaticMarkup(<BackupView data={backups} writable={false} onChoose={() => {}} />);
   expect(readOnly).not.toContain(t("history.choose"));
   expect(readOnly).not.toContain(t("history.clearChoice"));
+});
+
+it("names a chosen backup that is archived or outside the candidate list", () => {
+  const data: Backups = {
+    ...backups,
+    current: {
+      ...backups.current,
+      preferredBackupId: "old",
+      preferredBackup: { id: "old", name: "Retired", provider: "Gamma", network: {}, cost: null, archived: true },
+    },
+  };
+  const html = renderToStaticMarkup(<BackupView data={data} writable onChoose={() => {}} />);
+  expect(html).toContain(t("history.preferredOf", { name: "Retired" }));
+  expect(html).toContain(t("servers.archivedBadge"));
+  expect(html).not.toContain(">old<");
+  expect(html).not.toContain(t("history.preferredOf", { name: "old" }));
+});
+
+it("does not claim there are no incidents when the data was cut", () => {
+  const html = renderToStaticMarkup(<IncidentsView data={{ truncated: true, servers: {}, incidents: [] }} />);
+  expect(html).toContain(t("history.incidentsIncomplete"));
+  expect(html).not.toContain(t("history.noIncidents"));
 });
 
 it("lists open confirmed incidents with network, stage and muted state", () => {

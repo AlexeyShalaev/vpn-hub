@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import ipaddress
 import json
+import os
 import time
 import uuid
 from types import SimpleNamespace
@@ -32,6 +34,8 @@ from vpnhub.infra.events import EventBus
 from vpnhub.services import history
 from vpnhub.services.auth import AuthService, Identity
 from vpnhub.services.diagnostics import SIZES, ClientReport, DiagnosticService
+from vpnhub.services.hostmetrics import HostMetricsService
+from vpnhub.services.metrics_retention import SETTING_RAW_RETENTION
 from vpnhub.services.servers import ServerService
 
 pytestmark = pytest.mark.integration
@@ -322,6 +326,66 @@ async def test_baseline_failures_never_alert_or_pair(uow, session_maker) -> None
     data = await history.overview(uow, "owner", a.id, "24h", b.id)
     alerts = [e for e in data["timeline"] if e.get("stage") == "transfer" and e["notice"]]
     assert {(e["serverId"], e["protocol"]) for e in alerts} == {(a.id, "awg"), (b.id, "awg")}
+
+
+async def _hourly(uow, sid: str) -> dict[tuple[int, str, str], int]:
+    async with uow.query() as tx:
+        rows = await tx.session.scalars(
+            select(m.ServerObservationHourly).where(m.ServerObservationHourly.server_id == sid)
+        )
+        return {(r.bucket, r.stage, r.source): r.attempts for r in rows}
+
+
+async def _vpn_rows(uow, sid: str, at: float, sources: list[str]) -> None:
+    async with uow.transaction() as tx:
+        for i, source in enumerate(sources):
+            history.record(tx, sid, owner_id="owner", stage="vpn", source=source, protocol="awg", transport="udp",
+                           at=at + i, result="success", reason="ok", latency_ms=10)  # fmt: skip
+
+
+async def test_late_report_keeps_totals_whose_detailed_rows_are_purged(uow, settings, session_maker) -> None:
+    async with seed(session_maker) as s:
+        server = await make_server(s, owner_id="owner")
+        await make_server_protocol(s, server_id=server.id, proto="awg", installed=True)
+        s.add(m.Setting(key=SETTING_RAW_RETENTION, value="3"))
+    at = int(time.time()) - 5 * 86400
+    hour = at - at % 3600
+    await _vpn_rows(uow, server.id, hour, ["home"] * 10 + ["mobile"])
+    await HostMetricsService(uow, settings).rollup_tick()
+    async with uow.query() as tx:
+        assert not (await tx.session.scalars(select(m.ServerObservation))).all()  # detailed rows already purged
+    svc = DiagnosticService(uow, EventBus())
+    await svc.ingest("owner", server.id, ClientReport.model_validate(failed(server.id) | {"at": hour + 100}))
+    await svc.ingest("owner", server.id, ClientReport.model_validate(sample(server.id) | {"at": hour + 200}))
+    # The late reports join their own series; totals of the purged series stay as rolled up.
+    expected = {(hour, "vpn", "home"): 10, (hour, "vpn", "mobile"): 1, (hour, "transfer", "home"): 2}
+    assert await _hourly(uow, server.id) == expected
+    await HostMetricsService(uow, settings).rollup_tick()  # the next hourly job keeps them too
+    assert await _hourly(uow, server.id) == expected
+    data = await history.overview(uow, "owner", server.id, "7d", None)
+    transfer = next(r for r in data["series"] if r["stage"] == "transfer")
+    # One failed run and one partial run (route unconfirmed): neither counts as available.
+    assert (transfer["attempts"], transfer["successes"], transfer["failures"]) == (2, 0, 1)
+    assert (transfer["windowsObserved"], transfer["windowsUp"]) == (1, 0)
+
+
+@pytest.mark.skipif(not os.environ.get("VPNHUB_TEST_PG_URL"), reason="needs concurrent PostgreSQL transactions")
+async def test_late_report_during_rollup_of_its_hour_is_counted_once(uow, settings, session_maker) -> None:
+    async with seed(session_maker) as s:
+        server = await make_server(s, owner_id="owner")
+        await make_server_protocol(s, server_id=server.id, proto="awg", installed=True)
+    newest = int(time.time()) // 3600 * 3600 - 3600
+    await _vpn_rows(uow, server.id, newest - 3600, ["home"] * 3)
+    await _vpn_rows(uow, server.id, newest, ["home"] * 3)
+    await history.rollup(uow, time.time(), retained_from=0)
+    svc = DiagnosticService(uow, EventBus())
+    for i in range(5):
+        report = ClientReport.model_validate(sample(server.id) | {"at": newest + 60 + i})
+        await asyncio.gather(history.rollup(uow, time.time(), retained_from=0), svc.ingest("owner", server.id, report))
+    expected = {(newest - 3600, "vpn", "home"): 3, (newest, "vpn", "home"): 3, (newest, "transfer", "home"): 5}
+    assert await _hourly(uow, server.id) == expected
+    await history.rollup(uow, time.time(), retained_from=0)
+    assert await _hourly(uow, server.id) == expected
 
 
 class _Container:

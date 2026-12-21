@@ -423,7 +423,7 @@ export function BackupView({
   const t = useT();
   const lang = useStore((s) => s.lang);
   const chosen = data.current.preferredBackupId;
-  const chosenName = chosen && data.candidates.find((row) => row.id === chosen)?.name;
+  const preferred = data.current.preferredBackup;
   const networkName = (source?: string) => (source ? t(`diag.${source as Observation["source"]}`) : "");
   return (
     <div className="stack" style={{ gap: 8 }}>
@@ -431,7 +431,8 @@ export function BackupView({
       <div className="muted">{t("history.backupsHint")}</div>
       {chosen && (
         <div>
-          {t("history.preferredOf", { name: chosenName || chosen })}{" "}
+          {t("history.preferredOf", { name: preferred?.name ?? "—" })}
+          {preferred?.archived && ` · ${t("servers.archivedBadge")}`}{" "}
           {writable && onChoose && (
             <Btn sm disabled={busy} onClick={() => onChoose(null)}>
               {t("history.clearChoice")}
@@ -520,6 +521,8 @@ function BackupPanel({ server, period, writable }: { server: Server; period: Per
 export function IncidentsView({ data, onOpen }: { data: Incidents; onOpen?: (serverId: string) => void }) {
   const t = useT();
   const lang = useStore((s) => s.lang);
+  // Cut data cannot prove that nothing is failing, and its newest rows are the ones missing.
+  if (data.truncated) return <div role="alert">{t("history.incidentsIncomplete")}</div>;
   if (!data.incidents.length) return <div className="muted">{t("history.noIncidents")}</div>;
   return (
     <section className="card stack" style={{ overflowWrap: "anywhere", gap: 6 }} aria-live="polite">
