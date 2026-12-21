@@ -292,6 +292,12 @@ class ConfigService:
                 "formats": [],
             }
 
+        if spec.kind == "xray" and spec.xray_network == "xhttp":
+            try:
+                vpn_uri.check_transport("xhttp", "", prov_obj.material.xhttp_path)
+            except ProvisioningError as e:
+                raise BadRequest(key="config.create_failed", params={"error": str(e)}) from e
+
         # фаза 2: если материала нет — добавляем клиента на сервере и сохраняем
         if client is None:
             try:
@@ -472,10 +478,15 @@ class ConfigService:
             await require_changes(tx, [server_id])
             cfg_id, client_id = target.id, target.client_id or ""
 
-        if vpn_type in PROVISIONED_VENDORS and client_id:
-            await prov.revoke_on_servers([(server_id, proto or "", client_id)])
+        if (
+            vpn_type in PROVISIONED_VENDORS
+            and client_id
+            and await prov.revoke_on_servers([(server_id, proto or "", client_id)])
+        ):
+            raise BadRequest(key="serverAccess.revoke_unconfirmed")
 
         async with self.uow.transaction() as tx:
+            await require_changes(tx, [server_id])
             obj = await tx.session.get(m.DeviceConfig, cfg_id)
             if obj is not None:
                 await tx.session.delete(obj)

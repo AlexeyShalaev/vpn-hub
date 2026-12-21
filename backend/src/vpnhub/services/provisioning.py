@@ -387,13 +387,14 @@ class ProvisioningService:
 
     # -------------------------------------------------- revoke / reconcile ---
 
-    async def revoke_on_servers(self, refs: list[tuple[str, str, str]]) -> None:
-        """Снять клиентов на серверах (best-effort). refs = [(server_id, proto_label, client_id)].
+    async def revoke_on_servers(self, refs: list[tuple[str, str, str]]) -> set[tuple[str, str, str]]:
+        """Снять клиентов на серверах. Вернуть неподтверждённые операции. refs = [(server_id, proto_label, client_id)].
 
         Работает для любого provisioned-протокола (amnezia/openvpn) с непустым client_id;
         группируется по серверу (одна SSH-сессия на сервер). Провизионер выбирается по
         proto_label (spec_by_label). DB не трогаем — удаление строк DeviceConfig на совести вызывающего.
         """
+        failed = set(refs)
         by_server: dict[str, list[tuple[str, str]]] = defaultdict(list)
         for server_id, proto_label, client_id in refs:
             if client_id:
@@ -409,56 +410,70 @@ class ProvisioningService:
                     log.info("revoke: server archived, skipping ssh", server=server_id, clients=len(items))
                     continue
                 creds = self.creds(server)
-                jobs = []  # (provisioner, client_id)
+                jobs: dict[str, tuple[Any, set[str]]] = {}
                 for proto_label, client_id in items:
                     spec = pc.spec_by_label(proto_label)
                     if not spec:
                         continue
-                    sp = await self._get_sp(tx, server_id, spec.id)
-                    if sp and sp.installed and sp.material_encrypted:
-                        jobs.append((self.loaded_provisioner(sp), client_id))
+                    if proto_label not in jobs:
+                        sp = await self._get_sp(tx, server_id, spec.id)
+                        if not sp or not sp.installed or not sp.material_encrypted:
+                            continue
+                        jobs[proto_label] = (self.loaded_provisioner(sp), set())
+                    jobs[proto_label][1].add(client_id)
             if not jobs:
                 continue
             try:
                 async with SshClient(creds) as ssh:
-                    for prov_obj, client_id in jobs:
-                        try:
-                            await prov_obj.revoke_client(ssh, client_id)
-                        except Exception as e:  # один сбойный клиент не должен ронять остальных
-                            log.warning("revoke client failed", server=server_id, client=client_id, error=str(e))
-            except SshError as e:
-                log.warning("revoke: ssh unavailable", server=server_id, error=str(e))
+                    for label, (prov_obj, ids) in jobs.items():
+                        if isinstance(prov_obj, XrayProvisioner):
+                            try:
+                                await prov_obj.change_clients(ssh, ids, remove=True, revoke=True)
+                                failed.difference_update((server_id, label, cid) for cid in ids)
+                            except Exception:
+                                log.warning("xray revoke unconfirmed", server=server_id, count=len(ids))
+                            continue
+                        for cid in ids:
+                            try:
+                                await prov_obj.revoke_client(ssh, cid)
+                                failed.discard((server_id, label, cid))
+                            except Exception:
+                                log.warning("revoke client failed", server=server_id)
+            except SshError:
+                log.warning("revoke: ssh unavailable", server=server_id)
+        return failed
 
     async def reconcile_user(self, user_id: str) -> None:
         """Снять и удалить provisioned-конфиги (amnezia/openvpn) пользователя, к которым он потерял доступ."""
+        await self.reconcile_users([user_id])
+
+    async def reconcile_users(self, user_ids: list[str]) -> None:
+        """Собрать общий план отзыва по затронутым пользователям до открытия SSH."""
         from vpnhub.services.access import effective_access  # noqa: PLC0415 — локальный импорт: избегаем цикла
 
+        drop: list[tuple[str, str, str, str]] = []
         async with self.uow.query() as tx:
-            access, _ = await effective_access(tx, user_id)
-            # конфиги на архивных серверах не трогаем: хост выключен (SSH некуда), а при возврате из
-            # архива сверка повторится (ServerService.unarchive) и снимет то, к чему доступа уже нет
             archived = await tx.servers.archived_ids()
-            drop: list[tuple[str, str, str, str]] = []  # (config_id, server_id, proto_label, client_id)
-            for d in await tx.devices.for_user(user_id):
-                for c in d.configs:
-                    if c.vpn_type not in PROVISIONED_VENDORS or not c.client_id:
-                        continue
-                    if c.server_id in archived:
-                        continue
-                    if c.vpn_type not in access.get(c.server_id, set()):
-                        drop.append((c.id, c.server_id, c.proto or "", c.client_id))
+            for user_id in {uid for uid in user_ids if uid}:
+                access, _ = await effective_access(tx, user_id)
+                for device in await tx.devices.for_user(user_id):
+                    for cfg in device.configs:
+                        if cfg.vpn_type not in PROVISIONED_VENDORS or not cfg.client_id:
+                            continue
+                        if cfg.server_id in archived:
+                            continue
+                        if cfg.vpn_type not in access.get(cfg.server_id, set()):
+                            drop.append((cfg.id, cfg.server_id, cfg.proto or "", cfg.client_id))
         if not drop:
             return
-        await self.revoke_on_servers([(sid, proto, cid) for _cfg, sid, proto, cid in drop])
+        failed = await self.revoke_on_servers([(sid, proto, cid) for _cfg, sid, proto, cid in drop])
         async with self.uow.transaction() as tx:
-            for cfg_id, *_rest in drop:
+            for cfg_id, sid, proto, cid in drop:
+                if (sid, proto, cid) in failed:
+                    continue
                 obj = await tx.session.get(m.DeviceConfig, cfg_id)
                 if obj is not None:
                     await tx.session.delete(obj)
-
-    async def reconcile_users(self, user_ids: list[str]) -> None:
-        for uid in {u for u in user_ids if u}:
-            await self.reconcile_user(uid)
 
     # ---- suspend / resume по лимиту трафика (Этап 3b) ---------------------------
 
@@ -489,31 +504,42 @@ class ProvisioningService:
                 if not server or server.archived_at is not None:  # архивный: SSH не трогаем
                     continue
                 creds = self.creds(server)
-                jobs = []  # (provisioner, material)
+                jobs: dict[str, tuple[Any, list[ClientMaterial]]] = {}
                 for proto_label, mat in items:
                     spec = pc.spec_by_label(proto_label)
                     if not spec:
                         continue
-                    sp = await self._get_sp(tx, server_id, spec.id)
-                    if sp and sp.installed and sp.material_encrypted:
-                        jobs.append((self.loaded_provisioner(sp), mat))
+                    if spec.id not in jobs:
+                        sp = await self._get_sp(tx, server_id, spec.id)
+                        if not sp or not sp.installed or not sp.material_encrypted:
+                            continue
+                        jobs[spec.id] = (self.loaded_provisioner(sp), [])
+                    jobs[spec.id][1].append(mat)
             if not jobs:
                 continue
+            op = "suspend" if suspend else "resume"
             try:
                 async with SshClient(creds) as ssh:
-                    for prov_obj, mat in jobs:
-                        try:
-                            if suspend:
-                                await prov_obj.suspend_client(ssh, mat)
-                            else:
-                                await prov_obj.resume_client(ssh, mat)
-                            done.add(mat.client_id)
-                        except Exception as e:  # один сбойный клиент не роняет остальных
-                            op = "suspend" if suspend else "resume"
-                            log.warning(f"{op} client failed", server=server_id, client=mat.client_id, error=str(e))
-            except SshError as e:
-                op = "suspend" if suspend else "resume"
-                log.warning(f"{op}: ssh unavailable", server=server_id, error=str(e))
+                    for prov_obj, materials in jobs.values():
+                        if isinstance(prov_obj, XrayProvisioner):
+                            ids = {m.client_id for m in materials}
+                            try:
+                                await prov_obj.change_clients(ssh, ids, remove=suspend)
+                                done.update(ids)
+                            except Exception:
+                                log.warning(f"xray {op} failed", server=server_id, count=len(ids))
+                            continue
+                        for mat in materials:
+                            try:
+                                if suspend:
+                                    await prov_obj.suspend_client(ssh, mat)
+                                else:
+                                    await prov_obj.resume_client(ssh, mat)
+                                done.add(mat.client_id)
+                            except Exception:
+                                log.warning(f"{op} client failed", server=server_id)
+            except SshError:
+                log.warning(f"{op}: ssh unavailable", server=server_id)
         return done
 
     async def suspend_configs(self, refs: list[tuple[str, str, ClientMaterial]]) -> set[str]:

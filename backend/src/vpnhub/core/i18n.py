@@ -210,18 +210,30 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "У этого сервера уже есть цепочка — удалите её перед созданием новой",
         "en": "This server already has a chain — delete it before creating a new one",
     },
+    "multihop.detach_first": {
+        "ru": "Сначала снимите цепочку на входном сервере и подтвердите отзыв ключа на выходе.",
+        "en": "Remove the chain on the entry server and confirm exit key revocation first.",
+    },
+    "multihop.entry_unconfirmed": {
+        "ru": "Состояние входа неизвестно. Проверьте Xray и повторите снятие цепочки. Ключ выхода сохранён.",
+        "en": "Entry state unknown. Check Xray and retry removing the chain. The exit key is retained.",
+    },
+    "multihop.exit_unconfirmed": {
+        "ru": "Вход отключён от цепочки. Ключ выхода может работать. Проверьте Xray и повторите отзыв.",
+        "en": "Entry detached. The exit key may still work. Check Xray and retry revocation.",
+    },
     "multihop.chain_not_found": {"ru": "Цепочка не найдена", "en": "Chain not found"},
     "multihop.entry_chain_apply_failed": {
-        "ru": "Не удалось применить цепочку на входном сервере: {error}",
-        "en": "Failed to apply the chain on the entry server: {error}",
+        "ru": "Не удалось применить цепочку на входном сервере",
+        "en": "Failed to apply the chain on the entry server",
     },
     "multihop.entry_exit_must_differ": {
         "ru": "Входной и выходной серверы должны различаться",
         "en": "Entry and exit servers must be different",
     },
     "multihop.exit_client_create_failed": {
-        "ru": "Не удалось завести клиента на выходном сервере: {error}",
-        "en": "Failed to create client on the exit server: {error}",
+        "ru": "Не удалось завести клиента на выходном сервере",
+        "en": "Failed to create client on the exit server",
     },
     "multihop.proto_not_chainable": {
         "ru": "Протокол «{proto}» не подходит для мультихопа — нужен Xray (xray или xray_xhttp)",
@@ -381,9 +393,13 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Сервер офлайн — внешних клиентов не прочитать",
         "en": "Server is offline — cannot read external clients",
     },
+    "serverAccess.revoke_unconfirmed": {
+        "ru": "Отзыв на сервере не подтверждён. Ключ может работать. Проверьте конфигурацию сервера.",
+        "en": "Remote revocation unconfirmed. The key may still work. Check the server configuration.",
+    },
     "serverAccess.server_unreachable": {
-        "ru": "Сервер недоступен — не удалось изменить состояние конфига",
-        "en": "Server is unreachable — failed to change config state",
+        "ru": "Смена состояния не подтверждена. Проверьте сервер и журнал операций.",
+        "en": "State change unconfirmed. Check the server and operation log.",
     },
     "serverAccess.ssh_connect_failed": {
         "ru": "Не удалось подключиться к серверу: {error}",
