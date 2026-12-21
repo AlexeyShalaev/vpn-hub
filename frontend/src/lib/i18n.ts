@@ -934,6 +934,9 @@ const ru = {
   "srvAccess.configResumed": "Конфиг возобновлён",
   "srvAccess.noAccess": "нет доступа",
   "srvAccess.noConfigsYet": "конфигов ещё нет",
+  "srvAccess.batchIncomplete": "Для {n} конфигов изменение не подтверждено. Проверьте состояние на сервере.",
+  "srvAccess.xrayRestart":
+    "Изменение списка клиентов Xray перезапустит контейнер. Активные соединения всех его пользователей прервутся.",
   "srvAccess.pauseAllDevice": "Пауза всех конфигов на устройстве",
   "srvAccess.pauseAllUser": "Пауза всех конфигов пользователя",
   "srvAccess.pauseConfigTitle": "Приостановить конфиг",
@@ -2436,6 +2439,9 @@ const en = {
   "srvAccess.configResumed": "Config resumed",
   "srvAccess.noAccess": "no access",
   "srvAccess.noConfigsYet": "no configs yet",
+  "srvAccess.batchIncomplete": "Changes unconfirmed for {n} configs. Check the server state.",
+  "srvAccess.xrayRestart":
+    "Changing Xray clients restarts the container and interrupts active connections for all its users.",
   "srvAccess.pauseAllDevice": "Pause all configs on device",
   "srvAccess.pauseAllUser": "Pause all configs for user",
   "srvAccess.pauseConfigTitle": "Pause config",
