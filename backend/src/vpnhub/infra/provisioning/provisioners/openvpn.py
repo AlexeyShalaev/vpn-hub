@@ -152,6 +152,7 @@ class OpenVpnProvisioner:
             await ssh.upload_to_container(cont, new_conf, self.spec.server_config_path, append=False)
             await ssh.run(f"sudo docker exec {cont} mkdir -p {self._CCD_DIR}")
             await ssh.run(f"sudo docker restart {cont}")
+            await ssh.restarted(self.spec.id)
         else:
             await ssh.run(f"sudo docker exec {cont} mkdir -p {self._CCD_DIR}")
 

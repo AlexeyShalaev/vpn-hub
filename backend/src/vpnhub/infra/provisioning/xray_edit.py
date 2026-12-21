@@ -92,3 +92,5 @@ async def edit(ssh: SshClient, spec: ProtoSpec, *, table: bool = False) -> Async
                 raise ProvisioningError("xray_apply", _FAILURES.get(result.exit_status, _FAILURES[45]))
     except (TimeoutError, SshError, OSError):
         raise ProvisioningError("xray_apply", _FAILURES[45]) from None
+    if restart == "yes":
+        await ssh.restarted(spec.id)

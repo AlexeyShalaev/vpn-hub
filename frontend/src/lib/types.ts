@@ -93,6 +93,7 @@ export interface Server {
   protectionRevision?: number;
   pendingRevocations?: number; // сумма долга на отзыв по протоколам
   archivedAt?: number | null; // epoch секунд ухода в архив, null — рабочий сервер
+  preferredBackupId?: string | null; // ручной выбор резерва владельцем; Hub ничего не переключает сам
   vpns: Vpn[];
   protocols: Protocol[];
 }

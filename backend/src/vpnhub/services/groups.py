@@ -362,6 +362,26 @@ class GroupService:
     async def remove_member(self, owner_id: str, gid: str, mid: str) -> dict:
         return await self._change(owner_id, gid, AccessChange("removeMember", member_id=mid))
 
+    @staticmethod
+    async def _audit_access(
+        tx: UowTransaction, owner_id: str, g: m.Group, server_ids: builtins.list[str], change: dict
+    ) -> None:
+        """One event per affected server, so each server's history shows the group access change."""
+        owner = await tx.users.get(owner_id)
+        admin = bool(owner and await tx.admins.is_admin(owner_id))
+        for server_id in server_ids:
+            tx.audit.add_event(
+                at=time.time(),
+                actor_kind="admin" if admin else "user",
+                actor_id=owner_id,
+                actor_name=owner.name if owner else "",
+                type_=audit_types.GROUP_ACCESS,
+                target_kind="server",
+                target_id=server_id,
+                owner_user_id=owner_id,
+                meta_json=json.dumps({"group": g.name, "groupId": g.id, **change}, ensure_ascii=False),
+            )
+
     # ---- access ----
     # После сужения доступа reconcile снимает конфиги, к которым юзер потерял доступ.
     # Вызов идемпотентен (при расширении доступа reconcile — no-op), поэтому зовём всегда.
@@ -386,7 +406,16 @@ class GroupService:
             targets = await self._targets(tx, owner_id, change)
             await require_changes(tx, targets, owner_id)
             scope = await group_server_ids(tx, g) | set(targets)
+            granted = change.action == "togglePool" and change.pool_id not in await tx.groups.pool_ids(gid)
             user_ids = await self._apply(tx, g, change)
+            await tx.session.flush()
+            if change.action == "togglePool":
+                pool = await tx.pools.get(change.pool_id)
+                note = {"pool": pool.name if pool else "", "granted": granted}
+                await self._audit_access(tx, owner_id, g, targets, note)
+            elif change.action in ("toggleServer", "toggleServerVpn"):
+                vpns = (await tx.groups.server_access(gid)).get(change.server_id, [])
+                await self._audit_access(tx, owner_id, g, targets, {"vpns": sorted(vpns)})
             await tx.session.flush()
             result: dict = {"ok": True}
             if change.action != "delete":
