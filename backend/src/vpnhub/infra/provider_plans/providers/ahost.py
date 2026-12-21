@@ -13,8 +13,8 @@ from typing import Any
 
 import structlog
 
-from ..common import _int, _norm, _quantity_gb, _storage_type_from_text, _tariff_name, _traffic_tb_any
-from ..http import _fetch_url
+from ..common import _int, _norm, _quantity_gb, _storage_type_from_text, _tariff_name, _traffic_tb_any, checked_pages
+from ..http import _fetch_url, page_gone
 from ..links import _IshostingLinkParser
 from .ufo import _ufo_slug
 
@@ -279,19 +279,20 @@ def parse_ahost_plans(pages: Mapping[str, str]) -> list[dict[str, Any]]:
     return sorted(by_id.values(), key=lambda p: (str(p["region"]).lower(), float(p["price"]), str(p["id"])))
 
 
-async def _fetch_ahost_pages(urls: Iterable[str], timeout: float) -> dict[str, str]:
+async def _fetch_ahost_pages(urls: Iterable[str], timeout: float) -> tuple[dict[str, str], int, int]:
+    """(страницы, сколько не загрузилось, сколько запрошено); снятая страница (404/410) — не сбой."""
     sem = asyncio.Semaphore(_AHOST_FETCH_CONCURRENCY)
 
-    async def one(url: str) -> tuple[str, str]:
+    async def one(url: str) -> tuple[str, str, bool]:
         async with sem:
             try:
-                return url, await _fetch_url(url, timeout)
+                return url, await _fetch_url(url, timeout), False
             except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
                 log.warning("provider_plans_fetch_failed", provider="ahost", url=url, error=str(exc))
-                return url, ""
+                return url, "", not page_gone(exc)
 
     pairs = await asyncio.gather(*(one(u) for u in sorted(set(urls))))
-    return {url: html for url, html in pairs if html}
+    return {url: html for url, html, _ in pairs if html}, sum(failed for *_, failed in pairs), len(pairs)
 
 
 async def fetch_ahost_plans(timeout: float = _AHOST_TIMEOUT) -> list[dict[str, Any]]:
@@ -300,7 +301,7 @@ async def fetch_ahost_plans(timeout: float = _AHOST_TIMEOUT) -> list[dict[str, A
         landing = await _fetch_url(_AHOST_VDS_URL, timeout)
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="ahost", url=_AHOST_VDS_URL, error=str(exc))
-        landing = ""
-    urls = discover_ahost_plan_urls({_AHOST_VDS_URL: landing})
-    pages = await _fetch_ahost_pages(urls, timeout)
-    return parse_ahost_plans(pages)
+        landing = None
+    urls = discover_ahost_plan_urls({_AHOST_VDS_URL: landing or ""})
+    pages, failed, total = await _fetch_ahost_pages(urls, timeout)
+    return checked_pages(parse_ahost_plans(pages), failed + (landing is None), total + 1)

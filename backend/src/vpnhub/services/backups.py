@@ -50,6 +50,14 @@ _SCRYPT_R = 8
 _SCRYPT_P = 1
 
 _FREQ_DAYS = {"daily": 1, "weekly": 7, "monthly": 30}
+# Кэши, которые панель восстанавливает сама: в копию не пишутся, восстановление их не трогает.
+_CACHE_TABLES = frozenset({"provider_plan_snapshots"})
+
+
+def _backup_tables() -> list:
+    return [t for t in Base.metadata.sorted_tables if t.name not in _CACHE_TABLES]  # родители раньше детей
+
+
 _DEFAULT_FREQ = "weekly"
 _KEEP_AUTO = 8  # сколько последних авто-бэкапов держим; старые удаляем
 
@@ -152,7 +160,7 @@ class BackupService:
     # --- логический дамп/восстановление (независимо от версии Postgres) ---
 
     async def _dump(self, *, automatic: bool = False) -> dict:
-        tables = Base.metadata.sorted_tables  # родители раньше детей
+        tables = _backup_tables()
         async with self.uow.query() as tx:
             if automatic and await tx.session.scalar(
                 select(Server.id).where(Server.protection_mode == "isolated").limit(1)
@@ -166,7 +174,7 @@ class BackupService:
         return {"app_version": self.settings.version, "alembic_revision": rev, "tables": data}
 
     async def _load(self, payload: dict) -> None:
-        tables = Base.metadata.sorted_tables
+        tables = _backup_tables()
         rev = payload.get("alembic_revision")
         tdata: dict = payload.get("tables") or {}
         async with self.uow.transaction() as tx:

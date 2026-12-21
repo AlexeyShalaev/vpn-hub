@@ -24,13 +24,14 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Any, BinaryIO, Protocol, cast
 
 import certifi
 import structlog
 
-from .common import _speed_mbps, _storage_type_from_text, make_plan, sort_plans
-from .http import _USER_AGENT, run_io
+from .common import SourceFormatError, _speed_mbps, _storage_type_from_text, make_plan, sort_plans
+from .http import _USER_AGENT, run_net
 from .whmcs import _parse_specs, _segments, _spec_lines
 
 log = structlog.get_logger(__name__)
@@ -76,15 +77,17 @@ def _plain(raw: str) -> str:
     return re.sub(r"\s+", " ", html_lib.unescape(_TAG_RE.sub(" ", raw))).strip()
 
 
-def _monthly_cost(price: ET.Element | None) -> float | None:
+def _monthly_cost(price: ET.Element | None) -> Decimal | None:
+    """Точная цена месяца из выгрузки («490.0000»), без перевода во float."""
     if price is None:
         return None
     for period in price.findall("period"):
         if period.get("type") == "month" and period.get("length") == "1":
             try:
-                return float(period.get("cost") or "")
-            except ValueError:
+                cost = Decimal(period.get("cost") or "")
+            except InvalidOperation:
                 return None
+            return cost if cost.is_finite() else None
     return None
 
 
@@ -120,6 +123,7 @@ class _Specs:
     disk_hint: str = ""
     inbound_mbps: int = 0  # входящий канал — только если исходящий не указан
     traffic_known: bool = False  # квота указана или явно безлимитная
+    ipv4_included: bool | None = None  # аддон адресов: включено ≥1 (True) или 0 (False); нет аддона — неизвестно
 
 
 def _addon_specs(addons: Iterable[ET.Element]) -> _Specs:
@@ -135,6 +139,8 @@ def _addon_specs(addons: Iterable[ET.Element]) -> _Specs:
         name = f"{_text(addon, 'name')} {_text(addon, 'name_ru')}"
         if intname in {"ncpu", "cpu", "vcpu", "cores"}:
             specs.cpu = int(limit)
+        elif intname in {"ip", "ipv4", "ipaddr", "ip_address"}:
+            specs.ipv4_included = limit >= 1
         elif intname in {"mem", "ram", "memory"}:
             # без единицы: сотни и больше — это МБ, единицы — ГБ
             specs.ram_gb = _to_gb(limit, unit or ("mb" if limit >= 128 else "gb"))
@@ -282,6 +288,7 @@ def _pricelist_plans(provider_id: str, source: BillmanagerSource, pl: ET.Element
                 price=cost,
                 currency=currency.upper(),
                 source_url=source.site_url,
+                ipv4_included=specs.ipv4_included,
             )
         )
     return plans
@@ -291,16 +298,17 @@ def _parse_stream(provider_id: str, source: BillmanagerSource, stream: BinaryIO)
     # Выгрузка приходит со стороннего сервера. DTD в ней не бывает, а через DTD (внутренние сущности)
     # идут XML-атаки вроде billion laughs. DTD допустим только в прологе, до корневого элемента, —
     # поэтому достаточно проверить начало документа; DTD дальше — уже не well-formed XML.
+    # Отказ от документа — ошибка источника, а не «пустой прайс»: кэш сохранит прежний снимок.
     head = stream.read(_HEAD_BYTES)
     if _DTD_RE.search(head.decode("utf-8", "replace")):
         log.warning("provider_plans_billmanager_dtd_rejected", provider=provider_id)
-        return []
+        raise SourceFormatError("BILLmanager export with DTD rejected")
     plans: list[dict[str, Any]] = []
     try:
         for pl in _iter_pricelists(_CappedStream(head, stream, _MAX_BYTES)):
             plans.extend(_pricelist_plans(provider_id, source, pl))
-    except ET.ParseError:
-        return []
+    except ET.ParseError as exc:
+        raise SourceFormatError("BILLmanager export is not well-formed XML") from exc
     return sort_plans(plans)
 
 
@@ -325,9 +333,12 @@ def _download_plans(provider_id: str, source: BillmanagerSource, timeout: float)
 async def fetch_billmanager_plans(
     provider_id: str, source: BillmanagerSource, timeout: float = _TIMEOUT
 ) -> list[dict[str, Any]]:
-    """Скачать (потоково) публичный прайс BILLmanager провайдера и вернуть VDS-тарифы."""
+    """Скачать (потоково) публичный прайс BILLmanager провайдера и вернуть VDS-тарифы.
+
+    Сетевая ошибка и битая выгрузка пробрасываются: кэш отметит `source_error` и оставит прежний снимок.
+    """
     try:
-        return await run_io(_download_plans, provider_id, source, timeout)
+        return await run_net(_download_plans, provider_id, source, timeout, pool="bulk")
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider=provider_id, url=export_url(source), error=str(exc))
-        return []
+        raise

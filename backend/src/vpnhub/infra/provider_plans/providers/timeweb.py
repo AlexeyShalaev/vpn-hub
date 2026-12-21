@@ -124,5 +124,5 @@ async def fetch_timeweb_plans(timeout: float = _TIMEWEB_TIMEOUT) -> list[dict[st
         html = await _fetch_browser_url(_TIMEWEB_URL, timeout)
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="timeweb", url=_TIMEWEB_URL, error=str(exc))
-        return []
+        raise
     return parse_timeweb_plans({_TIMEWEB_URL: html})

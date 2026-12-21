@@ -2,7 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { type CSSProperties, useMemo, useState } from "react";
 import { Btn, Empty, Field, Icon, Modal, MultiSelect, ScreenHeader, Spinner } from "../components/ui";
 import { ApiError } from "../lib/api";
-import { useT } from "../lib/i18n";
+import { type TKey, useT } from "../lib/i18n";
 import { countryLabel, flagEmoji } from "../lib/locations";
 import { type Quote, quoteTotals } from "../lib/planCosts";
 import {
@@ -24,6 +24,9 @@ import {
   filterProviders,
   PAYMENT_METHODS,
   providerBlurb,
+  providerCapabilities,
+  providerNoDataReason,
+  sourceMatchesCard,
 } from "../lib/providerCatalog";
 import {
   currencySymbol,
@@ -35,10 +38,11 @@ import {
   isDynamicPlanProviderId,
   planProviderDisplayName,
   planSpecs,
+  planTerms,
   snapshotLabel,
 } from "../lib/providerPlans";
 import * as q from "../lib/queries";
-import type { PaymentMethod, Provider } from "../lib/types";
+import type { PaymentMethod, Provider, ProviderCapability, ProviderPlan } from "../lib/types";
 import { useNav } from "../nav";
 import { useStore } from "../store";
 
@@ -76,6 +80,17 @@ const secondaryAction: CSSProperties = {
   whiteSpace: "nowrap",
 };
 
+// опубликованные условия тарифа (продление, срок, установка, НДС, IPv4, CPU); неизвестные не показываются
+function PlanTerms({ plan }: { plan: ProviderPlan }) {
+  const terms = planTerms(plan);
+  if (terms.length === 0) return null;
+  return (
+    <div className="muted-3" style={{ fontSize: 12 }}>
+      {terms.join(" · ")}
+    </div>
+  );
+}
+
 // Модалка «Тарифы провайдера»: распарсенные планы (GET /providers/{pid}/plans). Кнопка «Купить» ведёт
 // на исходную страницу тарифа, «Выбрать» — открывает форму сервера с этим провайдером (автозаполнение).
 function PlansModal({
@@ -88,7 +103,7 @@ function PlansModal({
   planPid: string;
   title: string;
   buyUrl: string;
-  onPick: () => void;
+  onPick: (plan?: ProviderPlan) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -140,8 +155,12 @@ function PlansModal({
                   <div className="muted-3" style={{ fontSize: 12 }}>
                     {p.region} · {planSpecs(p)}
                   </div>
+                  <PlanTerms plan={p} />
                 </div>
                 <div style={{ fontWeight: 700, fontSize: 13.5, whiteSpace: "nowrap" }}>{fmtPrice(p)}</div>
+                <Btn variant="ghost" sm onClick={() => onPick(p)}>
+                  {t("catalog.select")}
+                </Btn>
               </div>
             ))}
           </div>
@@ -152,7 +171,7 @@ function PlansModal({
               {t("catalog.toProviderSite")} <Icon name="external" size={14} />
             </Btn>
           </a>
-          <Btn variant="primary" sm onClick={onPick}>
+          <Btn variant="primary" sm onClick={() => onPick()}>
             {t("catalog.selectProvider")}
           </Btn>
         </div>
@@ -246,7 +265,8 @@ function PlanFinderModal({
   // спиннер — только пока данных совсем нет; дальше показываем результаты по мере подгрузки провайдеров
   const loading = all.length === 0 && results.some((r) => r.isLoading);
   const fxNoteKey = FX_SOURCE_NOTE_KEY[Object.keys(rates).length ? (fx.data?.source ?? "") : "fallback"];
-  const fxNote = fxNoteKey && !fx.isLoading ? t(fxNoteKey) : "";
+  const fxDate = fx.data ? new Date(fx.data.at * 1000).toLocaleDateString() : "";
+  const fxNote = fxNoteKey && !fx.isLoading ? t(fxNoteKey, { date: fxDate }) : "";
   const rangeInput: CSSProperties = { width: "100%", minWidth: 0 };
   const groupLabel: CSSProperties = { fontSize: 12, marginBottom: 5 };
   const filterGrid: CSSProperties = {
@@ -383,9 +403,6 @@ function PlanFinderModal({
           <span className="muted-3" style={{ fontSize: 12 }}>
             {t("catalog.loadedProviders", { done: doneCount, total: providerIds.length })}
             {failed.length > 0 && ` · ${t("catalog.failedProviders", { names: failed.join(", ") })}`}
-            {fx.data &&
-              Object.keys(rates).length > 0 &&
-              ` ${t("catalog.fxDate", { time: new Date(fx.data.at * 1000).toLocaleString() })}`}
             {fxNote && ` · ${fxNote}`}
           </span>
           <span className="muted-3" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
@@ -424,6 +441,7 @@ function PlanFinderModal({
                   <div className="muted-3" style={{ fontSize: 12 }}>
                     {p.region} · {planSpecs(p)}
                   </div>
+                  <PlanTerms plan={p} />
                   <div style={{ fontSize: 12 }}>{snapshotLabel(p)}</div>
                 </div>
                 <div
@@ -465,40 +483,56 @@ function PlanFinderModal({
   );
 }
 
-const reviewedSources = {
-  mvps: { url: "https://www.mvps.net/vps/netherlands", test: "https://www.mvps.net/speedtest/snl" },
-  netcup: { url: "https://www.netcup.com/en/server/vps" },
-  fornex: { url: "https://fornex.com/virtual-private-servers/", test: "https://fornex.com/help/look-glass-fornex/" },
-  bluevps: { url: "https://bluevps.com/vps-estonia", test: "https://lg.bluevps.com/" },
-  landvps: { url: "https://landvps.ru/" },
-  aeza: { url: "https://aeza.net/virtual-servers" },
+// короткие переведённые подсказки к проверенным карточкам (сами ссылки и даты — в данных провайдера)
+const PROVIDER_NOTES = ["mvps", "netcup", "fornex", "bluevps", "landvps", "aeza"] as const;
+type NotedProvider = (typeof PROVIDER_NOTES)[number];
+
+const CAPABILITY_KEY: Record<ProviderCapability, TKey> = {
+  catalog: "catalog.capCatalog",
+  priceRefresh: "catalog.capPriceRefresh",
+  import: "catalog.capImport",
+  managementApi: "catalog.capManagementApi",
 };
+
+// возможности словами («каталог · обновление цен · ручной импорт»); цвет — только дополнительный акцент
+function CapabilityChip({ provider }: { provider: Provider }) {
+  const t = useT();
+  const caps = providerCapabilities(provider, hasLivePlans(provider));
+  const live = caps.includes("priceRefresh");
+  return (
+    <span
+      title={t("catalog.capabilities")}
+      style={live ? { ...chipStyle, background: "var(--ok-soft)", color: "var(--ok)" } : chipStyle}
+    >
+      {caps.map((c) => t(CAPABILITY_KEY[c])).join(" · ")}
+    </span>
+  );
+}
 
 function SourceNotes({ provider }: { provider: Provider }) {
   const t = useT();
-  if (!Object.hasOwn(reviewedSources, provider.id)) return null;
-  const id = provider.id as keyof typeof reviewedSources;
-  const ref = reviewedSources[id];
-  // Не присваиваем отметку проверки пользовательской карточке с другим доменом.
-  try {
-    if (new URL(provider.url).origin !== new URL(ref.url).origin) return null;
-  } catch {
-    return null;
-  }
+  const lang = useStore((s) => s.lang);
+  const id = provider.id;
+  const note = (PROVIDER_NOTES as readonly string[]).includes(id) ? t(`catalog.${id as NotedProvider}`) : "";
+  const reason = providerNoDataReason(provider, lang);
+  // Не присваиваем отметку проверки и тест сети пользовательской карточке, переведённой на другой сайт.
+  const source = provider.sourceUrl && sourceMatchesCard(provider, provider.sourceUrl) ? provider.sourceUrl : "";
+  const test = provider.testUrl && sourceMatchesCard(provider, provider.testUrl) ? provider.testUrl : "";
+  if (!note && !reason && !source && !test) return null;
   return (
     <div style={{ fontSize: 13, lineHeight: 1.5, overflowWrap: "anywhere" }}>
-      <div>{t(`catalog.${id}`)}</div>
-      <a target="_blank" rel="noopener noreferrer" href={ref.url}>
-        {t("catalog.reviewed", { date: "2026-12-21" })}
-      </a>
-      {"test" in ref && (
-        <>
-          {" "}
-          ·{" "}
-          <a target="_blank" rel="noopener noreferrer" href={ref.test}>
-            {t("catalog.lookingGlass")}
-          </a>
-        </>
+      {note && <div>{note}</div>}
+      {reason && <div className="muted">{reason}</div>}
+      {source && (
+        <a target="_blank" rel="noopener noreferrer" href={source}>
+          {provider.checkedAt ? t("catalog.reviewed", { date: provider.checkedAt }) : t("catalog.sourceLink")}
+        </a>
+      )}
+      {source && test && " · "}
+      {test && (
+        <a target="_blank" rel="noopener noreferrer" href={test}>
+          {t("catalog.lookingGlass")}
+        </a>
       )}
     </div>
   );
@@ -878,18 +912,7 @@ export function CatalogScreen() {
                   )}
 
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, minHeight: 24 }}>
-                    {!hasLivePlans(p) && <span style={chipStyle}>{t("catalog.manual")}</span>}
-                    {hasLivePlans(p) && (
-                      <span
-                        style={{
-                          ...chipStyle,
-                          background: "var(--ok-soft)",
-                          color: "var(--ok)",
-                        }}
-                      >
-                        {t("catalog.liveBadge")}
-                      </span>
-                    )}
+                    <CapabilityChip provider={p} />
                     {p.payments.map((m) => (
                       <span key={m} style={outlineChipStyle}>
                         {t(`pay.${m}`)}
@@ -966,10 +989,17 @@ export function CatalogScreen() {
           planPid={plansFor.pid}
           title={plansFor.provider.name}
           buyUrl={plansFor.provider.url}
-          onPick={() => {
+          onPick={(plan) => {
             const name = plansFor.provider.name;
+            const pid = plansFor.pid;
             setPlansFor(null);
-            go("serverForm", { provider: name });
+            // выбранный тариф подставляется в форму сервера так же, как из подбора (presetPlan в ServerForm)
+            go(
+              "serverForm",
+              plan
+                ? { provider: name, planProviderId: pid, planTariff: plan.name, planLocation: plan.region }
+                : { provider: name },
+            );
           }}
           onClose={() => setPlansFor(null)}
         />

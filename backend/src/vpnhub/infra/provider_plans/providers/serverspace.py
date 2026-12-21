@@ -17,8 +17,8 @@ from typing import Any
 import certifi
 import structlog
 
-from ..common import _int, _norm, _quantity_gb, _speed_mbps, _storage_type_from_text
-from ..http import _BROWSER_USER_AGENT, _NoRedirect, run_io
+from ..common import SourceFormatError, _int, _norm, _quantity_gb, _speed_mbps, _storage_type_from_text
+from ..http import _BROWSER_USER_AGENT, MAX_PAGE_BYTES, _NoRedirect, read_capped, run_net
 
 log = structlog.get_logger(__name__)
 
@@ -271,8 +271,7 @@ def _serverspace_cookie_header(cookies: Mapping[str, str]) -> str:
 async def _fetch_serverspace_price_page(timeout: float) -> str:
     def _read_response(resp: Any) -> str:
         charset = resp.headers.get_content_charset() or "utf-8"
-        body: bytes = resp.read(2_500_000)
-        return body.decode(charset, "replace")
+        return read_capped(resp, MAX_PAGE_BYTES).decode(charset, "replace")
 
     def _get() -> str:
         headers = {
@@ -326,7 +325,7 @@ async def _fetch_serverspace_price_page(timeout: float) -> str:
         with opener.open(req, timeout=timeout) as resp:
             return _read_response(resp)
 
-    return await run_io(_get)
+    return await run_net(_get)
 
 
 def _serverspace_row_to_plan(
@@ -394,7 +393,7 @@ async def fetch_serverspace_plans(timeout: float = _SERVERSPACE_TIMEOUT) -> list
         html = await _fetch_serverspace_price_page(timeout)
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="serverspace", url=_SERVERSPACE_PRICE_URL, error=str(exc))
-        return []
+        raise
     if _serverspace_challenge(html):
         log.warning(
             "provider_plans_fetch_failed",
@@ -402,5 +401,5 @@ async def fetch_serverspace_plans(timeout: float = _SERVERSPACE_TIMEOUT) -> list
             url=_SERVERSPACE_PRICE_URL,
             error="js_challenge",
         )
-        return []
+        raise SourceFormatError("serverspace: anti-bot challenge instead of the price page")
     return parse_serverspace_plans({_SERVERSPACE_PRICE_URL: html})

@@ -11,6 +11,7 @@ from vpnhub.infra.repositories import (
     DeviceRepo,
     GroupRepo,
     PasskeyRepo,
+    PlanSnapshotRepo,
     PoolRepo,
     ServerRepo,
     SessionRepo,
@@ -36,6 +37,7 @@ class UowTransaction:
         self.audit = AuditRepo(session)
         self.passkeys = PasskeyRepo(session)
         self.webauthn_challenges = WebauthnChallengeRepo(session)
+        self.plan_snapshots = PlanSnapshotRepo(session)
 
 
 Uow = AsyncSQLAlchemyUnitOfWork[UowTransaction]
