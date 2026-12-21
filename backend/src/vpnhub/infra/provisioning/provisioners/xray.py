@@ -8,13 +8,19 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from vpnhub.infra.onlinestats import parse_xray_online
 from vpnhub.infra.provisioning import constants as c
-from vpnhub.infra.provisioning import keys, reality, script_runner, vpn_uri
-from vpnhub.infra.provisioning.provisioners import base
-from vpnhub.infra.provisioning.provisioners.base import ClientMaterial, ConfigArtifact, ServerMaterial
+from vpnhub.infra.provisioning import keys, reality, script_runner, vpn_uri, xray_edit
+from vpnhub.infra.provisioning.errors import ProvisioningError
+from vpnhub.infra.provisioning.provisioners.base import (
+    ClientMaterial,
+    ConfigArtifact,
+    ServerMaterial,
+    read_clients_table,
+)
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 
 # порт локального API статистики Xray (dokodemo-door inbound, только 127.0.0.1)
@@ -37,6 +43,8 @@ def _apply_stats_config(doc: dict) -> bool:
 
     Идемпотентна: возвращает True, если что-то реально изменилось, иначе False (уже включено).
     """
+    if any(ib.get("tag") == "api" and ib.get("listen") != "127.0.0.1" for ib in doc.get("inbounds", [])):
+        raise ProvisioningError("xray_stats", "API статистики Xray должен слушать только 127.0.0.1")
     changed = False
 
     if "stats" not in doc:
@@ -118,12 +126,6 @@ class XrayProvisioner:
         raw = await ssh.read_container_text(self.spec.container, "/opt/amnezia/xray/server.json")
         return cast("dict[Any, Any]", json.loads(raw))
 
-    async def _write_and_restart(self, ssh: SshClient, doc: dict) -> None:
-        await ssh.upload_to_container(
-            self.spec.container, json.dumps(doc, indent=2), "/opt/amnezia/xray/server.json", append=False
-        )
-        await ssh.run(f"sudo docker restart {self.spec.container}")
-
     async def enable_stats(self, ssh: SshClient) -> bool:
         """Идемпотентно включить StatsService в живом server.json (рестарт только при изменении).
 
@@ -131,11 +133,8 @@ class XrayProvisioner:
         Reality/клиенты сохраняются: добавляется только api-inbound/routing/policy + email каждому
         клиенту (email — серверный лейбл для statsUserOnline, клиентские vless-конфиги не ломает).
         """
-        doc = await self._read_server_json(ssh)
-        if not _apply_stats_config(doc):
-            return False  # уже включено — контейнер не трогаем
-        await self._write_and_restart(ssh, doc)
-        return True
+        async with xray_edit.edit(ssh, self.spec) as (doc, _):
+            return _apply_stats_config(doc)
 
     async def query_online(self, ssh: SshClient) -> int | None:
         """Read-only: число онлайн-клиентов через statsquery. НИКОГДА не включает stats/не рестартит.
@@ -154,52 +153,67 @@ class XrayProvisioner:
             return None
         return parse_xray_online(res.output)
 
+    def _entry(self, doc: dict, cid: str) -> dict:
+        entry = {"id": cid}
+        if self.spec.xray_network == "tcp":
+            entry["flow"] = c.XRAY_DEFAULT_FLOW
+        if "stats" in doc:
+            entry["email"] = cid
+        return entry
+
+    def _check_transport(self, doc: dict, *, removing: bool = False) -> None:
+        inbound = doc["inbounds"][0]
+        stream = inbound.get("streamSettings", {})
+        network = stream.get("network", "tcp")
+        if (
+            inbound.get("protocol") != "vless"
+            or stream.get("security") != "reality"
+            or ("tcp" if network == "raw" else network) != self.spec.xray_network
+        ):
+            raise ProvisioningError("xray_transport", "Транспорт VLESS/REALITY не совпадает с профилем")
+        if network == "xhttp" and not removing:
+            settings = stream.get("xhttpSettings", {})
+            path = settings.get("path", "")
+            vpn_uri.check_transport("xhttp", "", path)
+            if path != self.material.xhttp_path or settings.get("mode", "auto") != "auto":
+                raise ProvisioningError("xray_transport", "Проверьте путь и режим XHTTP в настройках сервера")
+
     async def add_client(self, ssh: SshClient, server_ip: str, port: str, name: str) -> ClientMaterial:
         uuid = keys.gen_uuid()
-        doc = await self._read_server_json(ssh)
-        clients = doc["inbounds"][0]["settings"].setdefault("clients", [])
-        # flow (xtls-rprx-vision) — только для tcp; на XHTTP Vision не применяется
-        entry = {"id": uuid} if self.spec.xray_network == "xhttp" else {"id": uuid, "flow": c.XRAY_DEFAULT_FLOW}
-        clients.append(entry)
-        await self._write_and_restart(ssh, doc)
-        await base.append_client_row(ssh, self.spec, uuid, name)
+        async with xray_edit.edit(ssh, self.spec, table=True) as (doc, rows):
+            self._check_transport(doc)
+            doc["inbounds"][0]["settings"].setdefault("clients", []).append(self._entry(doc, uuid))
+            created = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+            rows.append({"clientId": uuid, "userData": {"clientName": name, "creationDate": created}})
         return ClientMaterial(client_id=uuid)
 
     async def revoke_client(self, ssh: SshClient, client_id: str) -> None:
-        doc = await self._read_server_json(ssh)
-        clients = doc["inbounds"][0]["settings"].get("clients", [])
-        doc["inbounds"][0]["settings"]["clients"] = [x for x in clients if x.get("id") != client_id]
-        await self._write_and_restart(ssh, doc)
-        await base.remove_client_row(ssh, self.spec, client_id)
-
-    # ---- suspend / resume (лимит трафика, Этап 3b) ----
-    #
-    # suspend убирает uuid только из ЖИВОГО server.json (clientsTable НЕ трогаем — имя/запись клиента
-    # сохраняются); resume возвращает ТОТ ЖЕ uuid. uuid глобально уникален, поэтому новый выданный
-    # конфиг никогда не займёт освободившийся «слот» — конфликта нет, конфиг пользователя не меняется.
+        await self.change_clients(ssh, {client_id}, remove=True, revoke=True)
 
     async def suspend_client(self, ssh: SshClient, material: ClientMaterial) -> None:
-        cid = (material.client_id or "").strip()
-        if not cid:
-            return
-        doc = await self._read_server_json(ssh)
-        clients = doc["inbounds"][0]["settings"].get("clients", [])
-        kept = [x for x in clients if x.get("id") != cid]
-        if len(kept) == len(clients):
-            return  # уже нет — контейнер не трогаем
-        doc["inbounds"][0]["settings"]["clients"] = kept
-        await self._write_and_restart(ssh, doc)
+        await self.change_clients(ssh, {material.client_id}, remove=True)
 
     async def resume_client(self, ssh: SshClient, material: ClientMaterial) -> None:
-        cid = (material.client_id or "").strip()
-        if not cid:
+        await self.change_clients(ssh, {material.client_id}, remove=False)
+
+    async def change_clients(self, ssh: SshClient, ids: set[str], *, remove: bool, revoke: bool = False) -> None:
+        """Одна правка на контейнер. При паузе сохраняем имя и запись в clientsTable."""
+        ids = {cid.strip() for cid in ids if cid and cid.strip()}
+        if not ids:
             return
-        doc = await self._read_server_json(ssh)
-        clients = doc["inbounds"][0]["settings"].setdefault("clients", [])
-        if any(x.get("id") == cid for x in clients):
-            return  # уже на месте — no-op
-        clients.append({"id": cid} if self.spec.xray_network == "xhttp" else {"id": cid, "flow": c.XRAY_DEFAULT_FLOW})
-        await self._write_and_restart(ssh, doc)
+        async with xray_edit.edit(ssh, self.spec, table=revoke) as (doc, rows):
+            self._check_transport(doc, removing=remove)
+            settings = doc["inbounds"][0]["settings"]
+            clients = settings.get("clients", [])
+            if remove:
+                if "clients" in settings:
+                    settings["clients"] = [cl for cl in clients if cl.get("id") not in ids]
+                if revoke:
+                    rows[:] = [row for row in rows if row.get("clientId") not in ids]
+            else:
+                missing = ids - {cl.get("id") for cl in clients}
+                for cid in sorted(missing):
+                    settings.setdefault("clients", []).append(self._entry(doc, cid))
 
     async def set_reality(self, ssh: SshClient, *, short_id: str, sni: str) -> ServerMaterial:
         """Переписать realitySettings (shortIds/serverNames/dest) живого server.json + рестарт контейнера.
@@ -207,9 +221,8 @@ class XrayProvisioner:
         Reality hot-reload у Xray нет — рестарт роняет активные сессии, поэтому reprovision короткий, но
         не бесшовный. Клиенты (uuid) сохраняются. Возвращает обновлённый ServerMaterial (short_id/site).
         """
-        doc = await self._read_server_json(ssh)
-        reality.rewrite_reality(doc, short_id=short_id, sni=sni)
-        await self._write_and_restart(ssh, doc)
+        async with xray_edit.edit(ssh, self.spec) as (doc, _):
+            reality.rewrite_reality(doc, short_id=short_id, sni=sni)
         boot = self._material.bootstrap_uuid if self._material else ""
         pub = self._material.xray_public_key if self._material else ""
         xhttp = self._material.xhttp_path if self._material else ""
@@ -238,30 +251,28 @@ class XrayProvisioner:
         а не под собственный протокол entry: xhttp-выход → network=xhttp + path и flow="", tcp-выход
         → tcp + flow=vision. Reality hot-reload у Xray нет — рестарт роняет активные сессии.
         """
-        doc = await self._read_server_json(ssh)
-        doc["outbounds"] = [
-            vpn_uri.build_chain_outbound(
-                host=exit_host,
-                port=exit_port,
-                uuid=exit_uuid,
-                public_key=exit_public_key,
-                short_id=exit_short_id,
-                sni=exit_sni,
-                flow="" if exit_network == "xhttp" else c.XRAY_DEFAULT_FLOW,
-                network=exit_network,
-                path=exit_path,
-            )
-        ]
-        await self._write_and_restart(ssh, doc)
+        async with xray_edit.edit(ssh, self.spec) as (doc, _):
+            doc["outbounds"] = [
+                vpn_uri.build_chain_outbound(
+                    host=exit_host,
+                    port=exit_port,
+                    uuid=exit_uuid,
+                    public_key=exit_public_key,
+                    short_id=exit_short_id,
+                    sni=exit_sni,
+                    flow="" if exit_network == "xhttp" else c.XRAY_DEFAULT_FLOW,
+                    network=exit_network,
+                    path=exit_path,
+                )
+            ]
 
     async def clear_outbound_chain(self, ssh: SshClient) -> None:
         """Снять мультихоп: вернуть outbound entry-контейнера к прямому `freedom` + рестарт."""
-        doc = await self._read_server_json(ssh)
-        doc["outbounds"] = [dict(vpn_uri.FREEDOM_OUTBOUND)]
-        await self._write_and_restart(ssh, doc)
+        async with xray_edit.edit(ssh, self.spec) as (doc, _):
+            doc["outbounds"] = [dict(vpn_uri.FREEDOM_OUTBOUND)]
 
     async def list_clients(self, ssh: SshClient) -> list[dict]:
-        rows = await base.read_clients_table(ssh, self.spec)
+        rows = await read_clients_table(ssh, self.spec)
         boot = self._material.bootstrap_uuid if self._material else ""
         return [r for r in rows if r.get("clientId") != boot]
 
@@ -282,7 +293,10 @@ class XrayProvisioner:
         site = c.XRAY_DEFAULT_SITE
         try:
             doc = await self._read_server_json(ssh)
-            names = doc["inbounds"][0]["streamSettings"]["realitySettings"].get("serverNames", [])
+            active = reality.reality_of(doc)
+            if active.get("shortIds"):
+                short = active["shortIds"][0]
+            names = active.get("serverNames", [])
             if names:
                 site = names[0]
         except (KeyError, IndexError, ValueError):

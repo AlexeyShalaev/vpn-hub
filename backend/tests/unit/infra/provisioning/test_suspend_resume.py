@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -40,7 +41,13 @@ class RecSsh:
         self.uploads: list[tuple[str, str, str]] = []  # (container|host, path, text)
         self.files = files or {}
 
-    async def run(self, cmd: str) -> _Res:
+    creds = SimpleNamespace(host="example.invalid", port=22)
+
+    async def run(self, cmd: str, *, stdin: str | None = None) -> _Res:
+        if stdin:
+            self.uploads.append(("xray", _XRAY_JSON, stdin))
+        if "head -c" in cmd:
+            return _Res(0, self.files[_XRAY_JSON])
         self.cmds.append(cmd)
         return _Res(0, "")
 
@@ -91,7 +98,15 @@ _XRAY_JSON = "/opt/amnezia/xray/server.json"
 
 
 async def test__xray_suspend__removes_uuid_from_live_config() -> None:
-    doc = {"inbounds": [{"settings": {"clients": [{"id": "UUID-A"}, {"id": "UUID-B"}]}}]}
+    doc = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "streamSettings": {"security": "reality"},
+                "settings": {"clients": [{"id": "UUID-A"}, {"id": "UUID-B"}]},
+            }
+        ]
+    }
     ssh = RecSsh({_XRAY_JSON: json.dumps(doc)})
     prov = XrayProvisioner(pc.spec_by_id("xray"))
     await prov.suspend_client(ssh, ClientMaterial(client_id="UUID-A"))
@@ -101,7 +116,15 @@ async def test__xray_suspend__removes_uuid_from_live_config() -> None:
 
 
 async def test__xray_resume__readds_same_uuid() -> None:
-    doc = {"inbounds": [{"settings": {"clients": [{"id": "UUID-B"}]}}]}
+    doc = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "streamSettings": {"security": "reality"},
+                "settings": {"clients": [{"id": "UUID-B"}]},
+            }
+        ]
+    }
     ssh = RecSsh({_XRAY_JSON: json.dumps(doc)})
     prov = XrayProvisioner(pc.spec_by_id("xray"))
     await prov.resume_client(ssh, ClientMaterial(client_id="UUID-A"))
@@ -111,7 +134,15 @@ async def test__xray_resume__readds_same_uuid() -> None:
 
 
 async def test__xray_resume__already_present__noop() -> None:
-    doc = {"inbounds": [{"settings": {"clients": [{"id": "UUID-A"}]}}]}
+    doc = {
+        "inbounds": [
+            {
+                "protocol": "vless",
+                "streamSettings": {"security": "reality"},
+                "settings": {"clients": [{"id": "UUID-A"}]},
+            }
+        ]
+    }
     ssh = RecSsh({_XRAY_JSON: json.dumps(doc)})
     prov = XrayProvisioner(pc.spec_by_id("xray"))
     await prov.resume_client(ssh, ClientMaterial(client_id="UUID-A"))

@@ -14,6 +14,7 @@ from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services.limits import effective_device_limit, used_devices
+from vpnhub.services.protection import require_changes
 from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService
 from vpnhub.services.sync_logic import dump_pending, parse_pending
 
@@ -70,6 +71,7 @@ class DeviceService:
             d = await tx.devices.get(did)
             if not d or d.user_id != user_id:
                 return
+            await require_changes(tx, (c.server_id for c in d.configs))
             await self._enqueue_revoke(tx, refs)
             await tx.session.delete(d)  # cascade удалит DeviceConfig
         await prov.revoke_on_servers(refs)  # быстрый путь (best-effort); недоснятое погасит sync

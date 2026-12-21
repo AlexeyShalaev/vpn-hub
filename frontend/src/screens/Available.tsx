@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Btn, Empty, Icon, Modal, ScreenHeader, Spinner, StatusBadge, VpnChip } from "../components/ui";
+import { ApiError } from "../lib/api";
 import { deepLinkFor } from "../lib/deviceGuide";
 import { useT } from "../lib/i18n";
 import { amneziaQrChunks, toDataUrl } from "../lib/qr";
@@ -162,10 +163,17 @@ function GetConfigModal({
   // без провижининга. Реальная выдача (создание клиента на сервере) — только на шаге config,
   // т.е. после явного «Показать конфиг».
   const peek = step !== "config";
-  const { data: cfg, isFetching: cfgFetching } = useQuery({
+  const {
+    data: cfg,
+    isFetching: cfgFetching,
+    error: cfgError,
+  } = useQuery({
     queryKey: ["config", target.serverId, target.vpn, deviceId, selKey, peek],
     queryFn: () => q.genConfig({ serverId: target.serverId, vpn: target.vpn, deviceId, proto, bundle, peek }),
     enabled: !!deviceId,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   const install = useMutation({
@@ -240,7 +248,7 @@ function GetConfigModal({
   }
 
   // шаг 2 (загрузка): вход в config меняет запрос на peek=false → провижининг на сервере; ждём конфиг
-  if (step === "config" && (cfgFetching || !cfg || (cfg.formats?.length ?? 0) === 0)) {
+  if (step === "config" && (cfgError || cfgFetching || !cfg || (cfg.formats?.length ?? 0) === 0)) {
     return (
       <Modal
         title={title}
@@ -253,8 +261,14 @@ function GetConfigModal({
         }
       >
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, padding: 28 }}>
-          <Spinner />
-          <span style={{ fontSize: 13.5, color: "var(--text-2)" }}>{t("available.preparingConfig")}</span>
+          {cfgError ? (
+            <span role="alert">{cfgError instanceof ApiError ? cfgError.message : t("common.error")}</span>
+          ) : (
+            <>
+              <Spinner />
+              <span style={{ fontSize: 13.5, color: "var(--text-2)" }}>{t("available.preparingConfig")}</span>
+            </>
+          )}
         </div>
       </Modal>
     );
@@ -555,6 +569,15 @@ function GetConfigModal({
             </>
           )}
 
+          {cfgError && <span role="alert">{cfgError instanceof ApiError ? cfgError.message : t("common.error")}</span>}
+          {cfg?.protos?.some(
+            (p) =>
+              p.startsWith("Xray") && (!selKey || selKey === p || (selKey === "__bundle__" && cfg.bundle?.includes(p))),
+          ) && (
+            <div role="note" style={{ fontSize: 13.5 }}>
+              {t("srvAccess.xrayRestart")}
+            </div>
+          )}
           <Btn
             variant="primary"
             block

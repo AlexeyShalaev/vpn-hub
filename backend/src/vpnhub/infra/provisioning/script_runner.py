@@ -65,12 +65,17 @@ async def list_known_containers(ssh: SshClient) -> dict[str, bool]:
     включая остановленные. Ключ по точному имени: shadowbox (Outline) не подходит под amnezia-* префикс.
     """
     res = await ssh.run("sudo docker ps -a --format '{{.Names}}|{{.State}}'")
+    # Ошибка чтения не доказывает отсутствие контейнеров: sync мог бы отозвать все конфиги.
+    if res.exit_status != 0:
+        raise SshError("Не удалось получить список контейнеров")
     out: dict[str, bool] = {}
     for raw in res.stdout.splitlines():
         line = raw.strip()
-        if "|" not in line:
+        if not line:
             continue
-        name, state = line.split("|", 1)
+        name, _, state = line.partition("|")
+        if not name or not state or "|" in state:
+            raise SshError("Неизвестный формат списка контейнеров")
         if name in _KNOWN_CONTAINERS:
             out[name] = state.strip().lower() == "running"
     return out

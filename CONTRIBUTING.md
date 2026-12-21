@@ -20,6 +20,28 @@ make test-unit   # only unit tests
 make front-lint  # tsc --noEmit (frontend)
 ```
 
+### PostgreSQL checks
+
+SQLite does not reproduce row locks, JSONB or foreign keys. Run the PostgreSQL-specific checks against a
+**disposable** database (never a working one): each test creates and drops its own schema.
+
+```bash
+make db-up   # or any throwaway PostgreSQL 17
+cd backend
+DATABASE_URL=postgresql+asyncpg://vpnhub:secret@localhost:5433/vpnhub \
+  uv run pytest tests/integration/test_migrations_gauntlet.py tests/integration/test_release_upgrade.py
+VPNHUB_TEST_PG_URL=postgresql+asyncpg://vpnhub:secret@localhost:5433/vpnhub uv run pytest tests/integration -rs
+```
+
+`test_release_upgrade.py` fills the previous release schema with synthetic rows, upgrades to head and back,
+and checks that nothing is lost. Tests marked `sqlite_only` are skipped on PostgreSQL. CI runs both in the
+"Alembic migrations smoke (Postgres)" job.
+
+### Offline UI scenario
+
+`tools/demo/screenshots/diagnostics.mjs` renders the diagnostics screens for four fictional servers from
+fixtures, with the browser offline. See [tools/demo/README.md](tools/demo/README.md#diagnostics).
+
 ## Code style
 
 - **Type hints** on all functions and methods, including tests

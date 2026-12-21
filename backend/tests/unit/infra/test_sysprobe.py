@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from vpnhub.infra import sysprobe
 
 pytestmark = pytest.mark.unit
+
+
+def test_missing_resource_keeps_deployment_available(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "resource", None)
+    assert sysprobe._rss_bytes() is None
+    assert sysprobe.detect_deployment()["pid"] > 0
 
 
 def test__detect_deployment__has_expected_shape() -> None:

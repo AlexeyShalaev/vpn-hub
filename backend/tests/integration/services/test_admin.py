@@ -420,6 +420,7 @@ async def test__apply_update__image_published_or_unknown__starts(
 # --- system --------------------------------------------------------------
 
 
+@pytest.mark.sqlite_only
 async def test__system__on_sqlite__returns_core_keys_and_db_error(admin_service):
     """system() на SQLite: есть version/db/backups; db.status='error' (SELECT version() падает)."""
     # Arrange
@@ -447,6 +448,7 @@ async def test__system__cached_release__surfaces_latest_in_summary(admin_service
     assert info["releases"] == local_releases()  # ноты — из курируемого changelog
 
 
+@pytest.mark.sqlite_only  # размер БД известен только на PostgreSQL
 async def test__storage__reports_deployment_dirs_volumes_and_db(admin_service, settings):
     # Act
     res = await admin_service.storage()

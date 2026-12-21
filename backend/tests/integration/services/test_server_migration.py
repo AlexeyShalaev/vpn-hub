@@ -32,7 +32,8 @@ def _capture_schedule(monkeypatch) -> list[tuple[str, str, tuple[str, ...] | Non
     """Подменить фоновую установку: копим (server_id, vendor, proto_ids) вместо реального SSH."""
     calls: list[tuple[str, str, tuple[str, ...] | None]] = []
 
-    def fake(self, server_id, vendor, proto_ids=None):
+    def fake(self, server_id, vendor, proto_ids=None, *, revision):
+        assert revision == 0
         calls.append((server_id, vendor, tuple(proto_ids) if proto_ids else None))
 
     monkeypatch.setattr(ProvisioningService, "schedule_install", fake)

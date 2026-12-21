@@ -27,6 +27,48 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.15.0",
+        "date": "2026-12-21",
+        "notes": [
+            {
+                "ru": "Защита сервера: для каждого сервера можно выбрать «Без защиты», «Только TCP к SSH» или «Полная изоляция». Защищённый сервер панель не трогает: не подключается по SSH, не синхронизирует, не меняет доступы и не выдаёт конфиги. При полной изоляции отключаются и TCP-проверки. Уже выданные ключи продолжают работать, отложенные отзывы выполнятся после снятия защиты",  # noqa: E501
+                "en": 'Server protection: each server can be set to "No protection", "TCP to SSH only" or "Full isolation". The panel leaves a protected server alone: no SSH, no sync, no access changes and no new configs. Full isolation also turns off TCP checks. Keys already issued keep working; pending revocations run once protection is lifted',  # noqa: E501
+            },
+            {
+                "ru": "Карта диагностики на вкладке «Мониторинг»: TCP к порту SSH, баннер SSH, контейнер и сессии VPN показаны отдельно, у каждой стадии указаны источник и время. «Нет данных» больше не выглядит как сбой, а открытый порт — как работающий VPN",  # noqa: E501
+                "en": 'Diagnostic map on the Monitoring tab: TCP to the SSH port, the SSH banner, the container and VPN sessions are shown separately, each with its source and time. "No data" no longer looks like a failure, and an open port no longer looks like a working VPN',  # noqa: E501
+            },
+            {
+                "ru": "История и резерв: доля успешных попыток, часы с данными, задержка, совместные сбои и тарифы двух серверов рядом, с фильтром по сети. Удобно выбирать резервный сервер",  # noqa: E501
+                "en": "History and backup: success rate, hours with data, latency, overlapping failures and prices of two servers side by side, filtered by network. Handy for picking a backup server",  # noqa: E501
+            },
+            {
+                "ru": "Проверка передачи с устройства: утилита tools/diagnostics/check.py скачивает с панели небольшие файлы без VPN и через VPN и сохраняет отчёт. Его можно просмотреть и импортировать на карточке сервера. Утилита не меняет настройки VPN, DNS и маршрутов и работает только по одноразовому коду на 3 минуты",  # noqa: E501
+                "en": "Transfer check from a device: tools/diagnostics/check.py downloads small files from the panel without and through the VPN and saves a report you can review and import on the server card. It does not change VPN, DNS or route settings and only runs with a one-time 3-minute code",  # noqa: E501
+            },
+            {
+                "ru": "Переключатель «Владелец / Участник» теперь в основной навигации: в боковой панели и отдельной кнопкой в нижнем меню на телефоне. Заходить ради этого в профиль больше не нужно",  # noqa: E501
+                "en": "The Owner / Member switch is now in the main navigation: in the sidebar, and as its own button in the bottom bar on phones. No need to open the profile for it",  # noqa: E501
+            },
+            {
+                "ru": "Изменения Xray проверяются до перезапуска: панель валидирует новый конфиг установленным Xray, не перезапускает контейнер без изменений и возвращает прежний конфиг, если Xray не поднялся. Пауза, возобновление и отзыв доступа группы применяются одним изменением на контейнер",  # noqa: E501
+                "en": "Xray changes are checked before restart: the panel validates the new config with the installed Xray, skips restarts when nothing changed and restores the previous config if Xray does not come back. Pausing, resuming and revoking a group's access are applied as one change per container",  # noqa: E501
+            },
+            {
+                "ru": "Мультихоп: связка удаляется, только когда оба сервера подтвердили очистку. Если сервер выхода недоступен, связка остаётся с ошибкой и её можно повторить, вместо того чтобы оставить ключ на сервере. Пока связка существует, её серверы нельзя удалить, архивировать или сменить им IP",  # noqa: E501
+                "en": "Multihop: a link is removed only after both servers confirm the cleanup. If the exit server is unreachable, the link stays with an error and can be retried instead of leaving a key behind. While a link exists, its servers cannot be deleted, archived or moved to another IP",  # noqa: E501
+            },
+            {
+                "ru": "Каталог провайдеров: добавлены Aeza и LandVPS и помесячные тарифы MVPS в Нидерландах, у живых тарифов видно время получения. Если источник вернул пустой или сильно урезанный список, панель его не принимает и показывает последние проверенные цены",  # noqa: E501
+                "en": "Provider catalog: Aeza and LandVPS are in, along with monthly MVPS plans in the Netherlands, and live plans show when they were fetched. If a source returns an empty or sharply cut list, the panel rejects it and shows the last verified prices",  # noqa: E501
+            },
+            {
+                "ru": "Новые установки AmneziaWG собираются из закреплённых версий образов. В расширенных сведениях о протоколе видны профиль AWG, формат экспорта и совместимость. Незнакомые параметры AWG 3.1 панель не перенимает, чтобы не выдать их под видом 2.0",  # noqa: E501
+                "en": "New AmneziaWG installs are built from pinned image versions. The protocol's advanced details show the AWG profile, export format and compatibility. Unknown AWG 3.1 parameters are refused instead of being exported as 2.0",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.14.1",
         "date": "2026-11-13",
         "notes": [
