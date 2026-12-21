@@ -23,6 +23,7 @@ def no_revoke(monkeypatch):
 
     async def fake_revoke(self, refs):
         calls.append(list(refs))
+        return set(refs)  # SSH не выполнялся: ни один отзыв не подтверждён
 
     monkeypatch.setattr(prov_mod.ProvisioningService, "revoke_on_servers", fake_revoke)
     return calls

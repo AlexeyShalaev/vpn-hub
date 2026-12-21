@@ -5,19 +5,75 @@ from __future__ import annotations
 import builtins
 import json
 import time
+from dataclasses import dataclass
+from typing import Literal
+
+from sqlalchemy import select
 
 from vpnhub.api.config import Settings
 from vpnhub.common.serializers import group_to_dict
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
+from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.security import format_phone, gen_token, mask_phone, normalize_phone
 from vpnhub.infra.uow import Uow, UowTransaction
-from vpnhub.services.protection import require_changes, require_group
+from vpnhub.services.protection import group_changes_allowed, group_server_ids, require_changes, require_group
 from vpnhub.services.provisioning import ProvisioningService
 
 CANDIDATES_LIMIT = 50
 _ROLES = ("admin", "member")
+
+AccessAction = Literal["delete", "removeMember", "togglePool", "toggleServer", "toggleServerVpn"]
+
+
+@dataclass(frozen=True)
+class AccessChange:
+    """Групповая операция, которая может сузить доступ. Общая для выполнения и пробного прогона."""
+
+    action: AccessAction
+    member_id: str = ""
+    pool_id: str = ""
+    server_id: str = ""
+    vpn: str = ""
+
+
+async def bind_invites(tx: UowTransaction, user: m.User) -> bool:
+    """Привязать приглашения на телефон пользователя и активировать участников.
+
+    Если группа выдаёт защищённый сервер, привязка откладывается: приглашение остаётся и
+    подхватится при следующем входе или при снятии защиты. Регистрацию и вход это не блокирует.
+    Возвращает True, если приглашение есть (владелец уже одобрил пользователя).
+    """
+    invited = False
+    for mb in await tx.groups.members_by_phone(normalize_phone(user.phone)):
+        invited = True
+        group = await tx.groups.get(mb.group_id)
+        if group and not await group_changes_allowed(tx, group):
+            continue
+        mb.user_id = user.id
+        mb.status = "active"
+    return invited
+
+
+async def bind_waiting_invites(tx: UowTransaction, owner_id: str) -> None:
+    """Подхватить отложенные защитой приглашения уже зарегистрированных пользователей владельца."""
+    phones = (
+        await tx.session.scalars(
+            select(m.GroupMember.phone)
+            .join(m.Group, m.Group.id == m.GroupMember.group_id)
+            .where(
+                m.Group.owner_user_id == owner_id,
+                m.GroupMember.status == "invited",
+                m.GroupMember.phone.is_not(None),
+            )
+            .distinct()
+        )
+    ).all()
+    for phone in phones:
+        user = await tx.users.by_phone(phone) if phone else None
+        if user and user.status == "active":
+            await bind_invites(tx, user)
 
 
 def _already_in_group(g: m.Group, user: m.User) -> bool:
@@ -129,13 +185,8 @@ class GroupService:
             await tx.session.refresh(g)
             return await self._ser(tx, g)
 
-    async def delete(self, owner_id: str, gid: str) -> None:
-        async with self.uow.transaction() as tx:
-            g = await self._owned(tx, owner_id, gid)
-            await require_group(tx, g)
-            member_ids = [mb.user_id for mb in g.members if mb.user_id]
-            await tx.session.delete(g)
-        await self._prov().reconcile_users(member_ids)
+    async def delete(self, owner_id: str, gid: str) -> dict:
+        return await self._change(owner_id, gid, AccessChange("delete"))
 
     async def regen_token(self, owner_id: str, gid: str) -> dict:
         async with self.uow.transaction() as tx:
@@ -309,74 +360,133 @@ class GroupService:
             return await self._ser(tx, g)
 
     async def remove_member(self, owner_id: str, gid: str, mid: str) -> dict:
-        async with self.uow.transaction() as tx:
-            g = await self._owned(tx, owner_id, gid)
-            await require_group(tx, g)
-            mb = await tx.groups.member(mid)
-            removed_uid = None
-            if mb and mb.group_id == gid:
-                removed_uid = mb.user_id
-                await tx.session.delete(mb)
-            await tx.session.flush()
-            await tx.session.refresh(g)
-            result = await self._ser(tx, g)
-        if removed_uid:
-            await self._prov().reconcile_users([removed_uid])
-        return result
+        return await self._change(owner_id, gid, AccessChange("removeMember", member_id=mid))
 
     # ---- access ----
     # После сужения доступа reconcile снимает конфиги, к которым юзер потерял доступ.
     # Вызов идемпотентен (при расширении доступа reconcile — no-op), поэтому зовём всегда.
     async def toggle_pool(self, owner_id: str, gid: str, pool_id: str) -> dict:
-        async with self.uow.transaction() as tx:
-            g = await self._owned(tx, owner_id, gid)
-            await require_group(tx, g)
-            pool = await tx.pools.get(pool_id)
-            if not pool or pool.owner_user_id != owner_id:
-                raise NotFound(key="pool.not_found")
-            await require_changes(tx, await tx.pools.server_ids(pool_id), owner_id)
-            await tx.groups.toggle_pool(gid, pool_id)
-            await tx.session.flush()
-            await tx.session.refresh(g)
-            result = await self._ser(tx, g)
-            member_ids = [mb.user_id for mb in g.members if mb.user_id]
-        await self._prov().reconcile_users(member_ids)
-        return result
+        return await self._change(owner_id, gid, AccessChange("togglePool", pool_id=pool_id))
 
     async def toggle_server(self, owner_id: str, gid: str, server_id: str) -> dict:
-        async with self.uow.transaction() as tx:
-            g = await self._owned(tx, owner_id, gid)
-            await require_group(tx, g)
-            await require_changes(tx, [server_id], owner_id)
-            current = await tx.groups.server_access(gid)
-            if server_id in current:
-                await tx.groups.set_server_vpns(gid, server_id, [])
-            else:
-                srv = await tx.servers.get(server_id)
-                installed = [v.type for v in srv.vpns if v.installed] if srv else []
-                await tx.groups.set_server_vpns(gid, server_id, installed)
-            await tx.session.flush()
-            await tx.session.refresh(g)
-            result = await self._ser(tx, g)
-            member_ids = [mb.user_id for mb in g.members if mb.user_id]
-        await self._prov().reconcile_users(member_ids)
-        return result
+        return await self._change(owner_id, gid, AccessChange("toggleServer", server_id=server_id))
 
     async def toggle_server_vpn(self, owner_id: str, gid: str, server_id: str, vtype: str) -> dict:
+        return await self._change(owner_id, gid, AccessChange("toggleServerVpn", server_id=server_id, vpn=vtype))
+
+    async def _change(self, owner_id: str, gid: str, change: AccessChange) -> dict:
+        """Проверить защиту всех затронутых серверов до записи, применить, затем снять конфиги.
+
+        В ответе `revokeFailed` — отзывы, которые Hub не подтвердил (по серверу и протоколу).
+        """
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
             await require_group(tx, g)
-            await require_changes(tx, [server_id], owner_id)
-            current = await tx.groups.server_access(gid)
-            vpns = set(current.get(server_id, []))
-            if vtype in vpns:
-                vpns.discard(vtype)
-            else:
-                vpns.add(vtype)
-            await tx.groups.set_server_vpns(gid, server_id, list(vpns))
+            await require_changes(tx, await self._targets(tx, owner_id, change), owner_id)
+            user_ids = await self._apply(tx, g, change)
             await tx.session.flush()
-            await tx.session.refresh(g)
-            result = await self._ser(tx, g)
-            member_ids = [mb.user_id for mb in g.members if mb.user_id]
-        await self._prov().reconcile_users(member_ids)
-        return result
+            result: dict = {"ok": True}
+            if change.action != "delete":
+                await tx.session.refresh(g)
+                result = await self._ser(tx, g)
+        failed = await self._prov().reconcile_users(user_ids) if user_ids is not None else []
+        return {**result, "revokeFailed": failed}
+
+    async def _targets(self, tx: UowTransaction, owner_id: str, change: AccessChange) -> builtins.list[str]:
+        """Серверы, которые операция добавляет к текущему доступу группы."""
+        if change.action == "togglePool":
+            pool = await tx.pools.get(change.pool_id)
+            if not pool or pool.owner_user_id != owner_id:
+                raise NotFound(key="pool.not_found")
+            return await tx.pools.server_ids(change.pool_id)
+        if change.action in ("toggleServer", "toggleServerVpn"):
+            return [change.server_id]
+        return []
+
+    async def _apply(self, tx: UowTransaction, g: m.Group, change: AccessChange) -> builtins.list[str] | None:
+        """Записать изменение в транзакции. Вернуть пользователей для сверки (None — сверять некого)."""
+        members = [mb.user_id for mb in g.members if mb.user_id]
+        if change.action == "delete":
+            await tx.session.delete(g)
+            return members
+        if change.action == "removeMember":
+            mb = await tx.groups.member(change.member_id)
+            if not mb or mb.group_id != g.id:
+                return None
+            await tx.session.delete(mb)
+            return [mb.user_id] if mb.user_id else None
+        current = await tx.groups.server_access(g.id)
+        if change.action == "togglePool":
+            await tx.groups.toggle_pool(g.id, change.pool_id)
+        elif change.action == "toggleServer":
+            if change.server_id in current:
+                await tx.groups.set_server_vpns(g.id, change.server_id, [])
+            else:
+                srv = await tx.servers.get(change.server_id)
+                installed = [v.type for v in srv.vpns if v.installed] if srv else []
+                await tx.groups.set_server_vpns(g.id, change.server_id, installed)
+        else:
+            vpns = set(current.get(change.server_id, []))
+            if change.vpn in vpns:
+                vpns.discard(change.vpn)
+            else:
+                vpns.add(change.vpn)
+            await tx.groups.set_server_vpns(g.id, change.server_id, builtins.list(vpns))
+        return members
+
+    async def preview(self, owner_id: str, gid: str, change: AccessChange) -> dict:
+        """Пробный прогон операции: применить в транзакции, посчитать последствия и откатить.
+
+        По каждому серверу: режим защиты, сколько конфигов и участников потеряют доступ, какие
+        протоколы затронуты и перезапустится ли Xray. `allowed=false` — защита отклонит операцию
+        целиком. Ничего не записывается и не отправляется на серверы.
+        """
+        async with self.uow.query() as tx:
+            try:
+                return await self._preview(tx, owner_id, gid, change)
+            finally:
+                await tx.session.rollback()  # пробный прогон: ни одна запись не сохраняется
+
+    async def _preview(self, tx: UowTransaction, owner_id: str, gid: str, change: AccessChange) -> dict:
+        g = await self._owned(tx, owner_id, gid)
+        checked = await group_server_ids(tx, g)
+        targets = set(await self._targets(tx, owner_id, change))
+        owned = select(m.Server.id).where(m.Server.id.in_(targets), m.Server.owner_user_id == owner_id)
+        if len((await tx.session.scalars(owned)).all()) != len(targets):
+            raise NotFound(key="server.not_found")
+        checked.update(targets)
+        user_ids = await self._apply(tx, g, change)
+        await tx.session.flush()
+        plan = await ProvisioningService.revoke_plan(tx, user_ids or [])
+        ids = checked | {sid for _cfg, _uid, sid, _proto, _cid in plan}
+        servers = (
+            await tx.session.scalars(select(m.Server).where(m.Server.id.in_(ids), m.Server.owner_user_id == owner_id))
+        ).all()
+        rows = []
+        for s in sorted(servers, key=lambda x: (x.name, x.id)):
+            drops = [(uid, proto) for _cfg, uid, sid, proto, _cid in plan if sid == s.id]
+            protocols = sorted({proto for _uid, proto in drops})
+            normal = s.protection_mode == "normal"
+            rows.append(
+                {
+                    "serverId": s.id,
+                    "name": s.name,
+                    "protectionMode": s.protection_mode,
+                    "blocked": not normal and s.id in checked,
+                    "configs": len(drops),
+                    "members": len({uid for uid, _proto in drops}),
+                    "protocols": protocols,
+                    "xrayRestart": normal and any(_is_xray(proto) for proto in protocols),
+                }
+            )
+        return {
+            "allowed": not any(r["blocked"] for r in rows),
+            "configs": sum(r["configs"] for r in rows),
+            "xrayRestart": any(r["xrayRestart"] for r in rows),
+            "servers": rows,
+        }
+
+
+def _is_xray(proto_label: str) -> bool:
+    spec = pc.spec_by_label(proto_label)
+    return spec is not None and spec.kind == "xray"

@@ -19,6 +19,7 @@ import structlog
 from sqlalchemy import select
 
 from vpnhub.api.config import Settings
+from vpnhub.core.errors import DomainError
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_SERVER, EventBus, get_event_bus
 from vpnhub.infra.provisioning import constants as pc
@@ -37,6 +38,7 @@ from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services.protection import guarded_creds
+from vpnhub.services.sync_logic import dump_pending, parse_pending
 
 log = structlog.get_logger()
 
@@ -51,6 +53,41 @@ PROVISIONED_VENDORS = (pc.VENDOR_AMNEZIA, pc.VENDOR_OPENVPN, pc.VENDOR_OUTLINE, 
 
 # держим ссылки на фоновые задачи, чтобы их не собрал GC
 _bg_tasks: set[asyncio.Task] = set()
+
+RevokeRef = tuple[str, str, str]  # (server_id, proto_label, client_id)
+
+
+async def _ledgers(tx: UowTransaction, refs: list[RevokeRef]) -> dict[m.ServerProtocol, set[str]]:
+    """ServerProtocol rows that hold the revoke ledger for these refs, with their client ids."""
+    by_proto: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for server_id, proto_label, client_id in refs:
+        spec = pc.spec_by_label(proto_label)
+        if spec and client_id:
+            by_proto[(server_id, spec.id)].add(client_id)
+    out: dict[m.ServerProtocol, set[str]] = {}
+    for (server_id, proto_id), cids in by_proto.items():
+        sp = (
+            await tx.session.execute(
+                select(m.ServerProtocol).where(
+                    m.ServerProtocol.server_id == server_id, m.ServerProtocol.proto == proto_id
+                )
+            )
+        ).scalar_one_or_none()
+        if sp is not None:
+            out[sp] = cids
+    return out
+
+
+async def record_pending_revoke(tx: UowTransaction, refs: list[RevokeRef]) -> None:
+    """Add client ids to the per-protocol revoke ledger. Sync revokes them once SSH is allowed."""
+    for sp, cids in (await _ledgers(tx, refs)).items():
+        sp.pending_revoke_json = dump_pending(parse_pending(sp.pending_revoke_json) | cids)
+
+
+async def settle_pending_revoke(tx: UowTransaction, refs: list[RevokeRef]) -> None:
+    """Drop confirmed revocations from the ledger so the owner sees only real debt."""
+    for sp, cids in (await _ledgers(tx, refs)).items():
+        sp.pending_revoke_json = dump_pending(parse_pending(sp.pending_revoke_json) - cids)
 
 
 def _spawn(coro: Any) -> None:
@@ -409,6 +446,10 @@ class ProvisioningService:
                     # архивный сервер выключен: SSH не трогаем, клиенты на нём уйдут вместе с хостом
                     log.info("revoke: server archived, skipping ssh", server=server_id, clients=len(items))
                     continue
+                if server.protection_mode != "normal":
+                    # защита запрещает SSH: отзыв не выполнен, вызывающий записывает долг
+                    log.info("revoke: server protected, skipping ssh", server=server_id, clients=len(items))
+                    continue
                 creds = self.creds(server)
                 jobs: dict[str, tuple[Any, set[str]]] = {}
                 for proto_label, client_id in items:
@@ -441,39 +482,77 @@ class ProvisioningService:
                                 log.warning("revoke client failed", server=server_id)
             except SshError:
                 log.warning("revoke: ssh unavailable", server=server_id)
+            except DomainError as error:
+                # защиту включили между планом и подключением: команда не ушла, отзыв не подтверждён
+                if error.code != "SERVER_PROTECTED":
+                    raise
+                log.warning("revoke: server protected during revoke", server=server_id)
         return failed
 
-    async def reconcile_user(self, user_id: str) -> None:
+    async def reconcile_user(self, user_id: str) -> list[dict]:
         """Снять и удалить provisioned-конфиги (amnezia/openvpn) пользователя, к которым он потерял доступ."""
-        await self.reconcile_users([user_id])
+        return await self.reconcile_users([user_id])
 
-    async def reconcile_users(self, user_ids: list[str]) -> None:
-        """Собрать общий план отзыва по затронутым пользователям до открытия SSH."""
+    @staticmethod
+    async def revoke_plan(tx: UowTransaction, user_ids: list[str]) -> list[tuple[str, str, str, str, str]]:
+        """Configs the users lost access to: (config_id, user_id, server_id, proto_label, client_id)."""
         from vpnhub.services.access import effective_access  # noqa: PLC0415 — локальный импорт: избегаем цикла
 
-        drop: list[tuple[str, str, str, str]] = []
+        drop: list[tuple[str, str, str, str, str]] = []
+        archived = await tx.servers.archived_ids()
+        for user_id in sorted({uid for uid in user_ids if uid}):
+            access, _ = await effective_access(tx, user_id)
+            for device in await tx.devices.for_user(user_id):
+                for cfg in device.configs:
+                    if cfg.vpn_type not in PROVISIONED_VENDORS or not cfg.client_id:
+                        continue
+                    if cfg.server_id in archived:
+                        continue
+                    if cfg.vpn_type not in access.get(cfg.server_id, set()):
+                        drop.append((cfg.id, user_id, cfg.server_id, cfg.proto or "", cfg.client_id))
+        return drop
+
+    async def reconcile_users(self, user_ids: list[str]) -> list[dict]:
+        """Собрать общий план отзыва по затронутым пользователям до открытия SSH.
+
+        Возвращает неподтверждённые отзывы по серверу и протоколу. На защищённом сервере SSH
+        запрещён: конфиг удаляется в Hub, а ключ попадает в долг на отзыв (его снимет sync после
+        снятия защиты). При сбое SSH на обычном сервере конфиг остаётся для повторной попытки.
+        """
         async with self.uow.query() as tx:
-            archived = await tx.servers.archived_ids()
-            for user_id in {uid for uid in user_ids if uid}:
-                access, _ = await effective_access(tx, user_id)
-                for device in await tx.devices.for_user(user_id):
-                    for cfg in device.configs:
-                        if cfg.vpn_type not in PROVISIONED_VENDORS or not cfg.client_id:
-                            continue
-                        if cfg.server_id in archived:
-                            continue
-                        if cfg.vpn_type not in access.get(cfg.server_id, set()):
-                            drop.append((cfg.id, cfg.server_id, cfg.proto or "", cfg.client_id))
+            drop = await self.revoke_plan(tx, user_ids)
         if not drop:
-            return
-        failed = await self.revoke_on_servers([(sid, proto, cid) for _cfg, sid, proto, cid in drop])
+            return []
+        failed = await self.revoke_on_servers([(sid, proto, cid) for _cfg, _uid, sid, proto, cid in drop])
+        unconfirmed: dict[tuple[str, str], dict] = {}
         async with self.uow.transaction() as tx:
-            for cfg_id, sid, proto, cid in drop:
-                if (sid, proto, cid) in failed:
-                    continue
+            sids = {sid for _cfg, _uid, sid, _proto, _cid in drop}
+            servers = {s.id: s for s in (await tx.session.scalars(select(m.Server).where(m.Server.id.in_(sids)))).all()}
+            deferred: list[RevokeRef] = []
+            for cfg_id, _uid, sid, proto, cid in drop:
+                ref = (sid, proto, cid)
+                server = servers.get(sid)
+                protected = server is not None and server.protection_mode != "normal"
+                if ref in failed:
+                    row = unconfirmed.setdefault(
+                        (sid, proto),
+                        {
+                            "serverId": sid,
+                            "serverName": server.name if server else "",
+                            "proto": proto,
+                            "configs": 0,
+                            "reason": "protected" if protected else "unconfirmed",
+                        },
+                    )
+                    row["configs"] += 1
+                    if not protected:
+                        continue
+                    deferred.append(ref)
                 obj = await tx.session.get(m.DeviceConfig, cfg_id)
                 if obj is not None:
                     await tx.session.delete(obj)
+            await record_pending_revoke(tx, deferred)
+        return sorted(unconfirmed.values(), key=lambda r: (r["serverName"], r["proto"]))
 
     # ---- suspend / resume по лимиту трафика (Этап 3b) ---------------------------
 

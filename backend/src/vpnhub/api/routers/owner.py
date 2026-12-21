@@ -13,7 +13,7 @@ from vpnhub.infra.providers_store import ProviderStore
 from vpnhub.services.auth import Identity
 from vpnhub.services.evidence import VpnReport
 from vpnhub.services.finance import FinanceService
-from vpnhub.services.groups import GroupService
+from vpnhub.services.groups import AccessAction, AccessChange, GroupService
 from vpnhub.services.history import NetworkNotes, Period
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.multihop import ChainService
@@ -632,8 +632,35 @@ async def update_group(
 async def delete_group(
     gid: str, ident: Identity = Depends(require_user), svc: GroupService = Depends(service(GroupService))
 ) -> dict:
-    await svc.delete(ident.id, gid)
-    return {"ok": True}
+    """`revokeFailed` lists revocations the Hub could not confirm, by server and protocol."""
+    return await svc.delete(ident.id, gid)
+
+
+class AccessPreviewBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    action: AccessAction
+    member_id: str = Field(default="", alias="memberId", max_length=64)
+    pool_id: str = Field(default="", alias="poolId", max_length=64)
+    server_id: str = Field(default="", alias="serverId", max_length=64)
+    vpn: str = Field(default="", max_length=32)
+
+
+@router.post("/groups/{gid}/preview")
+async def preview_group_change(
+    gid: str,
+    body: AccessPreviewBody,
+    ident: Identity = Depends(require_user),
+    svc: GroupService = Depends(service(GroupService)),
+) -> dict:
+    """Dry run of a group access change. Writes nothing and never contacts servers.
+
+    Per server: protectionMode, blocked (protection rejects the whole operation), configs and
+    members that lose access, affected protocols and whether Xray restarts.
+    """
+    change = AccessChange(
+        body.action, member_id=body.member_id, pool_id=body.pool_id, server_id=body.server_id, vpn=body.vpn
+    )
+    return await svc.preview(ident.id, gid, change)
 
 
 @router.post("/groups/{gid}/token")
