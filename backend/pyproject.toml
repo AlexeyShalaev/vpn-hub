@@ -81,6 +81,7 @@ addopts = ["--strict-markers"]
 markers = [
   "unit: чистая логика без внешней инфраструктуры",
   "integration: сервисы поверх БД (in-memory SQLite через UoW)",
+  "sqlite_only: проверяет поведение SQLite; пропускается при VPNHUB_TEST_PG_URL",
 ]
 
 [tool.coverage.run]

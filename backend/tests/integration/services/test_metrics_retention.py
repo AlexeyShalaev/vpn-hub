@@ -96,6 +96,7 @@ async def test__trim_oldest_raw_day__drops_oldest_day_keeps_last(uow, session_ma
     assert "OLD" not in left and "NEW" in left  # старейшее срезано, последние сутки целы
 
 
+@pytest.mark.sqlite_only  # размер БД известен только на PostgreSQL
 async def test__metrics_disk_usage__reports_rows(uow, session_maker):
     async with seed(session_maker) as s:
         owner = await make_user(s, phone="+79005550003")
