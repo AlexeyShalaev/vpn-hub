@@ -41,6 +41,41 @@ export type Screen =
 
 type Params = Record<string, string | undefined>;
 
+// Режим работы меняет только набор разделов в навигации; права проверяет backend.
+export type ViewRole = "owner" | "member";
+
+// Основной раздел каждого режима: куда ведёт переключатель с экрана другого режима.
+export const ROLE_HOME: Record<ViewRole, Screen> = { owner: "servers", member: "available" };
+
+// Экраны, принадлежащие одному режиму. Отсутствующие — общие (главная, профиль, администрирование).
+const SCREEN_ROLE: Partial<Record<Screen, ViewRole>> = {
+  servers: "owner",
+  server: "owner",
+  serverForm: "owner",
+  catalog: "owner",
+  monitoring: "owner",
+  finance: "owner",
+  groups: "owner",
+  group: "owner",
+  access: "owner",
+  events: "owner",
+  available: "member",
+  devices: "member",
+  setup: "member",
+};
+
+// К какому режиму относится экран. null — общий экран.
+export function screenRole(screen: Screen): ViewRole | null {
+  return SCREEN_ROLE[screen] ?? null;
+}
+
+// Куда перейти при смене режима: общий экран остаётся открытым, экран другого режима
+// заменяется основным разделом нового. null — остаться на месте.
+export function screenAfterRoleSwitch(screen: Screen, role: ViewRole): Screen | null {
+  const own = screenRole(screen);
+  return own === null || own === role ? null : ROLE_HOME[role];
+}
+
 // разделы страницы сервера, адресуемые в URL: /servers/{id}/{tab} (connection — без суффикса)
 const SERVER_TABS = new Set(["connection", "protocols", "monitoring", "access"]);
 

@@ -22,7 +22,7 @@ from vpnhub.common.catalog import DEFAULT_PORTS
 from vpnhub.common.net import is_valid_host
 from vpnhub.common.serializers import server_to_dict
 from vpnhub.core import audit_types
-from vpnhub.core.errors import BadRequest, NotFound
+from vpnhub.core.errors import BadRequest, DomainError, NotFound
 from vpnhub.infra import metrics
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_SERVER, EventBus, get_event_bus
@@ -36,7 +36,10 @@ from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
 from vpnhub.infra.provisioning.ssh import SshError
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services import evidence, history
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
+from vpnhub.services.multihop import chain_operation, require_detached
+from vpnhub.services.protection import Mode, require_allowed, require_changes, still_allowed
 from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService
 
 log = structlog.get_logger(__name__)
@@ -66,10 +69,15 @@ def _provider_metadata(raw: object) -> dict[str, Any]:
     return cast("dict[str, Any]", json.loads(dumped))
 
 
-def _apply_probe(s: m.Server, r: ProbeResult) -> None:
+def _apply_probe(s: m.Server, r: ProbeResult, at: float | None = None) -> None:
+    if at is not None and s.last_check_at is not None and at <= s.last_check_at:
+        return
+    if not s.probe_evidence and s.last_check_at and s.status == "online":
+        s.probe_evidence = {"tcp": {"lastSuccessAt": s.last_check_at}}
     s.status = "online" if r.ok else "offline"
     s.latency_ms = r.latency_ms if r.ok else None
-    s.last_check_at = time.time()
+    s.last_check_at = at if at is not None else time.time()
+    evidence.record_probe(s, r, s.last_check_at)
 
 
 # Верхняя граница синхронной синхронизации при добавлении сервера: POST /servers ждёт синк,
@@ -89,7 +97,67 @@ class ServerService:
 
     async def list(self, owner_id: str) -> list[dict]:
         async with self.uow.query() as tx:
-            return [server_to_dict(s, self._secret(s)) for s in await tx.servers.for_owner(owner_id)]
+            return [self._with_evidence(s) for s in await tx.servers.for_owner(owner_id)]
+
+    def _with_evidence(self, s: m.Server) -> dict:
+        return {**server_to_dict(s, self._secret(s)), "observations": evidence.observations(s, self.settings)}
+
+    async def observation_history(self, owner_id: str, sid: str, period: history.Period, compare: str | None) -> dict:
+        return await history.overview(self.uow, owner_id, sid, period, compare)
+
+    async def update_network_notes(self, owner_id: str, sid: str, notes: history.NetworkNotes) -> dict:
+        async with self.uow.transaction() as tx:
+            server = await self._owned_live(tx, owner_id, sid)
+            server.network_notes = notes.model_dump(mode="json", exclude_none=True, by_alias=True)
+        self.bus.publish(TOPIC_SERVER, sid)
+        return {"ok": True}
+
+    async def begin_maintenance(self, owner_id: str, sid: str) -> dict:
+        async with self.uow.transaction() as tx:
+            await self._owned_live(tx, owner_id, sid)
+            now = time.time()
+            row = m.ServerObservation
+            previous = await tx.session.scalar(
+                select(row.at)
+                .where(
+                    row.server_id == sid,
+                    row.owner_user_id == owner_id,
+                    row.reason == "maintenance",
+                    row.at > now - 3600,
+                )
+                .order_by(row.at.desc())
+                .limit(1)
+            )
+            if previous is not None:
+                return {"until": previous + 3600}
+            history.record(
+                tx,
+                sid,
+                stage="service",
+                source="panel",
+                protocol=None,
+                transport=None,
+                at=now,
+                result="changed",
+                reason="maintenance",
+                owner_id=owner_id,
+            )
+        self.bus.publish(TOPIC_SERVER, sid)
+        return {"until": now + 3600}
+
+    async def report_vpn(self, owner_id: str, sid: str, report: evidence.VpnReport) -> dict:
+        async with self.uow.transaction() as tx:
+            server = await self._owned_live(tx, owner_id, sid)
+            if report.protocol not in pc.PROTOCOLS or not any(
+                p.proto == report.protocol and p.installed for p in server.protocols
+            ):
+                raise BadRequest(key="server.protocol_not_installed")
+            evidence.record_report(server, report)
+            assert server.vpn_reports is not None
+            at = server.vpn_reports[f"{report.network}/{report.protocol}"]["at"]
+            history.record_snapshot(tx, server, evidence.observations(server, self.settings), at, report.network)
+        self.bus.publish(TOPIC_SERVER, sid)
+        return {"ok": True}
 
     async def _owned(self, tx: UowTransaction, owner_id: str, sid: str) -> m.Server:
         s: m.Server | None = await tx.servers.get(sid)
@@ -97,9 +165,36 @@ class ServerService:
             raise NotFound(key="server.not_found")
         return s
 
+    async def change_protection(self, owner_id: str, sid: str, mode: Mode, revision: int, confirmed: bool) -> dict:
+        async with self.uow.transaction() as tx:
+            server = await tx.session.scalar(
+                select(m.Server).where(m.Server.id == sid, m.Server.owner_user_id == owner_id).with_for_update()
+            )
+            if not server:
+                raise NotFound(key="server.not_found")
+            if not confirmed or server.protection_revision != revision or mode not in ("normal", "locked", "isolated"):
+                raise DomainError("POLICY_CHANGED", http_status=409, key="server.policy_changed")
+            if mode != server.protection_mode:
+                previous = server.protection_mode
+                server.protection_mode = mode
+                server.protection_revision += 1
+                if mode != "normal":
+                    for protocol in server.protocols:
+                        if protocol.state == "installing":
+                            protocol.state = "error"
+                            protocol.error_code = "SERVER_PROTECTED"
+                await self._audit(tx, owner_id, audit_types.SERVER_PROTECTION, server, previous)
+            result = server_to_dict(server, self._secret(server))
+        self.bus.publish(TOPIC_SERVER)
+        return result
+
+    async def _mutable(self, tx: UowTransaction, owner_id: str, sid: str) -> m.Server:
+        await require_changes(tx, [sid], owner_id)
+        return await self._owned(tx, owner_id, sid)
+
     async def _owned_live(self, tx: UowTransaction, owner_id: str, sid: str) -> m.Server:
         """Свой и НЕ архивный сервер: для операций, которым нужен живой хост (SSH, зонд, установка)."""
-        s = await self._owned(tx, owner_id, sid)
+        s = await self._mutable(tx, owner_id, sid)
         if s.archived_at is not None:
             raise BadRequest(key="server.archived")
         return s
@@ -107,7 +202,7 @@ class ServerService:
     async def get(self, owner_id: str, sid: str) -> dict:
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
-            return server_to_dict(s, self._secret(s))
+            return self._with_evidence(s)
 
     async def create(self, owner_id: str, data: dict) -> dict:
         name = (data.get("name") or "").strip()
@@ -150,8 +245,11 @@ class ServerService:
             if not location:
                 raise BadRequest(key="server.location_required")
             data = {**data, "location": location}  # хранить обрезанное значение
-        async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+        async with chain_operation(sid), self.uow.transaction() as tx:
+            s = await self._mutable(tx, owner_id, sid)
+            previous_endpoint = s.ip, s.ssh_port
+            if data.get("ip") is not None and data["ip"] != s.ip:
+                await require_detached(tx, sid)
             for field, key in [
                 ("name", "name"),
                 ("provider", "provider"),
@@ -163,6 +261,21 @@ class ServerService:
             ]:
                 if key in data and data[key] is not None:
                     setattr(s, field, str(data[key]))
+            if (s.ip, s.ssh_port) != previous_endpoint:
+                evidence.reset_evidence(s)
+                s.network_notes = None
+                history.record(
+                    tx,
+                    sid,
+                    stage="service",
+                    source="panel",
+                    protocol=None,
+                    transport=None,
+                    at=time.time(),
+                    result="changed",
+                    reason="endpoint",
+                    owner_id=owner_id,
+                )
             if "providerMetadata" in data:
                 s.provider_metadata = _provider_metadata(data.get("providerMetadata"))
             if data.get("secret"):
@@ -196,8 +309,9 @@ class ServerService:
             raise BadRequest(key="server.invalid_host")
 
         prov = ProvisioningService(self.uow, self.settings)
-        async with self.uow.transaction() as tx:
+        async with chain_operation(sid), self.uow.transaction() as tx:
             s = await self._owned_live(tx, owner_id, sid)
+            await require_detached(tx, sid)
             s.ip = ip
             if data.get("sshUser"):
                 s.ssh_user = str(data["sshUser"])
@@ -207,7 +321,20 @@ class ServerService:
                 s.ssh_auth = str(data["auth"])
             if data.get("secret"):  # пусто → оставить текущий секрет (тот же ключ подходит к новому VPS)
                 s.ssh_secret_encrypted = encrypt_secret(self.settings.secret_key, data["secret"])
-            s.status, s.latency_ms = "unknown", None
+            evidence.reset_evidence(s)
+            s.network_notes = None
+            history.record(
+                tx,
+                sid,
+                stage="service",
+                source="panel",
+                protocol=None,
+                transport=None,
+                at=time.time(),
+                result="changed",
+                reason="endpoint",
+                owner_id=owner_id,
+            )
 
             # что переустанавливаем на новом хосте: все установленные provisioned-протоколы
             reinstall: dict[str, builtins.list[str]] = {}
@@ -229,7 +356,9 @@ class ServerService:
             result = server_to_dict(s, self._secret(s))
 
         for vendor, proto_ids in reinstall.items():
-            prov.schedule_install(sid, vendor, proto_ids)  # долгая переустановка — в фоне
+            prov.schedule_install(
+                sid, vendor, proto_ids, revision=s.protection_revision
+            )  # долгая переустановка — в фоне
         log.info("server_migration_started", server_id=sid, reinstall=reinstall)
         return {
             "server": result,
@@ -239,22 +368,25 @@ class ServerService:
         }
 
     async def delete(self, owner_id: str, sid: str) -> None:
-        prov = ProvisioningService(self.uow, self.settings)
-        async with self.uow.query() as tx:
-            s = await self._owned(tx, owner_id, sid)
-            # архивный сервер выключен: контейнеры не сносим (SSH некуда), просто забываем его
-            vendors = (
-                set()
-                if s.archived_at is not None
-                else {p.vendor for p in s.protocols if p.installed and p.vendor in PROVISIONED_VENDORS}
-            )
-            server = s
-        for vendor in vendors:
-            await prov.remove_vendor(server, vendor)  # снести контейнеры (пиры уйдут вместе с ними), best-effort
-        async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
-            await tx.session.execute(sa_delete(m.DeviceConfig).where(m.DeviceConfig.server_id == sid))
-            await tx.session.delete(s)
+        async with chain_operation(sid):
+            prov = ProvisioningService(self.uow, self.settings)
+            async with self.uow.query() as tx:
+                s = await self._mutable(tx, owner_id, sid)
+                await require_detached(tx, sid)
+                # архивный сервер выключен: контейнеры не сносим (SSH некуда), просто забываем его
+                vendors = (
+                    set()
+                    if s.archived_at is not None
+                    else {p.vendor for p in s.protocols if p.installed and p.vendor in PROVISIONED_VENDORS}
+                )
+                server = s
+            for vendor in vendors:
+                await prov.remove_vendor(server, vendor)  # снести контейнеры (пиры уйдут вместе с ними), best-effort
+            async with self.uow.transaction() as tx:
+                s = await self._mutable(tx, owner_id, sid)
+                await require_detached(tx, sid)
+                await tx.session.execute(sa_delete(m.DeviceConfig).where(m.DeviceConfig.server_id == sid))
+                await tx.session.delete(s)
 
     # ---- архив ----
     # Архив = сервер выключен и больше не используется, но история (трафик, метрики, финансы,
@@ -262,8 +394,8 @@ class ServerService:
     # (пулы, группы) и выданные конфиги сохраняются, так что возврат из архива всё восстанавливает.
 
     async def archive(self, owner_id: str, sid: str) -> dict:
-        async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+        async with chain_operation(sid), self.uow.transaction() as tx:
+            s = await self._mutable(tx, owner_id, sid)
             if s.archived_at is None:  # повторный вызов — no-op (без второго события)
                 # мультихоп: архив выхода/входа молча сломал бы цепочку у живого сервера — пусть
                 # владелец сначала явно удалит цепочку (это SSH-операция, её надо сделать до архива)
@@ -286,12 +418,13 @@ class ServerService:
 
     async def unarchive(self, owner_id: str, sid: str) -> dict:
         async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+            s = await self._mutable(tx, owner_id, sid)
             archived_at = s.archived_at
             if archived_at is not None:
                 now = time.time()
                 s.archived_at = None
-                s.status, s.latency_ms = "unknown", None  # статус до архива устарел; перепроверит монитор
+                s.status, s.latency_ms, s.last_check_at = "unknown", None, None
+                s.probe_evidence = None
                 # финансы: если архив закрыл сегмент цены — продолжаем ту же цену с этого момента
                 last = (
                     (
@@ -346,7 +479,7 @@ class ServerService:
         return result
 
     @staticmethod
-    async def _audit(tx: UowTransaction, owner_id: str, type_: str, s: m.Server) -> None:
+    async def _audit(tx: UowTransaction, owner_id: str, type_: str, s: m.Server, previous: str | None = None) -> None:
         owner = await tx.users.get(owner_id)
         tx.audit.add_event(
             at=time.time(),
@@ -357,18 +490,32 @@ class ServerService:
             target_kind="server",
             target_id=s.id,
             owner_user_id=owner_id,
-            meta_json=json.dumps({"server": s.name}, ensure_ascii=False),
+            meta_json=json.dumps(
+                {"server": s.name}
+                if previous is None
+                else {"from": previous, "to": s.protection_mode, "revision": s.protection_revision},
+                ensure_ascii=False,
+            ),
         )
 
     async def check(self, owner_id: str, sid: str) -> dict:
         """Проверить один сервер по запросу (TCP-зонд по SSH-порту)."""
         async with self.uow.transaction() as tx:
-            s = await self._owned_live(tx, owner_id, sid)
+            s = await tx.session.scalar(
+                select(m.Server).where(m.Server.id == sid, m.Server.owner_user_id == owner_id).with_for_update()
+            )
+            if s is None:
+                raise NotFound(key="server.not_found")
+            if s.archived_at is not None:
+                raise BadRequest(key="server.archived")
+            require_allowed(s.protection_mode, tcp=True)
             result = await probe_tcp(s.ip, _parse_port(s.ssh_port), self.settings.monitor_timeout)
             _apply_probe(s, result)
+            assert s.last_check_at is not None
+            history.record_snapshot(tx, s, evidence.observations(s, self.settings), s.last_check_at, "panel")
             await tx.session.flush()
             await tx.session.refresh(s)
-            return server_to_dict(s, self._secret(s))
+            return self._with_evidence(s)
 
     async def sync(self, owner_id: str, sid: str) -> dict:
         """Сверить реальное состояние сервера (контейнеры/клиенты) с нашей БД по запросу."""
@@ -376,10 +523,13 @@ class ServerService:
 
         async with self.uow.query() as tx:
             await self._owned_live(tx, owner_id, sid)
-        await SyncService(self.uow, self.settings).sync_server(sid)
+        outcome = await SyncService(self.uow, self.settings).sync_server(sid)
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
-            return server_to_dict(s, self._secret(s))
+            return {
+                **self._with_evidence(s),
+                "syncSucceeded": bool(outcome.get("reachable") and not outcome.get("error")),
+            }
 
     async def check_and_sync(self, owner_id: str, sid: str) -> None:
         """Сразу после добавления сервера: пинг, и если онлайн — синхронизация состояния.
@@ -408,32 +558,61 @@ class ServerService:
         соединение к БД открытым на время сетевых таймаутов.
         """
         async with self.uow.query() as tx:
-            targets = [(s.id, s.ip, _parse_port(s.ssh_port)) for s in await tx.servers.active()]
+            targets = [
+                (s.id, s.ip, _parse_port(s.ssh_port), s.protection_revision)
+                for s in await tx.servers.active()
+                if s.protection_mode in ("normal", "locked")
+            ]
         if not targets:
             return 0
 
         timeout = self.settings.monitor_timeout
         sem = asyncio.Semaphore(max(1, self.settings.monitor_concurrency))
 
-        async def run_one(sid: str, host: str, port: int) -> tuple[str, ProbeResult]:
+        observed: dict[str, float] = {}
+
+        async def run_one(sid: str, host: str, port: int, rev: int) -> tuple[str, ProbeResult] | None:
             async with sem:
+                if not await still_allowed(self.uow, sid, rev, tcp=True):
+                    return None
                 try:
                     return sid, await probe_tcp(host, port, timeout)
                 except Exception as e:  # одна сбойная проверка не должна ронять весь тик
                     log.warning("server_probe_failed", server_id=sid, error=str(e))
                     return sid, ProbeResult(False, None, "ошибка зонда")
+                finally:
+                    observed[sid] = time.time()
 
-        results = await asyncio.gather(*(run_one(sid, host, port) for sid, host, port in targets))
+        reports = await asyncio.gather(*(run_one(*target) for target in targets))
+        results = [r for r in reports if r is not None]
 
         changed = False
+        endpoints = {sid: (host, port, revision) for sid, host, port, revision in targets}
         async with self.uow.transaction() as tx:
+            current = await tx.session.scalars(
+                select(m.Server)
+                .where(m.Server.id.in_(endpoints.keys()), m.Server.archived_at.is_(None))
+                .order_by(m.Server.id)
+                .with_for_update()
+            )
+            by_id = {s.id: s for s in current}
+            accepted = []
             for sid, result in results:
-                s = await tx.servers.get(sid)
-                if s is not None:  # мог быть удалён между снимком и записью
-                    prev = s.status
-                    _apply_probe(s, result)
-                    if s.status != prev:
-                        changed = True
+                s = by_id.get(sid)
+                if (
+                    s is None
+                    or s.protection_mode == "isolated"
+                    or (s.ip, _parse_port(s.ssh_port), s.protection_revision) != endpoints[sid]
+                ):
+                    continue
+                prev = s.status
+                _apply_probe(s, result, observed[sid])
+                if s.last_check_at == observed[sid]:
+                    history.record_snapshot(tx, s, evidence.observations(s, self.settings), observed[sid], "panel")
+                    accepted.append((sid, result))
+                if s.status != prev:
+                    changed = True
+            results = accepted
             await tx.session.flush()
 
         if changed:  # пуш только при смене статуса — не спамим шину каждый тик
@@ -459,7 +638,11 @@ class ServerService:
 
             svc = HostMetricsService(self.uow, self.settings)
             async with self.uow.query() as tx:
-                servers = [s for sid in online_ids if (s := await tx.servers.get(sid)) is not None]
+                servers = [
+                    s
+                    for sid in online_ids
+                    if (s := await tx.servers.get(sid)) is not None and s.protection_mode == "normal"
+                ]
 
             sem = asyncio.Semaphore(max(1, self.settings.monitor_concurrency))
 
@@ -506,14 +689,21 @@ class ServerService:
     async def vpn_op(
         self, owner_id: str, sid: str, vtype: str, op: str, protos: builtins.list[str] | None = None
     ) -> dict:
-        if vtype not in VPN_TYPES:
-            raise BadRequest(key="server.unknown_vpn_type")
-        if op == "fix":
-            return await self.apply_fix(owner_id, sid, vtype)
-        if op not in ("install", "remove", "start", "stop"):
-            raise BadRequest(key="server.unknown_operation")
-        # все вендоры (amnezia/openvpn/outline/hysteria2) — реальный provisioning
-        return await self._provisioned_op(owner_id, sid, vtype, op, protos)
+        async with chain_operation(sid):
+            if vtype not in VPN_TYPES:
+                raise BadRequest(key="server.unknown_vpn_type")
+            if op in ("fix", "install", "remove") and vtype == pc.VENDOR_AMNEZIA:
+                planned = ProvisioningService.resolve_proto_ids(vtype, protos if op == "install" else None)
+                if any(pc.spec_by_id(pid).kind == "xray" for pid in planned):
+                    async with self.uow.query() as tx:
+                        await self._owned_live(tx, owner_id, sid)
+                        await require_detached(tx, sid)
+            if op == "fix":
+                return await self.apply_fix(owner_id, sid, vtype)
+            if op not in ("install", "remove", "start", "stop"):
+                raise BadRequest(key="server.unknown_operation")
+            # все вендоры (amnezia/openvpn/outline/hysteria2) — реальный provisioning
+            return await self._provisioned_op(owner_id, sid, vtype, op, protos)
 
     async def apply_fix(self, owner_id: str, sid: str, vtype: str) -> dict:
         """Автофикс ошибки установки вендора: устранить причину по SSH и переустановить.
@@ -539,12 +729,12 @@ class ServerService:
             raise BadRequest(key="server.fix_failed", params={"error": str(e)}) from e
         # авто-переустановка вендора (как install): помечаем installing и уходим в фон
         async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+            s = await self._mutable(tx, owner_id, sid)
             await prov.mark_installing(tx, sid, vtype)
             await tx.session.flush()
             await tx.session.refresh(s)
             result = server_to_dict(s, self._secret(s))
-        prov.schedule_install(sid, vtype)
+        prov.schedule_install(sid, vtype, revision=s.protection_revision)
         return result
 
     async def _provisioned_op(
@@ -568,7 +758,7 @@ class ServerService:
                 await tx.session.flush()
                 await tx.session.refresh(s)
                 result = server_to_dict(s, self._secret(s))
-            prov.schedule_install(sid, vendor, proto_ids)  # долгая установка — в фоне
+            prov.schedule_install(sid, vendor, proto_ids, revision=s.protection_revision)  # долгая установка — в фоне
             return result
 
         if op == "remove":
@@ -576,7 +766,7 @@ class ServerService:
                 s = await self._owned_live(tx, owner_id, sid)
             await prov.remove_vendor(s, vendor)
             async with self.uow.transaction() as tx:
-                s = await self._owned(tx, owner_id, sid)
+                s = await self._mutable(tx, owner_id, sid)
                 for sp in s.protocols:
                     if sp.vendor == vendor:
                         sp.state, sp.installed, sp.running = "absent", False, False
@@ -606,7 +796,19 @@ class ServerService:
         except (SshError, ProvisioningError) as e:
             raise BadRequest(key="server.operation_failed", params={"error": str(e)}) from e
         async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+            s = await self._mutable(tx, owner_id, sid)
+            history.record(
+                tx,
+                sid,
+                stage="service",
+                source="panel",
+                protocol=vendor,
+                transport=None,
+                at=time.time(),
+                result="changed",
+                reason=op,
+                owner_id=owner_id,
+            )
             running = op == "start"
             for sp in s.protocols:
                 if sp.vendor == vendor and sp.installed:
@@ -646,8 +848,10 @@ class ServerService:
             raise BadRequest(key="server.unknown_protocol")
         spec = pc.spec_by_id(proto_id)
         prov = ProvisioningService(self.uow, self.settings)
-        async with self.uow.transaction() as tx:
+        async with chain_operation(sid), self.uow.transaction() as tx:
             s = await self._owned_live(tx, owner_id, sid)
+            if spec.kind == "xray":
+                await require_detached(tx, sid)
             if s.status != "online":
                 raise BadRequest(key="server.must_be_online")
             sp = next((p for p in s.protocols if p.proto == proto_id), None)
@@ -659,7 +863,9 @@ class ServerService:
             await tx.session.flush()
             await tx.session.refresh(s)
             result = server_to_dict(s, self._secret(s))
-        prov.schedule_install(sid, spec.vendor, (proto_id,))  # rebuild --no-cache --pull → фон
+        prov.schedule_install(
+            sid, spec.vendor, (proto_id,), revision=s.protection_revision
+        )  # rebuild --no-cache --pull → фон
         return result
 
     async def _lifecycle_protocol(self, owner_id: str, sid: str, proto_id: str, op: str) -> dict:
@@ -678,10 +884,22 @@ class ServerService:
         except (SshError, ProvisioningError) as e:
             raise BadRequest(key="server.operation_failed", params={"error": str(e)}) from e
         async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+            s = await self._mutable(tx, owner_id, sid)
             sp = next((p for p in s.protocols if p.proto == proto_id), None)
             if sp is not None:
                 sp.running = op == "start"
+                history.record(
+                    tx,
+                    sid,
+                    stage="service",
+                    source="panel",
+                    protocol=proto_id,
+                    transport=None,
+                    at=time.time(),
+                    result="changed",
+                    reason=op,
+                    owner_id=owner_id,
+                )
             await ProvisioningService._refresh_vendor_flags(tx, sid, spec.vendor)
             await tx.session.flush()
             await tx.session.refresh(s)
@@ -741,7 +959,7 @@ class ServerService:
             raise BadRequest(key="server.apply_params_failed", params={"error": str(e)}) from e
 
         async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+            s = await self._mutable(tx, owner_id, sid)
             sp2 = next((p for p in s.protocols if p.proto == proto_id), None)
             if sp2 is not None:
                 sp2.params_json = json.dumps(target.as_dict())
@@ -758,7 +976,7 @@ class ServerService:
         if proto_id not in pc.PROTOCOLS:
             raise BadRequest(key="server.unknown_protocol")
         async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+            s = await self._mutable(tx, owner_id, sid)
             sp = next((p for p in s.protocols if p.proto == proto_id), None)
             if sp is None:
                 raise BadRequest(key="server.protocol_not_installed_on_server")
@@ -772,7 +990,7 @@ class ServerService:
     ) -> dict:
         """Квота трафика тарифа за период + день сброса (только БД). None-квота = безлимит."""
         async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+            s = await self._mutable(tx, owner_id, sid)
             s.bandwidth_quota_bytes = quota_bytes if (quota_bytes is not None and quota_bytes > 0) else None
             s.billing_day = billing_day if (billing_day is not None and 1 <= billing_day <= 31) else None
             await tx.session.flush()
@@ -835,40 +1053,42 @@ class ServerService:
         if spec.kind != "xray":
             raise BadRequest(key="server.reality_xray_only")
 
-        prov = ProvisioningService(self.uow, self.settings)
-        async with self.uow.query() as tx:
-            s = await self._owned_live(tx, owner_id, sid)
-            if s.status != "online":
-                raise BadRequest(key="server.must_be_online")
-            sp = next((p for p in s.protocols if p.proto == proto_id), None)
-            if not sp or not sp.installed or not sp.running:
-                raise BadRequest(key="server.protocol_not_installed_or_stopped")
-            material = ServerMaterial.from_dict(prov._dec(sp.material_encrypted))
+        async with chain_operation(sid):
+            prov = ProvisioningService(self.uow, self.settings)
+            async with self.uow.query() as tx:
+                s = await self._owned_live(tx, owner_id, sid)
+                await require_detached(tx, sid)
+                if s.status != "online":
+                    raise BadRequest(key="server.must_be_online")
+                sp = next((p for p in s.protocols if p.proto == proto_id), None)
+                if not sp or not sp.installed or not sp.running:
+                    raise BadRequest(key="server.protocol_not_installed_or_stopped")
+                material = ServerMaterial.from_dict(prov._dec(sp.material_encrypted))
 
-        try:
-            if rotate_short_id:
-                target_short_id = reality.gen_short_id()
-            elif short_id is not None:
-                target_short_id = reality.validate_short_id(short_id)
-            else:
-                target_short_id = material.short_id or reality.gen_short_id()
-            target_sni = reality.validate_sni(sni) if sni is not None else (material.site or pc.XRAY_DEFAULT_SITE)
-        except ProvisioningError as e:
-            raise BadRequest(e.message) from e
+            try:
+                if rotate_short_id:
+                    target_short_id = reality.gen_short_id()
+                elif short_id is not None:
+                    target_short_id = reality.validate_short_id(short_id)
+                else:
+                    target_short_id = material.short_id or reality.gen_short_id()
+                target_sni = reality.validate_sni(sni) if sni is not None else (material.site or pc.XRAY_DEFAULT_SITE)
+            except ProvisioningError as e:
+                raise BadRequest(e.message) from e
 
-        try:
-            new_material = await prov.set_reality(s, sp, short_id=target_short_id, sni=target_sni)
-        except (SshError, ProvisioningError) as e:
-            raise BadRequest(key="server.apply_reality_failed", params={"error": str(e)}) from e
+            try:
+                new_material = await prov.set_reality(s, sp, short_id=target_short_id, sni=target_sni)
+            except (SshError, ProvisioningError) as e:
+                raise BadRequest(key="server.apply_reality_failed", params={"error": str(e)}) from e
 
-        async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
-            sp2 = next((p for p in s.protocols if p.proto == proto_id), None)
-            if sp2 is not None:
-                sp2.material_encrypted = prov._enc(new_material.as_dict())
-            await tx.session.flush()
-            await tx.session.refresh(s)
-            return server_to_dict(s, self._secret(s))
+            async with self.uow.transaction() as tx:
+                s = await self._mutable(tx, owner_id, sid)
+                sp2 = next((p for p in s.protocols if p.proto == proto_id), None)
+                if sp2 is not None:
+                    sp2.material_encrypted = prov._enc(new_material.as_dict())
+                await tx.session.flush()
+                await tx.session.refresh(s)
+                return server_to_dict(s, self._secret(s))
 
     async def remove_protocol(self, owner_id: str, sid: str, proto_id: str) -> dict:
         """Снять ОДИН протокол: снести контейнер + отозвать (удалить) выданные конфиги этого протокола.
@@ -876,27 +1096,30 @@ class ServerService:
         Групповой доступ (GroupServerAccess) — вендор-уровневый и остаётся, пока у вендора есть
         хоть один протокол; config-gen всё равно не отдаст конфиг по неустановленному протоколу.
         """
-        if proto_id not in pc.PROTOCOLS:
-            raise BadRequest(key="server.unknown_protocol")
-        spec = pc.spec_by_id(proto_id)
-        prov = ProvisioningService(self.uow, self.settings)
-        async with self.uow.query() as tx:
-            s = await self._owned_live(tx, owner_id, sid)
-        await prov.remove_protocol(s, proto_id)  # docker rm контейнера (пиры уходят вместе с ним)
-        async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
-            sp = next((p for p in s.protocols if p.proto == proto_id), None)
-            if sp is not None:
-                sp.state, sp.installed, sp.running, sp.error, sp.error_code = "absent", False, False, None, None
-            # отзыв конфигов: контейнер снесён → удаляем DeviceConfig этого протокола (server, vendor, label)
-            await tx.session.execute(
-                sa_delete(m.DeviceConfig).where(
-                    m.DeviceConfig.server_id == sid,
-                    m.DeviceConfig.vpn_type == spec.vendor,
-                    m.DeviceConfig.proto == spec.label,
+        async with chain_operation(sid):
+            if proto_id not in pc.PROTOCOLS:
+                raise BadRequest(key="server.unknown_protocol")
+            spec = pc.spec_by_id(proto_id)
+            prov = ProvisioningService(self.uow, self.settings)
+            async with self.uow.query() as tx:
+                s = await self._owned_live(tx, owner_id, sid)
+                if spec.kind == "xray":
+                    await require_detached(tx, sid)
+            await prov.remove_protocol(s, proto_id)  # docker rm контейнера (пиры уходят вместе с ним)
+            async with self.uow.transaction() as tx:
+                s = await self._mutable(tx, owner_id, sid)
+                sp = next((p for p in s.protocols if p.proto == proto_id), None)
+                if sp is not None:
+                    sp.state, sp.installed, sp.running, sp.error, sp.error_code = "absent", False, False, None, None
+                # отзыв конфигов: контейнер снесён → удаляем DeviceConfig этого протокола (server, vendor, label)
+                await tx.session.execute(
+                    sa_delete(m.DeviceConfig).where(
+                        m.DeviceConfig.server_id == sid,
+                        m.DeviceConfig.vpn_type == spec.vendor,
+                        m.DeviceConfig.proto == spec.label,
+                    )
                 )
-            )
-            await ProvisioningService._refresh_vendor_flags(tx, sid, spec.vendor)
-            await tx.session.flush()
-            await tx.session.refresh(s)
-            return server_to_dict(s, self._secret(s))
+                await ProvisioningService._refresh_vendor_flags(tx, sid, spec.vendor)
+                await tx.session.flush()
+                await tx.session.refresh(s)
+                return server_to_dict(s, self._secret(s))

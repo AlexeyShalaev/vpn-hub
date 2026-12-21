@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { detectLang, type Lang, tg } from "./lib/i18n";
 import type { Me } from "./lib/types";
+import type { ViewRole } from "./nav";
 
 // Импорт этого модуля возможен вне браузера (юнит-тесты в node, где нет DOM/Storage) —
 // доступ к localStorage/document гейтим, чтобы модуль не падал на этапе загрузки.
@@ -20,8 +21,8 @@ interface State {
   setLang: (lang: Lang) => void;
   financeCurrency: string; // валюта, в которой сводится раздел «Финансы» (конвертация по курсу ЦБ)
   setFinanceCurrency: (cur: string) => void;
-  viewRole: "owner" | "member";
-  setViewRole: (r: "owner" | "member") => void;
+  viewRole: ViewRole;
+  setViewRole: (r: ViewRole) => void;
   toastMsg: string | null;
   toast: (msg: string) => void;
 }

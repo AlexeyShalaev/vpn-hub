@@ -28,6 +28,7 @@ _METRIC_TABLES = (
     "traffic_usage",
     "server_metrics",
     "server_metrics_hourly",
+    "server_observations",
 )
 _DAY = 86400.0
 
@@ -126,7 +127,7 @@ async def trim_oldest_raw_day(session: Any, now: float) -> int:
     """
     floor = now - _DAY  # последние сутки не трогаем
     trimmed = 0
-    for model in (m.TrafficSample, m.ServerMetric):
+    for model in (m.TrafficSample, m.ServerMetric, m.ServerObservation):
         at_col = model.at
         oldest = (await session.execute(select(func.min(at_col)))).scalar_one_or_none()
         if oldest is None:

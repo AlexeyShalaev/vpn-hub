@@ -131,7 +131,8 @@ async def test__probe_tcp__closed_port__returns_not_ok(closed_port: int) -> None
     # closed_port заведомо не слушается
 
     # Act
-    result = await probe_tcp("127.0.0.1", closed_port, _TIMEOUT)
+    # Windows retries a refused loopback SYN for ~2 s before reporting ECONNREFUSED.
+    result = await probe_tcp("127.0.0.1", closed_port, 5.0)
 
     # Assert
     assert result.ok is False

@@ -448,6 +448,11 @@ export function MonitoringScreen() {
           </div>
         ) : (
           <div style={{ overflowX: "auto" }}>
+            {rows.some((c) => !c.external && c.proto.startsWith("xray")) && (
+              <div role="note" style={{ fontSize: 13.5, padding: 12 }}>
+                {t("srvAccess.xrayRestart")}
+              </div>
+            )}
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
@@ -483,7 +488,7 @@ export function MonitoringScreen() {
                     </td>
                     <td style={{ ...td, color: "var(--text-2)" }}>{c.serverName || "—"}</td>
                     <td style={{ ...td, textAlign: "center" }}>
-                      <OnlineDot online={c.online} title={c.online ? t("status.online") : t("status.offline")} />
+                      <OnlineDot online={c.online} title={c.online ? t("diag.clientActive") : t("diag.clientIdle")} />
                     </td>
                     <td style={num}>{fmtBytes(c.txTotal)}</td>
                     <td style={num}>{fmtBytes(c.rxTotal)}</td>
@@ -492,7 +497,7 @@ export function MonitoringScreen() {
                       {c.online ? t("mon.rightNow") : fmtAgo(t, c.lastSeen)}
                     </td>
                     <td style={{ ...td, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
-                      {!c.external && c.configId && c.serverId && c.status !== "revoked" && (
+                      {!c.external && c.configId && c.serverId && (c.status === "active" || c.status === "paused") && (
                         <Btn
                           variant="ghost"
                           sm

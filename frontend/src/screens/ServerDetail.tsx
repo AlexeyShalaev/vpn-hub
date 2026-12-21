@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type ChartLine, LineChart } from "../components/chart";
+import { DiagnosticsCard } from "../components/DiagnosticsCard";
+import { HistoryCard } from "../components/HistoryCard";
 import { Btn, Field, Icon, Modal, ScreenHeader, Spinner, StatusBadge } from "../components/ui";
 import { type TFunc, type TKey, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
@@ -297,7 +299,7 @@ function ServerClientsCard({ serverId, online }: { serverId: string; online: boo
               <tr>
                 <th style={th}>{t("srvDetail.client")}</th>
                 <th style={th}>{t("srvDetail.protocol")}</th>
-                <th style={{ ...th, textAlign: "center" }}>{t("status.online")}</th>
+                <th style={{ ...th, textAlign: "center" }}>{t("mon.colOnline")}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t("srvDetail.downloaded")}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t("srvDetail.uploaded")}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t("srvDetail.speedDownUp")}</th>
@@ -324,7 +326,7 @@ function ServerClientsCard({ serverId, online }: { serverId: string; online: boo
                   </td>
                   <td style={{ ...td, textAlign: "center" }}>
                     <span
-                      title={c.online ? t("status.online") : t("status.offline")}
+                      title={c.online ? t("diag.clientActive") : t("diag.clientIdle")}
                       style={{
                         display: "inline-block",
                         width: 9,
@@ -726,7 +728,7 @@ function ChainSection({ server }: { server: Server }) {
   const chainsQ = useQuery({
     queryKey: ["chains", server.id],
     queryFn: () => q.listChains(server.id),
-    enabled: entryProtos.length > 0,
+    enabled: !!server.id,
   });
   const serversQ = useQuery({ queryKey: ["servers"], queryFn: () => q.listServers() });
 
@@ -739,7 +741,13 @@ function ChainSection({ server }: { server: Server }) {
   const entryProtoEff = entryProto && freeEntryProtos.includes(entryProto) ? entryProto : (freeEntryProtos[0] ?? "");
   // выходные точки: чужие онлайн-серверы владельца × их Xray-семейства протоколы (сервер + протокол)
   const exitEndpoints = (serversQ.data ?? [])
-    .filter((s) => s.id !== server.id && s.status === "online" && !isArchived(s))
+    .filter(
+      (s) =>
+        s.id !== server.id &&
+        s.status === "online" &&
+        !isArchived(s) &&
+        (!s.protectionMode || s.protectionMode === "normal"),
+    )
     .flatMap((s) =>
       chainableProtos(s).map((proto) => ({
         key: `${s.id}|${proto}`,
@@ -759,7 +767,10 @@ function ChainSection({ server }: { server: Server }) {
       invalidate();
       toast(t("srvDetail.chainCreated"));
     },
-    onError: (e) => toast(e instanceof Error ? e.message : t("srvDetail.chainCreateFailed")),
+    onError: (e) => {
+      invalidate();
+      toast(e instanceof Error ? e.message : t("srvDetail.chainCreateFailed"));
+    },
   });
   const deleteMut = useMutation({
     mutationFn: (chainId: string) => q.deleteChain(server.id, chainId),
@@ -767,7 +778,10 @@ function ChainSection({ server }: { server: Server }) {
       invalidate();
       toast(t("srvDetail.chainDeleted"));
     },
-    onError: (e) => toast(e instanceof Error ? e.message : t("srvDetail.chainDeleteFailed")),
+    onError: (e) => {
+      invalidate();
+      toast(e instanceof Error ? e.message : t("srvDetail.chainDeleteFailed"));
+    },
   });
 
   return (
@@ -782,7 +796,7 @@ function ChainSection({ server }: { server: Server }) {
         {t("srvDetail.multihopExplainBefore")} <strong>Xray / Xray XHTTP</strong> {t("srvDetail.multihopExplainAfter")}
       </p>
 
-      {entryProtos.length === 0 ? (
+      {entryProtos.length === 0 && !chains.length ? (
         <p className="muted-3" style={{ fontSize: 12.5 }}>
           {t("srvDetail.multihopNeedsXray")}
         </p>
@@ -795,7 +809,7 @@ function ChainSection({ server }: { server: Server }) {
               style={{
                 justifyContent: "space-between",
                 gap: 8,
-                flexWrap: "nowrap",
+                flexWrap: "wrap",
                 border: "1px solid var(--border)",
                 borderRadius: 10,
                 padding: "10px 12px",
@@ -807,17 +821,24 @@ function ChainSection({ server }: { server: Server }) {
                   <strong>{protoLabel(t, ch.proto)}</strong> {t("srvDetail.chainExitVia")}{" "}
                   <strong>{ch.exitServerName || ch.exitServerId}</strong>
                 </span>
-                <span className={`badge ${ch.state === "linked" ? "ok" : "warn"}`}>{ch.state}</span>
+                {ch.state !== "error" && <span className="badge neutral">{ch.state}</span>}
               </span>
               <Btn
                 variant="ghost"
                 sm
                 disabled={deleteMut.isPending}
                 title={t("srvDetail.deleteChain")}
-                onClick={() => deleteMut.mutate(ch.id)}
+                onClick={() => {
+                  if (window.confirm(t("srvDetail.chainRestart"))) deleteMut.mutate(ch.id);
+                }}
               >
                 <Icon name="trash" size={14} />
               </Btn>
+              {ch.state === "error" && (
+                <div role="alert" style={{ width: "100%", overflowWrap: "anywhere" }}>
+                  {t(ch.error === "exit_unconfirmed" ? "srvDetail.exitUnconfirmed" : "srvDetail.entryUnconfirmed")}
+                </div>
+              )}
             </div>
           ))}
           {freeEntryProtos.length > 0 && exitEndpoints.length > 0 ? (
@@ -850,7 +871,13 @@ function ChainSection({ server }: { server: Server }) {
                   </option>
                 ))}
               </select>
-              <Btn variant="primary" disabled={!exitKey || createMut.isPending} onClick={() => createMut.mutate()}>
+              <Btn
+                variant="primary"
+                disabled={!exitEndpoints.some((ep) => ep.key === exitKey) || createMut.isPending}
+                onClick={() => {
+                  if (window.confirm(t("srvDetail.chainRestart"))) createMut.mutate();
+                }}
+              >
                 {createMut.isPending ? <Spinner /> : t("common.create")}
               </Btn>
             </div>
@@ -923,6 +950,16 @@ export function ServerDetailScreen() {
     qc.invalidateQueries({ queryKey: ["servers"] });
   };
 
+  const protection = useMutation({
+    mutationFn: ({ snapshot, mode }: { snapshot: Server; mode: NonNullable<Server["protectionMode"]> }) =>
+      q.changeProtection(snapshot, mode),
+    onSuccess: invalidate,
+    onError: (e) => {
+      invalidate();
+      toast(e instanceof Error ? e.message : t("srvDetail.operationError"));
+    },
+  });
+
   const checkMut = useMutation({
     mutationFn: () => q.checkServer(serverId),
     onSuccess: (s) => {
@@ -938,9 +975,9 @@ export function ServerDetailScreen() {
 
   const syncMut = useMutation({
     mutationFn: () => q.syncServer(serverId),
-    onSuccess: () => {
+    onSuccess: (response) => {
       invalidate();
-      toast(t("srvDetail.syncSuccess"));
+      toast(t(response.syncSucceeded === false ? "srvDetail.syncFailed" : "srvDetail.syncSuccess"));
     },
     onError: (e) => toast(e instanceof Error ? e.message : t("srvDetail.syncFailed")),
   });
@@ -1077,6 +1114,8 @@ export function ServerDetailScreen() {
   const checking = checkMut.isPending;
   // архивный сервер: только история и карточка; всё, что ходит на хост, выключено
   const archived = isArchived(server);
+  const locked = !!server.protectionMode && server.protectionMode !== "normal";
+  const isolated = server.protectionMode === "isolated";
   const online = server.status === "online" && !archived;
   const authLabel = server.auth === "key" ? t("srvDetail.sshKey") : t("srvDetail.password");
   const secretShown = reveal ? server.secret : "•".repeat(Math.max(6, server.secret.length || 6));
@@ -1100,27 +1139,54 @@ export function ServerDetailScreen() {
         onBack={() => go("servers")}
         action={
           <div className="rowflex" style={{ flexWrap: "nowrap" }}>
-            <Btn sm onClick={() => go("serverForm", { serverId })}>
+            <Btn sm disabled={locked} onClick={() => go("serverForm", { serverId })}>
               <Icon name="edit" size={16} />
               {t("common.edit")}
             </Btn>
             {archived ? (
-              <Btn sm onClick={() => unarchiveMut.mutate()} disabled={unarchiveMut.isPending}>
+              <Btn sm onClick={() => unarchiveMut.mutate()} disabled={unarchiveMut.isPending || locked}>
                 {unarchiveMut.isPending ? <Spinner /> : <Icon name="refresh" size={16} />}
                 {t("servers.restore")}
               </Btn>
             ) : (
-              <Btn sm onClick={() => setConfirmArchive(true)}>
+              <Btn sm disabled={locked} onClick={() => setConfirmArchive(true)}>
                 <Icon name="archive" size={16} />
                 {t("srvDetail.archive")}
               </Btn>
             )}
-            <Btn variant="danger" sm onClick={() => setConfirmDelete(true)}>
+            <Btn variant="danger" sm disabled={locked} onClick={() => setConfirmDelete(true)}>
               <Icon name="trash" size={16} />
             </Btn>
           </div>
         }
       />
+
+      {server.protectionMode && (
+        <section className="card stack" aria-label={t("protection.title")}>
+          <strong>
+            {t("protection.title")} · {t(`protection.${server.protectionMode}`)}
+          </strong>
+          <div>{t("protection.hint")}</div>
+          {locked && <div>{t("protection.resume")}</div>}
+          <div className="rowflex" style={{ flexWrap: "wrap" }}>
+            {(["normal", "locked", "isolated"] as const).map((mode) => (
+              <Btn
+                sm
+                key={mode}
+                disabled={mode === server.protectionMode || protection.isPending}
+                onClick={() => {
+                  const label = t(`protection.${mode}`);
+                  const warning = mode === "normal" ? t("protection.resume") : t("protection.hint");
+                  if (window.confirm(t("protection.confirm", { name: server.name, mode: label }) + "\n\n" + warning))
+                    protection.mutate({ snapshot: server, mode });
+                }}
+              >
+                {t(`protection.${mode}`)}
+              </Btn>
+            ))}
+          </div>
+        </section>
+      )}
 
       {archived && (
         <div
@@ -1136,7 +1202,7 @@ export function ServerDetailScreen() {
               {t("srvDetail.archivedBannerBody", { date: archivedDate(server, lang === "en" ? "en-GB" : "ru-RU") })}
             </div>
           </div>
-          <Btn sm variant="primary" onClick={() => unarchiveMut.mutate()} disabled={unarchiveMut.isPending}>
+          <Btn sm variant="primary" onClick={() => unarchiveMut.mutate()} disabled={unarchiveMut.isPending || locked}>
             {unarchiveMut.isPending ? <Spinner /> : <Icon name="refresh" size={16} />}
             {t("servers.restore")}
           </Btn>
@@ -1147,7 +1213,7 @@ export function ServerDetailScreen() {
       <div className="card">
         <div className="rowflex" style={{ justifyContent: "space-between" }}>
           <div className="rowflex">
-            <StatusBadge status={server.status} />
+            <StatusBadge status={server.status} evidence={server.observations} />
             {server.latency && (
               <span className="muted" style={{ fontSize: 13 }}>
                 {server.latency}
@@ -1158,11 +1224,11 @@ export function ServerDetailScreen() {
             </span>
           </div>
           <div className="rowflex" style={{ flexWrap: "nowrap", display: archived ? "none" : undefined }}>
-            <Btn sm onClick={() => syncMut.mutate()} disabled={syncing}>
+            <Btn sm onClick={() => syncMut.mutate()} disabled={syncing || locked}>
               {syncing ? <Spinner /> : <Icon name="refresh" size={16} />}
               {syncing ? t("srvDetail.syncing") : t("srvDetail.synchronize")}
             </Btn>
-            <Btn sm onClick={() => checkMut.mutate()} disabled={checking}>
+            <Btn sm onClick={() => checkMut.mutate()} disabled={checking || isolated}>
               {checking ? <Spinner /> : <Icon name="refresh" size={16} />}
               {checking ? t("srvDetail.checking") : t("srvDetail.check")}
             </Btn>
@@ -1211,7 +1277,7 @@ export function ServerDetailScreen() {
               </div>
               <Btn
                 sm
-                disabled={archived}
+                disabled={archived || locked}
                 onClick={() =>
                   setMigrateForm({
                     ip: "",
@@ -1272,7 +1338,7 @@ export function ServerDetailScreen() {
       )}
 
       {activeTab === "protocols" && (
-        <fieldset disabled={archived} className="fieldset-reset">
+        <fieldset disabled={archived || locked} className="fieldset-reset">
           <div className="stack" role="tabpanel" id="server-tabpanel-protocols" aria-labelledby="server-tab-protocols">
             {/* VPN ПО */}
             <div className="card stack">
@@ -1601,6 +1667,8 @@ export function ServerDetailScreen() {
 
       {activeTab === "monitoring" && (
         <div className="stack" role="tabpanel" id="server-tabpanel-monitoring" aria-labelledby="server-tab-monitoring">
+          <DiagnosticsCard server={server} />
+          <HistoryCard key={server.id} server={server} />
           <ServerMetricsCard serverId={serverId} online={online} />
           <ServerClientsCard serverId={serverId} online={online} />
         </div>
@@ -1608,7 +1676,7 @@ export function ServerDetailScreen() {
 
       {activeTab === "access" && (
         <div className="stack" role="tabpanel" id="server-tabpanel-access" aria-labelledby="server-tab-access">
-          <fieldset disabled={archived} className="fieldset-reset">
+          <fieldset disabled={archived || locked} className="fieldset-reset">
             <ServerAccessSections serverId={serverId} />
           </fieldset>
         </div>

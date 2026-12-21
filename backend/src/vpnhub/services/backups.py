@@ -35,8 +35,10 @@ from vpnhub.api.config import Settings
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra import keyring
 from vpnhub.infra.db.orm import models as _models  # noqa: F401  (регистрирует таблицы в Base.metadata)
+from vpnhub.infra.db.orm.models import Server
 from vpnhub.infra.security import is_default_master_key
 from vpnhub.infra.uow import Uow
+from vpnhub.services.protection import require_allowed
 
 log = structlog.get_logger(__name__)
 
@@ -149,9 +151,13 @@ class BackupService:
 
     # --- логический дамп/восстановление (независимо от версии Postgres) ---
 
-    async def _dump(self) -> dict:
+    async def _dump(self, *, automatic: bool = False) -> dict:
         tables = Base.metadata.sorted_tables  # родители раньше детей
         async with self.uow.query() as tx:
+            if automatic and await tx.session.scalar(
+                select(Server.id).where(Server.protection_mode == "isolated").limit(1)
+            ):
+                require_allowed("isolated")
             rev = (await tx.session.execute(text("SELECT version_num FROM alembic_version"))).scalar()
             data: dict[str, list[dict]] = {}
             for t in tables:
@@ -164,6 +170,9 @@ class BackupService:
         rev = payload.get("alembic_revision")
         tdata: dict = payload.get("tables") or {}
         async with self.uow.transaction() as tx:
+            await tx.session.execute(text("LOCK TABLE servers IN ACCESS EXCLUSIVE MODE"))
+            if await tx.session.scalar(select(Server.id).where(Server.protection_mode != "normal").limit(1)):
+                require_allowed("locked")
             cur = (await tx.session.execute(text("SELECT version_num FROM alembic_version"))).scalar()
             if rev != cur:
                 raise BadRequest(
@@ -233,7 +242,9 @@ class BackupService:
         key = await self._key()
         if not key:
             raise BadRequest(key="backup.encryption_key_not_set")
-        payload = json.dumps(await self._dump(), ensure_ascii=False, separators=(",", ":")).encode()
+        payload = json.dumps(
+            await self._dump(automatic=kind == "auto"), ensure_ascii=False, separators=(",", ":")
+        ).encode()
         blob = _encrypt(gzip.compress(payload), key)
         Path(self._dir).mkdir(parents=True, exist_ok=True)
         name = f"vpnhub-{kind}-{time.strftime('%Y-%m-%d_%H-%M-%S')}.vhb"

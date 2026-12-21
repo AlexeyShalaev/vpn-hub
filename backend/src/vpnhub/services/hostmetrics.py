@@ -30,12 +30,12 @@ from vpnhub.core.errors import NotFound
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.hostmetrics import HOST_METRICS_CMD, HostMetrics, parse_host_metrics
 from vpnhub.infra.provisioning import constants as pc
-from vpnhub.infra.provisioning.creds import server_creds
 from vpnhub.infra.provisioning.script_runner import list_known_containers
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.uow import Uow
 from vpnhub.services.metrics_retention import chunked_delete, raw_retention_override
+from vpnhub.services.protection import guarded_creds
 from vpnhub.services.traffic import (
     TRAFFIC_CONTAINER_DOWN,
     TRAFFIC_OK,
@@ -203,7 +203,9 @@ class HostMetricsService:
         ok-протоколам и health-статусы. Сбой SSH → сервер недоступен: метрики не пишем, health всех
         installed-протоколов = unreachable (чтобы UI показал «сервер недоступен», а не «нет данных»).
         """
-        creds = server_creds(server, self.settings.secret_key)
+        if server.protection_mode != "normal":
+            return None
+        creds = guarded_creds(self.uow, server, self.settings.secret_key)
         now = time.time()
         window = effective_online_window(self.settings)
         try:
@@ -437,6 +439,7 @@ class HostMetricsService:
         now = time.time()
         rolled = await self._rollup_hourly(now)
         purged = await self._purge_old(now)
+        await chunked_delete(self.uow, m.ServerObservation, m.ServerObservation.at < now - 30 * 86400)
         result = {"hourly": rolled, **purged}
         log.info("server_metrics_rollup_tick", **result)
         return result
@@ -489,7 +492,7 @@ class HostMetricsService:
             if not server or server.owner_user_id != owner_id:
                 raise NotFound(key="hostmetrics.server_not_found")
             protos = [sp.proto for sp in server.protocols if sp.installed and sp.proto in STATS_PROTOS]
-            creds = server_creds(server, self.settings.secret_key)
+            creds = guarded_creds(self.uow, server, self.settings.secret_key)
         result: dict[str, str] = {}
         if not protos:
             return result
@@ -532,6 +535,7 @@ class HostMetricsService:
                         .where(
                             m.Server.owner_user_id == owner_id,
                             m.Server.archived_at.is_(None),
+                            m.Server.protection_mode == "normal",
                             m.ServerProtocol.installed.is_(True),
                             m.ServerProtocol.proto.in_(STATS_PROTOS),
                             or_(m.ServerProtocol.traffic_status.is_(None), m.ServerProtocol.traffic_status != "ok"),
@@ -555,7 +559,7 @@ class HostMetricsService:
 
     async def _enable_stats_on(self, server: m.Server, protos: list[str]) -> None:
         """Включить статистику для протоколов одного сервера (одна SSH-сессия, best-effort)."""
-        creds = server_creds(server, self.settings.secret_key)
+        creds = guarded_creds(self.uow, server, self.settings.secret_key)
         try:
             async with SshClient(creds, connect_timeout=self.settings.monitor_timeout) as ssh:
                 for proto in protos:

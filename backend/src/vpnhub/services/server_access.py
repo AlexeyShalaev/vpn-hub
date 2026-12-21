@@ -16,11 +16,13 @@ from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
+from vpnhub.infra.provisioning.awg_profile import compatibility
 from vpnhub.infra.provisioning.provisioners.base import read_clients_table
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.security import decrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services.limits import used_clients
+from vpnhub.services.protection import require_changes
 from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService
 
 # из material отдаём только публичное (приватные ключи/psk наружу не уходят).
@@ -130,6 +132,9 @@ class ServerAccessService:
                         params = json.loads(p.params_json)
                     except Exception:
                         params = None
+                awg = compatibility(p.proto, params if isinstance(params, dict) else None, p.image_version)
+                if awg and awg["savedProfile"] == "unsupported":
+                    params = None
                 keys: dict[str, str] = {}
                 if p.material_encrypted:
                     try:
@@ -150,6 +155,7 @@ class ServerAccessService:
                         "error": p.error,
                         "externalClients": p.external_clients,
                         "params": params,
+                        "awgCompatibility": awg,
                         "keys": keys,
                         # лимит числа конфигов (soft-cap владельца; null = без лимита) + текущая занятость
                         "maxClients": p.max_clients,
@@ -247,7 +253,7 @@ class ServerAccessService:
         if not name:
             raise BadRequest(key="serverAccess.name_required")
         async with self.uow.transaction() as tx:
-            await self._owned(tx, owner_id, sid)
+            await require_changes(tx, [sid], owner_id)
             cfg = await tx.session.get(m.DeviceConfig, config_id)
             if not cfg or cfg.server_id != sid:
                 raise NotFound(key="serverAccess.config_not_found")
@@ -258,18 +264,22 @@ class ServerAccessService:
     async def revoke_client(self, owner_id: str, sid: str, config_id: str) -> dict:
         prov = ProvisioningService(self.uow, self.settings)
         async with self.uow.query() as tx:
-            await self._owned(tx, owner_id, sid)
+            await require_changes(tx, [sid], owner_id)
             cfg = await tx.session.get(m.DeviceConfig, config_id)
             if not cfg or cfg.server_id != sid:
                 raise NotFound(key="serverAccess.config_not_found")
             vpn_type, proto, client_id, cfg_id = cfg.vpn_type, cfg.proto, cfg.client_id, cfg.id
             device_id, client_name = cfg.device_id, cfg.client_name
 
-        # снять пир на сервере (best-effort через provisioning), затем удалить запись
-        if vpn_type in PROVISIONED_VENDORS and client_id:
-            await prov.revoke_on_servers([(sid, proto or "", client_id)])
+        if (
+            vpn_type in PROVISIONED_VENDORS
+            and client_id
+            and await prov.revoke_on_servers([(sid, proto or "", client_id)])
+        ):
+            raise BadRequest(key="serverAccess.revoke_unconfirmed")
 
         async with self.uow.transaction() as tx:
+            await require_changes(tx, [sid], owner_id)
             obj = await tx.session.get(m.DeviceConfig, cfg_id)
             if obj is not None:
                 await tx.session.delete(obj)
@@ -295,39 +305,68 @@ class ServerAccessService:
         что и лимит трафика (Этап 3b), но помечает конфиг статусом "paused" — авто-реконсиляция лимита
         (status IN active/suspended) его НЕ трогает, поэтому ручная пауза не воюет с лимитом.
         """
+        result = await self.set_paused_many(owner_id, sid, [config_id], pause=pause)
+        if not result["ok"]:
+            raise BadRequest(key="serverAccess.server_unreachable")
+        return {"ok": True, "status": result["status"]}
+
+    async def set_paused_many(self, owner_id: str, sid: str, ids: list[str], *, pause: bool) -> dict:
+        """Проверить весь выбор перед SSH. Сохранить только подтверждённые операции."""
         prov = ProvisioningService(self.uow, self.settings)
         async with self.uow.query() as tx:
-            await self._owned(tx, owner_id, sid)
-            cfg = await tx.session.get(m.DeviceConfig, config_id)
-            if not cfg or cfg.server_id != sid:
+            await require_changes(tx, [sid], owner_id)
+            configs = (
+                await tx.session.scalars(
+                    select(m.DeviceConfig).where(m.DeviceConfig.server_id == sid, m.DeviceConfig.id.in_(ids))
+                )
+            ).all()
+            if not configs or len(configs) != len(set(ids)):
                 raise NotFound(key="serverAccess.config_not_found")
-            if cfg.vpn_type not in PROVISIONED_VENDORS or not cfg.client_id:
+            refs = []
+            clients: dict[str, str] = {}
+            for cfg in configs:
+                if (
+                    cfg.vpn_type not in PROVISIONED_VENDORS
+                    or not cfg.client_id
+                    or cfg.status not in {"paused", "active"}
+                ):
+                    raise BadRequest(key="serverAccess.pause_not_supported")
+                refs.append((sid, cfg.proto or "", prov.material_from_config(cfg)))
+                clients[cfg.id] = cfg.client_id
+            if len(set(clients.values())) != len(clients):
                 raise BadRequest(key="serverAccess.pause_not_supported")
-            ref = (sid, cfg.proto or "", prov.material_from_config(cfg))
-            cfg_id, client_id = cfg.id, cfg.client_id
-
-        # применяем на сервере ПЕРЕД сменой статуса: если сервер недоступен — статус не меняем
-        done = await (prov.suspend_configs([ref]) if pause else prov.resume_configs([ref]))
-        if client_id not in done:
-            raise BadRequest(key="serverAccess.server_unreachable")
-
+        done = await (prov.suspend_configs(refs) if pause else prov.resume_configs(refs))
         new_status = "paused" if pause else "active"
+        applied = []
         async with self.uow.transaction() as tx:
-            obj = await tx.session.get(m.DeviceConfig, cfg_id)
-            if obj is not None:
-                obj.status = new_status
+            await require_changes(tx, [sid], owner_id)
             owner = await tx.users.get(owner_id)
-            tx.audit.add_event(
-                at=time.time(),
-                actor_kind="admin" if owner and await tx.admins.is_admin(owner_id) else "user",
-                actor_id=owner_id,
-                actor_name=owner.name if owner else "",
-                type_=audit_types.ACCESS_REVOKE,
-                target_kind="server",
-                target_id=sid,
-                owner_user_id=owner_id,
-                meta_json=json.dumps(
-                    {"action": "pause" if pause else "resume", "configId": cfg_id}, ensure_ascii=False
-                ),
-            )
-        return {"ok": True, "status": new_status}
+            admin = owner and await tx.admins.is_admin(owner_id)
+            for obj in (
+                await tx.session.scalars(
+                    select(m.DeviceConfig)
+                    .where(m.DeviceConfig.server_id == sid, m.DeviceConfig.id.in_(ids))
+                    .with_for_update()
+                )
+            ).all():
+                if (
+                    clients[obj.id] not in done
+                    or obj.client_id != clients[obj.id]
+                    or obj.status not in {"paused", "active"}
+                ):
+                    continue
+                obj.status = new_status
+                applied.append(obj.id)
+                tx.audit.add_event(
+                    at=time.time(),
+                    actor_kind="admin" if admin else "user",
+                    actor_id=owner_id,
+                    actor_name=owner.name if owner else "",
+                    type_=audit_types.ACCESS_REVOKE,
+                    target_kind="server",
+                    target_id=sid,
+                    owner_user_id=owner_id,
+                    meta_json=json.dumps({"action": "pause" if pause else "resume", "configId": obj.id}),
+                )
+        failed = sorted(set(ids) - set(applied))
+        return {"ok": not failed, "status": new_status, "applied": applied, "failed": failed}

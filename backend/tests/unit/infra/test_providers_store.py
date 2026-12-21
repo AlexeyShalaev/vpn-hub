@@ -521,3 +521,18 @@ def test__list__returns_independent_copies(empty_store: ProviderStore) -> None:
     empty_store.list()[0]["countries"].append("NL")
 
     assert empty_store.list()[0]["countries"] == ["DE"]
+
+
+def test_catalog_sources_present_and_distinct(local_settings: Settings) -> None:
+    store = ProviderStore(local_settings)
+    store.sync_default_providers()
+    entries = {item["id"]: item for item in store.list()}
+    assert entries["firstbyte"]["name"] == "FirstByte"
+    assert entries["firstvds"]["name"] == "FirstVDS"
+    for pid in ("mvps", "netcup", "fornex", "bluevps", "landvps", "aeza", "xorek", "edis-global"):
+        assert entries[pid]["countries"]
+        assert entries[pid]["url"].startswith("https://")
+        assert entries[pid]["blurb"] and entries[pid]["blurbEn"]
+    store.delete("landvps")
+    assert store.sync_default_providers() == 0
+    assert all(item["id"] != "landvps" for item in store.list())

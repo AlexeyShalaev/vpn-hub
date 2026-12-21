@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 
 from vpnhub.infra.provisioning import constants as c
 from vpnhub.infra.provisioning import errors
+from vpnhub.infra.provisioning.awg_profile import has_new_fields
 
 INT32_MAX = 2**31 - 1
 
@@ -137,6 +138,9 @@ class AwgParams:
             if "=" in line:
                 k, v = line.split("=", 1)
                 kv.setdefault(k.strip(), v.strip())
+
+        if has_new_fields(kv):
+            raise errors.ProvisioningError("awg_unsupported", "Профиль AWG содержит неподдерживаемые параметры 3.1")
 
         subnet_address, subnet_cidr = c.DEFAULT_SUBNET_ADDRESS, c.DEFAULT_SUBNET_CIDR
         if kv.get("Address"):
