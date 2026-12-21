@@ -439,14 +439,90 @@ export interface ServerAccess {
   users: ServerAccessUser[];
 }
 
+// Сборка AmneziaWG из манифеста бэкенда (infra/provisioning/awg_builds.py)
+export interface AwgBuild {
+  id: string;
+  proto: string;
+  profile: "2.0" | "legacy";
+  repo: string;
+  tag: string;
+  image: string; // repo@sha256:… (index digest)
+  platforms: string[];
+  digests: Record<string, string>;
+  status: "default" | "verified" | "unverified";
+  verifiedAt: string;
+  evidence: string;
+  missingEvidence: string[]; // install | client_import | reissue | restore
+  requiresConfirmation: boolean;
+}
+
+export interface AwgBuildState {
+  recordedId: string | null; // null — установлено до записи сборок или усыновлено (неизвестно)
+  recorded: AwgBuild | null;
+  recordedImage: string | null;
+  observedImage: string | null; // что sync прочитал у запущенного контейнера
+  observedId: string | null;
+  match: boolean | null; // null — одна из сторон неизвестна
+}
+
+export interface AwgCompatibility {
+  savedProfile: "unknown" | "unsupported" | "legacy" | "2.0";
+  exportFormat: string | null;
+  expectedBase: string;
+  observedBinary: string | null;
+  platform: string;
+  platforms?: string[];
+  newFieldsDetected?: boolean;
+  build?: AwgBuildState;
+  builds?: AwgBuild[];
+}
+
+export interface AwgUpdatePreview {
+  proto: string;
+  profile: string | null;
+  current: AwgBuildState;
+  target: AwgBuild | null;
+  changes: {
+    imageFrom: string | null;
+    imageTo: string | null;
+    containerRebuild: boolean;
+    shortDowntime: boolean;
+    keysKept: boolean;
+    peersKept: boolean;
+    paramsKept: boolean;
+    peers: number;
+  };
+  rollback: { possible: boolean; buildId: string | null };
+  requiresExperimental: boolean;
+  blocked: string | null; // ключ причины отказа (awg.*)
+}
+
+export interface AwgMigrationTarget {
+  profile: string;
+  hubInstalls: boolean;
+  container: string;
+  sharedContainer: boolean;
+  containerBusy: boolean;
+  accessLost: boolean;
+  keysReissued: boolean;
+  configsToReissue: number;
+  usersAffected: number;
+  externalClients: number;
+  rollbackPossible: boolean;
+  clientAppMin: string | null;
+  source: string;
+}
+
+export interface AwgMigrationPreview {
+  proto: string;
+  profile: string;
+  newFieldsDetected: boolean;
+  serverKeyInBackup: boolean;
+  targets: AwgMigrationTarget[];
+}
+
 export interface VpnAdvancedProtocol {
-  awgCompatibility?: {
-    savedProfile: "unknown" | "unsupported" | "legacy" | "2.0";
-    exportFormat: string | null;
-    expectedBase: string;
-    observedBinary: string | null;
-    platform: string;
-  } | null;
+  awgCompatibility?: AwgCompatibility | null;
   proto: string;
   label: string;
   container: string;

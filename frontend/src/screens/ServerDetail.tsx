@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { type AwgBuildChoice, AwgBuildPicker, awgInstallChoice } from "../components/AwgCompatibility";
 import { type ChartLine, LineChart } from "../components/chart";
 import { DiagnosticsCard } from "../components/DiagnosticsCard";
 import { HistoryCard } from "../components/HistoryCard";
@@ -918,6 +919,17 @@ export function ServerDetailScreen() {
   // модалка выбора протоколов для установки/докачки: активный вендор + отмеченные id
   const [addProtoVendor, setAddProtoVendor] = useState<VpnType | null>(null);
   const [checkedProtos, setCheckedProtos] = useState<Set<string>>(new Set());
+  const [awgChoice, setAwgChoice] = useState<AwgBuildChoice>({ awgBuild: "", experimental: false });
+  const awgBuildsQ = useQuery({
+    queryKey: ["awg-builds"],
+    queryFn: q.awgBuilds,
+    enabled: addProtoVendor === "amnezia",
+    staleTime: Infinity,
+  });
+  const awgInstall =
+    addProtoVendor === "amnezia" && checkedProtos.has("awg")
+      ? awgInstallChoice(awgBuildsQ.data ?? [], awgChoice)
+      : null;
   // подтверждение удаления одного протокола (сносит контейнер + отзывает его конфиги)
   const [confirmRemoveProto, setConfirmRemoveProto] = useState<{
     vendor: VpnType;
@@ -983,8 +995,8 @@ export function ServerDetailScreen() {
   });
 
   const opMut = useMutation({
-    mutationFn: ({ type, op, protos }: { type: VpnType; op: string; protos?: string[] }) =>
-      q.vpnOp(serverId, type, op, protos),
+    mutationFn: ({ type, op, protos, awg }: { type: VpnType; op: string; protos?: string[]; awg?: AwgBuildChoice }) =>
+      q.vpnOp(serverId, type, op, protos, awg),
     onSuccess: (_s, vars) => {
       qc.invalidateQueries({ queryKey: ["server", serverId] });
       const label = VPN_LABEL[vars.type];
@@ -1454,11 +1466,15 @@ export function ServerDetailScreen() {
                             const running = p?.running ?? false;
                             const ext = p?.externalClients ?? 0;
                             // у установленного показываем работает/остановлен, иначе — состояние установки
-                            const stateText = inst
-                              ? running
-                                ? t("srvDetail.runningState")
-                                : t("srvDetail.stoppedState")
-                              : (PROTO_STATE_LABEL[st] ?? st);
+                            // отказ взять под управление конфиг 3.1 — отдельный понятный статус, а не общий сбой
+                            const stateText =
+                              p?.errorCode === "awg_unsupported"
+                                ? t("awg.detected31")
+                                : inst
+                                  ? running
+                                    ? t("srvDetail.runningState")
+                                    : t("srvDetail.stoppedState")
+                                  : (PROTO_STATE_LABEL[st] ?? st);
                             const dotColor =
                               st === "installing"
                                 ? "var(--warn)"
@@ -1568,7 +1584,18 @@ export function ServerDetailScreen() {
                       {/* Диагностика ошибки установки/сбоя протокола */}
                       {errored && (
                         <div onClick={(e) => e.stopPropagation()}>
-                          {rem ? (
+                          {errored.errorCode === "awg_arch_unsupported" || errored.errorCode === "awg_unsupported" ? (
+                            <div className="stack" style={{ gap: 3 }}>
+                              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--danger)" }}>
+                                {t(errored.errorCode === "awg_unsupported" ? "awg.detected31" : "awg.archUnsupported")}
+                              </div>
+                              <div className="muted-3" style={{ fontSize: 11.5, wordBreak: "break-word" }}>
+                                {errored.errorCode === "awg_unsupported"
+                                  ? t("awg.detected31Hint")
+                                  : t("srvDetail.errorPrefix", { error: errored.error ?? "" })}
+                              </div>
+                            </div>
+                          ) : rem ? (
                             <div className="stack" style={{ gap: 3 }}>
                               <div style={{ fontSize: 12, fontWeight: 600, color: "var(--danger)" }}>{rem.title}</div>
                               <div className="muted-3" style={{ fontSize: 11.5, wordBreak: "break-word" }}>
@@ -1821,12 +1848,13 @@ export function ServerDetailScreen() {
               </Btn>
               <Btn
                 variant="primary"
-                disabled={checkedProtos.size === 0 || opMut.isPending}
+                disabled={checkedProtos.size === 0 || opMut.isPending || awgInstall === undefined}
                 onClick={() => {
                   const type = addProtoVendor;
                   const protos = [...checkedProtos];
                   setAddProtoVendor(null);
-                  opMut.mutate({ type, op: "install", protos });
+                  setAwgChoice({ awgBuild: "", experimental: false });
+                  opMut.mutate({ type, op: "install", protos, awg: awgInstall ?? undefined });
                 }}
               >
                 {checkedProtos.size
@@ -1873,6 +1901,9 @@ export function ServerDetailScreen() {
                   </label>
                 );
               })}
+            {addProtoVendor === "amnezia" && checkedProtos.has("awg") && awgBuildsQ.data && (
+              <AwgBuildPicker builds={awgBuildsQ.data} value={awgChoice} onChange={setAwgChoice} />
+            )}
           </div>
         </Modal>
       )}
