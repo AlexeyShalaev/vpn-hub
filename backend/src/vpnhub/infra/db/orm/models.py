@@ -112,6 +112,10 @@ class Server(BaseTable, DatetimeColumnsMixin):
     status: Mapped[str] = mapped_column(String(16), default="unknown")  # online|offline|unknown
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_check_at: Mapped[float | None] = mapped_column(nullable=True)  # epoch seconds
+    # Независимые снимки, чтобы параллельный sync не затирал результат зонда.
+    probe_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    service_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    vpn_reports: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
     # Байт-бюджет (квота трафика тарифа) на биллинг-период, NULL = без квоты (безлимитный тариф).
     bandwidth_quota_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # День сброса биллинг-периода (1..31); NULL → считать с 1-го числа месяца.

@@ -36,6 +36,7 @@ from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
 from vpnhub.infra.provisioning.ssh import SshError
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services import evidence
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
 from vpnhub.services.multihop import chain_operation, require_detached
 from vpnhub.services.protection import Mode, require_allowed, require_changes, still_allowed
@@ -68,10 +69,15 @@ def _provider_metadata(raw: object) -> dict[str, Any]:
     return cast("dict[str, Any]", json.loads(dumped))
 
 
-def _apply_probe(s: m.Server, r: ProbeResult) -> None:
+def _apply_probe(s: m.Server, r: ProbeResult, at: float | None = None) -> None:
+    if at is not None and s.last_check_at is not None and at <= s.last_check_at:
+        return
+    if not s.probe_evidence and s.last_check_at and s.status == "online":
+        s.probe_evidence = {"tcp": {"lastSuccessAt": s.last_check_at}}
     s.status = "online" if r.ok else "offline"
     s.latency_ms = r.latency_ms if r.ok else None
-    s.last_check_at = time.time()
+    s.last_check_at = at if at is not None else time.time()
+    evidence.record_probe(s, r, s.last_check_at)
 
 
 # Верхняя граница синхронной синхронизации при добавлении сервера: POST /servers ждёт синк,
@@ -91,7 +97,21 @@ class ServerService:
 
     async def list(self, owner_id: str) -> list[dict]:
         async with self.uow.query() as tx:
-            return [server_to_dict(s, self._secret(s)) for s in await tx.servers.for_owner(owner_id)]
+            return [self._with_evidence(s) for s in await tx.servers.for_owner(owner_id)]
+
+    def _with_evidence(self, s: m.Server) -> dict:
+        return {**server_to_dict(s, self._secret(s)), "observations": evidence.observations(s, self.settings)}
+
+    async def report_vpn(self, owner_id: str, sid: str, report: evidence.VpnReport) -> dict:
+        async with self.uow.transaction() as tx:
+            server = await self._owned_live(tx, owner_id, sid)
+            if report.protocol not in pc.PROTOCOLS or not any(
+                p.proto == report.protocol and p.installed for p in server.protocols
+            ):
+                raise BadRequest(key="server.protocol_not_installed")
+            evidence.record_report(server, report)
+        self.bus.publish(TOPIC_SERVER, sid)
+        return {"ok": True}
 
     async def _owned(self, tx: UowTransaction, owner_id: str, sid: str) -> m.Server:
         s: m.Server | None = await tx.servers.get(sid)
@@ -136,7 +156,7 @@ class ServerService:
     async def get(self, owner_id: str, sid: str) -> dict:
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
-            return server_to_dict(s, self._secret(s))
+            return self._with_evidence(s)
 
     async def create(self, owner_id: str, data: dict) -> dict:
         name = (data.get("name") or "").strip()
@@ -181,6 +201,7 @@ class ServerService:
             data = {**data, "location": location}  # хранить обрезанное значение
         async with chain_operation(sid), self.uow.transaction() as tx:
             s = await self._mutable(tx, owner_id, sid)
+            previous_endpoint = s.ip, s.ssh_port
             if data.get("ip") is not None and data["ip"] != s.ip:
                 await require_detached(tx, sid)
             for field, key in [
@@ -194,6 +215,8 @@ class ServerService:
             ]:
                 if key in data and data[key] is not None:
                     setattr(s, field, str(data[key]))
+            if (s.ip, s.ssh_port) != previous_endpoint:
+                evidence.reset_evidence(s)
             if "providerMetadata" in data:
                 s.provider_metadata = _provider_metadata(data.get("providerMetadata"))
             if data.get("secret"):
@@ -239,7 +262,7 @@ class ServerService:
                 s.ssh_auth = str(data["auth"])
             if data.get("secret"):  # пусто → оставить текущий секрет (тот же ключ подходит к новому VPS)
                 s.ssh_secret_encrypted = encrypt_secret(self.settings.secret_key, data["secret"])
-            s.status, s.latency_ms = "unknown", None
+            evidence.reset_evidence(s)
 
             # что переустанавливаем на новом хосте: все установленные provisioned-протоколы
             reinstall: dict[str, builtins.list[str]] = {}
@@ -328,7 +351,8 @@ class ServerService:
             if archived_at is not None:
                 now = time.time()
                 s.archived_at = None
-                s.status, s.latency_ms = "unknown", None  # статус до архива устарел; перепроверит монитор
+                s.status, s.latency_ms, s.last_check_at = "unknown", None, None
+                s.probe_evidence = None
                 # финансы: если архив закрыл сегмент цены — продолжаем ту же цену с этого момента
                 last = (
                     (
@@ -405,16 +429,19 @@ class ServerService:
     async def check(self, owner_id: str, sid: str) -> dict:
         """Проверить один сервер по запросу (TCP-зонд по SSH-порту)."""
         async with self.uow.transaction() as tx:
-            s = await self._owned(tx, owner_id, sid)
+            s = await tx.session.scalar(
+                select(m.Server).where(m.Server.id == sid, m.Server.owner_user_id == owner_id).with_for_update()
+            )
+            if s is None:
+                raise NotFound(key="server.not_found")
             if s.archived_at is not None:
                 raise BadRequest(key="server.archived")
-            await tx.session.refresh(s, attribute_names=["protection_mode"], with_for_update=True)
             require_allowed(s.protection_mode, tcp=True)
             result = await probe_tcp(s.ip, _parse_port(s.ssh_port), self.settings.monitor_timeout)
             _apply_probe(s, result)
             await tx.session.flush()
             await tx.session.refresh(s)
-            return server_to_dict(s, self._secret(s))
+            return self._with_evidence(s)
 
     async def sync(self, owner_id: str, sid: str) -> dict:
         """Сверить реальное состояние сервера (контейнеры/клиенты) с нашей БД по запросу."""
@@ -422,10 +449,13 @@ class ServerService:
 
         async with self.uow.query() as tx:
             await self._owned_live(tx, owner_id, sid)
-        await SyncService(self.uow, self.settings).sync_server(sid)
+        outcome = await SyncService(self.uow, self.settings).sync_server(sid)
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
-            return server_to_dict(s, self._secret(s))
+            return {
+                **self._with_evidence(s),
+                "syncSucceeded": bool(outcome.get("reachable") and not outcome.get("error")),
+            }
 
     async def check_and_sync(self, owner_id: str, sid: str) -> None:
         """Сразу после добавления сервера: пинг, и если онлайн — синхронизация состояния.
@@ -465,6 +495,8 @@ class ServerService:
         timeout = self.settings.monitor_timeout
         sem = asyncio.Semaphore(max(1, self.settings.monitor_concurrency))
 
+        observed: dict[str, float] = {}
+
         async def run_one(sid: str, host: str, port: int, rev: int) -> tuple[str, ProbeResult] | None:
             async with sem:
                 if not await still_allowed(self.uow, sid, rev, tcp=True):
@@ -474,19 +506,38 @@ class ServerService:
                 except Exception as e:  # одна сбойная проверка не должна ронять весь тик
                     log.warning("server_probe_failed", server_id=sid, error=str(e))
                     return sid, ProbeResult(False, None, "ошибка зонда")
+                finally:
+                    observed[sid] = time.time()
 
         reports = await asyncio.gather(*(run_one(*target) for target in targets))
         results = [r for r in reports if r is not None]
 
         changed = False
+        endpoints = {sid: (host, port, revision) for sid, host, port, revision in targets}
         async with self.uow.transaction() as tx:
+            current = await tx.session.scalars(
+                select(m.Server)
+                .where(m.Server.id.in_(endpoints.keys()), m.Server.archived_at.is_(None))
+                .order_by(m.Server.id)
+                .with_for_update()
+            )
+            by_id = {s.id: s for s in current}
+            accepted = []
             for sid, result in results:
-                s = await tx.servers.get(sid)
-                if s is not None and s.protection_mode != "isolated":  # мог быть удалён между снимком и записью
-                    prev = s.status
-                    _apply_probe(s, result)
-                    if s.status != prev:
-                        changed = True
+                s = by_id.get(sid)
+                if (
+                    s is None
+                    or s.protection_mode == "isolated"
+                    or (s.ip, _parse_port(s.ssh_port), s.protection_revision) != endpoints[sid]
+                ):
+                    continue
+                prev = s.status
+                _apply_probe(s, result, observed[sid])
+                if s.last_check_at == observed[sid]:
+                    accepted.append((sid, result))
+                if s.status != prev:
+                    changed = True
+            results = accepted
             await tx.session.flush()
 
         if changed:  # пуш только при смене статуса — не спамим шину каждый тик

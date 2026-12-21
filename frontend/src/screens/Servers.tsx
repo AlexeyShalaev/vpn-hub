@@ -78,24 +78,31 @@ function ServerCard({ s }: { s: Server }) {
           </div>
           <div>{s.protectionMode && s.protectionMode !== "normal" && t(`protection.${s.protectionMode}`)}</div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "none" }}>
-          {s.latency && (
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 4,
-                fontSize: 12,
-                color: "var(--text-2)",
-                whiteSpace: "nowrap",
-              }}
-            >
-              <Icon name="refresh" size={13} />
-              {s.latency}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        {s.latency && (
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              fontSize: 12,
+              color: "var(--text-2)",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <Icon name="refresh" size={13} />
+            {s.latency}
+          </span>
+        )}
+        <StatusBadge status={s.status} evidence={s.observations} />
+        {s.observations
+          ?.filter((item) => item.stage === "vpn")
+          .map((row) => (
+            <span key={row.source + row.protocol} className="muted" style={{ fontSize: 12 }}>
+              VPN · {t(`diag.${row.source}`)} {row.protocol} · {t(`diag.${row.state}`)}
             </span>
-          )}
-          <StatusBadge status={s.status} />
-        </div>
+          ))}
       </div>
       <div
         style={{

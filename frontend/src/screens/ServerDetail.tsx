@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type ChartLine, LineChart } from "../components/chart";
+import { DiagnosticsCard } from "../components/DiagnosticsCard";
 import { Btn, Field, Icon, Modal, ScreenHeader, Spinner, StatusBadge } from "../components/ui";
 import { type TFunc, type TKey, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
@@ -297,7 +298,7 @@ function ServerClientsCard({ serverId, online }: { serverId: string; online: boo
               <tr>
                 <th style={th}>{t("srvDetail.client")}</th>
                 <th style={th}>{t("srvDetail.protocol")}</th>
-                <th style={{ ...th, textAlign: "center" }}>{t("status.online")}</th>
+                <th style={{ ...th, textAlign: "center" }}>{t("mon.colOnline")}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t("srvDetail.downloaded")}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t("srvDetail.uploaded")}</th>
                 <th style={{ ...th, textAlign: "right" }}>{t("srvDetail.speedDownUp")}</th>
@@ -324,7 +325,7 @@ function ServerClientsCard({ serverId, online }: { serverId: string; online: boo
                   </td>
                   <td style={{ ...td, textAlign: "center" }}>
                     <span
-                      title={c.online ? t("status.online") : t("status.offline")}
+                      title={c.online ? t("diag.clientActive") : t("diag.clientIdle")}
                       style={{
                         display: "inline-block",
                         width: 9,
@@ -973,9 +974,9 @@ export function ServerDetailScreen() {
 
   const syncMut = useMutation({
     mutationFn: () => q.syncServer(serverId),
-    onSuccess: () => {
+    onSuccess: (response) => {
       invalidate();
-      toast(t("srvDetail.syncSuccess"));
+      toast(t(response.syncSucceeded === false ? "srvDetail.syncFailed" : "srvDetail.syncSuccess"));
     },
     onError: (e) => toast(e instanceof Error ? e.message : t("srvDetail.syncFailed")),
   });
@@ -1211,7 +1212,7 @@ export function ServerDetailScreen() {
       <div className="card">
         <div className="rowflex" style={{ justifyContent: "space-between" }}>
           <div className="rowflex">
-            <StatusBadge status={server.status} />
+            <StatusBadge status={server.status} evidence={server.observations} />
             {server.latency && (
               <span className="muted" style={{ fontSize: 13 }}>
                 {server.latency}
@@ -1665,6 +1666,7 @@ export function ServerDetailScreen() {
 
       {activeTab === "monitoring" && (
         <div className="stack" role="tabpanel" id="server-tabpanel-monitoring" aria-labelledby="server-tab-monitoring">
+          <DiagnosticsCard server={server} />
           <ServerMetricsCard serverId={serverId} online={online} />
           <ServerClientsCard serverId={serverId} online={online} />
         </div>

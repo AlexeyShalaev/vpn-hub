@@ -49,7 +49,9 @@ export function HomeScreen() {
   });
 
   const liveServers = (servers ?? []).filter((s) => !isArchived(s)); // архивные не в счёт
-  const online = liveServers.filter((s) => s.status === "online").length;
+  const online = liveServers.filter((s) =>
+    s.observations ? s.observations.some((o) => o.stage === "tcp" && o.state === "success") : s.status === "online",
+  ).length;
   const total = liveServers.length;
   const groupCount = groups?.length ?? 0;
   const memberCount = countUniqueNonSelfGroupMembers(groups ?? [], meId);
