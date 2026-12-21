@@ -364,11 +364,7 @@ export function ServersScreen() {
           ) : (
             <div className="grid">
               {filtered.map((s) => (
-                <ServerCard
-                  key={s.id}
-                  s={s}
-                  backupName={all.find((item) => item.id === s.preferredBackupId)?.name}
-                />
+                <ServerCard key={s.id} s={s} backupName={all.find((item) => item.id === s.preferredBackupId)?.name} />
               ))}
             </div>
           )}

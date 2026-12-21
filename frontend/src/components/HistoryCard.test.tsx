@@ -214,9 +214,7 @@ it("lists open confirmed incidents with network, stage and muted state", () => {
   const html = renderToStaticMarkup(<IncidentsView data={data} />);
   for (const label of ["Primary", t("history.incidents"), t("diag.mobile"), "awg", t("history.incidentMuted")])
     expect(html).toContain(label);
-  expect(renderToStaticMarkup(<IncidentsView data={{ ...data, incidents: [] }} />)).toContain(
-    t("history.noIncidents"),
-  );
+  expect(renderToStaticMarkup(<IncidentsView data={{ ...data, incidents: [] }} />)).toContain(t("history.noIncidents"));
 });
 
 it("preserves integer price precision beyond JS safe integer range", () => {
