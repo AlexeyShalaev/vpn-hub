@@ -1,6 +1,6 @@
 [project]
 name = "vpn-hub-backend"
-version = "0.14.1" # x-release-please-version
+version = "0.15.0" # x-release-please-version
 description = "VPN Hub — self-hosted VPN aggregator (backend)"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Alexey Shalaev", email = "shalaevad.alexey@gmail.com" }]
@@ -81,6 +81,7 @@ addopts = ["--strict-markers"]
 markers = [
   "unit: чистая логика без внешней инфраструктуры",
   "integration: сервисы поверх БД (in-memory SQLite через UoW)",
+  "sqlite_only: проверяет поведение SQLite; пропускается при VPNHUB_TEST_PG_URL",
 ]
 
 [tool.coverage.run]

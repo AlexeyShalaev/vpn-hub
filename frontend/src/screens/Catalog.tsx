@@ -4,6 +4,7 @@ import { Btn, Empty, Field, Icon, Modal, MultiSelect, ScreenHeader, Spinner } fr
 import { ApiError } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { countryLabel, flagEmoji } from "../lib/locations";
+import { type Quote, quoteTotals } from "../lib/planCosts";
 import {
   DEFAULT_PLAN_FILTER,
   type FinderPlan,
@@ -26,6 +27,7 @@ import {
 } from "../lib/providerCatalog";
 import {
   currencySymbol,
+  datedRates,
   dynamicPlanProviderId,
   fmtMoney,
   fmtPrice,
@@ -33,6 +35,7 @@ import {
   isDynamicPlanProviderId,
   planProviderDisplayName,
   planSpecs,
+  snapshotLabel,
 } from "../lib/providerPlans";
 import * as q from "../lib/queries";
 import type { PaymentMethod, Provider } from "../lib/types";
@@ -108,6 +111,7 @@ function PlansModal({
           <Empty title={t("catalog.plansEmptyTitle")} sub={t("catalog.plansEmptySub")} />
         ) : (
           <div className="stack" style={{ gap: 8 }}>
+            <div style={{ fontSize: 13 }}>{snapshotLabel(plans[0])}</div>
             {plans.map((p) => (
               <div
                 key={`${p.id}:${p.region}:${p.name}`}
@@ -117,6 +121,8 @@ function PlansModal({
                   alignItems: "center",
                   padding: "10px 12px",
                   borderRadius: 10,
+                  flexWrap: "wrap",
+                  overflowWrap: "anywhere",
                   background: "var(--surface-2)",
                   opacity: p.available === false ? 0.55 : 1,
                 }}
@@ -132,7 +138,7 @@ function PlansModal({
                     )}
                   </div>
                   <div className="muted-3" style={{ fontSize: 12 }}>
-                    {planSpecs(p)}
+                    {p.region} · {planSpecs(p)}
                   </div>
                 </div>
                 <div style={{ fontWeight: 700, fontSize: 13.5, whiteSpace: "nowrap" }}>{fmtPrice(p)}</div>
@@ -201,7 +207,7 @@ function PlanFinderModal({
 
   // курсы к RUB (кэш ЦБ РФ на бэкенде): держим свежими полдня — повторные фетчи ни к чему
   const fx = useQuery({ queryKey: ["fxRates"], queryFn: q.fxRates, staleTime: 6 * 60 * 60 * 1000, retry: 1 });
-  const rates = fx.data?.rates ?? {};
+  const rates = datedRates(fx.data);
 
   const [filter, setFilter] = useState<PlanFilter>(DEFAULT_PLAN_FILTER);
   const [limit, setLimit] = useState(FINDER_PAGE_SIZE);
@@ -239,8 +245,8 @@ function PlanFinderModal({
 
   // спиннер — только пока данных совсем нет; дальше показываем результаты по мере подгрузки провайдеров
   const loading = all.length === 0 && results.some((r) => r.isLoading);
-  const fxNoteKey = FX_SOURCE_NOTE_KEY[fx.data?.source ?? ""];
-  const fxNote = fxNoteKey ? t(fxNoteKey) : "";
+  const fxNoteKey = FX_SOURCE_NOTE_KEY[Object.keys(rates).length ? (fx.data?.source ?? "") : "fallback"];
+  const fxNote = fxNoteKey && !fx.isLoading ? t(fxNoteKey) : "";
   const rangeInput: CSSProperties = { width: "100%", minWidth: 0 };
   const groupLabel: CSSProperties = { fontSize: 12, marginBottom: 5 };
   const filterGrid: CSSProperties = {
@@ -377,6 +383,9 @@ function PlanFinderModal({
           <span className="muted-3" style={{ fontSize: 12 }}>
             {t("catalog.loadedProviders", { done: doneCount, total: providerIds.length })}
             {failed.length > 0 && ` · ${t("catalog.failedProviders", { names: failed.join(", ") })}`}
+            {fx.data &&
+              Object.keys(rates).length > 0 &&
+              ` ${t("catalog.fxDate", { time: new Date(fx.data.at * 1000).toLocaleString() })}`}
             {fxNote && ` · ${fxNote}`}
           </span>
           <span className="muted-3" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
@@ -413,10 +422,14 @@ function PlanFinderModal({
                     {p.name}
                   </div>
                   <div className="muted-3" style={{ fontSize: 12 }}>
-                    {planSpecs(p)}
+                    {p.region} · {planSpecs(p)}
                   </div>
+                  <div style={{ fontSize: 12 }}>{snapshotLabel(p)}</div>
                 </div>
-                <div className="rowflex" style={{ gap: 10, alignItems: "center", marginLeft: "auto" }}>
+                <div
+                  className="rowflex"
+                  style={{ gap: 10, flexWrap: "wrap", alignItems: "center", marginLeft: "auto" }}
+                >
                   <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>{fmtPrice(p)}</div>
                     {p.monthly != null && (p.currency !== filter.currency || p.period !== "month") && (
@@ -447,6 +460,91 @@ function PlanFinderModal({
             )}
           </div>
         )}
+      </div>
+    </Modal>
+  );
+}
+
+const reviewedSources = {
+  mvps: { url: "https://www.mvps.net/vps/netherlands", test: "https://www.mvps.net/speedtest/snl" },
+  netcup: { url: "https://www.netcup.com/en/server/vps" },
+  fornex: { url: "https://fornex.com/virtual-private-servers/", test: "https://fornex.com/help/look-glass-fornex/" },
+  bluevps: { url: "https://bluevps.com/vps-estonia", test: "https://lg.bluevps.com/" },
+  landvps: { url: "https://landvps.ru/" },
+  aeza: { url: "https://aeza.net/virtual-servers" },
+};
+
+function SourceNotes({ provider }: { provider: Provider }) {
+  const t = useT();
+  if (!Object.hasOwn(reviewedSources, provider.id)) return null;
+  const id = provider.id as keyof typeof reviewedSources;
+  const ref = reviewedSources[id];
+  // Не присваиваем отметку проверки пользовательской карточке с другим доменом.
+  try {
+    if (new URL(provider.url).origin !== new URL(ref.url).origin) return null;
+  } catch {
+    return null;
+  }
+  return (
+    <div style={{ fontSize: 13, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+      <div>{t(`catalog.${id}`)}</div>
+      <a target="_blank" rel="noopener noreferrer" href={ref.url}>
+        {t("catalog.reviewed", { date: "2026-12-21" })}
+      </a>
+      {"test" in ref && (
+        <>
+          {" "}
+          ·{" "}
+          <a target="_blank" rel="noopener noreferrer" href={ref.test}>
+            {t("catalog.lookingGlass")}
+          </a>
+        </>
+      )}
+    </div>
+  );
+}
+
+function QuoteForm({ n }: { n: number }) {
+  const t = useT();
+  const [quote, setQuote] = useState<Quote>({ first: "", renew: "", ipv4: "", setup: "" });
+  const totals = quoteTotals(quote);
+  return (
+    <fieldset className="stack" style={{ minWidth: 0, border: "1px solid var(--border-strong)", borderRadius: 10 }}>
+      <legend>{t("catalog.offer", { n })}</legend>
+      {(["first", "renew", "setup", "ipv4"] as const).map((field) => (
+        <label key={field}>
+          {t(`catalog.${field}`)}
+          <input
+            className="input"
+            type="text"
+            inputMode="decimal"
+            maxLength={15}
+            value={quote[field]}
+            onChange={(e) => setQuote({ ...quote, [field]: e.target.value })}
+          />
+        </label>
+      ))}
+      <output>
+        <span>
+          {t("catalog.firstTotal")} · <strong>{totals.first ?? t("catalog.unknownAmount")}</strong>
+        </span>
+        <br />
+        <span>
+          {t("catalog.nextTotal")} · <strong>{totals.renew ?? t("catalog.unknownAmount")}</strong>
+        </span>
+      </output>
+    </fieldset>
+  );
+}
+
+function CompareCosts({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  return (
+    <Modal title={t("catalog.compare")} wide onClose={onClose}>
+      <p>{t("catalog.hint")}</p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 230px),1fr))", gap: 12 }}>
+        <QuoteForm n={1} />
+        <QuoteForm n={2} />
       </div>
     </Modal>
   );
@@ -546,6 +644,7 @@ export function CatalogScreen() {
     filter.liveOnly;
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [plansFor, setPlansFor] = useState<{ pid: string; provider: Provider } | null>(null);
+  const [showCompare, setShowCompare] = useState(false);
   const [showFinder, setShowFinder] = useState(false);
   const set = (k: Exclude<keyof FormState, "payments">, v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
   const togglePayment = (m: PaymentMethod) =>
@@ -608,7 +707,10 @@ export function CatalogScreen() {
         sub={t("catalog.sub")}
         onBack={() => go("servers")}
         action={
-          <div className="rowflex" style={{ gap: 8 }}>
+          <div className="rowflex" style={{ gap: 8, flexWrap: "wrap" }}>
+            <Btn variant="ghost" onClick={() => setShowCompare(true)}>
+              {t("catalog.compare")}
+            </Btn>
             <Btn variant="ghost" onClick={() => setShowFinder(true)}>
               <Icon name="search" size={16} />
               {t("catalog.findTariff")}
@@ -751,6 +853,7 @@ export function CatalogScreen() {
                     {providerBlurb(p, lang)}
                   </p>
 
+                  <SourceNotes provider={p} />
                   {p.countries.length > 0 && (
                     <div
                       title={p.countries.map(countryLabel).join(", ")}
@@ -775,6 +878,7 @@ export function CatalogScreen() {
                   )}
 
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, minHeight: 24 }}>
+                    {!hasLivePlans(p) && <span style={chipStyle}>{t("catalog.manual")}</span>}
                     {hasLivePlans(p) && (
                       <span
                         style={{
@@ -839,6 +943,7 @@ export function CatalogScreen() {
         </>
       )}
 
+      {showCompare && <CompareCosts onClose={() => setShowCompare(false)} />}
       {showFinder && (
         <PlanFinderModal
           onPick={(providerName, plan) => {

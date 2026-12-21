@@ -13,6 +13,7 @@ from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.security import format_phone, gen_token, mask_phone, normalize_phone
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services.protection import require_changes, require_group
 from vpnhub.services.provisioning import ProvisioningService
 
 CANDIDATES_LIMIT = 50
@@ -75,6 +76,7 @@ class GroupService:
     async def update(self, owner_id: str, gid: str, name: str) -> dict:
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             if name:
                 g.name = name
             await tx.session.flush()
@@ -85,6 +87,7 @@ class GroupService:
         """Override лимита устройств для участников группы (None/≤0 — снять, наследовать глобал)."""
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             g.max_devices = max_devices if (max_devices is not None and max_devices > 0) else None
             await tx.session.flush()
             await tx.session.refresh(g)
@@ -94,6 +97,7 @@ class GroupService:
         """Персональный override лимита устройств участника (None/≤0 — снять, наследовать группу/глобал)."""
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             mb = next((x for x in g.members if x.id == mid), None)
             if mb is None:
                 raise NotFound(key="group.member_not_found")
@@ -106,6 +110,7 @@ class GroupService:
         """Override лимита трафика (байт per user/сервер за период) для участников группы (None/≤0 — снять)."""
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             g.max_bytes = max_bytes if (max_bytes is not None and max_bytes > 0) else None
             await tx.session.flush()
             await tx.session.refresh(g)
@@ -115,6 +120,7 @@ class GroupService:
         """Персональный override лимита трафика участника (None/≤0 — снять, наследовать группу/глобал)."""
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             mb = next((x for x in g.members if x.id == mid), None)
             if mb is None:
                 raise NotFound(key="group.member_not_found")
@@ -126,6 +132,7 @@ class GroupService:
     async def delete(self, owner_id: str, gid: str) -> None:
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             member_ids = [mb.user_id for mb in g.members if mb.user_id]
             await tx.session.delete(g)
         await self._prov().reconcile_users(member_ids)
@@ -133,6 +140,7 @@ class GroupService:
     async def regen_token(self, owner_id: str, gid: str) -> dict:
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             g.token = gen_token("grp")
             await tx.session.flush()
             await tx.session.refresh(g)
@@ -179,6 +187,7 @@ class GroupService:
         """Добавить в группу уже зарегистрированного пользователя (выбор из списка кандидатов)."""
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             user: m.User | None = await tx.users.get(user_id)
             if user and _already_in_group(g, user):
                 raise BadRequest(key="group.member_already_added")
@@ -207,6 +216,7 @@ class GroupService:
         np = normalize_phone(phone) if phone else None
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             # если телефон уже принадлежит зарегистрированному пользователю — сразу активный участник
             # с доступом; если пользователя ещё нет — «приглашён» (привяжется при регистрации/входе)
             user = await tx.users.by_phone(np) if np else None
@@ -248,6 +258,7 @@ class GroupService:
             g = await tx.groups.by_token(token)
             if not g:
                 raise NotFound(key="group.invite_invalid")
+            await require_group(tx, g)
             existing = next((mb for mb in g.members if mb.user_id == user_id), None)
             if existing:
                 existing.status = "active"
@@ -288,6 +299,7 @@ class GroupService:
     async def toggle_member_role(self, owner_id: str, gid: str, mid: str) -> dict:
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             mb = await tx.groups.member(mid)
             if not mb or mb.group_id != gid:
                 raise NotFound(key="group.member_not_found")
@@ -299,6 +311,7 @@ class GroupService:
     async def remove_member(self, owner_id: str, gid: str, mid: str) -> dict:
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
             mb = await tx.groups.member(mid)
             removed_uid = None
             if mb and mb.group_id == gid:
@@ -317,6 +330,11 @@ class GroupService:
     async def toggle_pool(self, owner_id: str, gid: str, pool_id: str) -> dict:
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
+            pool = await tx.pools.get(pool_id)
+            if not pool or pool.owner_user_id != owner_id:
+                raise NotFound(key="pool.not_found")
+            await require_changes(tx, await tx.pools.server_ids(pool_id), owner_id)
             await tx.groups.toggle_pool(gid, pool_id)
             await tx.session.flush()
             await tx.session.refresh(g)
@@ -328,6 +346,8 @@ class GroupService:
     async def toggle_server(self, owner_id: str, gid: str, server_id: str) -> dict:
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
+            await require_changes(tx, [server_id], owner_id)
             current = await tx.groups.server_access(gid)
             if server_id in current:
                 await tx.groups.set_server_vpns(gid, server_id, [])
@@ -345,6 +365,8 @@ class GroupService:
     async def toggle_server_vpn(self, owner_id: str, gid: str, server_id: str, vtype: str) -> dict:
         async with self.uow.transaction() as tx:
             g = await self._owned(tx, owner_id, gid)
+            await require_group(tx, g)
+            await require_changes(tx, [server_id], owner_id)
             current = await tx.groups.server_access(gid)
             vpns = set(current.get(server_id, []))
             if vtype in vpns:

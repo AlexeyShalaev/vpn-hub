@@ -1,6 +1,6 @@
 import { tg } from "./i18n";
 import { PLAN_SOURCES } from "./planSources";
-import type { CostByCurrency, Provider, ProviderPlan } from "./types";
+import type { CostByCurrency, FxRates, Provider, ProviderPlan } from "./types";
 
 // --- форматирование тарифов (общее для ServerForm-автозаполнения и каталога) ---
 export function pricePeriodLabel(period: string): string {
@@ -15,6 +15,33 @@ export function pricePeriodLabel(period: string): string {
 export function fmtTraffic(tb: number | null, known = true): string {
   if (tb != null) return tg("plan.trafficTb", { tb });
   return known ? tg("plan.trafficUnlimited") : tg("plan.trafficUnknown");
+}
+
+export function selectRegionalPlan(matches: ProviderPlan[], region: string): ProviderPlan | null {
+  const location = region.trim().toLowerCase();
+  if (!location) {
+    // Названия тарифов MVPS действуют и вне единственной поддерживаемой витрины NL.
+    if (matches.some((plan) => plan.id.startsWith("mvps-nl-"))) return null;
+    return matches.length === 1 ? matches[0] : null;
+  }
+  const exact = matches.filter(
+    (plan) => plan.region.trim().toLowerCase() === location || plan.country?.toLowerCase() === location,
+  );
+  return exact.length === 1 ? exact[0] : null;
+}
+
+export function datedRates(fx: FxRates | undefined): Record<string, number> {
+  if (!fx || !["cbr", "cbr-stale"].includes(fx.source) || !Number.isFinite(fx.at) || fx.at <= 0) return {};
+  return fx.rates;
+}
+
+export function snapshotLabel(plan: ProviderPlan): string {
+  if (!plan.fetchedAt) return "";
+  const time = new Date(plan.fetchedAt * 1000).toLocaleString();
+  const reason = plan.staleReason;
+  if (reason === "missing_plans") return tg("catalog.massDrop", { time });
+  if (reason || Date.now() > (plan.fetchedAt + 1800) * 1000) return tg("catalog.stale", { time });
+  return tg("catalog.snapshot", { time });
 }
 
 export function fmtPrice(p: ProviderPlan): string {
@@ -51,7 +78,7 @@ export function convertAmount(amount: number, from: string, to: string, rates: R
   if (from === to) return amount; // одинаковые валюты — курс не нужен
   const rFrom = rates[from];
   const rTo = rates[to];
-  if (!rFrom || !rTo || rFrom <= 0 || rTo <= 0) return null;
+  if (!Number.isFinite(rFrom) || !Number.isFinite(rTo) || rFrom <= 0 || rTo <= 0) return null;
   return (amount * rFrom) / rTo;
 }
 

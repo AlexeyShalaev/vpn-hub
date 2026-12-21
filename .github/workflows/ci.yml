@@ -103,7 +103,12 @@ jobs:
         working-directory: backend
         env:
           DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/vpnhub
-        run: uv run pytest tests/integration/test_migrations_gauntlet.py -v
+        run: uv run pytest tests/integration/test_migrations_gauntlet.py tests/integration/test_release_upgrade.py -v
+      - name: Service tests on Postgres (fresh schema per test)
+        working-directory: backend
+        env:
+          VPNHUB_TEST_PG_URL: postgresql+asyncpg://ci:ci@localhost:5432/vpnhub
+        run: uv run pytest tests/integration -q -rs
 
   # Sentinel — единственный required-статус в branch protection.
   all-checks-passed:

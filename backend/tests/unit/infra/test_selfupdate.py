@@ -185,7 +185,7 @@ async def test__apply_command__substitutes_version_and_reports_success() -> None
 
 
 async def test__apply_command__nonzero_exit_is_failure() -> None:
-    ok, out = await su._apply_command("echo boom; exit 3", "1.0.0")
+    ok, out = await su._apply_command("echo boom && exit 3", "1.0.0")
     assert ok is False
     assert "кодом 3" in out
     assert "boom" in out
@@ -205,7 +205,7 @@ async def test__apply_webhook__rejects_non_http_url() -> None:
 
 async def test__start__accepts_and_sets_running_status(monkeypatch: pytest.MonkeyPatch) -> None:
     # драйвер command с быстрой успешной командой; ждём завершения фоновой задачи
-    s = _settings(update_command="true")
+    s = _settings(update_command="echo updated")
     accepted = su.start(s, "0.5.0")
     assert accepted["accepted"] is True
     assert accepted["mode"] == "command"

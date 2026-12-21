@@ -112,6 +112,11 @@ class Server(BaseTable, DatetimeColumnsMixin):
     status: Mapped[str] = mapped_column(String(16), default="unknown")  # online|offline|unknown
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_check_at: Mapped[float | None] = mapped_column(nullable=True)  # epoch seconds
+    # Независимые снимки, чтобы параллельный sync не затирал результат зонда.
+    network_notes: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    probe_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    service_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    vpn_reports: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
     # Байт-бюджет (квота трафика тарифа) на биллинг-период, NULL = без квоты (безлимитный тариф).
     bandwidth_quota_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # День сброса биллинг-периода (1..31); NULL → считать с 1-го числа месяца.
@@ -120,11 +125,39 @@ class Server(BaseTable, DatetimeColumnsMixin):
     provider_metadata: Mapped[dict[str, Any]] = mapped_column(JSON().with_variant(JSONB, "postgresql"), default=dict)
     # Архив (epoch секунд): сервер выключен и больше не используется. История остаётся, но фоновые
     # циклы его пропускают, SSH к нему не ходим, участникам не виден. NULL = обычный сервер.
+    protection_mode: Mapped[str] = mapped_column(String(12), default="normal", server_default="normal")
+    protection_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     archived_at: Mapped[float | None] = mapped_column(nullable=True)
 
     vpns: Mapped[list[ServerVpn]] = relationship(back_populates="server", cascade="all, delete-orphan", lazy="selectin")
     protocols: Mapped[list[ServerProtocol]] = relationship(
         back_populates="server", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+
+class ServerObservation(BaseTable):
+    """Событие диагностики без содержимого трафика, адресов, имён устройств и журналов."""
+
+    __tablename__ = "server_observations"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"))
+    owner_user_id: Mapped[str] = mapped_column(String(32))
+    at: Mapped[float] = mapped_column(index=True)
+    stage: Mapped[str] = mapped_column(String(16))
+    source: Mapped[str] = mapped_column(String(32))
+    protocol: Mapped[str | None] = mapped_column(String(32))
+    transport: Mapped[str | None] = mapped_column(String(24))
+    result: Mapped[str] = mapped_column(String(24))
+    reason: Mapped[str] = mapped_column(String(48))
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    run_id: Mapped[str | None] = mapped_column(String(64))
+
+    client_report: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
+    )
+    __table_args__ = (
+        Index("server_observations_scope_idx", "server_id", "owner_user_id", "at"),
+        UniqueConstraint("server_id", "owner_user_id", "run_id", name="server_observations_run_uq"),
     )
 
 
