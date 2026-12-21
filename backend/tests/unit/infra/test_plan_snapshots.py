@@ -6,6 +6,7 @@ import asyncio
 import io
 import threading
 import time
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
@@ -13,6 +14,7 @@ import pytest
 
 from vpnhub.infra import provider_plans
 from vpnhub.infra.provider_plans import common, http
+from vpnhub.infra.provider_plans.cache import SavedSnapshot
 from vpnhub.infra.provider_plans.common import PartialCatalogError, SourceFormatError, make_plan
 from vpnhub.infra.provider_plans.providers import mvps
 
@@ -59,8 +61,9 @@ def test_mvps_changed_card_is_a_format_error(bad: str) -> None:
 
 
 async def test_mvps_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def get(url: str, timeout: int, *, redirects: bool) -> str:
+    async def get(url: str, timeout: int, *, redirects: bool, deadline: float | None = None) -> str:
         assert url == "https://www.mvps.net/vps/netherlands" and timeout <= 10 and not redirects
+        assert deadline == 12  # общий срок запроса — отсчёт после получения места в очереди
         return _CARD
 
     monkeypatch.setattr(mvps, "_fetch_url", get)
@@ -183,15 +186,19 @@ class _MemoryStore:
     """Хранилище снимков, которое переживает «перезапуск» (сброс кэша процесса)."""
 
     def __init__(self) -> None:
-        self.rows: dict[str, tuple[list[dict[str, Any]], int]] = {}
+        self.rows: dict[str, SavedSnapshot] = {}
         self.loads = 0
 
-    async def load(self, provider_id: str) -> tuple[list[dict[str, Any]], int] | None:
+    async def load(self, provider_id: str) -> SavedSnapshot | None:
         self.loads += 1
         return self.rows.get(provider_id)
 
     async def save(self, provider_id: str, plans: list[dict[str, Any]], fetched_at: int) -> None:
-        self.rows[provider_id] = ([dict(p) for p in plans], fetched_at)
+        self.rows[provider_id] = SavedSnapshot([dict(p) for p in plans], fetched_at)
+
+    async def save_pending(self, provider_id: str, digest: str, count: int) -> None:
+        if row := self.rows.get(provider_id):
+            self.rows[provider_id] = replace(row, pending_digest=digest, pending_count=count)
 
 
 async def test_snapshot_survives_restart_and_mass_disappearance_still_rejected() -> None:
@@ -204,7 +211,7 @@ async def test_snapshot_survives_restart_and_mass_disappearance_still_rejected()
     accepted = await provider_plans.cache._cached_provider_plans("mvps", full, with_status=True, store=store)
     assert [r["staleReason"] for r in accepted] == [None] * 4
     fetched_at = accepted[0]["fetchedAt"]
-    assert store.rows["mvps"][1] == fetched_at
+    assert store.rows["mvps"].fetched_at == fetched_at
 
     provider_plans.clear_provider_plan_cache()  # перезапуск процесса: память пуста, БД осталась
 
@@ -214,13 +221,13 @@ async def test_snapshot_survives_restart_and_mass_disappearance_still_rejected()
     rows = await provider_plans.cache._cached_provider_plans("mvps", shrunk, with_status=True, store=store)
     assert [r["id"] for r in rows] == ["p0", "p1", "p2", "p3"]
     assert {(r["staleReason"], r["fetchedAt"]) for r in rows} == {("missing_plans", fetched_at)}
-    assert store.rows["mvps"][0][0]["id"] == "p0" and len(store.rows["mvps"][0]) == 4  # не перезаписан
+    assert store.rows["mvps"].plans[0]["id"] == "p0" and len(store.rows["mvps"].plans) == 4  # не перезаписан
 
 
 async def test_snapshot_restored_once_per_process_and_used_on_source_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(provider_plans.cache, "_PROVIDER_PLANS_EMPTY_TTL_S", 0)
     store = _MemoryStore()
-    store.rows["firstbyte"] = ([{"id": "fb-1", "region": "RU", "price": 349}], 1_700_000_000)
+    store.rows["firstbyte"] = SavedSnapshot([{"id": "fb-1", "region": "RU", "price": 349}], 1_700_000_000)
 
     async def down() -> list[dict[str, Any]]:
         raise TimeoutError
@@ -234,13 +241,85 @@ async def test_snapshot_restored_once_per_process_and_used_on_source_error(monke
 
 async def test_unreadable_saved_snapshot_is_ignored() -> None:
     store = _MemoryStore()
-    store.rows["xorek"] = ([{"name": "no id"}], 1)
+    store.rows["xorek"] = SavedSnapshot([{"name": "no id"}], 1)
 
     async def ok() -> list[dict[str, Any]]:
         return [{"id": "x-1", "price": 1}]
 
     (row,) = await provider_plans.cache._cached_provider_plans("xorek", ok, with_status=True, store=store)
     assert (row["id"], row["staleReason"]) == ("x-1", None)
+
+
+def _ids(prefix: str) -> list[dict[str, Any]]:
+    return [{"id": f"{prefix}{i}", "region": "NL", "price": 1} for i in range(4)]
+
+
+async def _lookup(fetch: Any, store: _MemoryStore) -> list[dict[str, Any]]:
+    return await provider_plans.cache._cached_provider_plans("edis-global", fetch, with_status=True, store=store)
+
+
+@pytest.fixture
+def _no_ttl(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(provider_plans.cache, "_PROVIDER_PLANS_CACHE_TTL_S", 0)
+    monkeypatch.setattr(provider_plans.cache, "_PROVIDER_PLANS_EMPTY_TTL_S", 0)
+
+
+@pytest.mark.usefixtures("_no_ttl")
+async def test_replaced_plans_are_accepted_after_consistent_rejections_across_restarts() -> None:
+    """Провайдер переименовал все тарифы: новый набор не применяется сразу, но и не блокируется навсегда."""
+    store = _MemoryStore()
+    answer = _ids("p")
+
+    async def fetch() -> list[dict[str, Any]]:
+        return answer
+
+    await _lookup(fetch, store)
+    answer = _ids("q")
+    for attempt in range(provider_plans.cache._REPLACE_AFTER_REJECTIONS - 1):
+        provider_plans.clear_provider_plan_cache()  # каждый раз — перезапуск процесса
+        rows = await _lookup(fetch, store)
+        assert {(r["id"][0], r["staleReason"]) for r in rows} == {("p", "missing_plans")}, attempt
+        assert store.rows["edis-global"].pending_count == attempt + 1
+    provider_plans.clear_provider_plan_cache()
+
+    replaced = await _lookup(fetch, store)
+
+    assert [r["id"] for r in replaced] == ["q0", "q1", "q2", "q3"]
+    assert {r["staleReason"] for r in replaced} == {"plans_replaced"}  # владелец видит, что произошло
+    saved = store.rows["edis-global"]
+    assert [p["id"] for p in saved.plans] == ["q0", "q1", "q2", "q3"] and saved.pending_count == 0
+    assert {r["staleReason"] for r in await _lookup(fetch, store)} == {None}  # дальше — обычное обновление
+
+
+@pytest.mark.usefixtures("_no_ttl")
+async def test_changing_rejected_sets_do_not_add_up() -> None:
+    store = _MemoryStore()
+    answers = [_ids("p"), _ids("q"), _ids("r"), _ids("q"), _ids("r")]
+
+    async def fetch() -> list[dict[str, Any]]:
+        return answers.pop(0)
+
+    await _lookup(fetch, store)
+    for _ in range(4):
+        rows = await _lookup(fetch, store)
+        assert {(r["id"][0], r["staleReason"]) for r in rows} == {("p", "missing_plans")}
+    assert store.rows["edis-global"].pending_count == 1
+
+
+@pytest.mark.usefixtures("_no_ttl")
+async def test_replaced_plans_are_accepted_when_the_snapshot_is_too_old() -> None:
+    store = _MemoryStore()
+    old = int(time.time()) - provider_plans.cache._REPLACE_AFTER_S
+    store.rows["edis-global"] = SavedSnapshot(_ids("p"), old)
+
+    async def fetch() -> list[dict[str, Any]]:
+        return _ids("q")
+
+    rows = await _lookup(fetch, store)
+
+    assert [r["id"] for r in rows] == ["q0", "q1", "q2", "q3"]
+    assert {r["staleReason"] for r in rows} == {"plans_replaced"}
+    assert store.rows["edis-global"].fetched_at > old
 
 
 # --- исходящие запросы ---------------------------------------------------------------------------
@@ -287,3 +366,48 @@ async def test_oversized_response_is_an_error_not_a_truncated_page(monkeypatch: 
         await http._fetch_browser_url("https://big.example/", 1)
     monkeypatch.setattr(http.urllib.request, "urlopen", lambda req, timeout, context: _Resp(b"x" * 10))
     assert await http._fetch_browser_url("https://big.example/", 1) == "x" * 10
+
+
+async def _hold_slot(pool: http.Pool, release: threading.Event) -> None:
+    await http.run_net(release.wait, 5, pool=pool)
+
+
+@pytest.fixture
+def one_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(http, "MAX_CONCURRENT_REQUESTS", 1)
+    monkeypatch.setattr(http, "MAX_CONCURRENT_BULK", 1)
+    monkeypatch.setattr(http, "_LIMITS", type(http._LIMITS)())
+
+
+@pytest.mark.usefixtures("one_slot")
+async def test_request_deadline_starts_after_the_slot_is_acquired() -> None:
+    release = threading.Event()
+    holder = asyncio.create_task(_hold_slot("page", release))
+    await asyncio.sleep(0.05)
+    waiting = asyncio.create_task(http.run_net(lambda: "ok", deadline=0.2))
+    await asyncio.sleep(0.4)  # ждём в очереди дольше собственного срока запроса
+    assert not waiting.done()
+    release.set()
+    assert await waiting == "ok"
+    await holder
+
+
+@pytest.mark.usefixtures("one_slot")
+async def test_bulk_downloads_and_fx_rates_do_not_wait_for_catalog_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    release = threading.Event()
+    holder = asyncio.create_task(_hold_slot("page", release))
+    await asyncio.sleep(0.05)
+    monkeypatch.setattr(http.urllib.request, "urlopen", lambda req, timeout, context: _Resp(b"rates"))
+    try:
+        assert await asyncio.wait_for(http.run_net(lambda: "bulk", pool="bulk"), 2) == "bulk"
+        assert await asyncio.wait_for(http.fetch_direct("https://rates.example/", 1), 2) == "rates"
+        bulk_release = threading.Event()
+        bulk_holder = asyncio.create_task(_hold_slot("bulk", bulk_release))
+        await asyncio.sleep(0.05)
+        release.set()
+        await holder
+        assert await asyncio.wait_for(http.run_net(lambda: "page"), 2) == "page"  # выгрузка не держит страницы
+        bulk_release.set()
+        await bulk_holder
+    finally:
+        release.set()

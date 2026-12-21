@@ -17,6 +17,7 @@ import {
   planTerms,
   providerNameById,
   selectRegionalPlan,
+  snapshotLabel,
 } from "./providerPlans";
 import type { Provider, ProviderPlan } from "./types";
 
@@ -175,5 +176,16 @@ describe("published plan terms", () => {
       415_000_000n,
     );
     expect(monthlyMicrosIn({ ...basePlan, currency: "GBP" }, "RUB", rates)).toBeNull();
+  });
+});
+
+describe("snapshot labels", () => {
+  beforeAll(() => useStore.setState({ lang: "en" }));
+
+  it("tells the owner when a replaced plan list was accepted", () => {
+    const at = { ...basePlan, fetchedAt: 1_700_000_000 };
+    expect(snapshotLabel({ ...at, staleReason: "plans_replaced" })).toContain("previous plans disappeared");
+    expect(snapshotLabel({ ...at, staleReason: "missing_plans" })).toContain("At least half the plans disappeared");
+    expect(snapshotLabel({ ...at, staleReason: "partial" })).toContain("Some provider pages failed");
   });
 });

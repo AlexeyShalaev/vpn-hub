@@ -358,14 +358,23 @@ class AuditRepo(_Repo):
 class PlanSnapshotRepo(_Repo):
     model = m.ProviderPlanSnapshot
 
-    async def put(self, provider_id: str, fetched_at: int, plans: list[dict[str, Any]], keys: list[list[str]]) -> None:
+    async def put(self, provider_id: str, fetched_at: int, plans: list[dict[str, Any]]) -> None:
+        """Принятый снимок; отклонённый набор, ждавший подтверждения, при этом забывается."""
         row = await self.session.get(m.ProviderPlanSnapshot, provider_id)
         if row is None:
-            self.session.add(
-                m.ProviderPlanSnapshot(provider_id=provider_id, fetched_at=fetched_at, plans=plans, plan_keys=keys)
-            )
+            self.session.add(m.ProviderPlanSnapshot(provider_id=provider_id, fetched_at=fetched_at, plans=plans))
             return
-        row.fetched_at, row.plans, row.plan_keys = fetched_at, plans, keys
+        row.fetched_at, row.plans, row.pending_digest, row.pending_count = fetched_at, plans, None, None
+
+    async def set_pending(self, provider_id: str, digest: str, count: int) -> None:
+        row = await self.session.get(m.ProviderPlanSnapshot, provider_id)
+        if row is not None:
+            row.pending_digest, row.pending_count = digest, count
+
+    async def drop(self, provider_id: str) -> None:
+        await self.session.execute(
+            sa_delete(m.ProviderPlanSnapshot).where(m.ProviderPlanSnapshot.provider_id == provider_id)
+        )
 
 
 class SettingRepo(_Repo):

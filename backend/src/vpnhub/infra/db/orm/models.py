@@ -580,14 +580,17 @@ class ServerMetricHourly(BaseTable):
 class ProviderPlanSnapshot(BaseTable):
     """Последний принятый снимок тарифов источника из реестра: переживает перезапуск панели.
 
-    Одна строка на источник; `plan_keys` — пары (id, регион) для проверки массового исчезновения.
+    Одна строка на источник. `pending_digest`/`pending_count` — отклонённый как массовое исчезновение набор
+    (id, регион) и сколько загрузок подряд он приходил: после нескольких подряд он принимается. Это кэш,
+    в резервные копии не входит.
     """
 
     __tablename__ = "provider_plan_snapshots"
     provider_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     fetched_at: Mapped[int] = mapped_column(BigInteger)  # epoch секунд принятого ответа
     plans: Mapped[list[dict[str, Any]]] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
-    plan_keys: Mapped[list[list[str]]] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    pending_digest: Mapped[str | None] = mapped_column(String(64))
+    pending_count: Mapped[int | None] = mapped_column(Integer)
 
 
 class Setting(BaseTable):

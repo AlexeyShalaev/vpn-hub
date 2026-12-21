@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
 from decimal import Decimal
 from html import unescape
@@ -53,7 +52,6 @@ def parse_mvps_plans(html: str) -> list[dict[str, Any]]:
 
 
 async def fetch_mvps_plans() -> list[dict[str, Any]]:
-    """Загрузить только публичный прайс по фиксированному адресу."""
-    async with asyncio.timeout(12):
-        html = await _fetch_url(_URL, 8, redirects=False)
-        return await run_io(parse_mvps_plans, html)
+    """Загрузить только публичный прайс по фиксированному адресу (не дольше 12 с после получения места)."""
+    html = await _fetch_url(_URL, 8, redirects=False, deadline=12)
+    return await run_io(parse_mvps_plans, html)

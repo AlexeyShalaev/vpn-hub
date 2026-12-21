@@ -615,3 +615,20 @@ def test__sync__backfills_source_meta_and_keeps_local_overrides(local_settings: 
     assert items["netcup"]["noDataReason"]  # а отсутствующие ключи доливаются
     store.update("mvps", {"name": "MVPS"})
     assert store.list()[0]["sourceUrl"] == "https://www.mvps.net/vps/netherlands"  # правка в админке не стирает
+
+
+def test__sync__respects_source_fields_cleared_by_user(local_settings: Settings, providers_path: Path) -> None:
+    """Очищенные пользователем сведения об источнике не возвращаются следующим sync и не видны в API."""
+    store = ProviderStore(local_settings)
+    store.sync_default_providers()
+
+    cleared = store.update("mvps", {"testUrl": "", "capabilities": []})
+    store.sync_default_providers()
+    ProviderStore(local_settings).sync_default_providers()  # и после перезапуска
+
+    mvps = next(p for p in store.list() if p["id"] == "mvps")
+    assert "testUrl" not in cleared and "capabilities" not in cleared
+    assert "testUrl" not in mvps and "capabilities" not in mvps
+    assert mvps["sourceUrl"] == "https://www.mvps.net/vps/netherlands"  # остальное не тронуто
+    on_disk = next(p for p in yaml.safe_load(providers_path.read_text(encoding="utf-8")) if p["id"] == "mvps")
+    assert on_disk["testUrl"] == "" and on_disk["capabilities"] == []

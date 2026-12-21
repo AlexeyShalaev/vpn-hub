@@ -84,7 +84,7 @@ class _Source:
 
 
 def _install_mvps(mp: pytest.MonkeyPatch, src: _Source) -> None:
-    async def get(url: str, timeout: float, *, redirects: bool = True) -> str:
+    async def get(url: str, timeout: float, *, redirects: bool = True, deadline: float | None = None) -> str:
         return src.reply()
 
     mp.setattr(mvps, "_fetch_url", get)

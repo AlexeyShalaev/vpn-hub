@@ -84,7 +84,11 @@ def _https(value: object) -> str:
 
 
 def _source_meta(p: dict) -> dict:
-    """Заданные сведения об источнике; пустые и некорректные значения в запись не попадают."""
+    """Сведения об источнике, ключи которых есть в записи. Некорректное значение становится пустым.
+
+    Пустой ключ остаётся в файле: так sync видит, что пользователь очистил поле, и не доливает дефолт.
+    Наружу (API) пустые поля не отдаются — см. `_public`.
+    """
     checked = str(p.get("checkedAt") or "").strip()  # YAML читает голую дату как date — str() вернёт ISO
     wanted = set(_str_list(p.get("capabilities")))
     meta = {
@@ -95,7 +99,12 @@ def _source_meta(p: dict) -> dict:
         "noDataReason": str(p.get("noDataReason") or "").strip(),
         "noDataReasonEn": str(p.get("noDataReasonEn") or "").strip(),
     }
-    return {key: value for key, value in meta.items() if value}
+    return {key: value for key, value in meta.items() if key in p}
+
+
+def _public(item: dict) -> dict:
+    """Запись для API: незаданные и очищенные сведения об источнике не передаются."""
+    return {key: value for key, value in item.items() if value or key not in _SOURCE_FIELDS}
 
 
 # libyaml (C) разбирает каталог из сотен провайдеров в разы быстрее чистого Python; без него — fallback
@@ -221,7 +230,7 @@ class ProviderStore:
         _PARSE_CACHE.pop(self.path, None)  # mtime на некоторых ФС грубый — не доверяем ему сразу после записи
 
     def list(self) -> list[dict]:
-        return self._read()
+        return [_public(p) for p in self._read()]
 
     def create(self, data: dict) -> dict:
         if not (data.get("name") or "").strip():
@@ -233,7 +242,7 @@ class ProviderStore:
         item = self._norm({**data, "id": pid})
         items.append(item)
         self._write(items)
-        return item
+        return _public(item)
 
     def update(self, pid: str, data: dict) -> dict:
         items = self._read()
@@ -241,7 +250,7 @@ class ProviderStore:
             if p["id"] == pid:
                 items[i] = self._norm({**p, **data, "id": pid})
                 self._write(items)
-                return items[i]
+                return _public(items[i])
         raise NotFound(key="provider.not_found")
 
     def delete(self, pid: str) -> None:

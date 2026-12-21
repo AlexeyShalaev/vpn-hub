@@ -2,7 +2,11 @@
 
 Все исходящие запросы каталога проходят через общий предел параллелизма (`MAX_CONCURRENT_REQUESTS`):
 «Подобрать тариф» открывает сразу десятки провайдеров, у некоторых — десятки страниц, и без предела
-панель разом открыла бы сотню соединений. Ответ больше потолка размера не обрезается молча
+панель разом открыла бы сотню соединений. Долгие потоковые выгрузки (прайс BILLmanager, до минуты)
+идут под своим, меньшим пределом (`MAX_CONCURRENT_BULK`) и не занимают места обычных страниц. Курс ЦБ
+для финансов (`fetch_direct`) пределом каталога не ограничен: подбор тарифов не должен задерживать его.
+Общий срок запроса (`deadline`) отсчитывается с момента, когда запрос получил место, а не с постановки
+в очередь. Ответ больше потолка размера не обрезается молча
 (обрезанная страница разобралась бы как «меньше тарифов»), а считается ошибкой источника.
 """
 
@@ -17,9 +21,11 @@ import urllib.request
 import weakref
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Literal
 
 import certifi
+
+Pool = Literal["page", "bulk"]
 
 _USER_AGENT = "vpnhub-provider-plans/0.1 (+https://github.com/AlexeyShalaev/vpn-hub)"
 _BROWSER_USER_AGENT = (
@@ -28,6 +34,7 @@ _BROWSER_USER_AGENT = (
 )
 
 MAX_CONCURRENT_REQUESTS = 12  # одновременных запросов к сайтам провайдеров на весь процесс
+MAX_CONCURRENT_BULK = 3  # одновременных долгих выгрузок (BILLmanager) — отдельно от обычных страниц
 MAX_PAGE_BYTES = 2_500_000  # HTML-страница витрины
 MAX_JSON_BYTES = 20_000_000  # JSON публичного API (у облаков — тысячи тарифов × регионов)
 
@@ -36,8 +43,10 @@ MAX_JSON_BYTES = 20_000_000  # JSON публичного API (у облаков 
 # а «Подобрать тариф» разом тянет полсотни провайдеров (у некоторых — десятки страниц): в общем пуле они
 # выстроились бы в очередь и заодно заняли бы потоки остальной панели. Загрузки ждут сеть, а не CPU.
 _IO_POOL = ThreadPoolExecutor(max_workers=24, thread_name_prefix="provider-plans")
-# Семафор на event loop: asyncio-примитив привязан к своему циклу (в тестах цикл у каждого теста свой).
-_LIMITS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
+# Семафоры на event loop: asyncio-примитив привязан к своему циклу (в тестах цикл у каждого теста свой).
+_LIMITS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Semaphore]] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 class ResponseTooLargeError(OSError):
@@ -54,18 +63,23 @@ async def run_io[T](fn: Callable[..., T], *args: object) -> T:
     return await asyncio.get_running_loop().run_in_executor(_IO_POOL, fn, *args)
 
 
-def _limit() -> asyncio.Semaphore:
-    loop = asyncio.get_running_loop()
-    sem = _LIMITS.get(loop)
-    if sem is None:
-        sem = _LIMITS[loop] = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
-    return sem
+def _limit(pool: Pool) -> asyncio.Semaphore:
+    pools = _LIMITS.setdefault(asyncio.get_running_loop(), {})
+    if pool not in pools:
+        pools[pool] = asyncio.Semaphore(MAX_CONCURRENT_BULK if pool == "bulk" else MAX_CONCURRENT_REQUESTS)
+    return pools[pool]
 
 
-async def run_net[T](fn: Callable[..., T], *args: object) -> T:
-    """Как `run_io`, но для сетевого запроса: под общим пределом одновременных запросов процесса."""
-    async with _limit():
-        return await run_io(fn, *args)
+async def run_net[T](fn: Callable[..., T], *args: object, pool: Pool = "page", deadline: float | None = None) -> T:
+    """Как `run_io`, но для сетевого запроса: под пределом одновременных запросов своего пула.
+
+    `deadline` — общий срок самого запроса; ожидание места в очереди в него не входит.
+    """
+    async with _limit(pool):
+        if deadline is None:
+            return await run_io(fn, *args)
+        async with asyncio.timeout(deadline):
+            return await run_io(fn, *args)
 
 
 def read_capped(resp: Any, limit: int) -> bytes:
@@ -94,7 +108,7 @@ def _text(resp: Any, limit: int) -> str:
     return read_capped(resp, limit).decode(charset, "replace")
 
 
-async def _fetch_url(url: str, timeout: float, *, redirects: bool = True) -> str:
+def _url_getter(url: str, timeout: float, redirects: bool) -> Callable[[], str]:
     def _get() -> str:
         req = urllib.request.Request(  # noqa: S310 — URL берётся из provider-констант/whitelist
             url,
@@ -113,7 +127,16 @@ async def _fetch_url(url: str, timeout: float, *, redirects: bool = True) -> str
         ) as resp:
             return _text(resp, MAX_PAGE_BYTES)
 
-    return await run_net(_get)
+    return _get
+
+
+async def _fetch_url(url: str, timeout: float, *, redirects: bool = True, deadline: float | None = None) -> str:
+    return await run_net(_url_getter(url, timeout, redirects), deadline=deadline)
+
+
+async def fetch_direct(url: str, timeout: float) -> str:
+    """GET вне пределов каталога — для запросов панели, которые не должны ждать подбора тарифов (курс ЦБ)."""
+    return await run_io(_url_getter(url, timeout, True))
 
 
 async def _fetch_browser_url(url: str, timeout: float) -> str:

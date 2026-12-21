@@ -16,7 +16,8 @@ def upgrade() -> None:
         sa.Column("provider_id", sa.String(64), primary_key=True),
         sa.Column("fetched_at", sa.BigInteger(), nullable=False),
         sa.Column("plans", JSONB(), nullable=False),
-        sa.Column("plan_keys", JSONB(), nullable=False),
+        sa.Column("pending_digest", sa.String(64)),
+        sa.Column("pending_count", sa.Integer()),
     )
 
 

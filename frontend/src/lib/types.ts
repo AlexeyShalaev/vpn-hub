@@ -94,8 +94,9 @@ export interface Server {
 
 export interface ProviderPlan {
   fetchedAt?: number; // Unix seconds of last accepted response
-  // partial — часть страниц источника не загрузилась (без прежнего снимка показан неполный список)
-  staleReason?: "empty" | "source_error" | "missing_plans" | "partial" | null;
+  // partial — часть страниц источника не загрузилась (без прежнего снимка показан неполный список);
+  // plans_replaced — прежние тарифы исчезли, новый набор принят после повторных загрузок (или через 7 дней)
+  staleReason?: "empty" | "source_error" | "missing_plans" | "partial" | "plans_replaced" | null;
   priceDecimal?: string; // точная цена строкой («4.15»); price — совместимое число
   // необязательные условия: поля нет — источник их не публикует (неизвестно ≠ 0); суммы — точные строки в currency
   renewPrice?: string; // цена продления за период

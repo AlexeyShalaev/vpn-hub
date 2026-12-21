@@ -46,6 +46,7 @@ export function snapshotLabel(plan: ProviderPlan): string {
   const reason = plan.staleReason;
   if (reason === "missing_plans") return tg("catalog.massDrop", { time });
   if (reason === "partial") return tg("catalog.partial", { time });
+  if (reason === "plans_replaced") return tg("catalog.plansReplaced", { time });
   if (reason || Date.now() > (plan.fetchedAt + 1800) * 1000) return tg("catalog.stale", { time });
   return tg("catalog.snapshot", { time });
 }

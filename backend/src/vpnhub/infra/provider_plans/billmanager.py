@@ -338,7 +338,7 @@ async def fetch_billmanager_plans(
     Сетевая ошибка и битая выгрузка пробрасываются: кэш отметит `source_error` и оставит прежний снимок.
     """
     try:
-        return await run_net(_download_plans, provider_id, source, timeout)
+        return await run_net(_download_plans, provider_id, source, timeout, pool="bulk")
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider=provider_id, url=export_url(source), error=str(exc))
         raise
