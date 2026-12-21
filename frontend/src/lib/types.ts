@@ -419,6 +419,13 @@ export interface ServerAccess {
 }
 
 export interface VpnAdvancedProtocol {
+  awgCompatibility?: {
+    savedProfile: "unknown" | "unsupported" | "legacy" | "2.0";
+    exportFormat: string | null;
+    expectedBase: string;
+    observedBinary: string | null;
+    platform: string;
+  } | null;
   proto: string;
   label: string;
   container: string;

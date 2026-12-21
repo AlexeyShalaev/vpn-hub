@@ -1,7 +1,7 @@
 """Загрузка забандленных server_scripts Amnezia и подстановка переменных.
 
-Скрипты лежат как есть в `scripts/` (скопированы 1:1 из amnezia-client) — мы их НЕ
-переписываем, только рендерим $-плейсхолдеры (порт SshSession::replaceVars).
+Шаблоны в scripts/ основаны на amnezia-client. Базовые образы AWG закреплены по digest.
+При рендеринге подставляются $-плейсхолдеры (порт SshSession::replaceVars).
 """
 
 from __future__ import annotations
