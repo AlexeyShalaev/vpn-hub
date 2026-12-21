@@ -97,6 +97,8 @@ export const archiveServer = (id: string) => http.post<Server>(`/servers/${id}/a
 export const unarchiveServer = (id: string) => http.post<Server>(`/servers/${id}/unarchive`);
 export const changeProtection = (server: Server, mode: NonNullable<Server["protectionMode"]>) =>
   http.post<Server>(`/servers/${server.id}/protection`, { mode, revision: server.protectionRevision, confirmed: true });
+export const reportVpn = (id: string, report: import("./types").VpnReport) =>
+  http.post<{ ok: true }>(`/servers/${id}/vpn-report`, report);
 export const checkServer = (id: string) => http.post<Server>(`/servers/${id}/check`);
 // миграция на новый VPS: новые SSH-реквизиты + фоновая переустановка установленных протоколов;
 // выданные конфиги помечаются revoked (перевыдача — материал сервера генерится заново)
@@ -108,7 +110,7 @@ export const migrateServer = (
     `/servers/${id}/migrate`,
     b,
   );
-export const syncServer = (id: string) => http.post<Server>(`/servers/${id}/sync`);
+export const syncServer = (id: string) => http.post<Server & { syncSucceeded?: boolean }>(`/servers/${id}/sync`);
 // install: protos — выбранные протоколы вендора (id); пусто → все. Для start/stop/remove тело игнорируется.
 export const vpnOp = (id: string, type: string, op: string, protos?: string[]) =>
   http.post<Server>(`/servers/${id}/vpns/${type}/${op}`, protos?.length ? { protos } : undefined);

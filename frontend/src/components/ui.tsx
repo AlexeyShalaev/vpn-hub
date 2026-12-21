@@ -400,13 +400,23 @@ export function Avatar({ name }: { name: string }) {
   return <div className="avatar">{(name || "?").trim().charAt(0).toUpperCase()}</div>;
 }
 
-export function StatusBadge({ status }: { status: "online" | "offline" | "unknown" }) {
+export function StatusBadge({
+  status,
+  evidence,
+}: {
+  status: "online" | "offline" | "unknown";
+  evidence?: import("../lib/types").Observation[];
+}) {
   const t = useT();
   const map = {
     online: { c: "ok", t: t("status.online") },
     offline: { c: "danger", t: t("status.offline") },
     unknown: { c: "neutral", t: t("status.unchecked") },
   } as const;
+  const state = evidence?.find((item) => item.stage === "tcp")?.state;
+  if (state === "stale" || state === "disabled" || state === "unknown") {
+    return <span className="badge neutral">TCP · {t(`diag.${state}`)}</span>;
+  }
   const s = map[status];
   return (
     <span className={`badge ${s.c}`}>

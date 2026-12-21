@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from vpnhub.api.deps import require_user, service
 from vpnhub.infra.providers_store import ProviderStore
 from vpnhub.services.auth import Identity
+from vpnhub.services.evidence import VpnReport
 from vpnhub.services.finance import FinanceService
 from vpnhub.services.groups import GroupService
 from vpnhub.services.hostmetrics import HostMetricsService
@@ -162,6 +163,17 @@ async def check_server(
     sid: str, ident: Identity = Depends(require_user), svc: ServerService = Depends(service(ServerService))
 ) -> dict:
     return await svc.check(ident.id, sid)
+
+
+@router.post("/servers/{sid}/vpn-report")
+async def report_vpn(
+    sid: str,
+    body: VpnReport,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Record the owner's current client observation, without contacting the server."""
+    return await svc.report_vpn(ident.id, sid, body)
 
 
 @router.post("/servers/{sid}/sync")
