@@ -8,7 +8,9 @@ Hub had already deleted its config.
 
 from __future__ import annotations
 
+import asyncio
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -44,6 +46,7 @@ class Container:
     """
 
     def __init__(self, conf: str, live: set[str] | None = None) -> None:
+        self.creds = SimpleNamespace(host="203.0.113.10", port=22)
         self.files = {CONF: conf}
         self.live = set(re.findall(r"PublicKey = (\S+)", conf)) if live is None else live
         self.syncconf_ok = True
@@ -72,7 +75,9 @@ class Container:
         return self._res(True)
 
     async def read_container_text(self, container: str, path: str) -> str:
-        return self.files.get(path, "").strip()
+        text = self.files.get(path, "").strip()
+        await asyncio.sleep(0)  # a real read returns a snapshot after a network round trip
+        return text
 
     async def upload_to_container(self, container: str, text: str, path: str, append: bool = False) -> None:
         if path == CONF:
@@ -172,6 +177,17 @@ async def test_params_change_that_is_not_applied_restores_the_file() -> None:
     with pytest.raises(ProvisioningError):
         await _prov().set_params(box, generate(True))
     assert box.files[CONF].strip() == before.strip()
+
+
+async def test_configs_issued_at_once_keep_both_peers() -> None:
+    """Two configs issued at the same time on one server: the rewrite of one must not drop the other."""
+    box = Container(INTERFACE)
+    prov = _prov()
+    first, second = await asyncio.gather(
+        prov.add_client(box, "203.0.113.10", "55424", "A"), prov.add_client(box, "203.0.113.10", "55424", "B")
+    )
+    assert sorted(_file_peers(box)) == sorted([first.client_id, second.client_id])
+    assert box.live == {first.client_id, second.client_id} and first.client_ip != second.client_ip
 
 
 async def test_peer_ids_include_keys_live_but_missing_from_the_file() -> None:

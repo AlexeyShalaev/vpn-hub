@@ -6,10 +6,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import posixpath
 import re
 import shlex
+from weakref import WeakValueDictionary
 
 from vpnhub.infra.provisioning import awg_builds, errors, ipalloc, keys, script_runner, templates, vpn_uri
 from vpnhub.infra.provisioning import constants as c
@@ -24,6 +26,9 @@ _PEER_KEY_RE = re.compile(r"PublicKey\s*=\s*(\S+)")
 # a section header glued to the end of the previous line: "AllowedIPs = 10.8.1.3/32[Peer]"
 _GLUED_HEADER_RE = re.compile(r"(?<=\S)\[(Interface|Peer)\]")
 _MACHINE_RE = re.compile(r"[A-Za-z0-9_.-]{1,32}")
+# Hub runs one process. Changes to one server config are read-modify-write of the whole file: two
+# configs issued at once would otherwise drop each other's peer (or, appended, get the same IP).
+_CONF_LOCKS: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
 
 def _peer_keys(conf: str) -> set[str]:
@@ -209,6 +214,10 @@ class AwgProvisioner:
         A peer that reached the file but not the live interface would only start working after a
         container restart, so the config is not handed out: the section is removed again.
         """
+        async with self._conf_lock(ssh):
+            return await self._add_client(ssh, name)
+
+    async def _add_client(self, ssh: SshClient, name: str) -> ClientMaterial:
         priv, pub = keys.gen_wg_keypair()
         server_conf = await self._read_conf(ssh)
         client_ip = ipalloc.next_client_ip(server_conf, self.params.subnet_address)
@@ -243,6 +252,10 @@ class AwgProvisioner:
         """
         if not client_id:
             raise errors.make("internal", "empty client id")
+        async with self._conf_lock(ssh):
+            await self._revoke_client(ssh, client_id)
+
+    async def _revoke_client(self, ssh: SshClient, client_id: str) -> None:
         conf = await self._read_conf(ssh)
         if client_id in _peer_keys(conf):
             await self._write_conf(ssh, _without_peer(conf, client_id))
@@ -304,16 +317,21 @@ class AwgProvisioner:
 
         Пиры ([Peer]) сохраняются — простой ~секунды. После вызова self._params — новые.
         """
-        conf = await self._read_conf(ssh)
-        await self._write_conf(ssh, rewrite_interface_params(conf, new_params, self.spec.is_awg2))
-        try:
-            await self._syncconf(ssh)
-        except errors.ProvisioningError:
-            # the caller keeps the old params in the DB: the file must not carry params no client has
-            with contextlib.suppress(Exception):
-                await self._write_conf(ssh, conf)
-            raise
+        async with self._conf_lock(ssh):
+            conf = await self._read_conf(ssh)
+            await self._write_conf(ssh, rewrite_interface_params(conf, new_params, self.spec.is_awg2))
+            try:
+                await self._syncconf(ssh)
+            except (errors.ProvisioningError, SshError):
+                # the caller keeps the old params in the DB: the file must not carry params no client has
+                with contextlib.suppress(Exception):
+                    await self._write_conf(ssh, conf)
+                raise
         self._params = new_params
+
+    def _conf_lock(self, ssh: SshClient) -> asyncio.Lock:
+        key = f"{ssh.creds.host}:{ssh.creds.port}/{self.spec.container}"
+        return _CONF_LOCKS.setdefault(key, asyncio.Lock())
 
     async def _read_conf(self, ssh: SshClient) -> str:
         """The server config, normalized (see _normalized). An empty read is a failed `docker exec`,
