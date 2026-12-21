@@ -73,7 +73,7 @@ make front-lint     # tsc --noEmit (frontend)
 
 ## Стек
 
-Python 3.14 · FastAPI (Onion: `api`/`core`/`services`/`infra`) · Dishka · SQLAlchemy 2.0 async +
+Python 3.15 · FastAPI (Onion: `api`/`core`/`services`/`infra`) · Dishka · SQLAlchemy 2.0 async +
 Alembic · `sqlalchemy-foundation-kit` · React 19 + Vite + TS (отдаётся тем же FastAPI). Реальный
 provisioning по SSH (Amnezia/AmneziaWG, OpenVPN, Outline, Xray).
 
