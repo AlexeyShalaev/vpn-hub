@@ -31,14 +31,14 @@ jobs:
         run: uv run mypy src
 
   test-unit:
-    name: Backend unit tests (Python 3.14)
+    name: Backend unit tests (Python 3.15)
     needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - name: Sync
         working-directory: backend
         run: uv sync --frozen --group dev
