@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Btn, Icon, Modal, ScreenHeader, Spinner, Switch } from "../components/ui";
 import { useT } from "../lib/i18n";
+import { accessPreview } from "../lib/protection";
 import * as q from "../lib/queries";
 import { isArchived } from "../lib/serverArchive";
 import type { Server, VpnType } from "../lib/types";
@@ -57,20 +58,58 @@ export function AccessScreen() {
 
   const invalidateGroups = () => qc.invalidateQueries({ queryKey: ["groups"] });
 
+  const preview = (ids: string[], group = false) => {
+    const { rows, missing, blocked } = accessPreview(
+      ids,
+      servers ?? [],
+      pools ?? [],
+      group ? accGroup?.access : undefined,
+    );
+    if (missing) {
+      toast(t("protection.reload"));
+      return false;
+    }
+    const summary = rows
+      .map((s) =>
+        [
+          s.name,
+          t(
+            s.protectionMode === "isolated"
+              ? "protection.isolated"
+              : s.protectionMode === "locked"
+                ? "protection.locked"
+                : "protection.normal",
+          ),
+        ].join(" · "),
+      )
+      .join("\n");
+    if (blocked) {
+      window.alert([t("protection.blocked"), summary].join("\n\n"));
+      return false;
+    }
+    return !rows.length || window.confirm([t("protection.review"), summary].join("\n\n"));
+  };
+
+  const reportError = (error: Error) => toast(error.message);
+
   const togglePool = useMutation({
     mutationFn: (poolId: string) => q.toggleGroupPool(accGid!, poolId),
     onSuccess: invalidateGroups,
+    onError: reportError,
   });
   const toggleServer = useMutation({
     mutationFn: (serverId: string) => q.toggleGroupServer(accGid!, serverId),
     onSuccess: invalidateGroups,
+    onError: reportError,
   });
   const toggleServerVpn = useMutation({
     mutationFn: (v: { serverId: string; type: VpnType }) => q.toggleGroupServerVpn(accGid!, v.serverId, v.type),
     onSuccess: invalidateGroups,
+    onError: reportError,
   });
 
   const savePool = useMutation({
+    onError: reportError,
     mutationFn: (f: PoolFormState) =>
       f.id
         ? q.updatePool(f.id, { name: f.name, serverIds: f.serverIds })
@@ -83,6 +122,7 @@ export function AccessScreen() {
     },
   });
   const deletePool = useMutation({
+    onError: reportError,
     mutationFn: (id: string) => q.deletePool(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pools"] });
@@ -260,7 +300,10 @@ export function AccessScreen() {
                       <Btn sm onClick={() => openPoolForm(pl.id)}>
                         {t("access.composition")}
                       </Btn>
-                      <Switch on={on} onClick={() => accGid && togglePool.mutate(pl.id)} />
+                      <Switch
+                        on={on}
+                        onClick={() => accGid && preview(pl.serverIds, true) && togglePool.mutate(pl.id)}
+                      />
                     </div>
                   );
                 })
@@ -377,7 +420,7 @@ export function AccessScreen() {
                           onClick={() =>
                             byPool
                               ? toast(t("access.accessViaPoolToast", { name: byPoolNames![0] }))
-                              : accGid && toggleServer.mutate(s.id)
+                              : accGid && preview([s.id], true) && toggleServer.mutate(s.id)
                           }
                         />
                       </div>
@@ -401,7 +444,9 @@ export function AccessScreen() {
                                 onClick={() =>
                                   byPool
                                     ? toast(t("access.managedByPoolToast", { name: byPoolNames![0] }))
-                                    : accGid && toggleServerVpn.mutate({ serverId: s.id, type: v.type })
+                                    : accGid &&
+                                      preview([s.id], true) &&
+                                      toggleServerVpn.mutate({ serverId: s.id, type: v.type })
                                 }
                                 style={{
                                   display: "inline-flex",
@@ -462,6 +507,8 @@ export function AccessScreen() {
                     toast(t("access.enterName"));
                     return;
                   }
+                  if (!preview([...poolForm.serverIds, ...(pools?.find((p) => p.id === poolForm.id)?.serverIds ?? [])]))
+                    return;
                   savePool.mutate({
                     id: poolForm.id,
                     name: poolForm.name.trim(),
@@ -551,7 +598,13 @@ export function AccessScreen() {
           footer={
             <>
               <Btn onClick={() => setDelPool(null)}>{t("common.cancel")}</Btn>
-              <Btn variant="danger" disabled={deletePool.isPending} onClick={() => deletePool.mutate(delPool.id)}>
+              <Btn
+                variant="danger"
+                disabled={deletePool.isPending}
+                onClick={() =>
+                  preview(pools?.find((p) => p.id === delPool.id)?.serverIds ?? []) && deletePool.mutate(delPool.id)
+                }
+              >
                 {t("common.delete")}
               </Btn>
             </>

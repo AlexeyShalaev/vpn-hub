@@ -173,6 +173,43 @@ a {
   background: var(--accent-soft);
   color: var(--text);
 }
+.role-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.role-switch button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font: 600 13px / 1.1 var(--font);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.role-switch button.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  cursor: default;
+}
+.role-switch button:focus-visible,
+.nav-btn:focus-visible,
+.bottom-nav button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .nav-divider {
   height: 1px;
   background: var(--border);

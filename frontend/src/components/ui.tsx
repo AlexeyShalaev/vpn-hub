@@ -193,6 +193,7 @@ const PATHS: Record<string, ReactNode> = {
   ),
   external: <path d="M7 17L17 7M9 7h8v8" />,
   refresh: <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 4v4h-4" />,
+  swap: <path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" />,
   play: <path d="M7 5l12 7-12 7z" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
   download: <path d="M12 4v11m-5-5l5 5 5-5M5 20h14" />,
@@ -399,13 +400,23 @@ export function Avatar({ name }: { name: string }) {
   return <div className="avatar">{(name || "?").trim().charAt(0).toUpperCase()}</div>;
 }
 
-export function StatusBadge({ status }: { status: "online" | "offline" | "unknown" }) {
+export function StatusBadge({
+  status,
+  evidence,
+}: {
+  status: "online" | "offline" | "unknown";
+  evidence?: import("../lib/types").Observation[];
+}) {
   const t = useT();
   const map = {
     online: { c: "ok", t: t("status.online") },
     offline: { c: "danger", t: t("status.offline") },
     unknown: { c: "neutral", t: t("status.unchecked") },
   } as const;
+  const state = evidence?.find((item) => item.stage === "tcp")?.state;
+  if (state === "stale" || state === "disabled" || state === "unknown") {
+    return <span className="badge neutral">TCP · {t(`diag.${state}`)}</span>;
+  }
   const s = map[status];
   return (
     <span className={`badge ${s.c}`}>
