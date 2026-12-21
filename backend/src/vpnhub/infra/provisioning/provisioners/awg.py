@@ -21,11 +21,24 @@ from vpnhub.infra.provisioning.provisioners.base import ClientMaterial, ConfigAr
 from vpnhub.infra.provisioning.ssh import SshClient, SshError, SshResult
 
 _PEER_KEY_RE = re.compile(r"PublicKey\s*=\s*(\S+)")
+# a section header glued to the end of the previous line: "AllowedIPs = 10.8.1.3/32[Peer]"
+_GLUED_HEADER_RE = re.compile(r"(?<=\S)\[(Interface|Peer)\]")
 _MACHINE_RE = re.compile(r"[A-Za-z0-9_.-]{1,32}")
 
 
 def _peer_keys(conf: str) -> set[str]:
     return {m.group(1) for m in _PEER_KEY_RE.finditer(conf)}
+
+
+def _normalized(conf: str) -> str:
+    """Every section header on its own line, one newline at the end.
+
+    The config is read stripped (SshClient.read_container_text), and older Hub versions wrote it
+    back like that: the next appended [Peer] was glued to the last line
+    (`AllowedIPs = 10.8.1.3/32[Peer]`). `syncconf` rejects such a file, so from then on no change
+    reached the live interface. Rewriting the file from this form repairs it.
+    """
+    return _GLUED_HEADER_RE.sub(r"\n\n[\1]", conf).rstrip("\n") + "\n"
 
 
 def _without_peer(conf: str, client_id: str) -> str:
@@ -145,6 +158,13 @@ class AwgProvisioner:
             raise script_runner.rebuild_error(e, intact=True) from e
         if "[Interface]" not in conf:
             raise fail(errors.make("awg_backup_failed", "server config is not readable"), intact=True)
+        if _GLUED_HEADER_RE.search(conf):
+            # the new container brings the interface up from this file; a glued one would not come up.
+            # Only the file changes: the running interface is not touched.
+            try:
+                await self._write_conf(ssh, conf)
+            except Exception as e:
+                raise script_runner.rebuild_error(e, intact=True) from e
         old_image = await script_runner.build_replacement(ssh, self.spec, variables, backup)
         await script_runner.backup_state(ssh, container, state_dir, backup)
         try:
@@ -193,16 +213,15 @@ class AwgProvisioner:
         server_conf = await self._read_conf(ssh)
         client_ip = ipalloc.next_client_ip(server_conf, self.params.subnet_address)
 
-        peer = f"[Peer]\nPublicKey = {pub}\nPresharedKey = {self.material.psk}\nAllowedIPs = {client_ip}/32\n\n"
-        await ssh.upload_to_container(self.spec.container, peer, self.spec.server_config_path, append=True)
+        peer = f"[Peer]\nPublicKey = {pub}\nPresharedKey = {self.material.psk}\nAllowedIPs = {client_ip}/32\n"
+        # the whole file is written (not appended): a glued file is repaired and the new section
+        # always starts on its own line
+        await self._write_conf(ssh, f"{server_conf}\n{peer}")
         try:
             await self._apply_new_peer(ssh, pub)
         except Exception:
             with contextlib.suppress(Exception):  # best effort: do not leave a peer nobody owns
-                conf = await self._read_conf(ssh)
-                await ssh.upload_to_container(
-                    self.spec.container, _without_peer(conf, pub), self.spec.server_config_path, append=False
-                )
+                await self._write_conf(ssh, _without_peer(await self._read_conf(ssh), pub))
                 await self._syncconf(ssh)
             raise
         await base.append_client_row(ssh, self.spec, pub, name)
@@ -226,8 +245,7 @@ class AwgProvisioner:
             raise errors.make("internal", "empty client id")
         conf = await self._read_conf(ssh)
         if client_id in _peer_keys(conf):
-            new_conf = _without_peer(conf, client_id)
-            await ssh.upload_to_container(self.spec.container, new_conf, self.spec.server_config_path, append=False)
+            await self._write_conf(ssh, _without_peer(conf, client_id))
             if client_id in _peer_keys(await self._read_conf(ssh)):
                 raise errors.make("awg_apply_failed", f"{self.spec.server_config_path} was not updated")
         sync_error: errors.ProvisioningError | None = None
@@ -287,18 +305,29 @@ class AwgProvisioner:
         Пиры ([Peer]) сохраняются — простой ~секунды. После вызова self._params — новые.
         """
         conf = await self._read_conf(ssh)
-        new_conf = rewrite_interface_params(conf, new_params, self.spec.is_awg2)
-        await ssh.upload_to_container(self.spec.container, new_conf, self.spec.server_config_path, append=False)
-        await self._syncconf(ssh)
+        await self._write_conf(ssh, rewrite_interface_params(conf, new_params, self.spec.is_awg2))
+        try:
+            await self._syncconf(ssh)
+        except errors.ProvisioningError:
+            # the caller keeps the old params in the DB: the file must not carry params no client has
+            with contextlib.suppress(Exception):
+                await self._write_conf(ssh, conf)
+            raise
         self._params = new_params
 
     async def _read_conf(self, ssh: SshClient) -> str:
-        """The live server config. An empty read is a failed `docker exec`, never an empty config:
-        writing a config built from it back would drop the interface key and every peer."""
+        """The server config, normalized (see _normalized). An empty read is a failed `docker exec`,
+        never an empty config: writing a config built from it back would drop the interface key and
+        every peer."""
         conf = await ssh.read_container_text(self.spec.container, self.spec.server_config_path)
         if "[Interface]" not in conf:
             raise errors.make("internal", f"{self.spec.id}: не удалось прочитать server config")
-        return conf
+        return _normalized(conf)
+
+    async def _write_conf(self, ssh: SshClient, conf: str) -> None:
+        await ssh.upload_to_container(
+            self.spec.container, _normalized(conf), self.spec.server_config_path, append=False
+        )
 
     async def _syncconf(self, ssh: SshClient) -> None:
         """Apply the config file to the live interface; a non-zero exit is an error, not a success."""
@@ -335,7 +364,12 @@ class AwgProvisioner:
         always has an [Interface] section, and `{bin} show` must succeed. Either failure raises,
         so sync sets readable=False and neither revokes nor settles the debt blindly.
         """
-        return _peer_keys(await self._read_conf(ssh)) | await self.runtime_peer_ids(ssh)
+        in_file, live = await self.peer_sets(ssh)
+        return in_file | live
+
+    async def peer_sets(self, ssh: SshClient) -> tuple[set[str], set[str]]:
+        """(keys in the config file, keys on the live interface). See list_peer_ids for failures."""
+        return _peer_keys(await self._read_conf(ssh)), await self.runtime_peer_ids(ssh)
 
     async def adopt(self, ssh: SshClient) -> tuple[ServerMaterial, AwgParams]:
         """Считать материал и параметры уже установленного (в т.ч. внешним клиентом) контейнера."""

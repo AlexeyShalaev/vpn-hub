@@ -453,6 +453,14 @@ export function VpnAdvancedModal({
                               >
                                 <span style={{ fontSize: 13, fontWeight: 600, minWidth: 0, wordBreak: "break-word" }}>
                                   {c.name || t("vpnAdv.unnamed")}
+                                  {c.liveOnly && (
+                                    <span
+                                      className="muted-3"
+                                      style={{ display: "block", fontSize: 11.5, fontWeight: 400 }}
+                                    >
+                                      {t("vpnAdv.liveOnly")}
+                                    </span>
+                                  )}
                                 </span>
                                 <span
                                   className="mono muted-3"

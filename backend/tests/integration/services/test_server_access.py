@@ -621,7 +621,7 @@ async def _awg_server(session_maker, settings, *, protection: str = "normal"):
     return owner, srv
 
 
-def _fake_awg(monkeypatch, peers: set[str]) -> list[str]:
+def _fake_awg(monkeypatch, peers: set[str], in_file: set[str] | None = None) -> list[str]:
     from contextlib import nullcontext
 
     from vpnhub.services import server_access
@@ -631,11 +631,15 @@ def _fake_awg(monkeypatch, peers: set[str]) -> list[str]:
     async def list_peer_ids(self, ssh):
         return set(peers)
 
+    async def peer_sets(self, ssh):
+        return (set(peers) if in_file is None else set(in_file)), set(peers)
+
     async def revoke_client(self, ssh, client_id):
         revoked.append(client_id)
 
     monkeypatch.setattr(server_access, "SshClient", lambda creds: nullcontext())
     monkeypatch.setattr(server_access.AwgProvisioner, "list_peer_ids", list_peer_ids)
+    monkeypatch.setattr(server_access.AwgProvisioner, "peer_sets", peer_sets)
     monkeypatch.setattr(server_access.AwgProvisioner, "revoke_client", revoke_client)
     return revoked
 
@@ -647,7 +651,7 @@ async def test_external_awg_list_includes_live_keys_without_a_clients_table_row(
     from vpnhub.services import server_access
 
     owner, srv = await _awg_server(session_maker, settings)
-    _fake_awg(monkeypatch, {"NAMED", "LEFT", "OURS"})
+    _fake_awg(monkeypatch, {"NAMED", "LEFT", "OURS"}, in_file={"NAMED", "OURS"})
 
     async def table(ssh, spec):
         return [
@@ -662,8 +666,8 @@ async def test_external_awg_list_includes_live_keys_without_a_clients_table_row(
             "proto": "awg",
             "label": "AmneziaWG",
             "clients": [
-                {"id": "NAMED", "name": "Аня", "revocable": True},
-                {"id": "LEFT", "name": "", "revocable": True},
+                {"id": "NAMED", "name": "Аня", "revocable": True, "liveOnly": False},
+                {"id": "LEFT", "name": "", "revocable": True, "liveOnly": True},
             ],
         }
     ]
@@ -696,6 +700,29 @@ async def test_revoke_external_awg_key(svc, session_maker, settings, monkeypatch
     with pytest.raises(NotFound):
         await svc.revoke_external("stranger", srv.id, "amnezia", "awg", "LEFT")
     assert revoked == ["LEFT"]
+
+
+async def test_revoke_external_refuses_a_key_issued_meanwhile(svc, session_maker, settings, monkeypatch) -> None:
+    """A config being issued puts its key on the server before the Hub saves it: not an external key."""
+    from tests.factories.orm import make_device_config
+    from vpnhub.services import server_access
+
+    owner, srv = await _awg_server(session_maker, settings)
+    revoked = _fake_awg(monkeypatch, {"RACE"})
+
+    async def issued_meanwhile(self, ssh):
+        async with seed(session_maker) as s:
+            device = await make_device(s, user_id=owner.id)
+            await make_device_config(
+                s, device_id=device.id, server_id=srv.id, vpn_type="amnezia", proto="AmneziaWG", client_id="RACE"
+            )
+        return {"RACE"}
+
+    monkeypatch.setattr(server_access.AwgProvisioner, "list_peer_ids", issued_meanwhile)
+    with pytest.raises(BadRequest) as error:
+        await svc.revoke_external(owner.id, srv.id, "amnezia", "awg", "RACE")
+    assert error.value.key == "serverAccess.external_is_ours"
+    assert revoked == []
 
 
 async def test_revoke_external_respects_protection(svc, session_maker, settings, monkeypatch) -> None:

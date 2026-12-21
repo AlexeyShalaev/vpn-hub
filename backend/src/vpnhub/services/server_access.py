@@ -315,15 +315,16 @@ class ServerAccessService:
                     for row in table:
                         if cid := row.get("clientId"):
                             names[cid] = (row.get("userData") or {}).get("clientName") or ""
-                    ids, revocable = list(names), False
+                    ids, revocable, live_only = list(names), False, set()
                     if spec.kind == "wireguard":
                         with contextlib.suppress(SshError, ProvisioningError):  # unreadable: table only
-                            peers = await AwgProvisioner(spec).list_peer_ids(ssh)
+                            in_file, live = await AwgProvisioner(spec).peer_sets(ssh)
+                            peers = in_file | live
                             # a clientsTable row without a peer cannot connect; a peer without a row can
                             ids = [cid for cid in ids if cid in peers] + sorted(peers - set(names))
-                            revocable = True
+                            revocable, live_only = True, live - in_file
                     ext = [
-                        {"id": cid, "name": names.get(cid, ""), "revocable": revocable}
+                        {"id": cid, "name": names.get(cid, ""), "revocable": revocable, "liveOnly": cid in live_only}
                         for cid in ids
                         if cid not in our_ids
                     ]
@@ -405,10 +406,7 @@ class ServerAccessService:
             sp = next((p for p in s.protocols if p.proto == proto_id and p.vendor == vtype), None)
             if sp is None or not sp.installed or not sp.material_encrypted:
                 raise BadRequest(key="serverAccess.external_revoke_not_supported")
-            ours = await tx.session.scalar(
-                select(m.DeviceConfig.id).where(m.DeviceConfig.server_id == sid, m.DeviceConfig.client_id == client_id)
-            )
-            if ours is not None:
+            if await self._config_id(tx, sid, client_id) is not None:
                 raise BadRequest(key="serverAccess.external_is_ours")
             await ProvisioningService.require_not_busy(tx, sid, [spec.label])
             if s.status != "online":
@@ -420,6 +418,10 @@ class ServerAccessService:
             async with SshClient(creds) as ssh:
                 if client_id not in await provisioner.list_peer_ids(ssh):
                     raise NotFound(key="serverAccess.external_not_found")
+                # a config being issued right now puts its key on the server before the Hub saves it
+                async with self.uow.query() as tx:
+                    if await self._config_id(tx, sid, client_id) is not None:
+                        raise BadRequest(key="serverAccess.external_is_ours")
                 await provisioner.revoke_client(ssh, client_id)
         except (SshError, ProvisioningError) as e:
             raise BadRequest(key="serverAccess.revoke_unconfirmed") from e
@@ -439,6 +441,12 @@ class ServerAccessService:
                 ),
             )
         return {"ok": True}
+
+    @staticmethod
+    async def _config_id(tx: UowTransaction, sid: str, client_id: str) -> str | None:
+        return await tx.session.scalar(
+            select(m.DeviceConfig.id).where(m.DeviceConfig.server_id == sid, m.DeviceConfig.client_id == client_id)
+        )
 
     async def set_paused(self, owner_id: str, sid: str, config_id: str, *, pause: bool) -> dict:
         """Ручная пауза/старт доступа по конфигу (владелец). Использует тот же suspend/resume-механизм,

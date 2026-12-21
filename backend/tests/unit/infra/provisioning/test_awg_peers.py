@@ -33,8 +33,15 @@ def _file_peers(box: Container) -> list[str]:
     return re.findall(r"PublicKey = (\S+)", box.files[CONF])
 
 
+_GLUED = re.compile(r"\S\[(Peer|Interface)\]")
+
+
 class Container:
-    """Config file + live interface. Failure switches model a broken `syncconf` / `set peer remove`."""
+    """Config file + live interface. Failure switches model a broken `syncconf` / `set peer remove`.
+
+    Like the real SshClient, reads are stripped; like the real `syncconf`, a section header glued
+    to the previous line is rejected.
+    """
 
     def __init__(self, conf: str, live: set[str] | None = None) -> None:
         self.files = {CONF: conf}
@@ -50,9 +57,10 @@ class Container:
 
     async def run(self, cmd: str, *, stdin: str | None = None) -> SshResult:
         if "syncconf" in cmd:
-            if self.syncconf_ok:
+            ok = self.syncconf_ok and not _GLUED.search(self.files[CONF])
+            if ok:
                 self.live = set(re.findall(r"PublicKey = (\S+)", self.files[CONF]))
-            return self._res(self.syncconf_ok, stderr="Line unrecognized")
+            return self._res(ok, stderr="Line unrecognized")
         if " show " in cmd and cmd.endswith(" peers"):
             return self._res(self.show_ok, stdout="\n".join(sorted(self.live)))
         if " set " in cmd and cmd.endswith(" remove"):
@@ -64,7 +72,7 @@ class Container:
         return self._res(True)
 
     async def read_container_text(self, container: str, path: str) -> str:
-        return self.files.get(path, "")
+        return self.files.get(path, "").strip()
 
     async def upload_to_container(self, container: str, text: str, path: str, append: bool = False) -> None:
         if path == CONF:
@@ -131,6 +139,39 @@ async def test_add_client_is_live_and_in_the_file() -> None:
     box = Container(INTERFACE)
     client = await _prov().add_client(box, "203.0.113.10", "55424", "Alex · Laptop")
     assert client.client_id in box.live and _file_peers(box) == [client.client_id]
+
+
+async def test_add_after_revoke_keeps_every_section_on_its_own_line() -> None:
+    """The read is stripped, so a rewrite used to end without a newline and the next appended
+    [Peer] was glued to the last line; syncconf then rejected the file for good."""
+    box = Container(INTERFACE + _peer("A", "10.8.1.2") + _peer("B", "10.8.1.3"))
+    prov = _prov()
+    await prov.revoke_client(box, "A")
+    client = await prov.add_client(box, "203.0.113.10", "55424", "Alex · Laptop")
+    assert not _GLUED.search(box.files[CONF]) and box.files[CONF].endswith("\n")
+    assert box.live == {"B", client.client_id}
+
+
+async def test_a_glued_config_is_repaired_by_the_next_change() -> None:
+    """Files written by older versions: every change failed while the file stayed glued."""
+    glued = INTERFACE + _peer("A", "10.8.1.2").rstrip("\n") + _peer("B", "10.8.1.3")
+    box = Container(glued, live={"A", "LEFT"})  # LEFT: revoked earlier, the change never reached the interface
+    client = await _prov().add_client(box, "203.0.113.10", "55424", "Alex · Laptop")
+    assert not _GLUED.search(box.files[CONF])
+    assert _file_peers(box) == ["A", "B", client.client_id]
+    assert box.live == {"A", "B", client.client_id}  # the first applied change also drops LEFT
+
+
+async def test_params_change_that_is_not_applied_restores_the_file() -> None:
+    """The DB keeps the old params on failure; the file must not carry params no client has."""
+    from vpnhub.infra.provisioning.awg_params import generate
+
+    box = Container(INTERFACE + _peer("A", "10.8.1.2"))
+    before = box.files[CONF]
+    box.syncconf_ok = False
+    with pytest.raises(ProvisioningError):
+        await _prov().set_params(box, generate(True))
+    assert box.files[CONF].strip() == before.strip()
 
 
 async def test_peer_ids_include_keys_live_but_missing_from_the_file() -> None:

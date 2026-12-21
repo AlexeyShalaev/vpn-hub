@@ -1740,6 +1740,8 @@ const ru = {
   "vpnAdv.limitNear": "близко к лимиту",
   "vpnAdv.limitOpenvpnHint": "У OpenVPN технический пул ≈253 адреса.",
   "vpnAdv.limitReached": "лимит достигнут",
+  "vpnAdv.liveOnly":
+    "Ключа нет в файле конфигурации. Он работает до следующего изменения AmneziaWG или перезапуска контейнера",
   "vpnAdv.maskDomainLabel": "Маскировочный домен (SNI/dest)",
   "vpnAdv.modalTitle": "{label} · подробно",
   "vpnAdv.noConfigsIssued": "Выданных конфигов ещё нет.",
@@ -3541,6 +3543,7 @@ const en = {
   "vpnAdv.limitNear": "close to limit",
   "vpnAdv.limitOpenvpnHint": "OpenVPN has a technical pool of ≈253 addresses.",
   "vpnAdv.limitReached": "limit reached",
+  "vpnAdv.liveOnly": "Missing from the config file. It works until the next AmneziaWG change or container restart",
   "vpnAdv.maskDomainLabel": "Masking domain (SNI/dest)",
   "vpnAdv.modalTitle": "{label} · details",
   "vpnAdv.noConfigsIssued": "No configs issued yet.",
