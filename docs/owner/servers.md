@@ -59,7 +59,9 @@
     измерение, `state` учитывает давность и архив. `latencyMs` относится только к TCP.
     Строки `transfer` и `route` с `source` = `home` или `mobile` строятся из импортированных
     отчётов клиента. У `transfer` есть `receivedBytes` и `expectedBytes` последней загрузки.
-    Запуски без VPN приходят с `protocol` = `baseline`, строки `route` для них нет. Без отчётов
+    Запуски без VPN приходят с `protocol` = `baseline`, строки `route` для них нет. У `route`
+    `lastSuccessAt` относится только к последнему отчёту: более ранние совпадения маршрута не
+    хранятся. Без отчётов
     для сети приходят строки с `state` = `unknown`. DNS по-прежнему приходит с `source` = `client`.
     Неизвестные значения — `null`. Старые поля `status`, `lastCheck` и `latency` сохранены.
     POST `/api/v1/servers/{sid}/sync` дополнительно возвращает `syncSucceeded` по итогу сверки.

@@ -33,25 +33,43 @@ export function tunnelTransfer(rows: Observation[], network: Network): Observati
 
 type Verdict = "ok" | "cut" | "route" | "vpnFail" | "vpnOk" | "stale" | "none";
 
-function verdict(rows: Observation[], network: Network): { kind: Verdict; row?: Observation } {
-  const transfer = tunnelTransfer(rows, network);
-  const vpn = latest(rows.filter((row) => row.stage === "vpn" && row.source === network));
-  const row = transfer ?? vpn;
-  if (!row) return { kind: "none" };
-  if (row.state === "stale") return { kind: "stale", row };
-  if (!MEASURED[row.state]) return { kind: "none" };
-  if (transfer) return { kind: row.state === "success" ? "ok" : row.state === "degraded" ? "route" : "cut", row };
-  return { kind: row.state === "success" ? "vpnOk" : "vpnFail", row };
+interface NetworkVerdict {
+  kind: Verdict;
+  row?: Observation;
+  /** Route row of the same run: only a matched route shows the bytes went through the tunnel. */
+  routed: boolean;
+  routeFailed: boolean;
 }
 
-function networkFact(kind: Verdict, row: Observation | undefined, net: string, t: TFunc): string {
+function verdict(rows: Observation[], network: Network): NetworkVerdict {
+  const transfer = tunnelTransfer(rows, network);
+  const vpn = latest(rows.filter((row) => row.stage === "vpn" && row.source === network));
+  const route = transfer
+    ? rows.find((row) => row.stage === "route" && row.source === network && row.protocol === transfer.protocol)
+    : undefined;
+  const routed = route?.state === "success";
+  const routeFailed = route?.state === "failure";
+  const row = transfer ?? vpn;
+  if (!row) return { kind: "none", routed, routeFailed };
+  if (row.state === "stale") return { kind: "stale", row, routed, routeFailed };
+  if (!MEASURED[row.state]) return { kind: "none", routed, routeFailed };
+  if (transfer) {
+    const kind = row.state === "success" ? "ok" : row.state === "degraded" ? "route" : "cut";
+    return { kind, row, routed, routeFailed };
+  }
+  return { kind: row.state === "success" ? "vpnOk" : "vpnFail", row, routed, routeFailed };
+}
+
+function networkFact(v: NetworkVerdict, net: string, t: TFunc): string {
+  const { kind, row } = v;
   const got = formatBytes(row?.receivedBytes ?? 0, t);
   const total = formatBytes(row?.expectedBytes ?? 0, t);
   switch (kind) {
     case "ok":
       return t("diagSum.transferOk", { net, total });
     case "cut":
-      return row?.receivedBytes ? t("diagSum.transferCut", { net, got, total }) : t("diagSum.transferNone", { net });
+      if (!row?.receivedBytes) return t("diagSum.transferNone", { net });
+      return t(v.routed ? "diagSum.transferCut" : "diagSum.transferStopped", { net, got, total });
     case "route":
       return t("diagSum.transferRoute", { net });
     case "vpnOk":
@@ -106,10 +124,10 @@ export function diagnose(server: DiagnosedServer, t: TFunc, stamp: (at: number) 
     ...verdict(rows, network),
   }));
   if (installed && !locked) {
-    for (const { network, kind, row, baseline } of verdicts) {
-      const net = t(`diagSum.${network}`);
-      facts.push(networkFact(kind, row, net, t));
-      if (baseline?.state === "failure") facts.push(t("diagSum.baselineFail", { net }));
+    for (const v of verdicts) {
+      const net = t(`diagSum.${v.network}`);
+      facts.push(networkFact(v, net, t));
+      if (v.baseline?.state === "failure") facts.push(t("diagSum.baselineFail", { net }));
     }
   }
 
@@ -121,16 +139,26 @@ export function diagnose(server: DiagnosedServer, t: TFunc, stamp: (at: number) 
 
   const cut = verdicts.filter((v) => v.kind === "cut");
   const ok = verdicts.filter((v) => v.kind === "ok");
-  if (cut.length === 1 && ok.length === 1) return result(t("diagStep.compare"), t("diagSum.mtu"));
-  if (verdicts.some((v) => v.kind === "route")) return result(t("diagStep.route"));
+  // The MTU idea only fits a same-protocol run that went through the tunnel and stopped mid-transfer.
+  const midTransfer = cut.length === 1 && cut[0].routed && !!cut[0].row?.receivedBytes;
+  if (midTransfer && ok.length === 1 && ok[0].row?.protocol === cut[0].row?.protocol) {
+    return result(t("diagStep.compare"), t("diagSum.mtu"));
+  }
+  if (verdicts.some((v) => v.kind === "route" || (v.kind === "cut" && v.routeFailed))) {
+    return result(t("diagStep.route"));
+  }
   if (cut.length) {
     const baseline = cut[0].baseline;
     if (!baseline || !MEASURED[baseline.state]) return result(t("diagStep.baseline"));
     return result(t(baseline.state === "success" ? "diagStep.client" : "diagStep.network"));
   }
-  const next = verdicts.find((v) => v.kind === "vpnFail") ?? verdicts.find((v) => v.kind === "none");
+  // A session mark alone shows no transfer: the device check in that network is the missing step.
+  const next =
+    verdicts.find((v) => v.kind === "vpnFail") ??
+    verdicts.find((v) => v.kind === "none") ??
+    verdicts.find((v) => v.kind === "vpnOk");
   if (next) return result(t("diagStep.runIn", { net: t(`diag.${next.network}`) }));
-  if (verdicts.some((v) => v.kind === "stale" || v.kind === "vpnOk")) return result(t("diagStep.refresh"));
+  if (verdicts.some((v) => v.kind === "stale")) return result(t("diagStep.refresh"));
   return result(t("diagStep.none"));
 }
 

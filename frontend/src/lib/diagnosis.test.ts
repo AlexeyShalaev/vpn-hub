@@ -37,10 +37,11 @@ function server(observations: Observation[], extra: Partial<Server> = {}) {
 }
 
 const healthy = [row("tcp", "panel", "success"), row("service", "docker", "success")];
+const routed = (source: "home" | "mobile", protocol = "awg") => row("route", source, "success", { protocol });
 
 describe("diagnose", () => {
   it("states the spec example with one network cut and one missing", () => {
-    const result = diagnose(server([...healthy, transfer("home", "failure", 16384, 65536)]), t, stamp);
+    const result = diagnose(server([...healthy, transfer("home", "failure", 16384, 65536), routed("home")]), t, stamp);
     expect(result.facts).toBe(
       "TCP к SSH доступен из панели. Контейнер запущен. На домашней линии туннель установлен, передача остановилась после 16 КиБ из 64 КиБ. На мобильной сети данных нет.",
     );
@@ -50,13 +51,55 @@ describe("diagnose", () => {
 
   it("labels the MTU idea as a hypothesis when only one network cuts off", () => {
     const result = diagnose(
-      server([...healthy, transfer("home", "success"), transfer("mobile", "failure", 16384, 65536)]),
+      server([...healthy, transfer("home", "success"), transfer("mobile", "failure", 16384, 65536), routed("mobile")]),
       t,
       stamp,
     );
     expect(result.step).toBe(t("diagStep.compare"));
     expect(result.hypothesis).toMatch(/^Гипотеза/);
     expect(result.facts).not.toMatch(/РКН|блокир/i);
+  });
+
+  it("does not claim a tunnel for bytes without a matched route", () => {
+    const mobileCut = transfer("mobile", "failure", 16384, 65536);
+    const unknown = diagnose(server([...healthy, transfer("home", "success"), mobileCut]), t, stamp);
+    expect(unknown.facts).toContain(
+      t("diagSum.transferStopped", { net: t("diagSum.mobile"), got: "16 КиБ", total: "64 КиБ" }),
+    );
+    expect(unknown.hypothesis).toBeNull();
+    const mismatch = row("route", "mobile", "failure", { reason: "mismatch" });
+    const result = diagnose(server([...healthy, transfer("home", "success"), mobileCut, mismatch]), t, stamp);
+    expect(result.step).toBe(t("diagStep.route"));
+    expect(result.facts).not.toContain("туннель установлен, передача остановилась");
+  });
+
+  it("keeps the MTU idea to one protocol cut mid-transfer", () => {
+    const otherProtocol = diagnose(
+      server([
+        ...healthy,
+        { ...transfer("home", "success"), protocol: "xray" },
+        transfer("mobile", "failure", 16384, 65536),
+        routed("mobile"),
+      ]),
+      t,
+      stamp,
+    );
+    expect(otherProtocol.hypothesis).toBeNull();
+    const nothingSent = diagnose(
+      server([...healthy, transfer("home", "success"), transfer("mobile", "failure", 0, 65536), routed("mobile")]),
+      t,
+      stamp,
+    );
+    expect(nothingSent.hypothesis).toBeNull();
+  });
+
+  it("asks for a transfer check, not a refresh, when only a fresh session mark exists", () => {
+    const result = diagnose(
+      server([...healthy, transfer("home", "success"), row("vpn", "mobile", "success", { reason: "session_established" })]),
+      t,
+      stamp,
+    );
+    expect(result.step).toBe(t("diagStep.runIn", { net: t("diag.mobile") }));
   });
 
   it("asks nothing of an isolated server and dates its stored data", () => {

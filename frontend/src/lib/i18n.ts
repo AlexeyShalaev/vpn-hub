@@ -408,6 +408,7 @@ const ru = {
   "diagSum.mobile": "На мобильной сети",
   "diagSum.transferOk": "{net} туннель установлен, передача прошла полностью ({total}).",
   "diagSum.transferCut": "{net} туннель установлен, передача остановилась после {got} из {total}.",
+  "diagSum.transferStopped": "{net} передача остановилась после {got} из {total}; маршрут через VPN не подтверждён.",
   "diagSum.transferNone": "{net} передача через VPN не началась.",
   "diagSum.transferRoute": "{net} передача прошла, но маршрут через VPN не подтверждён.",
   "diagSum.vpnOk": "{net} туннель установлен, по отметке владельца.",
@@ -2055,6 +2056,8 @@ const en = {
   "diagSum.mobile": "On the mobile network",
   "diagSum.transferOk": "{net} the tunnel is up and the transfer completed ({total}).",
   "diagSum.transferCut": "{net} the tunnel is up, the transfer stopped after {got} of {total}.",
+  "diagSum.transferStopped":
+    "{net} the transfer stopped after {got} of {total}; the route through the VPN is not confirmed.",
   "diagSum.transferNone": "{net} no transfer through the VPN started.",
   "diagSum.transferRoute": "{net} the transfer completed, but the route through the VPN is not confirmed.",
   "diagSum.vpnOk": "{net} the tunnel is up, as marked by the owner.",
