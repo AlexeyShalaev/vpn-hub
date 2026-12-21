@@ -12,6 +12,11 @@
 Метаданные для поиска/фильтров каталога (`hq`, `countries`, `payments`, `blurbEn`) появились позже
 базовых полей: у дефолтных провайдеров, записанных старой версией без этих КЛЮЧЕЙ, sync доливает их
 из дефолта. Ключ, который уже есть в файле (даже пустой — значит, его очистил пользователь), не трогаем.
+
+Сведения об источнике карточки (`sourceUrl`, `checkedAt`, `testUrl`, `capabilities`, `noDataReason`/
+`noDataReasonEn`) необязательны: в записи они есть, только если заданы, и доливаются sync так же.
+`capabilities` — что панель умеет для провайдера: `catalog` (карточка), `priceRefresh` (сама обновляет
+цены), `import` (ручной импорт реквизитов VPS), `managementApi` (API управления; сейчас не реализован).
 """
 
 from __future__ import annotations
@@ -36,8 +41,11 @@ _PRE_MERGE_DEFAULT_IDS = frozenset({"firstbyte", "ufo", "ishosting", "ahost", "s
 
 # Способы оплаты, которые понимает UI каталога (фильтр и бейджи). Неизвестные значения отбрасываются.
 PAYMENT_METHODS = ("ru_card", "sbp", "ru_wallet", "crypto", "card", "paypal", "bank", "local")
-_META_FIELDS = ("hq", "countries", "payments", "blurbEn")
+CAPABILITIES = ("catalog", "priceRefresh", "import", "managementApi")
+_SOURCE_FIELDS = ("sourceUrl", "checkedAt", "testUrl", "capabilities", "noDataReason", "noDataReasonEn")
+_META_FIELDS = ("hq", "countries", "payments", "blurbEn", *_SOURCE_FIELDS)
 _COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _str_list(value: object) -> list[str]:
@@ -68,6 +76,26 @@ def _countries(value: object) -> list[str]:
 def _payments(value: object) -> list[str]:
     wanted = {p.lower() for p in _str_list(value)}
     return [m for m in PAYMENT_METHODS if m in wanted]
+
+
+def _https(value: object) -> str:
+    url = str(value or "").strip()
+    return url if url.startswith("https://") and not re.search(r"\s", url) else ""
+
+
+def _source_meta(p: dict) -> dict:
+    """Заданные сведения об источнике; пустые и некорректные значения в запись не попадают."""
+    checked = str(p.get("checkedAt") or "").strip()  # YAML читает голую дату как date — str() вернёт ISO
+    wanted = set(_str_list(p.get("capabilities")))
+    meta = {
+        "sourceUrl": _https(p.get("sourceUrl")),
+        "checkedAt": checked if _DATE_RE.match(checked) else "",
+        "testUrl": _https(p.get("testUrl")),
+        "capabilities": [c for c in CAPABILITIES if c in wanted],
+        "noDataReason": str(p.get("noDataReason") or "").strip(),
+        "noDataReasonEn": str(p.get("noDataReasonEn") or "").strip(),
+    }
+    return {key: value for key, value in meta.items() if value}
 
 
 # libyaml (C) разбирает каталог из сотен провайдеров в разы быстрее чистого Python; без него — fallback
@@ -153,7 +181,7 @@ class ProviderStore:
             default = by_id.get(item["id"])
             if default is not None:
                 for field in _META_FIELDS:
-                    if field not in raw and default[field]:
+                    if field not in raw and default.get(field):
                         item[field] = default[field]
                         changed = True
             items.append(item)
@@ -172,6 +200,7 @@ class ProviderStore:
             "hq": hq if _COUNTRY_RE.match(hq) else "",
             "countries": _countries(p.get("countries")),
             "payments": _payments(p.get("payments")),
+            **_source_meta(p),
         }
 
     def _read_raw(self) -> list[dict]:
