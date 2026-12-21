@@ -231,5 +231,5 @@ async def fetch_ultahost_plans(timeout: float = _ULTAHOST_TIMEOUT) -> list[dict[
         html = await _fetch_browser_url(_ULTAHOST_STORE_URL, timeout)
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="ultahost", url=_ULTAHOST_STORE_URL, error=str(exc))
-        return []
+        raise
     return parse_ultahost_plans({_ULTAHOST_STORE_URL: html})

@@ -10,6 +10,7 @@ import {
   type MemberRole,
 } from "../lib/groupMembers";
 import { useT } from "../lib/i18n";
+import { confirmGroupChange, reportRevokeFailed } from "../lib/protection";
 import { toDataUrl } from "../lib/qr";
 import * as q from "../lib/queries";
 import {
@@ -75,13 +76,18 @@ export function GroupDetailScreen() {
     qc.invalidateQueries({ queryKey: ["groups"] });
   };
 
+  // удаление группы и участника сужают доступ: сначала серверный пробный прогон (защита, отзыв, Xray)
   const deleteMut = useMutation({
-    mutationFn: () => q.deleteGroup(groupId),
-    onSuccess: () => {
+    mutationFn: async () =>
+      (await confirmGroupChange(groupId, { action: "delete" }, t)) ? q.deleteGroup(groupId) : null,
+    onSuccess: (result) => {
+      if (!result) return;
       qc.invalidateQueries({ queryKey: ["groups"] });
+      reportRevokeFailed(result.revokeFailed, t);
       toast(t("groupDetail.groupDeleted"));
       go("groups");
     },
+    onError: (e) => toast(e instanceof Error ? e.message : t("groupDetail.saveFailed")),
   });
   const renameMut = useMutation({
     mutationFn: (name: string) => q.updateGroup(groupId, { name }),
@@ -104,8 +110,19 @@ export function GroupDetailScreen() {
     onSuccess: () => invalidate(),
   });
   const removeMut = useMutation({
-    mutationFn: (memberId: string) => q.removeMember(groupId, memberId),
-    onSuccess: () => invalidate(),
+    mutationFn: async (memberId: string) =>
+      (await confirmGroupChange(groupId, { action: "removeMember", memberId }, t))
+        ? q.removeMember(groupId, memberId)
+        : null,
+    onSuccess: (result) => {
+      if (!result) return;
+      invalidate();
+      reportRevokeFailed(result.revokeFailed, t);
+    },
+    onError: (e) => {
+      invalidate();
+      toast(e instanceof Error ? e.message : t("groupDetail.saveFailed"));
+    },
   });
   // сохраняет ОБА лимита группы разом (устройства + трафик)
   const groupLimitMut = useMutation({
@@ -331,7 +348,7 @@ export function GroupDetailScreen() {
               key={m.id}
               member={m}
               onToggleRole={() => roleMut.mutate(m.id)}
-              onRemove={() => removeMut.mutate(m.id)}
+              onRemove={() => !removeMut.isPending && removeMut.mutate(m.id)}
               onEditLimit={() => {
                 const limit = bytesToTrafficInput(m.maxBytes);
                 setMemberLimitVal(m.maxDevices?.toString() ?? "");

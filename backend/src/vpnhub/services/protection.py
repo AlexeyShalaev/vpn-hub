@@ -41,14 +41,30 @@ async def require_changes(tx: UowTransaction, ids: Iterable[str], owner: str | N
         require_allowed(mode)
 
 
-async def require_group(tx: UowTransaction, group: m.Group) -> None:
+async def group_server_ids(tx: UowTransaction, group: m.Group) -> set[str]:
+    """Servers a group reaches directly or through its pools."""
     direct = select(m.GroupServerAccess.server_id).where(m.GroupServerAccess.group_id == group.id)
     pooled = (
         select(m.PoolServer.server_id)
         .join(m.GroupPoolAccess, m.GroupPoolAccess.pool_id == m.PoolServer.pool_id)
         .where(m.GroupPoolAccess.group_id == group.id)
     )
-    await require_changes(tx, (await tx.session.scalars(direct.union(pooled))).all(), group.owner_user_id)
+    return set((await tx.session.scalars(direct.union(pooled))).all())
+
+
+async def require_group(tx: UowTransaction, group: m.Group) -> None:
+    await require_changes(tx, await group_server_ids(tx, group), group.owner_user_id)
+
+
+async def group_changes_allowed(tx: UowTransaction, group: m.Group) -> bool:
+    """Same check as require_group, for flows that postpone instead of failing."""
+    try:
+        await require_group(tx, group)
+    except DomainError as error:
+        if error.code != "SERVER_PROTECTED":
+            raise
+        return False
+    return True
 
 
 async def still_allowed(uow: Uow, sid: str, revision: int, *, tcp: bool = False) -> bool:

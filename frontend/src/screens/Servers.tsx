@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { IncidentsSummary } from "../components/HistoryCard";
 import { Btn, Empty, Icon, ScreenHeader, SkeletonCard, StatusBadge, VpnChip } from "../components/ui";
+import { transferBrief } from "../lib/diagnosis";
 import { useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import { archivedDate, splitByArchive } from "../lib/serverArchive";
@@ -17,6 +18,7 @@ function ServerCard({ s, backupName }: { s: Server; backupName?: string }) {
   const go = useNav((n) => n.go);
   const t = useT();
   const chips = s.vpns.filter((v) => v.installed);
+  const transfer = transferBrief(s.observations, t);
   return (
     <button
       onClick={() => go("server", { serverId: s.id })}
@@ -109,6 +111,11 @@ function ServerCard({ s, backupName }: { s: Server; backupName?: string }) {
               VPN · {t(`diag.${row.source}`)} {row.protocol} · {t(`diag.${row.state}`)}
             </span>
           ))}
+        {transfer && (
+          <span className="muted" style={{ fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>
+            {transfer}
+          </span>
+        )}
       </div>
       <div
         style={{

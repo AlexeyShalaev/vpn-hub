@@ -6,6 +6,10 @@
 # hq — страна компании (ISO-код, может быть пустой), countries — где можно арендовать VPS (ISO-коды),
 # payments — способы оплаты: ru_card (карты РФ/МИР), sbp, ru_wallet (ЮMoney/WebMoney), crypto,
 # card (зарубежные Visa/Mastercard), paypal, bank (счёт/перевод), local (местные: Alipay, PIX, UPI…).
+# Необязательные сведения об источнике: sourceUrl (официальная страница тарифов), checkedAt (дата проверки,
+# ГГГГ-ММ-ДД), testUrl (официальный Looking Glass / тестовый файл), capabilities — что умеет панель:
+# catalog, priceRefresh (сама обновляет цены), import (ручной импорт VPS), managementApi;
+# noDataReason / noDataReasonEn — почему цены не обновляются автоматически.
 - id: firstbyte
   name: FirstByte
   url: https://billing.firstbyte.ru/
@@ -15,6 +19,9 @@
   hq: RU
   countries: [RU, BG, DE, ES, NL, AE, FR, US, FI, JP, SG]
   payments: [ru_card, crypto]
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://firstbyte.ru/vps-vds/'
+  capabilities: [catalog, priceRefresh, import]
 - id: ufo
   name: UFO Hosting
   url: https://bill.ufo.hosting
@@ -154,6 +161,9 @@
   hq: AT
   countries: [AT, AU, BE, BG, CA, CL, CO, HR, CY, CZ, DK, EE, FI, FR, DE, GR, HK, HU, IS, IL, IT, JP, LV, LT, MD, NL, MK, 'NO', PL, RO, RU, RS, SG, SI, ES, SE, CH, AE, GB, US]
   payments: [crypto, card, paypal, bank]
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://www.edisglobal.com/vps-hosting/kvm-vps'
+  capabilities: [catalog, priceRefresh, import]
 - id: flokinet
   name: FlokiNET
   url: https://billing.flokinet.is/index.php?rp=/store/virtual-private-server-romania
@@ -448,6 +458,9 @@
   hq: RU
   countries: [RU, NL, KZ]
   payments: [ru_card, sbp, ru_wallet, card, bank]
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://firstvds.ru/products/vds_vps_cloud'
+  capabilities: [catalog, priceRefresh, import]
 - id: profitserver
   name: ProfitServer
   url: https://profitserver.ru/
@@ -654,6 +667,9 @@
   hq: GB
   countries: [DE, NL, FI, RU]
   payments: [ru_card, sbp, card, paypal]
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://xorek.cloud/ru/vps'
+  capabilities: [catalog, priceRefresh, import]
 - id: u1host
   name: U1 HOST
   url: https://u1host.com/ru
@@ -2088,6 +2104,12 @@
   hq: ES
   countries: [DE, NL, ES, SE, CH, US]
   payments: [ru_card, crypto, card, bank]
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://fornex.com/virtual-private-servers/'
+  testUrl: 'https://fornex.com/help/look-glass-fornex/'
+  capabilities: [catalog, import]
+  noDataReason: 'Тарифы x86-64 и ARM с вариантами конфигурации. Проверенного парсера публичных цен нет.'
+  noDataReasonEn: 'x86-64 and ARM plans with configuration options. No verified parser for public prices.'
 - id: gdms
   name: GDMS (Global Digital Management Solutions)
   url: https://www.global-dms.com/virtual-private-servers/
@@ -6429,6 +6451,11 @@
   countries: [RU]
   payments: []
   tags: []
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://landvps.ru/'
+  capabilities: [catalog, import]
+  noDataReason: 'Период и скидка выбираются при заказе. Проверенного парсера нет, официальный тест сети не подтверждён.'
+  noDataReasonEn: 'The term and discount are chosen at checkout. No verified parser; no official network test confirmed.'
 - id: aeza
   name: Aeza
   url: https://aeza.net/virtual-servers
@@ -6437,6 +6464,11 @@
   countries: [PL, RU, DE, FR, NL, US, AT, SE, GB, FI]
   payments: []
   tags: []
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://aeza.net/virtual-servers'
+  capabilities: [catalog, import]
+  noDataReason: 'Почасовая и месячная цена, класс CPU и наличие зависят от локации. Публичный API не проверен, парсера нет, официальный тест сети не подтверждён.'
+  noDataReasonEn: 'Hourly and monthly prices, CPU class and stock depend on the location. No verified public API or parser; no official network test confirmed.'
 - id: mvps
   name: MVPS.net
   url: https://www.mvps.net/
@@ -6446,6 +6478,10 @@
   hq: CY
   countries: [NL, DE, FR, SE, GB, IE, ES, CY]
   payments: [crypto, card, paypal, bank, local]
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://www.mvps.net/vps/netherlands'
+  testUrl: 'https://www.mvps.net/speedtest/snl'
+  capabilities: [catalog, priceRefresh, import]
 - id: onidel
   name: Onidel Cloud
   url: https://onidel.com/services/premium-vps
@@ -6572,6 +6608,12 @@
   hq: EE
   countries: [EE, DE, FR, IT, ES, PL, CY, US, CA, AU, SG, HK]
   payments: [crypto, card, paypal, bank, local]
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://bluevps.com/vps-estonia'
+  testUrl: 'https://lg.bluevps.com/'
+  capabilities: [catalog, import]
+  noDataReason: 'ОС и IPv4 меняют цену конфигурации. Проверенного парсера нет.'
+  noDataReasonEn: 'The OS and IPv4 change the configuration price. No verified parser.'
 - id: civo
   name: Civo
   url: https://www.civo.com/pricing
@@ -6752,6 +6794,11 @@
   hq: DE
   countries: [DE, AT, NL, US, SG]
   payments: [card, paypal, bank]
+  checkedAt: '2026-12-21'
+  sourceUrl: 'https://www.netcup.com/en/server/vps'
+  capabilities: [catalog, import]
+  noDataReason: 'Цена зависит от срока (1, 12 или 24 месяца) и НДС страны. Проверенного парсера нет, официальный тест сети не подтверждён.'
+  noDataReasonEn: 'The price depends on the term (1, 12 or 24 months) and country VAT. No verified parser; no official network test confirmed.'
 - id: oracle-cloud
   name: Oracle Cloud Infrastructure
   url: https://www.oracle.com/cloud/compute/pricing/

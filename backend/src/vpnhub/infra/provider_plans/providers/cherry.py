@@ -14,7 +14,7 @@ from typing import Any
 
 import structlog
 
-from ..common import _speed_mbps, _storage_type_from_text, _traffic_tb_any, make_plan, sort_plans
+from ..common import SourceFormatError, _speed_mbps, _storage_type_from_text, _traffic_tb_any, make_plan, sort_plans
 from ..http import _fetch_json
 
 log = structlog.get_logger(__name__)
@@ -89,5 +89,7 @@ async def fetch_cherry_plans(timeout: float = _CHERRY_TIMEOUT) -> list[dict[str,
         payload = await _fetch_json(_CHERRY_PLANS_URL, timeout)
     except (TimeoutError, OSError, ValueError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="cherry-servers", url=_CHERRY_PLANS_URL, error=str(exc))
-        return []
-    return parse_cherry_plans(payload) if isinstance(payload, list) else []
+        raise
+    if not isinstance(payload, list):
+        raise SourceFormatError("cherry-servers: unexpected API payload")
+    return parse_cherry_plans(payload)

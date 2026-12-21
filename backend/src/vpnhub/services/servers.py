@@ -10,6 +10,7 @@ import asyncio
 import builtins
 import json
 import time
+from collections.abc import Sequence
 from typing import Any, cast
 
 import structlog
@@ -37,6 +38,7 @@ from vpnhub.infra.provisioning.ssh import SshError
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services import evidence, history
+from vpnhub.services.groups import bind_waiting_invites
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
 from vpnhub.services.multihop import chain_operation, require_detached
 from vpnhub.services.protection import Mode, require_allowed, require_changes, still_allowed
@@ -97,10 +99,17 @@ class ServerService:
 
     async def list(self, owner_id: str) -> list[dict]:
         async with self.uow.query() as tx:
-            return [self._with_evidence(s) for s in await tx.servers.for_owner(owner_id)]
+            servers = await tx.servers.for_owner(owner_id)
+            runs = await evidence.client_runs(tx.session, owner_id, [s.id for s in servers])
+            return [self._with_evidence(s, runs.get(s.id, [])) for s in servers]
 
-    def _with_evidence(self, s: m.Server) -> dict:
-        return {**server_to_dict(s, self._secret(s)), "observations": evidence.observations(s, self.settings)}
+    def _with_evidence(self, s: m.Server, client: Sequence[evidence.ClientRun]) -> dict:
+        observed = evidence.observations(s, self.settings, client)
+        return {**server_to_dict(s, self._secret(s)), "observations": observed}
+
+    async def _evidence(self, tx: UowTransaction, s: m.Server) -> dict:
+        runs = await evidence.client_runs(tx.session, s.owner_user_id, [s.id])
+        return self._with_evidence(s, runs.get(s.id, []))
 
     async def observation_history(self, owner_id: str, sid: str, period: history.Period, compare: str | None) -> dict:
         async with self.uow.query() as tx:
@@ -220,6 +229,7 @@ class ServerService:
                 raise NotFound(key="server.not_found")
             if not confirmed or server.protection_revision != revision or mode not in ("normal", "locked", "isolated"):
                 raise DomainError("POLICY_CHANGED", http_status=409, key="server.policy_changed")
+            lifted = mode == "normal" and server.protection_mode != "normal"
             if mode != server.protection_mode:
                 previous = server.protection_mode
                 server.protection_mode = mode
@@ -231,6 +241,10 @@ class ServerService:
                             protocol.error_code = "SERVER_PROTECTED"
                 await self._audit(tx, owner_id, audit_types.SERVER_PROTECTION, server, previous)
             result = server_to_dict(server, self._secret(server))
+        if lifted:
+            # приглашения, отложенные защитой, привязываются сразу, без повторного входа участника
+            async with self.uow.transaction() as tx:
+                await bind_waiting_invites(tx, owner_id)
         self.bus.publish(TOPIC_SERVER)
         return result
 
@@ -248,7 +262,7 @@ class ServerService:
     async def get(self, owner_id: str, sid: str) -> dict:
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
-            return self._with_evidence(s)
+            return await self._evidence(tx, s)
 
     async def create(self, owner_id: str, data: dict) -> dict:
         name = (data.get("name") or "").strip()
@@ -518,7 +532,9 @@ class ServerService:
             )
         if user_ids:
             try:
-                await ProvisioningService(self.uow, self.settings).reconcile_users(user_ids)
+                await ProvisioningService(self.uow, self.settings).reconcile_users(
+                    user_ids, owner_id=owner_id, server_ids=[sid]
+                )
             except Exception as e:  # best-effort: хост может ещё не подняться, сверка повторится позже
                 log.warning("unarchive_reconcile_failed", server_id=sid, error=str(e))
         self.bus.publish(TOPIC_SERVER, sid)
@@ -561,7 +577,7 @@ class ServerService:
             history.record_snapshot(tx, s, evidence.observations(s, self.settings), s.last_check_at, "panel")
             await tx.session.flush()
             await tx.session.refresh(s)
-            return self._with_evidence(s)
+            return await self._evidence(tx, s)
 
     async def sync(self, owner_id: str, sid: str) -> dict:
         """Сверить реальное состояние сервера (контейнеры/клиенты) с нашей БД по запросу."""
@@ -573,7 +589,7 @@ class ServerService:
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
             return {
-                **self._with_evidence(s),
+                **(await self._evidence(tx, s)),
                 "syncSucceeded": bool(outcome.get("reachable") and not outcome.get("error")),
             }
 

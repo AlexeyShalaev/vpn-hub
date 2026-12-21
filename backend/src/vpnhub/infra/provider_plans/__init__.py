@@ -15,7 +15,7 @@ from typing import Any
 
 from . import billmanager, cache, whmcs
 from .billmanager import BillmanagerSource, fetch_billmanager_plans, parse_billmanager_export
-from .cache import _cached_provider_plans, clear_provider_plan_cache
+from .cache import SnapshotStore, _cached_provider_plans, clear_provider_plan_cache
 from .catalog import plans_for as _plans_for
 from .common import TIB, plan_bandwidth_bytes
 from .keys import PLAN_SOURCES, PlanSource, _provider_key
@@ -98,7 +98,9 @@ _FETCHER_NAMES: dict[str, str] = {
 }
 
 
-async def plans_for(provider_id: str, *, with_status: bool = False) -> list[dict[str, Any]]:
+async def plans_for(
+    provider_id: str, *, with_status: bool = False, store: SnapshotStore | None = None
+) -> list[dict[str, Any]]:
     module = sys.modules[__name__]
     fetchers: dict[str, Callable[[], Awaitable[list[dict[str, Any]]]]] = {
         pid: getattr(module, name) for pid, name in _FETCHER_NAMES.items()
@@ -107,7 +109,7 @@ async def plans_for(provider_id: str, *, with_status: bool = False) -> list[dict
     fetchers.update({pid: partial(fetch_whmcs_plans, pid, pages) for pid, pages in WHMCS_STORES.items()})
     # провайдеры на BILLmanager: общий загрузчик публичного прайса (providers/billmanager_sources.py)
     fetchers.update({pid: partial(fetch_billmanager_plans, pid, src) for pid, src in BILLMANAGER_SOURCES.items()})
-    return await _plans_for(provider_id, fetchers, with_status=with_status)
+    return await _plans_for(provider_id, fetchers, with_status=with_status, store=store)
 
 
 __all__ = [
@@ -117,6 +119,7 @@ __all__ = [
     "WHMCS_STORES",
     "BillmanagerSource",
     "PlanSource",
+    "SnapshotStore",
     "WhmcsPage",
     "_cached_provider_plans",
     "_provider_key",

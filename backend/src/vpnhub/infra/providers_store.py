@@ -12,6 +12,11 @@
 Метаданные для поиска/фильтров каталога (`hq`, `countries`, `payments`, `blurbEn`) появились позже
 базовых полей: у дефолтных провайдеров, записанных старой версией без этих КЛЮЧЕЙ, sync доливает их
 из дефолта. Ключ, который уже есть в файле (даже пустой — значит, его очистил пользователь), не трогаем.
+
+Сведения об источнике карточки (`sourceUrl`, `checkedAt`, `testUrl`, `capabilities`, `noDataReason`/
+`noDataReasonEn`) необязательны: в записи они есть, только если заданы, и доливаются sync так же.
+`capabilities` — что панель умеет для провайдера: `catalog` (карточка), `priceRefresh` (сама обновляет
+цены), `import` (ручной импорт реквизитов VPS), `managementApi` (API управления; сейчас не реализован).
 """
 
 from __future__ import annotations
@@ -36,8 +41,11 @@ _PRE_MERGE_DEFAULT_IDS = frozenset({"firstbyte", "ufo", "ishosting", "ahost", "s
 
 # Способы оплаты, которые понимает UI каталога (фильтр и бейджи). Неизвестные значения отбрасываются.
 PAYMENT_METHODS = ("ru_card", "sbp", "ru_wallet", "crypto", "card", "paypal", "bank", "local")
-_META_FIELDS = ("hq", "countries", "payments", "blurbEn")
+CAPABILITIES = ("catalog", "priceRefresh", "import", "managementApi")
+_SOURCE_FIELDS = ("sourceUrl", "checkedAt", "testUrl", "capabilities", "noDataReason", "noDataReasonEn")
+_META_FIELDS = ("hq", "countries", "payments", "blurbEn", *_SOURCE_FIELDS)
 _COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _str_list(value: object) -> list[str]:
@@ -68,6 +76,35 @@ def _countries(value: object) -> list[str]:
 def _payments(value: object) -> list[str]:
     wanted = {p.lower() for p in _str_list(value)}
     return [m for m in PAYMENT_METHODS if m in wanted]
+
+
+def _https(value: object) -> str:
+    url = str(value or "").strip()
+    return url if url.startswith("https://") and not re.search(r"\s", url) else ""
+
+
+def _source_meta(p: dict) -> dict:
+    """Сведения об источнике, ключи которых есть в записи. Некорректное значение становится пустым.
+
+    Пустой ключ остаётся в файле: так sync видит, что пользователь очистил поле, и не доливает дефолт.
+    Наружу (API) пустые поля не отдаются — см. `_public`.
+    """
+    checked = str(p.get("checkedAt") or "").strip()  # YAML читает голую дату как date — str() вернёт ISO
+    wanted = set(_str_list(p.get("capabilities")))
+    meta = {
+        "sourceUrl": _https(p.get("sourceUrl")),
+        "checkedAt": checked if _DATE_RE.match(checked) else "",
+        "testUrl": _https(p.get("testUrl")),
+        "capabilities": [c for c in CAPABILITIES if c in wanted],
+        "noDataReason": str(p.get("noDataReason") or "").strip(),
+        "noDataReasonEn": str(p.get("noDataReasonEn") or "").strip(),
+    }
+    return {key: value for key, value in meta.items() if key in p}
+
+
+def _public(item: dict) -> dict:
+    """Запись для API: незаданные и очищенные сведения об источнике не передаются."""
+    return {key: value for key, value in item.items() if value or key not in _SOURCE_FIELDS}
 
 
 # libyaml (C) разбирает каталог из сотен провайдеров в разы быстрее чистого Python; без него — fallback
@@ -153,7 +190,7 @@ class ProviderStore:
             default = by_id.get(item["id"])
             if default is not None:
                 for field in _META_FIELDS:
-                    if field not in raw and default[field]:
+                    if field not in raw and default.get(field):
                         item[field] = default[field]
                         changed = True
             items.append(item)
@@ -172,6 +209,7 @@ class ProviderStore:
             "hq": hq if _COUNTRY_RE.match(hq) else "",
             "countries": _countries(p.get("countries")),
             "payments": _payments(p.get("payments")),
+            **_source_meta(p),
         }
 
     def _read_raw(self) -> list[dict]:
@@ -192,7 +230,7 @@ class ProviderStore:
         _PARSE_CACHE.pop(self.path, None)  # mtime на некоторых ФС грубый — не доверяем ему сразу после записи
 
     def list(self) -> list[dict]:
-        return self._read()
+        return [_public(p) for p in self._read()]
 
     def create(self, data: dict) -> dict:
         if not (data.get("name") or "").strip():
@@ -204,7 +242,7 @@ class ProviderStore:
         item = self._norm({**data, "id": pid})
         items.append(item)
         self._write(items)
-        return item
+        return _public(item)
 
     def update(self, pid: str, data: dict) -> dict:
         items = self._read()
@@ -212,7 +250,7 @@ class ProviderStore:
             if p["id"] == pid:
                 items[i] = self._norm({**p, **data, "id": pid})
                 self._write(items)
-                return items[i]
+                return _public(items[i])
         raise NotFound(key="provider.not_found")
 
     def delete(self, pid: str) -> None:

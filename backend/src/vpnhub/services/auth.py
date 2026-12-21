@@ -24,7 +24,7 @@ from vpnhub.infra.security import (
     verify_password,
 )
 from vpnhub.infra.uow import Uow, UowTransaction
-from vpnhub.services.protection import require_group
+from vpnhub.services.groups import bind_invites
 
 _SEEN_THROTTLE = 60  # не чаще раза в минуту обновляем «последняя активность» сессии
 
@@ -91,7 +91,7 @@ class AuthService:
             tx.users.add(user)
             await tx.session.flush()
             # приглашённого владельцем подтверждать не нужно — сразу активен
-            if await self._bind_invites(tx, user):
+            if await bind_invites(tx, user):
                 user.status = "active"
 
     async def login(self, phone: str, password: str, *, ip: str | None = None, ua: str | None = None) -> str:
@@ -116,8 +116,8 @@ class AuthService:
             return token
         if user.status == "blocked":
             raise Unauthorized(key="auth.account_blocked")
-        # подхватить приглашения, появившиеся уже после регистрации
-        if user.status == "pending" and await self._bind_invites(tx, user):
+        # подхватить приглашения, появившиеся после регистрации или отложенные защитой сервера
+        if await bind_invites(tx, user) and user.status == "pending":
             user.status = "active"
         if user.status == "pending":
             raise Unauthorized(key="auth.account_pending")
@@ -181,18 +181,6 @@ class AuthService:
             type_=audit_types.AUTH_LOGIN,
             meta_json=json.dumps(meta, ensure_ascii=False) if meta else None,
         )
-
-    async def _bind_invites(self, tx: UowTransaction, user: m.User) -> bool:
-        """Привязать приглашённых участников (по телефону) к пользователю и активировать их."""
-        matched = False
-        for mb in await tx.groups.members_by_phone(normalize_phone(user.phone)):
-            group = await tx.groups.get(mb.group_id)
-            if group:
-                await require_group(tx, group)
-            mb.user_id = user.id
-            mb.status = "active"
-            matched = True
-        return matched
 
     async def _make_session(
         self, tx: UowTransaction, kind: str, subject_id: str, ip: str | None = None, ua: str | None = None

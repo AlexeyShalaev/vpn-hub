@@ -43,6 +43,7 @@ export interface Protocol {
   errorCode?: string | null;
   remediation?: Remediation | null;
   externalClients: number;
+  pendingRevocations?: number; // ключи удалены в Hub, но ещё не сняты на VPS (долг на отзыв)
   imageVersion?: string | null; // версия бинарника в контейнере (xray/hysteria2), читает sync
   latestVersion?: string | null; // эталон релиза панели (null — детект не поддержан)
   updateAvailable?: boolean; // эталон строго новее того, что на сервере
@@ -66,6 +67,9 @@ export interface Observation {
   result: EvidenceState;
   reason: string;
   latencyMs: number | null;
+  // Transfer rows from client reports: the last measurement of the run. Absent on older API responses.
+  receivedBytes?: number | null;
+  expectedBytes?: number | null;
 }
 
 export interface Server {
@@ -87,6 +91,7 @@ export interface Server {
   providerMetadata?: Record<string, unknown>; // провайдерская метадата: тариф, external id и т.п.
   protectionMode?: "normal" | "locked" | "isolated";
   protectionRevision?: number;
+  pendingRevocations?: number; // сумма долга на отзыв по протоколам
   archivedAt?: number | null; // epoch секунд ухода в архив, null — рабочий сервер
   preferredBackupId?: string | null; // ручной выбор резерва владельцем; Hub ничего не переключает сам
   vpns: Vpn[];
@@ -95,8 +100,22 @@ export interface Server {
 
 export interface ProviderPlan {
   fetchedAt?: number; // Unix seconds of last accepted response
-  staleReason?: "empty" | "source_error" | "missing_plans" | null;
-  priceDecimal?: string; // exact source amount where published
+  // partial — часть страниц источника не загрузилась (без прежнего снимка показан неполный список);
+  // plans_replaced — прежние тарифы исчезли, новый набор принят после повторных загрузок (или через 7 дней)
+  staleReason?: "empty" | "source_error" | "missing_plans" | "partial" | "plans_replaced" | null;
+  priceDecimal?: string; // точная цена строкой («4.15»); price — совместимое число
+  // необязательные условия: поля нет — источник их не публикует (неизвестно ≠ 0); суммы — точные строки в currency
+  renewPrice?: string; // цена продления за период
+  promoPrice?: string; // промоцена первого периода
+  minTermMonths?: number; // срок (мес.), за который опубликована цена
+  setupFee?: string; // разовая плата за установку
+  vatIncluded?: boolean; // НДС включён в цену
+  vatRate?: string; // ставка НДС, %
+  ipv4Included?: boolean; // публичный IPv4 входит в цену
+  ipv4Price?: string; // доплата за IPv4 за период
+  trafficPeriod?: string; // период квоты трафика (month)
+  cpuArch?: string; // архитектура CPU (x86-64, arm64)
+  portKnown?: boolean; // false — скорость порта не опубликована (portMbps = 0 не значит «0 Мбит»)
   id: string;
   name: string;
   region: string;
@@ -312,6 +331,41 @@ export interface Group {
   access: { pools: string[]; servers: Record<string, VpnType[]> };
 }
 
+// Отзыв, который Hub не подтвердил после групповой операции (по серверу и протоколу).
+export interface RevokeFailure {
+  serverId: string;
+  serverName: string;
+  proto: string;
+  configs: number;
+  reason: "protected" | "unconfirmed"; // protected — ключи в долге на отзыв; unconfirmed — конфиг сохранён
+}
+
+export type GroupChangeResult<T = Group> = T & { revokeFailed?: RevokeFailure[] };
+
+export type GroupChange =
+  | { action: "delete" }
+  | { action: "removeMember"; memberId: string }
+  | { action: "togglePool"; poolId: string }
+  | { action: "toggleServer"; serverId: string }
+  | { action: "toggleServerVpn"; serverId: string; vpn: VpnType };
+
+// Пробный прогон групповой операции на сервере: ничего не пишет и не ходит на узлы.
+export interface GroupChangePreview {
+  allowed: boolean; // false — защита отклонит всю операцию
+  configs: number;
+  xrayRestart: boolean;
+  servers: {
+    serverId: string;
+    name: string;
+    protectionMode: NonNullable<Server["protectionMode"]>;
+    blocked: boolean;
+    configs: number;
+    members: number;
+    protocols: string[];
+    xrayRestart: boolean;
+  }[];
+}
+
 export interface DeviceLimit {
   used: number;
   limit: number;
@@ -366,7 +420,17 @@ export interface Provider {
   hq: string; // ISO-код страны компании ("" = неизвестно)
   countries: string[]; // ISO-коды стран, где можно арендовать VPS
   payments: PaymentMethod[];
+  // сведения об источнике: поля нет — не задано
+  sourceUrl?: string; // официальная страница тарифов
+  checkedAt?: string; // дата проверки источника, ГГГГ-ММ-ДД
+  testUrl?: string; // официальный Looking Glass / тестовый файл
+  capabilities?: ProviderCapability[]; // что панель умеет для провайдера
+  noDataReason?: string; // почему цены не обновляются автоматически (RU)
+  noDataReasonEn?: string; // то же на английском ("" → русское)
 }
+
+// каталог · обновление цен · ручной импорт VPS · API управления (последнее в панели не реализовано)
+export type ProviderCapability = "catalog" | "priceRefresh" | "import" | "managementApi";
 
 export interface AuditEvent {
   id: string;

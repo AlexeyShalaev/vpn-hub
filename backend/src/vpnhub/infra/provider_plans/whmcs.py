@@ -22,12 +22,22 @@ import re
 import urllib.error
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import Any, NamedTuple
 
 import structlog
 
-from .common import _quantity_gb, _speed_mbps, _storage_type_from_text, _traffic_tb_any, make_plan, slugify, sort_plans
-from .http import _fetch_browser_url
+from .common import (
+    _quantity_gb,
+    _speed_mbps,
+    _storage_type_from_text,
+    _traffic_tb_any,
+    checked_pages,
+    make_plan,
+    slugify,
+    sort_plans,
+)
+from .http import _fetch_browser_url, page_gone
 
 log = structlog.get_logger(__name__)
 
@@ -76,6 +86,7 @@ _DISK_RE = re.compile(r"ssd|nvme|hdd|disk|storage|almacenamiento|espacio|hard dr
 _TRAFFIC_RE = re.compile(r"bandwidth|traffic|transfer|transferencia|tr[aá]fego|tr[aá]fico|трафик", re.I)
 _UNMETERED_RE = re.compile(r"unmetered|unlimited|ilimitad|безлимит|без огранич", re.I)
 _PORT_RE = re.compile(r"\d\s*(?:[mg]bps|[mg]bit|[мг]бит)", re.I)
+_MONTHLY_QUOTA_RE = re.compile(r"monthly|per month|/\s*mo(?:nth)?\b|в месяц|/\s*мес|mensal|mensual", re.I)
 _GIGAS_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*gigas?\b", re.I)
 _ROUND_MB_RE = re.compile(r"(\d+)000\s*(?:mb|мб)\b", re.I)  # «4000 МБ» у продавца — это 4 ГБ, а не 3,91
 
@@ -174,6 +185,7 @@ class _Specs:
     traffic_tb: float | None = None
     traffic_seen: bool = False
     port_mbps: int | None = None
+    traffic_period: str | None = None  # «2000 GB Monthly Bandwidth», «1 TB/mo» — квота за месяц
 
 
 def _parse_specs(lines: Sequence[str]) -> _Specs:
@@ -190,6 +202,8 @@ def _parse_specs(lines: Sequence[str]) -> _Specs:
             specs.traffic_seen = True
             unmetered = bool(_UNMETERED_RE.search(line))
             specs.traffic_tb = None if unmetered else _traffic_tb_any(line)
+            if specs.traffic_tb is not None and _MONTHLY_QUOTA_RE.search(line):
+                specs.traffic_period = "month"
             if specs.port_mbps is None and _PORT_RE.search(line):  # «200GB @ 100Mbps Bandwidth»
                 specs.port_mbps = _speed_mbps(line)
             if not (unmetered and specs.disk_gb is None and _DISK_RE.search(line)):
@@ -205,7 +219,7 @@ def _parse_specs(lines: Sequence[str]) -> _Specs:
     return specs
 
 
-def _number(raw: str) -> float | None:
+def _number(raw: str) -> Decimal | None:
     s = raw.replace(" ", "").replace(" ", "")
     if "." in s and "," in s:  # последний разделитель — десятичный: 1,234.56 / 1.234,56
         dec = "." if s.rfind(".") > s.rfind(",") else ","
@@ -215,13 +229,26 @@ def _number(raw: str) -> float | None:
     elif re.search(r"\.\d{3}$", s) and s.count(".") >= 1:
         s = s.replace(".", "")  # 9.990 — разделитель тысяч (CLP, KZT)
     try:
-        return float(s)
-    except ValueError:
+        amount = Decimal(s)
+    except InvalidOperation:
         return None
+    return amount if amount.is_finite() else None
 
 
-def _parse_price(text: str, default_currency: str) -> tuple[float, str, int, str] | None:
-    """(цена за месяц, валюта, месяцев в цикле, метка цикла) из текста блока цены."""
+_SETUP_RE = re.compile(r"(?<![\d.,])(\d[\d\s.,]*\d|\d)\s*(?:[A-Z]{3}\s*)?(?:setup|установ|подключени|instala)", re.I)
+_CENT = Decimal("0.01")
+
+
+class _Price(NamedTuple):
+    monthly: Decimal  # цена за месяц: у многомесячного цикла — цена цикла / месяцев, до сотых
+    currency: str
+    months: int  # месяцев в опубликованном цикле — он же минимальный срок заказа
+    cycle: str  # метка цикла для имени тарифа («yearly»), у месячного — пусто
+    setup: Decimal | None = None  # разовая плата за установку, если витрина её показывает
+
+
+def _parse_price(text: str, default_currency: str) -> _Price | None:
+    """Цена, валюта, цикл и плата за установку из текста блока цены."""
     m = _NUMBER_RE.search(text)
     if m is None:
         return None
@@ -238,13 +265,15 @@ def _parse_price(text: str, default_currency: str) -> tuple[float, str, int, str
         return None
     rest = text[m.end() :]
     # цикл — ближайший к цене: в «€2.54 /mo €30.50/yr» цена помесячная, годовая идёт следом
+    setup = _number(found.group(1)) if (found := _SETUP_RE.search(rest)) else None
     cycles = [(hit.start(), months, label) for pattern, months, label in _CYCLES if (hit := pattern.search(rest))]
     if cycles:
         _, months, label = min(cycles)
-        return round(amount / months, 2), currency, months, label
+        monthly = amount if months == 1 else (amount / months).quantize(_CENT, rounding=ROUND_HALF_UP)
+        return _Price(monthly, currency, months, label, setup)
     if re.search(r"one ?time|free|бесплатно|единоразов", rest, re.I):
         return None
-    return amount, currency, 1, ""  # цикл не подписан — считаем месячным
+    return _Price(amount, currency, 1, "", setup)  # цикл не подписан — считаем месячным
 
 
 @dataclass(frozen=True)
@@ -289,8 +318,8 @@ def parse_whmcs_page(provider_id: str, page: WhmcsPage, html: str) -> list[dict[
         specs = _parse_specs(lines)
         if priced is None or not specs.cpu or not specs.ram_gb or not specs.disk_gb:
             continue
-        monthly, currency, _, cycle = priced
         region, country = _product_region(page, name, " ".join(lines))
+        cycle = priced.cycle
         plans.append(
             make_plan(
                 plan_id=f"{provider_id}-{slugify(region)}-{slugify(name)}",
@@ -304,10 +333,13 @@ def parse_whmcs_page(provider_id: str, page: WhmcsPage, html: str) -> list[dict[
                 port_mbps=specs.port_mbps or 0,
                 traffic_tb=specs.traffic_tb,
                 traffic_known=specs.traffic_seen,
-                price=monthly,
-                currency=currency,
+                price=priced.monthly,
+                currency=priced.currency,
                 source_url=page.url,
                 available=not product.sold_out,
+                min_term_months=priced.months,
+                traffic_period=specs.traffic_period,
+                setup_fee=priced.setup,
             )
         )
     return plans
@@ -326,16 +358,22 @@ def parse_whmcs_plans(provider_id: str, pages: Mapping[str, str], config: Sequen
 async def fetch_whmcs_plans(
     provider_id: str, config: Sequence[WhmcsPage], timeout: float = _TIMEOUT
 ) -> list[dict[str, Any]]:
-    """Скачать витрины WHMCS провайдера (с ограничением параллелизма) и вернуть тарифы."""
+    """Скачать витрины WHMCS провайдера (с ограничением параллелизма) и вернуть тарифы.
+
+    Витрина, которой больше нет (404/410), просто не даёт тарифов. Любая другая ошибка загрузки — сбой
+    источника: не открылась ни одна витрина — исключение, открылась часть — `PartialCatalogError`, чтобы
+    каталог не стал молча меньше.
+    """
     sem = asyncio.Semaphore(_CONCURRENCY)
 
-    async def load(page: WhmcsPage) -> tuple[str, str | None]:
+    async def load(page: WhmcsPage) -> tuple[str, str | None, bool]:
         async with sem:
             try:
-                return page.url, await _fetch_browser_url(page.url, timeout)
+                return page.url, await _fetch_browser_url(page.url, timeout), False
             except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
                 log.warning("provider_plans_fetch_failed", provider=provider_id, url=page.url, error=str(exc))
-                return page.url, None
+                return page.url, None, not page_gone(exc)
 
     results = await asyncio.gather(*(load(p) for p in config))
-    return parse_whmcs_plans(provider_id, {url: html for url, html in results if html}, config)
+    plans = parse_whmcs_plans(provider_id, {url: html for url, html, _ in results if html}, config)
+    return checked_pages(plans, sum(broken for *_, broken in results), len(results))

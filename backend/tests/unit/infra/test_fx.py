@@ -62,7 +62,7 @@ async def test__get_rates__fetches_parses_and_caches(monkeypatch: pytest.MonkeyP
         calls += 1
         return _CBR_JSON
 
-    monkeypatch.setattr(fx, "_fetch_url", fake_fetch)
+    monkeypatch.setattr(fx, "fetch_direct", fake_fetch)
     # Act
     first = await fx.get_rates()
     second = await fx.get_rates()
@@ -81,7 +81,7 @@ async def test__get_rates__network_error_without_cache_returns_fallback(monkeypa
     async def boom(url: str, timeout: float) -> str:
         raise TimeoutError("no network")
 
-    monkeypatch.setattr(fx, "_fetch_url", boom)
+    monkeypatch.setattr(fx, "fetch_direct", boom)
     # Act
     rates = await fx.get_rates()
     # Assert
@@ -100,7 +100,7 @@ async def test__get_rates__cold_start_outage_negative_caches_fallback(monkeypatc
         calls += 1
         raise TimeoutError("down")
 
-    monkeypatch.setattr(fx, "_fetch_url", boom)
+    monkeypatch.setattr(fx, "fetch_direct", boom)
     # Act
     first = await fx.get_rates()
     second = await fx.get_rates()
@@ -117,14 +117,14 @@ async def test__get_rates__network_error_falls_back_to_stale(monkeypatch: pytest
     async def ok(url: str, timeout: float) -> str:
         return _CBR_JSON
 
-    monkeypatch.setattr(fx, "_fetch_url", ok)
+    monkeypatch.setattr(fx, "fetch_direct", ok)
     await fx.get_rates()
     await fx._cache.delete(f"{fx._CACHE_KEY}:fresh")  # эмулируем истечение свежего курса
 
     async def boom(url: str, timeout: float) -> str:
         raise TimeoutError("down")
 
-    monkeypatch.setattr(fx, "_fetch_url", boom)
+    monkeypatch.setattr(fx, "fetch_direct", boom)
     # Act
     rates = await fx.get_rates()
     # Assert

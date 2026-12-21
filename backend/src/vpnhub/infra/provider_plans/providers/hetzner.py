@@ -22,8 +22,17 @@ from typing import Any
 
 import structlog
 
-from ..common import _int, _norm, _quantity_gb, _storage_type_from_text, make_plan, sort_plans
-from ..http import _fetch_browser_url, _fetch_json
+from ..common import (
+    SourceFormatError,
+    _int,
+    _norm,
+    _quantity_gb,
+    _storage_type_from_text,
+    checked_pages,
+    make_plan,
+    sort_plans,
+)
+from ..http import _fetch_browser_url, _fetch_json, page_gone
 
 log = structlog.get_logger(__name__)
 
@@ -166,12 +175,16 @@ async def fetch_hetzner_plans(timeout: float = _HETZNER_TIMEOUT) -> list[dict[st
         prices = await _fetch_json(_HETZNER_PRICES_URL, timeout)
     except (TimeoutError, OSError, ValueError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="hetzner", url=_HETZNER_PRICES_URL, error=str(exc))
-        return []
+        raise
     results = await asyncio.gather(*(_fetch_browser_url(u, timeout) for u in urls), return_exceptions=True)
+    if not isinstance(prices, dict):
+        raise SourceFormatError("hetzner: unexpected price feed")
     pages: dict[str, str] = {}
+    failed = 0
     for url, result in zip(urls, results, strict=True):
         if isinstance(result, BaseException):
             log.warning("provider_plans_fetch_failed", provider="hetzner", url=url, error=str(result))
+            failed += not page_gone(result)
         else:
             pages[url] = result
-    return parse_hetzner_plans(pages, prices) if isinstance(prices, dict) else []
+    return checked_pages(parse_hetzner_plans(pages, prices), failed, len(urls))

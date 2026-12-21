@@ -27,8 +27,11 @@ def reconcile_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """Мок ProvisioningService.reconcile_users: пишет переданные user_ids в список вызовов."""
     calls: list[list[str]] = []
 
-    async def fake_reconcile(self: prov_mod.ProvisioningService, user_ids: list[str]) -> None:
+    async def fake_reconcile(
+        self: prov_mod.ProvisioningService, user_ids: list[str], *, owner_id: str, server_ids: object
+    ) -> list[dict]:
         calls.append(list(user_ids))
+        return []
 
     monkeypatch.setattr(prov_mod.ProvisioningService, "reconcile_users", fake_reconcile)
     return calls
@@ -731,3 +734,60 @@ def toggle_server_action():
         await GroupService(uow, settings).toggle_server(owner.id, g.id, srv.id)
 
     return _run
+
+
+async def test__toggle_server__reports_unconfirmed_revocations(uow, settings, session_maker, monkeypatch):
+    """Сужение доступа: подтверждённый отзыв удаляет конфиг, неподтверждённый виден владельцу в revokeFailed."""
+    from contextlib import nullcontext
+
+    from sqlalchemy import select
+
+    from tests.factories.orm import make_device, make_device_config, make_server_protocol
+    from vpnhub.infra.db.orm import models as m
+    from vpnhub.infra.provisioning.errors import ProvisioningError
+    from vpnhub.infra.security import encrypt_secret
+
+    async with seed(session_maker) as s:
+        owner = await make_user(s)
+        member = await make_user(s, phone="+79002223344")
+        srv = await make_server(s, owner_id=owner.id, name="edge", installed_vpns=("amnezia",))
+        for proto in ("xray", "awg"):
+            await make_server_protocol(
+                s,
+                server_id=srv.id,
+                proto=proto,
+                installed=True,
+                material_encrypted=encrypt_secret(settings.secret_key, "{}"),
+            )
+        g = await make_group(s, owner_id=owner.id, token="grp-revoke")
+        await add_member(s, group_id=g.id, user_id=member.id)
+        await grant_group_server(s, group_id=g.id, server_id=srv.id, vpn_type="amnezia")
+        device = await make_device(s, user_id=member.id)
+        xray = await make_device_config(
+            s, device_id=device.id, server_id=srv.id, vpn_type="amnezia", proto="Xray", client_id="x1"
+        )
+        awg = await make_device_config(
+            s, device_id=device.id, server_id=srv.id, vpn_type="amnezia", proto="AmneziaWG", client_id="a1"
+        )
+
+    async def fail(self, ssh, ids, *, remove, revoke=False) -> None:
+        raise ProvisioningError("xray_apply", "simulated rollback")
+
+    async def revoked(self, ssh, client_id) -> None:
+        return None
+
+    monkeypatch.setattr(prov_mod, "SshClient", lambda creds: nullcontext())
+    monkeypatch.setattr(prov_mod.XrayProvisioner, "change_clients", fail)
+    monkeypatch.setattr(prov_mod.AwgProvisioner, "revoke_client", revoked)
+
+    result = await GroupService(uow, settings).toggle_server(owner.id, g.id, srv.id)
+
+    assert result["access"]["servers"] == {}
+    assert result["revokeFailed"] == [
+        {"serverId": srv.id, "serverName": "edge", "proto": "Xray", "configs": 1, "reason": "unconfirmed"}
+    ]
+    async with session_maker() as s:
+        assert await s.get(m.DeviceConfig, xray.id) is not None  # повторит следующая сверка
+        assert await s.get(m.DeviceConfig, awg.id) is None
+        ledgers = (await s.scalars(select(m.ServerProtocol.pending_revoke_json))).all()
+        assert ledgers == [None, None]  # долг пишется только для защищённых серверов

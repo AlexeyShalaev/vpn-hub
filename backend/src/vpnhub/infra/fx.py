@@ -15,7 +15,7 @@ from typing import Any
 import structlog
 from cashews import Cache
 
-from vpnhub.infra.provider_plans.http import _fetch_url
+from vpnhub.infra.provider_plans.http import fetch_direct
 
 log = structlog.get_logger(__name__)
 
@@ -68,7 +68,7 @@ async def get_rates() -> dict[str, Any]:
         if cached:
             return cached
         try:
-            text = await _fetch_url(_CBR_URL, _TIMEOUT)
+            text = await fetch_direct(_CBR_URL, _TIMEOUT)
             rates = _parse_cbr(text)
         except Exception as e:  # сеть/парсинг: отдаём stale или fallback, UI не должен падать
             log.warning("fx rates fetch failed", error=str(e))

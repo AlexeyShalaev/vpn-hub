@@ -88,5 +88,5 @@ async def fetch_linode_plans(timeout: float = _LINODE_TIMEOUT) -> list[dict[str,
         regions = await _fetch_json(f"{_LINODE_API}/regions?page_size=500", timeout)
     except (TimeoutError, OSError, ValueError, AttributeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="linode", url=_LINODE_API, error=str(exc))
-        return []
+        raise
     return parse_linode_plans(types, regions)

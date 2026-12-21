@@ -121,5 +121,5 @@ async def fetch_yun62_plans(timeout: float = _YUN62_TIMEOUT) -> list[dict[str, A
         html = await _fetch_browser_url(_YUN62_URL, timeout)
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="62yun", url=_YUN62_URL, error=str(exc))
-        return []
+        raise
     return parse_yun62_plans({_YUN62_URL: html})

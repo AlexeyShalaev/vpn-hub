@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { cardTags, EMPTY_CATALOG_FILTER, facetCounts, filterProviders, providerBlurb } from "./providerCatalog";
+import {
+  cardTags,
+  EMPTY_CATALOG_FILTER,
+  facetCounts,
+  filterProviders,
+  providerBlurb,
+  providerCapabilities,
+  providerNoDataReason,
+  sourceMatchesCard,
+} from "./providerCatalog";
 import type { Provider } from "./types";
 
 function provider(id: string, over: Partial<Provider> = {}): Provider {
@@ -102,5 +111,30 @@ describe("card tags", () => {
       "35 countries",
       "30+ locations",
     ]);
+  });
+});
+
+describe("source metadata on cards", () => {
+  it("uses stored capabilities and derives the split for cards without them", () => {
+    const netcup = provider("netcup", { capabilities: ["catalog", "import"] });
+    expect(providerCapabilities(netcup, true)).toEqual(["catalog", "import"]);
+    expect(providerCapabilities(provider("vultr"), true)).toEqual(["catalog", "priceRefresh", "import"]);
+    expect(providerCapabilities(provider("njalla"), false)).toEqual(["catalog", "import"]);
+  });
+
+  it("localizes the no-data reason with a Russian fallback", () => {
+    const p = provider("aeza", { noDataReason: "нет парсера", noDataReasonEn: "no parser" });
+    expect(providerNoDataReason(p, "en")).toBe("no parser");
+    expect(providerNoDataReason({ ...p, noDataReasonEn: "" }, "en")).toBe("нет парсера");
+    expect(providerNoDataReason(provider("x"), "ru")).toBe("");
+  });
+
+  it("attributes a source only to a card on the same site", () => {
+    const fb = provider("firstbyte", { url: "https://billing.firstbyte.ru/" });
+    expect(sourceMatchesCard(fb, "https://firstbyte.ru/vps-vds/")).toBe(true);
+    expect(sourceMatchesCard({ ...fb, url: "https://my-reseller.example/" }, "https://firstbyte.ru/vps-vds/")).toBe(
+      false,
+    );
+    expect(sourceMatchesCard({ ...fb, url: "" }, "https://firstbyte.ru/")).toBe(false);
   });
 });

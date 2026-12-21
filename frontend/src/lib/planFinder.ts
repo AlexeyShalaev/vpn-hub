@@ -1,15 +1,18 @@
 // Подбор тарифа по всем провайдерам: чистая логика фильтров и сортировки (UI — PlanFinderModal в Catalog).
 // Цены у провайдеров в разных валютах и периодах — всё сводится к месячной цене в выбранной валюте по
-// курсу ЦБ (monthlyPriceIn), поэтому бюджет и сортировка по цене работают через провайдеров разом.
+// курсу ЦБ (monthlyMicrosIn), поэтому бюджет и сортировка по цене работают через провайдеров разом.
+// Деньги сравниваются в целых микроединицах (bigint): точная цена источника не проходит через float.
 
 import { type CanonLoc, canonicalLocation, countryLabel } from "./locations";
-import { monthlyPriceIn } from "./providerPlans";
+import { MICROS, toMicros } from "./planCosts";
+import { monthlyMicrosIn } from "./providerPlans";
 import type { ProviderPlan } from "./types";
 
 // план + к какому провайдеру относится (для агрегированного подбора)
 export type FinderPlan = ProviderPlan & { providerId: string; providerLabel: string };
-// плюс месячная цена, приведённая к выбранной валюте (null = пересчёт невозможен — нет курса)
-export type RankedPlan = FinderPlan & { monthly: number | null };
+// плюс месячная цена, приведённая к выбранной валюте (null = пересчёт невозможен — нет курса):
+// monthlyMicros — для сравнений, monthly — для показа
+export type RankedPlan = FinderPlan & { monthly: number | null; monthlyMicros: bigint | null };
 
 export type PlanSort = "price" | "pricePerGb" | "ram" | "cpu";
 
@@ -67,8 +70,9 @@ const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е");
 // тарифы без пересчёта цены (нет курса) — всегда в конце, иначе по выбранному критерию
 function compare(sort: PlanSort): (a: RankedPlan, b: RankedPlan) => number {
   const byPrice = (a: RankedPlan, b: RankedPlan) => {
-    if (a.monthly == null || b.monthly == null) return (a.monthly == null ? 1 : 0) - (b.monthly == null ? 1 : 0);
-    return a.monthly - b.monthly;
+    if (a.monthlyMicros == null || b.monthlyMicros == null)
+      return (a.monthlyMicros == null ? 1 : 0) - (b.monthlyMicros == null ? 1 : 0);
+    return a.monthlyMicros === b.monthlyMicros ? 0 : a.monthlyMicros < b.monthlyMicros ? -1 : 1;
   };
   if (sort === "pricePerGb")
     return (a, b) => {
@@ -86,8 +90,9 @@ export function rankPlans(all: readonly FinderPlan[], f: PlanFilter, rates: Reco
   const cpuLo = numOr(f.cpuMin, 0);
   const diskLo = numOr(f.diskMin, 0);
   const portLo = numOr(f.portMin, 0);
-  const priceLo = numOr(f.priceMin, 0);
-  const priceHi = numOr(f.priceMax, Number.POSITIVE_INFINITY);
+  // границы бюджета — точные суммы из инпута; некорректная граница не ограничивает
+  const priceLo = toMicros(f.priceMin) ?? 0n;
+  const priceHi = toMicros(f.priceMax);
   const hasPriceBound = f.priceMin.trim() !== "" || f.priceMax.trim() !== "";
   const words = norm(f.query).split(/\s+/).filter(Boolean);
   return all
@@ -95,7 +100,7 @@ export function rankPlans(all: readonly FinderPlan[], f: PlanFilter, rates: Reco
     .filter((p) => f.regions.length === 0 || f.regions.includes(planLocation(p).key))
     .filter((p) => f.providers.length === 0 || f.providers.includes(p.providerId))
     .filter((p) => p.ramGb >= ramLo && p.ramGb <= ramHi && p.cpu >= cpuLo && p.diskGb >= diskLo)
-    .filter((p) => portLo <= 0 || p.portMbps >= portLo)
+    .filter((p) => portLo <= 0 || (p.portKnown !== false && p.portMbps >= portLo))
     .filter((p) => f.diskTypes.length === 0 || f.diskTypes.includes(p.diskType))
     .filter((p) => !f.unlimitedOnly || (p.trafficTb == null && p.trafficKnown !== false))
     .filter((p) => {
@@ -103,7 +108,15 @@ export function rankPlans(all: readonly FinderPlan[], f: PlanFilter, rates: Reco
       const text = norm(`${p.name} ${p.region} ${p.providerLabel}`);
       return words.every((w) => text.includes(w));
     })
-    .map((p) => ({ ...p, monthly: monthlyPriceIn(p, f.currency, rates) }))
-    .filter((p) => (hasPriceBound ? p.monthly != null && p.monthly >= priceLo && p.monthly <= priceHi : true))
+    .map((p) => {
+      const monthlyMicros = monthlyMicrosIn(p, f.currency, rates);
+      const monthly = monthlyMicros == null ? null : Number(monthlyMicros) / Number(MICROS);
+      return { ...p, monthly, monthlyMicros };
+    })
+    .filter(
+      (p) =>
+        !hasPriceBound ||
+        (p.monthlyMicros != null && p.monthlyMicros >= priceLo && (priceHi == null || p.monthlyMicros <= priceHi)),
+    )
     .sort(compare(f.sort));
 }

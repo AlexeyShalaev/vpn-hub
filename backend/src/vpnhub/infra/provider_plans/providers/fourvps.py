@@ -18,7 +18,7 @@ from typing import Any
 
 import structlog
 
-from ..common import _speed_mbps, make_plan, slugify, sort_plans
+from ..common import _speed_mbps, checked_pages, make_plan, slugify, sort_plans
 from ..http import _fetch_browser_url, _post_form_url
 
 log = structlog.get_logger(__name__)
@@ -85,15 +85,16 @@ def parse_fourvps_tariffs(cluster: _Cluster, payload: Mapping[str, Any]) -> list
     return plans
 
 
-async def _load_cluster(cluster: _Cluster, sem: asyncio.Semaphore, timeout: float) -> list[dict[str, Any]]:
+async def _load_cluster(cluster: _Cluster, sem: asyncio.Semaphore, timeout: float) -> list[dict[str, Any]] | None:
+    """Тарифы кластера; None — кластер не ответил или ответил не тем форматом."""
     form = {"panelId": cluster.panel_id, "cluster": cluster.cluster, "period": _FOURVPS_PERIOD_HOURS}
     async with sem:
         try:
             payload = json.loads(await _post_form_url(_FOURVPS_API, form, timeout))
         except (TimeoutError, OSError, ValueError, urllib.error.URLError) as exc:
             log.warning("provider_plans_fetch_failed", provider="4vps", url=_FOURVPS_API, error=str(exc))
-            return []
-    return parse_fourvps_tariffs(cluster, payload) if isinstance(payload, dict) else []
+            return None
+    return parse_fourvps_tariffs(cluster, payload) if isinstance(payload, dict) else None
 
 
 async def fetch_fourvps_plans(timeout: float = _FOURVPS_TIMEOUT) -> list[dict[str, Any]]:
@@ -102,8 +103,9 @@ async def fetch_fourvps_plans(timeout: float = _FOURVPS_TIMEOUT) -> list[dict[st
         html = await _fetch_browser_url(_FOURVPS_URL, timeout)
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="4vps", url=_FOURVPS_URL, error=str(exc))
-        return []
+        raise
     clusters: Sequence[_Cluster] = discover_fourvps_clusters(html)
     sem = asyncio.Semaphore(_FOURVPS_CONCURRENCY)
     results = await asyncio.gather(*(_load_cluster(c, sem, timeout) for c in clusters))
-    return sort_plans(p for plans in results for p in plans)
+    failed = sum(1 for plans in results if plans is None)
+    return checked_pages(sort_plans(p for plans in results for p in plans or []), failed, len(results))
