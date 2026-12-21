@@ -439,6 +439,7 @@ class HostMetricsService:
         now = time.time()
         rolled = await self._rollup_hourly(now)
         purged = await self._purge_old(now)
+        await chunked_delete(self.uow, m.ServerObservation, m.ServerObservation.at < now - 30 * 86400)
         result = {"hourly": rolled, **purged}
         log.info("server_metrics_rollup_tick", **result)
         return result

@@ -36,7 +36,7 @@ from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
 from vpnhub.infra.provisioning.ssh import SshError
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
-from vpnhub.services import evidence
+from vpnhub.services import evidence, history
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
 from vpnhub.services.multihop import chain_operation, require_detached
 from vpnhub.services.protection import Mode, require_allowed, require_changes, still_allowed
@@ -102,6 +102,49 @@ class ServerService:
     def _with_evidence(self, s: m.Server) -> dict:
         return {**server_to_dict(s, self._secret(s)), "observations": evidence.observations(s, self.settings)}
 
+    async def observation_history(self, owner_id: str, sid: str, period: history.Period, compare: str | None) -> dict:
+        return await history.overview(self.uow, owner_id, sid, period, compare)
+
+    async def update_network_notes(self, owner_id: str, sid: str, notes: history.NetworkNotes) -> dict:
+        async with self.uow.transaction() as tx:
+            server = await self._owned_live(tx, owner_id, sid)
+            server.network_notes = notes.model_dump(mode="json", exclude_none=True, by_alias=True)
+        self.bus.publish(TOPIC_SERVER, sid)
+        return {"ok": True}
+
+    async def begin_maintenance(self, owner_id: str, sid: str) -> dict:
+        async with self.uow.transaction() as tx:
+            await self._owned_live(tx, owner_id, sid)
+            now = time.time()
+            row = m.ServerObservation
+            previous = await tx.session.scalar(
+                select(row.at)
+                .where(
+                    row.server_id == sid,
+                    row.owner_user_id == owner_id,
+                    row.reason == "maintenance",
+                    row.at > now - 3600,
+                )
+                .order_by(row.at.desc())
+                .limit(1)
+            )
+            if previous is not None:
+                return {"until": previous + 3600}
+            history.record(
+                tx,
+                sid,
+                stage="service",
+                source="panel",
+                protocol=None,
+                transport=None,
+                at=now,
+                result="changed",
+                reason="maintenance",
+                owner_id=owner_id,
+            )
+        self.bus.publish(TOPIC_SERVER, sid)
+        return {"until": now + 3600}
+
     async def report_vpn(self, owner_id: str, sid: str, report: evidence.VpnReport) -> dict:
         async with self.uow.transaction() as tx:
             server = await self._owned_live(tx, owner_id, sid)
@@ -110,6 +153,9 @@ class ServerService:
             ):
                 raise BadRequest(key="server.protocol_not_installed")
             evidence.record_report(server, report)
+            assert server.vpn_reports is not None
+            at = server.vpn_reports[f"{report.network}/{report.protocol}"]["at"]
+            history.record_snapshot(tx, server, evidence.observations(server, self.settings), at, report.network)
         self.bus.publish(TOPIC_SERVER, sid)
         return {"ok": True}
 
@@ -217,6 +263,19 @@ class ServerService:
                     setattr(s, field, str(data[key]))
             if (s.ip, s.ssh_port) != previous_endpoint:
                 evidence.reset_evidence(s)
+                s.network_notes = None
+                history.record(
+                    tx,
+                    sid,
+                    stage="service",
+                    source="panel",
+                    protocol=None,
+                    transport=None,
+                    at=time.time(),
+                    result="changed",
+                    reason="endpoint",
+                    owner_id=owner_id,
+                )
             if "providerMetadata" in data:
                 s.provider_metadata = _provider_metadata(data.get("providerMetadata"))
             if data.get("secret"):
@@ -263,6 +322,19 @@ class ServerService:
             if data.get("secret"):  # пусто → оставить текущий секрет (тот же ключ подходит к новому VPS)
                 s.ssh_secret_encrypted = encrypt_secret(self.settings.secret_key, data["secret"])
             evidence.reset_evidence(s)
+            s.network_notes = None
+            history.record(
+                tx,
+                sid,
+                stage="service",
+                source="panel",
+                protocol=None,
+                transport=None,
+                at=time.time(),
+                result="changed",
+                reason="endpoint",
+                owner_id=owner_id,
+            )
 
             # что переустанавливаем на новом хосте: все установленные provisioned-протоколы
             reinstall: dict[str, builtins.list[str]] = {}
@@ -439,6 +511,8 @@ class ServerService:
             require_allowed(s.protection_mode, tcp=True)
             result = await probe_tcp(s.ip, _parse_port(s.ssh_port), self.settings.monitor_timeout)
             _apply_probe(s, result)
+            assert s.last_check_at is not None
+            history.record_snapshot(tx, s, evidence.observations(s, self.settings), s.last_check_at, "panel")
             await tx.session.flush()
             await tx.session.refresh(s)
             return self._with_evidence(s)
@@ -534,6 +608,7 @@ class ServerService:
                 prev = s.status
                 _apply_probe(s, result, observed[sid])
                 if s.last_check_at == observed[sid]:
+                    history.record_snapshot(tx, s, evidence.observations(s, self.settings), observed[sid], "panel")
                     accepted.append((sid, result))
                 if s.status != prev:
                     changed = True
@@ -722,6 +797,18 @@ class ServerService:
             raise BadRequest(key="server.operation_failed", params={"error": str(e)}) from e
         async with self.uow.transaction() as tx:
             s = await self._mutable(tx, owner_id, sid)
+            history.record(
+                tx,
+                sid,
+                stage="service",
+                source="panel",
+                protocol=vendor,
+                transport=None,
+                at=time.time(),
+                result="changed",
+                reason=op,
+                owner_id=owner_id,
+            )
             running = op == "start"
             for sp in s.protocols:
                 if sp.vendor == vendor and sp.installed:
@@ -801,6 +888,18 @@ class ServerService:
             sp = next((p for p in s.protocols if p.proto == proto_id), None)
             if sp is not None:
                 sp.running = op == "start"
+                history.record(
+                    tx,
+                    sid,
+                    stage="service",
+                    source="panel",
+                    protocol=proto_id,
+                    transport=None,
+                    at=time.time(),
+                    result="changed",
+                    reason=op,
+                    owner_id=owner_id,
+                )
             await ProvisioningService._refresh_vendor_flags(tx, sid, spec.vendor)
             await tx.session.flush()
             await tx.session.refresh(s)

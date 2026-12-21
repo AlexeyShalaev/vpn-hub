@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type ChartLine, LineChart } from "../components/chart";
 import { DiagnosticsCard } from "../components/DiagnosticsCard";
+import { HistoryCard } from "../components/HistoryCard";
 import { Btn, Field, Icon, Modal, ScreenHeader, Spinner, StatusBadge } from "../components/ui";
 import { type TFunc, type TKey, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
@@ -1667,6 +1668,7 @@ export function ServerDetailScreen() {
       {activeTab === "monitoring" && (
         <div className="stack" role="tabpanel" id="server-tabpanel-monitoring" aria-labelledby="server-tab-monitoring">
           <DiagnosticsCard server={server} />
+          <HistoryCard key={server.id} server={server} />
           <ServerMetricsCard serverId={serverId} online={online} />
           <ServerClientsCard serverId={serverId} online={online} />
         </div>
