@@ -20,6 +20,7 @@ from vpnhub.services.auth import AuthService
 from vpnhub.services.backups import BackupService
 from vpnhub.services.configs import ConfigService
 from vpnhub.services.devices import DeviceService
+from vpnhub.services.diagnostics import DiagnosticService
 from vpnhub.services.finance import FinanceService
 from vpnhub.services.groups import GroupService
 from vpnhub.services.hostmetrics import HostMetricsService
@@ -78,6 +79,7 @@ class AppProvider(Provider):
     pools = provide(PoolService)
     groups = provide(GroupService)
     devices = provide(DeviceService)
+    diagnostics = provide(DiagnosticService)
     configs = provide(ConfigService)
     me = provide(MeService)
     admin = provide(AdminService)

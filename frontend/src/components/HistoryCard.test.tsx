@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { formatPrice, type History } from "../lib/history";
+import { formatPrice, type History, type Series } from "../lib/history";
 import { tFor } from "../lib/i18n";
 import { useStore } from "../store";
 import { HistoryView } from "./HistoryCard";
@@ -61,6 +61,24 @@ it("does not turn a missing network or profile into measured failures", () => {
   expect(html).toContain(t("diag.unknown"));
   expect(renderToStaticMarkup(<HistoryView history={fixture} id="a" network="all" protocol="xray" />)).not.toContain(
     "4/5",
+  );
+});
+
+it("marks transfer series from imported client reports and labels baseline runs", () => {
+  const transfer: Series = {
+    ...fixture.series[0],
+    source: "mobile",
+    stage: "transfer",
+    protocol: "baseline",
+    transport: "HTTPS",
+  };
+  const html = renderToStaticMarkup(
+    <HistoryView history={{ ...fixture, series: [transfer] }} id="a" network="mobile" />,
+  );
+  expect(html).toContain(t("transfer.client"));
+  expect(html).toContain(t("history.baseline"));
+  expect(renderToStaticMarkup(<HistoryView history={fixture} id="a" network="all" />)).not.toContain(
+    t("transfer.client"),
   );
 });
 

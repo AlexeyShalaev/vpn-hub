@@ -4,6 +4,7 @@ import { type TKey, useT } from "../lib/i18n";
 import { reportVpn } from "../lib/queries";
 import type { Observation, Server, VpnReport } from "../lib/types";
 import { useStore } from "../store";
+import { TransferReports } from "./TransferReports";
 import { Btn } from "./ui";
 
 function ObservationRow({ row }: { row: Observation }) {
@@ -134,6 +135,7 @@ export function DiagnosticsCard({ server }: { server: Server }) {
           <ObservationRow key={row.source + row.stage + row.protocol} row={row} />
         ))}
       </ul>
+      <TransferReports key={server.id + String(server.protectionRevision)} server={server} />
       {server.archivedAt == null &&
         (!server.protectionMode || server.protectionMode === "normal") &&
         protocols.length > 0 && <ReportForm key={server.id} server={server} protocols={protocols} />}
