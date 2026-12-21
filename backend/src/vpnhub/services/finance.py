@@ -22,6 +22,7 @@ from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services.limits import period_start, period_usage
+from vpnhub.services.protection import require_changes
 
 MICROS = 1_000_000  # цена хранится в микроединицах валюты (сумма × 1e6) — точность без float
 PERIODS = ("minute", "day", "month")
@@ -187,6 +188,7 @@ class FinanceService:
         if amount is not None and amount > 1_000_000_000_000:  # 1e12 → micros 1e18 < bigint max
             raise BadRequest(key="finance.price_too_large")
         async with self.uow.transaction() as tx:
+            await require_changes(tx, [sid], owner_id)
             s = await self._owned(tx, owner_id, sid)
             if s.archived_at is not None:  # архив закрыл сегмент цены; новая цена снова начала бы начислять
                 raise BadRequest(key="finance.server_archived")

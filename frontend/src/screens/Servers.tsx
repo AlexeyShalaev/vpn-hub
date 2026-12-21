@@ -76,6 +76,7 @@ function ServerCard({ s }: { s: Server }) {
           >
             {s.provider} · {s.location}
           </div>
+          <div>{s.protectionMode && s.protectionMode !== "normal" && t(`protection.${s.protectionMode}`)}</div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "none" }}>
           {s.latency && (

@@ -35,6 +35,7 @@ from vpnhub.services.metrics_retention import (
     disk_total_bytes,
     metrics_disk_usage,
 )
+from vpnhub.services.protection import require_changes, require_group
 
 log = structlog.get_logger(__name__)
 
@@ -110,6 +111,9 @@ class AdminService:
         async with self.uow.transaction() as tx:
             u = await tx.users.get(uid)
             if u:
+                await require_changes(tx, (s.id for s in await tx.servers.for_owner(uid)))
+                for group in await tx.groups.groups_for_user(uid):
+                    await require_group(tx, group)
                 await tx.session.delete(u)
 
     async def system(self, lang: Lang = DEFAULT_LANG) -> dict:
