@@ -31,6 +31,8 @@ const ru = {
   "nav.system": "Система",
   "nav.profile": "Профиль",
   "nav.admin": "Администрирование",
+  "nav.switchToOwner": "Переключиться в режим владельца",
+  "nav.switchToMember": "Переключиться в режим участника",
   "nav.monitoring": "Мониторинг",
   "nav.finance": "Финансы",
 
@@ -53,7 +55,8 @@ const ru = {
   "profile.usersHint": "Управление пользователями",
   "profile.systemHint": "Версия, обновления, БД",
   "profile.mode": "Режим работы",
-  "profile.modeHint": "Переключитесь, чтобы увидеть приложение глазами участника группы.",
+  "profile.modeHint":
+    "Переключитесь, чтобы увидеть приложение глазами участника группы. Режим также меняется в боковой панели и в нижней навигации.",
   "profile.roleOwner": "Владелец",
   "profile.roleOwnerSub": "Серверы, группы, доступы",
   "profile.roleMember": "Участник",
@@ -1440,6 +1443,8 @@ const en = {
   "nav.system": "System",
   "nav.profile": "Profile",
   "nav.admin": "Administration",
+  "nav.switchToOwner": "Switch to owner view",
+  "nav.switchToMember": "Switch to member view",
   "nav.monitoring": "Monitoring",
   "nav.finance": "Finance",
 
@@ -1460,7 +1465,8 @@ const en = {
   "profile.usersHint": "Manage users",
   "profile.systemHint": "Version, updates, DB",
   "profile.mode": "View mode",
-  "profile.modeHint": "Switch to see the app as a group member sees it.",
+  "profile.modeHint":
+    "Switch to see the app as a group member sees it. The mode also switches from the sidebar and the bottom bar.",
   "profile.roleOwner": "Owner",
   "profile.roleOwnerSub": "Servers, groups, access",
   "profile.roleMember": "Member",
