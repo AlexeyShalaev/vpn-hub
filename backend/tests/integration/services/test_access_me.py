@@ -226,6 +226,7 @@ async def test__me_available__several_servers__sorted_by_name(uow, settings, ses
     assert [x["name"] for x in out] == ["Alpha", "Bravo"]
 
 
+@pytest.mark.sqlite_only  # на PostgreSQL такую строку не даёт создать внешний ключ
 async def test__me_available__pointwise_grant_to_missing_server__excluded(uow, settings, session_maker):
     """Точечный грант на несуществующий server_id не появляется в выдаче «доступно мне».
 
