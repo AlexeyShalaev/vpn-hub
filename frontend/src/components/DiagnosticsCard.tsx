@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { diagnose, formatBytes } from "../lib/diagnosis";
 import { type TKey, useT } from "../lib/i18n";
 import { reportVpn } from "../lib/queries";
 import type { Observation, Server, VpnReport } from "../lib/types";
@@ -11,7 +12,9 @@ function ObservationRow({ row }: { row: Observation }) {
   const t = useT();
   const locale = useStore((s) => s.lang) === "en" ? "en-GB" : "ru-RU";
   const stamp = (at: number) => new Date(at * 1000).toLocaleString(locale);
-  const manual = row.source === "home" || row.source === "mobile";
+  const network = row.source === "home" || row.source === "mobile";
+  const manual = network && row.stage === "vpn";
+  const reported = network && !manual;
   return (
     <li
       style={{
@@ -29,7 +32,8 @@ function ObservationRow({ row }: { row: Observation }) {
           {[
             t(`diag.${row.source}`),
             manual && t("diag.manual"),
-            row.protocol !== "ssh" && row.protocol,
+            reported && t("transfer.client"),
+            row.protocol === "baseline" ? t("transfer.baseline") : row.protocol !== "ssh" && row.protocol,
             manual && row.transport,
           ]
             .filter(Boolean)
@@ -43,6 +47,14 @@ function ObservationRow({ row }: { row: Observation }) {
             {" · "}
             {t(`diag.${row.reason}` as TKey)}
             {row.latencyMs != null && ` · ${row.latencyMs} ms`}
+            {row.expectedBytes != null && (
+              <div className="muted" style={{ fontSize: 13 }}>
+                {t("diag.received", {
+                  got: formatBytes(row.receivedBytes ?? 0, t),
+                  total: formatBytes(row.expectedBytes, t),
+                })}
+              </div>
+            )}
             <div className="muted" style={{ fontSize: 13 }}>
               {stamp(row.at)}
             </div>
@@ -123,13 +135,19 @@ function ReportForm({ server, protocols }: { server: Server; protocols: string[]
 
 export function DiagnosticsCard({ server }: { server: Server }) {
   const t = useT();
+  const locale = useStore((s) => s.lang) === "en" ? "en-GB" : "ru-RU";
   if (!server.observations) return null;
   const protocols = server.protocols.filter((p) => p.installed).map((p) => p.proto);
-  const tcpFailed = server.observations.some((item) => item.stage === "tcp" && item.state === "failure");
+  const summary = diagnose(server, t, (at) => new Date(at * 1000).toLocaleString(locale));
   return (
     <section className="card" style={{ overflowWrap: "anywhere" }}>
       <h3 style={{ marginTop: 0 }}>{t("diag.title")}</h3>
-      <p className="muted">{tcpFailed ? t("diag.checkPort") : t("diag.hint")}</p>
+      <h4 style={{ margin: "0 0 4px" }}>{t("diag.summary")}</h4>
+      <p style={{ marginTop: 0 }}>{summary.facts}</p>
+      {summary.hypothesis && <p className="muted">{summary.hypothesis}</p>}
+      <h4 style={{ margin: "0 0 4px" }}>{t("diag.nextStep")}</h4>
+      <p style={{ marginTop: 0 }}>{summary.step}</p>
+      <p className="muted">{t("diag.hint")}</p>
       <ul style={{ padding: 0, listStyle: "none" }}>
         {server.observations.map((row) => (
           <ObservationRow key={row.source + row.stage + row.protocol} row={row} />

@@ -76,6 +76,30 @@ describe("diagnostic evidence", () => {
       expect(html).toContain(t(`diag.${key}`));
     }
   });
+  it("shows the summary, next step and client transfer measurements", () => {
+    const html = render([
+      tcp,
+      {
+        ...tcp,
+        stage: "transfer",
+        source: "home",
+        protocol: "awg",
+        transport: "HTTPS",
+        result: "failure",
+        state: "failure",
+        reason: "interrupted",
+        latencyMs: null,
+        receivedBytes: 16384,
+        expectedBytes: 65536,
+      },
+    ]);
+    expect(html).toContain(t("diag.nextStep"));
+    expect(html).toContain("передача остановилась после 16 КиБ из 64 КиБ");
+    expect(html).toContain(t("diagStep.baseline"));
+    expect(html).toContain(t("diag.received", { got: "16 КиБ", total: "64 КиБ" }));
+    expect(html).toContain(t("transfer.client"));
+    expect(html).toContain(t("diag.interrupted"));
+  });
   it("shows stale evidence and hides entry on archived servers", () => {
     expect(render([{ ...tcp, state: "stale" }])).toContain(t("diag.stale"));
     expect(render([{ ...tcp, state: "disabled" }], 123)).not.toContain("<select");
