@@ -102,9 +102,12 @@ def _client_dict(
     """Собрать per-client запись дашборда: трафик за период (из яруса) + «сейчас» (из peer_state).
 
     rxTotal/txTotal — из выбранного яруса (totals); online/скорость/кумулятив/handshake — из peer_state
-    (не зависят от периода). external — клиент без нашего DeviceConfig (заведён мимо панели).
+    (не зависят от периода). external — ключ на сервере без нашего DeviceConfig: заведён мимо панели
+    или остался на сервере после удаления конфига в Hub (ссылка на удалённый конфиг = external).
     """
-    dev, usr, cfg_status = names.get(state.device_config_id or "", ("", "", "active"))
+    entry = names.get(state.device_config_id) if state.device_config_id else None
+    known = entry is not None
+    dev, usr, cfg_status = entry or ("", "", "active")
     if state.online is not None:  # stats-протоколы (xray/hysteria2) — доверяем движку
         online = bool(state.online)
     else:  # wg — по свежести handshake
@@ -112,12 +115,12 @@ def _client_dict(
     return {
         "proto": state.proto,
         "clientId": state.client_id,
-        "configId": state.device_config_id,  # для ручной паузы/старта (null у external)
+        "configId": state.device_config_id if known else None,  # для ручной паузы/старта (null у external)
         "status": cfg_status,  # active | paused | suspended | revoked
         "deviceName": dev,
         "userName": usr,
-        "external": state.device_config_id is None,
-        "extName": state.ext_name or "" if state.device_config_id is None else "",
+        "external": not known,
+        "extName": "" if known else state.ext_name or "",
         "rxTotal": totals[0],
         "txTotal": totals[1],
         "rxBytes": state.rx_bytes,
@@ -490,8 +493,8 @@ class TrafficService:
         state.online = st.online
         if st.name:  # имя из clientsTable добираем непустым (у части замеров может отсутствовать)
             state.ext_name = st.name
-        if dc_id:
-            state.device_config_id = dc_id
+        # current binding: a config deleted in the Hub while its key stays on the server becomes external
+        state.device_config_id = dc_id
 
     async def _upsert_peer_state(
         self,

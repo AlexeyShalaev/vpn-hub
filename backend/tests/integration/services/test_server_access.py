@@ -590,3 +590,138 @@ async def test_single_revoke_unconfirmed_keeps_config_and_reports_it(svc, sessio
     async with session_maker() as s:
         assert await s.get(m.DeviceConfig, cfg.id) is not None
         assert (await s.scalars(select(m.AuditEvent))).all() == []
+
+
+async def _awg_server(session_maker, settings, *, protection: str = "normal"):
+    from tests.factories.orm import make_device_config, make_server_protocol
+    from vpnhub.infra.provisioning.awg_params import generate
+    from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
+
+    async with seed(session_maker) as s:
+        owner = await make_user(s)
+        srv = await make_server(s, owner_id=owner.id, status="online")
+        srv.protection_mode = protection
+        await make_server_protocol(
+            s,
+            server_id=srv.id,
+            proto="awg",
+            container="amnezia-awg2",
+            state="installed",
+            installed=True,
+            running=True,
+            material_encrypted=encrypt_secret(
+                settings.secret_key, json.dumps(ServerMaterial(server_public_key="S", psk="P").as_dict())
+            ),
+            params_json=json.dumps(generate(True).as_dict()),
+        )
+        device = await make_device(s, user_id=owner.id)
+        await make_device_config(
+            s, device_id=device.id, server_id=srv.id, vpn_type="amnezia", proto="AmneziaWG", client_id="OURS"
+        )
+    return owner, srv
+
+
+def _fake_awg(monkeypatch, peers: set[str]) -> list[str]:
+    from contextlib import nullcontext
+
+    from vpnhub.services import server_access
+
+    revoked: list[str] = []
+
+    async def list_peer_ids(self, ssh):
+        return set(peers)
+
+    async def revoke_client(self, ssh, client_id):
+        revoked.append(client_id)
+
+    monkeypatch.setattr(server_access, "SshClient", lambda creds: nullcontext())
+    monkeypatch.setattr(server_access.AwgProvisioner, "list_peer_ids", list_peer_ids)
+    monkeypatch.setattr(server_access.AwgProvisioner, "revoke_client", revoke_client)
+    return revoked
+
+
+async def test_external_awg_list_includes_live_keys_without_a_clients_table_row(
+    svc, session_maker, settings, monkeypatch
+) -> None:
+    """A key left on the server after its config was deleted may have no clientsTable row; it is still listed."""
+    from vpnhub.services import server_access
+
+    owner, srv = await _awg_server(session_maker, settings)
+    _fake_awg(monkeypatch, {"NAMED", "LEFT", "OURS"})
+
+    async def table(ssh, spec):
+        return [
+            {"clientId": "NAMED", "userData": {"clientName": "Аня"}},
+            {"clientId": "GONE", "userData": {"clientName": "нет пира"}},  # cannot connect: not listed
+        ]
+
+    monkeypatch.setattr(server_access, "read_clients_table", table)
+    result = await svc.external_clients(owner.id, srv.id, "amnezia")
+    assert result["external"] == [
+        {
+            "proto": "awg",
+            "label": "AmneziaWG",
+            "clients": [
+                {"id": "NAMED", "name": "Аня", "revocable": True},
+                {"id": "LEFT", "name": "", "revocable": True},
+            ],
+        }
+    ]
+
+
+async def test_revoke_external_awg_key(svc, session_maker, settings, monkeypatch) -> None:
+    owner, srv = await _awg_server(session_maker, settings)
+    revoked = _fake_awg(monkeypatch, {"LEFT", "OURS"})
+
+    assert await svc.revoke_external(owner.id, srv.id, "amnezia", "awg", "LEFT") == {"ok": True}
+    assert revoked == ["LEFT"]
+    async with session_maker() as s:
+        event = (await s.scalars(select(m.AuditEvent))).one()
+        assert json.loads(event.meta_json) == {
+            "vpn": "amnezia",
+            "proto": "AmneziaWG",
+            "external": True,
+            "clientId": "LEFT",
+        }
+
+    with pytest.raises(NotFound) as gone:  # already gone: nothing to revoke, no second event
+        await svc.revoke_external(owner.id, srv.id, "amnezia", "awg", "MISSING")
+    assert gone.value.key == "serverAccess.external_not_found"
+    with pytest.raises(BadRequest) as ours:  # a Hub key goes through revoke_client, which deletes the config
+        await svc.revoke_external(owner.id, srv.id, "amnezia", "awg", "OURS")
+    assert ours.value.key == "serverAccess.external_is_ours"
+    with pytest.raises(BadRequest) as kind:
+        await svc.revoke_external(owner.id, srv.id, "amnezia", "xray", "LEFT")
+    assert kind.value.key == "serverAccess.external_revoke_not_supported"
+    with pytest.raises(NotFound):
+        await svc.revoke_external("stranger", srv.id, "amnezia", "awg", "LEFT")
+    assert revoked == ["LEFT"]
+
+
+async def test_revoke_external_respects_protection(svc, session_maker, settings, monkeypatch) -> None:
+    from vpnhub.core.errors import DomainError
+
+    owner, srv = await _awg_server(session_maker, settings, protection="locked")
+    revoked = _fake_awg(monkeypatch, {"LEFT"})
+    with pytest.raises(DomainError) as denied:
+        await svc.revoke_external(owner.id, srv.id, "amnezia", "awg", "LEFT")
+    assert denied.value.code == "SERVER_PROTECTED"
+    assert revoked == []
+
+
+async def test_revoke_external_unconfirmed_is_reported(svc, session_maker, settings, monkeypatch) -> None:
+    from vpnhub.infra.provisioning.errors import ProvisioningError
+    from vpnhub.services import server_access
+
+    owner, srv = await _awg_server(session_maker, settings)
+    _fake_awg(monkeypatch, {"LEFT"})
+
+    async def fail(self, ssh, client_id):
+        raise ProvisioningError("awg_apply_failed", "still live")
+
+    monkeypatch.setattr(server_access.AwgProvisioner, "revoke_client", fail)
+    with pytest.raises(BadRequest) as error:
+        await svc.revoke_external(owner.id, srv.id, "amnezia", "awg", "LEFT")
+    assert error.value.key == "serverAccess.revoke_unconfirmed"
+    async with session_maker() as s:
+        assert (await s.scalars(select(m.AuditEvent))).all() == []

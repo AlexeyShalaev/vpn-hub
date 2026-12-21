@@ -446,6 +446,18 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Не удалось подключиться к серверу: {error}",
         "en": "Failed to connect to the server: {error}",
     },
+    "serverAccess.external_revoke_not_supported": {
+        "ru": "Отозвать ключ вне панели можно только у установленного AmneziaWG",
+        "en": "Only keys of an installed AmneziaWG can be revoked outside the panel",
+    },
+    "serverAccess.external_is_ours": {
+        "ru": "Этот ключ выдан через панель. Отзовите его в списке конфигов",
+        "en": "This key was issued by the panel. Revoke it in the config list",
+    },
+    "serverAccess.external_not_found": {
+        "ru": "Этого ключа уже нет на сервере",
+        "en": "This key is no longer on the server",
+    },
     "traffic.server_not_found": {"ru": "Сервер не найден", "en": "Server not found"},
     # AUTO-KEYS-END
 }

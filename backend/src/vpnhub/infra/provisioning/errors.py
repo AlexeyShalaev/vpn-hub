@@ -38,6 +38,7 @@ MESSAGES: dict[str, str] = {
     "awg_arch_unsupported": "У выбранной сборки AmneziaWG нет образа для архитектуры сервера",
     "awg_backup_failed": "Не удалось сохранить состояние AmneziaWG перед пересборкой",
     "awg_restore_mismatch": "После пересборки AmneziaWG список пиров не совпал с сохранённым",
+    "awg_apply_failed": "AmneziaWG не применил изменение к работающему интерфейсу",
     "internal": "Внутренняя ошибка provisioning",
 }
 

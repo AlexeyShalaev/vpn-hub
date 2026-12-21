@@ -412,3 +412,84 @@ async def test__generate__awg_marked_3_1__is_not_offered_or_bundled(uow, setting
     assert "AmneziaWG" not in res["protos"] and "AmneziaWG" not in res["bundle"]
     doc = vpn_uri.decode_vpn_url(await svc._build_amnezia_bundle(owner.id, server.id, dev.id) or "")
     assert [c["container"] for c in doc["containers"]] == ["amnezia-xray"]
+
+
+async def test__build_amnezia_bundle__later_failure_keeps_keys_already_added(uow, settings, session_maker, monkeypatch):
+    """A bundle adds every protocol in one SSH session. When the second add fails, the first key is
+    already on the server: its config is saved, so the key is not left on the server with no owner
+    in the Hub. The revoked config it replaces goes to the revoke ledger in case its key is still there.
+    """
+    from contextlib import nullcontext
+
+    from vpnhub.core.errors import BadRequest
+    from vpnhub.infra.provisioning.errors import ProvisioningError
+    from vpnhub.infra.provisioning.provisioners.awg import AwgProvisioner
+    from vpnhub.infra.provisioning.provisioners.base import ClientMaterial
+    from vpnhub.infra.provisioning.provisioners.xray import XrayProvisioner
+    from vpnhub.services import configs as configs_mod
+    from vpnhub.services.sync_logic import parse_pending
+
+    key = settings.secret_key
+    async with seed(session_maker) as s:
+        owner = await make_user(s)
+        server = await make_server(s, owner_id=owner.id, status="online")
+        await make_server_protocol(
+            s,
+            server_id=server.id,
+            proto="awg",
+            container="amnezia-awg2",
+            state="installed",
+            installed=True,
+            running=True,
+            material_encrypted=encrypt_secret(
+                key, json.dumps(ServerMaterial(server_public_key="S", psk="P").as_dict())
+            ),
+            params_json=json.dumps(gen_awg_params(is_awg2=True).as_dict()),
+        )
+        await make_server_protocol(
+            s,
+            server_id=server.id,
+            proto="xray",
+            container="amnezia-xray",
+            state="installed",
+            installed=True,
+            running=True,
+            material_encrypted=encrypt_secret(
+                key, json.dumps(ServerMaterial(xray_public_key="X", short_id="0123456789abcdef", site="a.b").as_dict())
+            ),
+        )
+        dev = await make_device(s, user_id=owner.id)
+        await make_device_config(
+            s,
+            device_id=dev.id,
+            server_id=server.id,
+            vpn_type="amnezia",
+            proto="AmneziaWG",
+            status="revoked",
+            client_id="OLDPUB",
+        )
+
+    async def awg_add(self, ssh, server_ip, port, name):
+        return ClientMaterial(
+            client_id="NEWPUB", client_private_key="priv", client_public_key="NEWPUB", client_ip="10.8.1.3"
+        )
+
+    async def xray_add(self, ssh, server_ip, port, name):
+        raise ProvisioningError("xray_apply", "simulated failure")
+
+    monkeypatch.setattr(configs_mod, "SshClient", lambda creds: nullcontext())
+    monkeypatch.setattr(AwgProvisioner, "add_client", awg_add)
+    monkeypatch.setattr(XrayProvisioner, "add_client", xray_add)
+
+    with pytest.raises(BadRequest) as error:
+        await ConfigService(uow, settings)._build_amnezia_bundle(owner.id, server.id, dev.id)
+    assert error.value.key == "config.create_failed"
+    async with session_maker() as s:
+        rows = (await s.scalars(select(m.DeviceConfig).where(m.DeviceConfig.device_id == dev.id))).all()
+        assert [(c.proto, c.client_id, c.status) for c in rows] == [("AmneziaWG", "NEWPUB", "active")]
+        awg = (
+            await s.scalars(
+                select(m.ServerProtocol).where(m.ServerProtocol.server_id == server.id, m.ServerProtocol.proto == "awg")
+            )
+        ).one()
+        assert parse_pending(awg.pending_revoke_json) == {"OLDPUB"}

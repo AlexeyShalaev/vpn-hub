@@ -6,6 +6,7 @@ import json
 
 import pytest
 from pytest_lazy_fixtures import lf
+from sqlalchemy import select
 
 import vpnhub.services.admin as admin_mod
 from tests.conftest import TEST_SECRET_KEY
@@ -239,6 +240,44 @@ async def test__delete_user__unknown_id__is_silent_noop(admin_service, session_m
     # Assert
     async with session_maker() as check:
         assert await check.get(m.User, keep.id) is not None
+
+
+@pytest.mark.parametrize("ssh_ok", [True, False])
+async def test__delete_user__revokes_their_keys(admin_service, session_maker, monkeypatch, ssh_ok):
+    """Deleting a user deletes their devices and revokes their keys on the servers.
+
+    Before: devices and configs stayed and the keys kept working. A revoke that could not be
+    confirmed stays in the ledger, so sync revokes it later.
+    """
+    from tests.factories.orm import make_device, make_device_config, make_server, make_server_protocol
+    from vpnhub.services import provisioning
+    from vpnhub.services.sync_logic import parse_pending
+
+    async with seed(session_maker) as s:
+        owner = await make_user(s, phone="+79008880101")
+        member = await make_user(s, phone="+79008880102")
+        server = await make_server(s, owner_id=owner.id)
+        await make_server_protocol(s, server_id=server.id, proto="awg", installed=True)
+        device = await make_device(s, user_id=member.id)
+        await make_device_config(
+            s, device_id=device.id, server_id=server.id, vpn_type="amnezia", proto="AmneziaWG", client_id="MEMBERKEY"
+        )
+    calls = []
+
+    async def revoke(self, refs):
+        calls.append(list(refs))
+        return set() if ssh_ok else set(refs)
+
+    monkeypatch.setattr(provisioning.ProvisioningService, "revoke_on_servers", revoke)
+    await admin_service.delete_user(member.id)
+
+    assert calls == [[(server.id, "AmneziaWG", "MEMBERKEY")]]
+    async with session_maker() as check:
+        assert await check.get(m.User, member.id) is None
+        assert await check.get(m.Device, device.id) is None
+        assert (await check.scalars(select(m.DeviceConfig))).all() == []
+        ledger = (await check.scalars(select(m.ServerProtocol))).one().pending_revoke_json
+        assert parse_pending(ledger) == (set() if ssh_ok else {"MEMBERKEY"})
 
 
 # --- check_updates -------------------------------------------------------

@@ -33,7 +33,7 @@ from vpnhub.services.limits import (
     used_clients,
 )
 from vpnhub.services.protection import require_changes
-from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService
+from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService, record_pending_revoke
 
 # протоколы Amnezia, которые объединяются в один vpn:// (multi-container).
 # xray_xhttp исключён: в клиенте нет контейнера amnezia-xray-xhttp — его отдаём отдельным vless://.
@@ -411,14 +411,20 @@ class ConfigService:
         missing = [(spec, port, provisioner) for spec, port, provisioner, client in plan if client is None]
         created: dict[str, ClientMaterial] = {}
         if missing:
+            error: SshError | ProvisioningError | None = None
             try:
                 async with SshClient(creds) as ssh:
                     for spec, port, provisioner in missing:
                         created[spec.id] = await provisioner.add_client(ssh, server_ip, port, client_name)
             except (SshError, ProvisioningError) as e:
-                raise BadRequest(key="config.create_failed", params={"error": str(e)}) from e
+                error = e
+            # clients already added on the server are saved even when a later one failed: otherwise
+            # their keys stay on the server with nobody in the Hub owning them
             for spec, _port, _prov in missing:
-                await self._persist_client(device_id, server_id, spec, created[spec.id], client_name)
+                if spec.id in created:
+                    await self._persist_client(device_id, server_id, spec, created[spec.id], client_name)
+            if error is not None:
+                raise BadRequest(key="config.create_failed", params={"error": str(error)}) from error
 
         # фаза 3: собрать containers[] (без SSH)
         containers: list[dict] = []
@@ -578,9 +584,15 @@ class ConfigService:
             d = await tx.devices.get(device_id)
             if not d:
                 return
+            replaced: list[tuple[str, str, str]] = []
             for c in list(d.configs):
                 if c.server_id == server_id and c.vpn_type == spec.vendor and c.proto == spec.label:
+                    if c.vpn_type in PROVISIONED_VENDORS and c.client_id and c.client_id != client.client_id:
+                        replaced.append((server_id, c.proto or "", c.client_id))
                     await tx.session.delete(c)
+            # the replaced key was seen as gone, but if it is still on the server it must not outlive its
+            # config: sync revokes it (a no-op when it is already gone)
+            await record_pending_revoke(tx, replaced)
             tx.session.add(
                 m.DeviceConfig(
                     device_id=device_id,

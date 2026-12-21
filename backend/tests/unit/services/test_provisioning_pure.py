@@ -599,13 +599,17 @@ async def test__openvpn_list_client_ids__valid_listing__returns_only_client_cns(
 
 
 class _FakeReadSsh:
-    """Фейковый ssh-клиент с read_container_text(container, path), отдающий заданный текст awg0.conf."""
+    """Фейковый ssh-клиент: read_container_text отдаёт awg0.conf, `awg show … peers` — живые пиры."""
 
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, live: str = "") -> None:
         self._text = text
+        self._live = live
 
     async def read_container_text(self, container: str, path: str) -> str:
         return self._text
+
+    async def run(self, command: str, *, stdin: str | None = None) -> SshResult:
+        return SshResult(stdout=self._live, stderr="", exit_status=0)
 
 
 async def test__awg_list_peer_ids__empty_read__raises() -> None:
@@ -635,7 +639,7 @@ async def test__awg_list_peer_ids__two_peers__returns_their_public_keys() -> Non
     prov = AwgProvisioner(c.spec_by_id("awg"))
     conf = "[Interface]\nPrivateKey = X\nAddress = 10.8.1.0/24\nListenPort = 55424\n"
     conf += "[Peer]\nPublicKey = AAA\n\n[Peer]\nPublicKey = BBB\n"
-    ssh = _FakeReadSsh(conf)
+    ssh = _FakeReadSsh(conf, live="AAA\nBBB\n")
     # Act
     result = await prov.list_peer_ids(ssh)
     # Assert

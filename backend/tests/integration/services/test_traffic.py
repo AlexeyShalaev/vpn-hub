@@ -211,6 +211,35 @@ async def test__overview__external_client_named_from_clients_table(svc, session_
     assert row["deviceName"] == "" and row["userName"] == ""
 
 
+async def test__overview__key_left_after_config_deleted_is_external(svc, session_maker):
+    """A key whose config was deleted in the Hub but which is still on the server is shown as external.
+
+    Before: peer_state kept the id of the deleted config, so the row was neither named nor external
+    and the dashboard showed a bare public key.
+    """
+    async with seed(session_maker) as s:
+        owner = await make_user(s)
+        srv = await make_server(s, owner_id=owner.id)
+        dev = await make_device(s, user_id=owner.id, name="Телефон")
+        cfg = await make_device_config(s, device_id=dev.id, server_id=srv.id, vpn_type="amnezia", client_id="LEFT")
+
+    hs = time.time()
+    await svc.record(srv.id, "awg", [PeerStat(client_id="LEFT", rx=1, tx=2, last_handshake=hs, name="Настя · iPhone")])
+    async with session_maker() as s:
+        await s.execute(sa_delete(m.DeviceConfig).where(m.DeviceConfig.id == cfg.id))
+        await s.commit()
+
+    # the stored binding is stale until the next sample: reading must not show a nameless panel client
+    row = (await svc.overview(owner.id, srv.id))["clients"][0]
+    assert (row["external"], row["configId"], row["extName"]) == (True, None, "Настя · iPhone")
+
+    await svc.record(srv.id, "awg", [PeerStat(client_id="LEFT", rx=3, tx=4, last_handshake=hs)])
+    async with session_maker() as s:
+        state = (await s.scalars(select(m.TrafficPeerState).where(m.TrafficPeerState.client_id == "LEFT"))).one()
+        assert state.device_config_id is None  # the sample refreshed the binding
+    assert (await svc.global_overview(owner.id))["clients"][0]["external"] is True
+
+
 async def test__overview__online_status_from_handshake_freshness(svc, session_maker):
     """online=True при свежем last_handshake; False при устаревшем (за окном)."""
     async with seed(session_maker) as s:

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import time
 
@@ -18,6 +19,8 @@ from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import awg_profile
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning.awg_profile import compatibility
+from vpnhub.infra.provisioning.errors import ProvisioningError
+from vpnhub.infra.provisioning.provisioners.awg import AwgProvisioner
 from vpnhub.infra.provisioning.provisioners.base import read_clients_table
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.security import decrypt_secret
@@ -263,7 +266,9 @@ class ServerAccessService:
         """Живое чтение внешних клиентов (заведённых мимо панели) по SSH: живой список минус наши id.
 
         Amnezia/OpenVPN читают clientsTable в контейнере; Outline — access-key через Management API
-        (clientsTable у него нет), поэтому там список берём из провизионера."""
+        (clientsTable у него нет), поэтому там список берём из провизионера. AmneziaWG: живой список —
+        пиры в конфиге и на работающем интерфейсе (у ключа, оставшегося после удаления конфига в Hub,
+        строки clientsTable может не быть); имена — из clientsTable. Такие ключи можно отозвать."""
         prov = ProvisioningService(self.uow, self.settings)
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
@@ -306,12 +311,22 @@ class ServerAccessService:
                         )
                     except Exception:
                         table = []
-                    ext = []
+                    names: dict[str, str] = {}
                     for row in table:
-                        cid = row.get("clientId")
-                        if cid and cid not in our_ids:
-                            name = (row.get("userData") or {}).get("clientName") or ""
-                            ext.append({"id": cid, "name": name})
+                        if cid := row.get("clientId"):
+                            names[cid] = (row.get("userData") or {}).get("clientName") or ""
+                    ids, revocable = list(names), False
+                    if spec.kind == "wireguard":
+                        with contextlib.suppress(SshError, ProvisioningError):  # unreadable: table only
+                            peers = await AwgProvisioner(spec).list_peer_ids(ssh)
+                            # a clientsTable row without a peer cannot connect; a peer without a row can
+                            ids = [cid for cid in ids if cid in peers] + sorted(peers - set(names))
+                            revocable = True
+                    ext = [
+                        {"id": cid, "name": names.get(cid, ""), "revocable": revocable}
+                        for cid in ids
+                        if cid not in our_ids
+                    ]
                     if ext:
                         result.append({"proto": pid, "label": spec.label, "clients": ext})
         except SshError as e:
@@ -368,6 +383,59 @@ class ServerAccessService:
                 meta_json=json.dumps(
                     {"vpn": vpn_type, "proto": proto, "deviceId": device_id, "clientName": client_name},
                     ensure_ascii=False,
+                ),
+            )
+        return {"ok": True}
+
+    async def revoke_external(self, owner_id: str, sid: str, vtype: str, proto_id: str, client_id: str) -> dict:
+        """Revoke an AmneziaWG key that is on the server but has no config in the Hub.
+
+        Such keys were added outside the panel or outlived their config (deleted in the Hub while
+        the peer stayed on the live interface). Sync never revokes them by itself, because a key
+        added by the Amnezia app is legitimate; the owner decides. Keys issued by the Hub are
+        refused here: they go through revoke_client, which also deletes the config.
+        """
+        if proto_id not in pc.PROTOCOLS or pc.spec_by_id(proto_id).kind != "wireguard" or not client_id:
+            raise BadRequest(key="serverAccess.external_revoke_not_supported")
+        spec = pc.spec_by_id(proto_id)
+        prov = ProvisioningService(self.uow, self.settings)
+        async with self.uow.query() as tx:
+            await require_changes(tx, [sid], owner_id)
+            s = await self._owned(tx, owner_id, sid)
+            sp = next((p for p in s.protocols if p.proto == proto_id and p.vendor == vtype), None)
+            if sp is None or not sp.installed or not sp.material_encrypted:
+                raise BadRequest(key="serverAccess.external_revoke_not_supported")
+            ours = await tx.session.scalar(
+                select(m.DeviceConfig.id).where(m.DeviceConfig.server_id == sid, m.DeviceConfig.client_id == client_id)
+            )
+            if ours is not None:
+                raise BadRequest(key="serverAccess.external_is_ours")
+            await ProvisioningService.require_not_busy(tx, sid, [spec.label])
+            if s.status != "online":
+                raise BadRequest(key="serverAccess.server_offline")
+            provisioner, creds = prov.loaded_provisioner(sp), prov.creds(s)
+        if not isinstance(provisioner, AwgProvisioner):
+            raise BadRequest(key="serverAccess.external_revoke_not_supported")
+        try:
+            async with SshClient(creds) as ssh:
+                if client_id not in await provisioner.list_peer_ids(ssh):
+                    raise NotFound(key="serverAccess.external_not_found")
+                await provisioner.revoke_client(ssh, client_id)
+        except (SshError, ProvisioningError) as e:
+            raise BadRequest(key="serverAccess.revoke_unconfirmed") from e
+        async with self.uow.transaction() as tx:
+            owner = await tx.users.get(owner_id)
+            tx.audit.add_event(
+                at=time.time(),
+                actor_kind="admin" if owner and await tx.admins.is_admin(owner_id) else "user",
+                actor_id=owner_id,
+                actor_name=owner.name if owner else "",
+                type_=audit_types.ACCESS_REVOKE,
+                target_kind="server",
+                target_id=sid,
+                owner_user_id=owner_id,
+                meta_json=json.dumps(
+                    {"vpn": vtype, "proto": spec.label, "external": True, "clientId": client_id}, ensure_ascii=False
                 ),
             )
         return {"ok": True}
