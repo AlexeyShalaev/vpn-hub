@@ -128,19 +128,21 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
     },
     onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error")),
   });
-  // групповая пауза/продолжение (устройство или весь пользователь) — те же suspend/resume, но пачкой.
-  // Последовательно: конфиг-файловые протоколы (xray/hysteria2) правят один server.json — параллель бы гонялась.
   const bulkPauseMut = useMutation({
-    mutationFn: async (v: GroupPause) => {
-      for (const id of v.ids) {
-        await (v.pause ? q.pauseServerClient(serverId, id) : q.resumeServerClient(serverId, id));
+    mutationFn: (v: GroupPause) => q.pauseServerClients(serverId, v.ids, v.pause),
+    onSuccess: (res, v) => {
+      if (!res.ok) {
+        toast(t("srvAccess.batchIncomplete", { n: res.failed.length }));
+        return;
       }
-    },
-    onSuccess: (_r, v) => {
-      invalidate();
-      toast(v.pause ? t("srvAccess.bulkPaused", { n: v.ids.length }) : t("srvAccess.bulkResumed", { n: v.ids.length }));
+      toast(
+        v.pause
+          ? t("srvAccess.bulkPaused", { n: res.applied.length })
+          : t("srvAccess.bulkResumed", { n: res.applied.length }),
+      );
     },
     onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error")),
+    onSettled: invalidate,
   });
 
   if (isLoading || !data) {
@@ -226,6 +228,11 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
         <div className="muted-3" style={sectionTitle}>
           {t("srvAccess.usersWithAccessTitle")}
         </div>
+        {users.some((u) => u.configs.some((c) => c.proto.startsWith("Xray"))) && (
+          <div role="note" style={{ fontSize: 13.5 }}>
+            {t("srvAccess.xrayRestart")}
+          </div>
+        )}
         {users.length === 0 ? (
           <div className="muted" style={{ fontSize: 13.5 }}>
             {t("srvAccess.usersEmpty")}
@@ -258,7 +265,7 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
                     <GroupPauseBtn
                       configs={u.configs}
                       scope="user"
-                      disabled={bulkPauseMut.isPending}
+                      disabled={pauseMut.isPending || bulkPauseMut.isPending || revokeMut.isPending}
                       onRun={bulkPauseMut.mutate}
                     />
                   </div>
@@ -299,7 +306,7 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
                           <GroupPauseBtn
                             configs={configs}
                             scope="device"
-                            disabled={bulkPauseMut.isPending}
+                            disabled={pauseMut.isPending || bulkPauseMut.isPending || revokeMut.isPending}
                             onRun={bulkPauseMut.mutate}
                           />
                         </div>
@@ -331,11 +338,11 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
                               </div>
                             </div>
                             <div className="rowflex" style={{ flexWrap: "nowrap" }}>
-                              {c.status !== "revoked" && (
+                              {(c.status === "active" || c.status === "paused") && (
                                 <Btn
                                   variant="ghost"
                                   sm
-                                  disabled={pauseMut.isPending}
+                                  disabled={pauseMut.isPending || bulkPauseMut.isPending || revokeMut.isPending}
                                   title={
                                     c.status === "active"
                                       ? t("srvAccess.pauseConfigTitle")

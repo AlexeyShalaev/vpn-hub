@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import { PhoneField } from "../components/PhoneField";
+import { RoleSwitch, RoleToggle, useSwitchRole } from "../components/RoleSwitch";
 import { Btn, Field, FilePicker, Icon, KeyInput } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { subscribeEvents } from "../lib/events";
@@ -10,7 +11,7 @@ import * as q from "../lib/queries";
 import { downloadRecoveryKey } from "../lib/recoveryKey";
 import type { Me } from "../lib/types";
 import { conditionalMediationAvailable, isUserCancel, originMatches, passkeysSupported } from "../lib/webauthn";
-import { NAV_META, useNav } from "../nav";
+import { NAV_META, ROLE_HOME, screenRole, useNav } from "../nav";
 import { AccessScreen } from "../screens/Access";
 import { AvailableScreen } from "../screens/Available";
 import { CatalogScreen } from "../screens/Catalog";
@@ -504,6 +505,8 @@ function SetupScreen({ keyFromEnv }: { keyFromEnv: boolean }) {
 function Shell({ me }: { me: Me }) {
   const { screen, go } = useNav();
   const viewRole = useStore((s) => s.viewRole);
+  const setViewRole = useStore((s) => s.setViewRole);
+  const switchRole = useSwitchRole();
   const t = useT();
   const qc = useQueryClient();
 
@@ -511,14 +514,21 @@ function Shell({ me }: { me: Me }) {
   // так что двойной вызов под React StrictMode (dev) не оставляет висящих коннектов.
   useEffect(() => subscribeEvents(qc), [qc]);
 
+  // Раздел другого режима, открытый по ссылке или кнопкой «назад», переключает режим,
+  // чтобы навигация соответствовала открытому экрану.
+  useEffect(() => {
+    const role = screenRole(screen);
+    if (role && role !== viewRole) setViewRole(role);
+  }, [screen, viewRole, setViewRole]);
+
   const ownerItems = ["home", "servers", "monitoring", "finance", "groups", "access", "events"];
   const memberItems = ["home", "available", "devices", "setup"];
   const main = viewRole === "owner" ? ownerItems : memberItems;
   const adminItems = me.isAdmin ? ["users", "system"] : [];
 
-  // Мобильная нижняя навигация — компактно, 3 пункта: Главная, основной раздел роли, Профиль.
-  // Остальные разделы открываются с «Главной» (лаунчер-грид, как в супераппе).
-  const bottomItems = viewRole === "owner" ? ["home", "servers", "profile"] : ["home", "available", "profile"];
+  // Мобильная нижняя навигация — компактно: Главная, основной раздел роли, Профиль и переключатель
+  // режима. Остальные разделы открываются с «Главной» (лаунчер-грид, как в супераппе).
+  const bottomItems = ["home", ROLE_HOME[viewRole], "profile"];
   const bottomActive = (id: string): boolean => {
     if (id === "profile") return screen === "profile";
     if (id === activeTop) return true;
@@ -588,6 +598,7 @@ function Shell({ me }: { me: Me }) {
           <div className="brand-logo">V</div>
           <div style={{ fontWeight: 800 }}>VPN Hub</div>
         </div>
+        <RoleSwitch viewRole={viewRole} onSwitch={switchRole} />
         <div className="stack" style={{ gap: 4 }}>
           {main.map((id) => (
             <NavItem key={id} id={id} />
@@ -624,6 +635,7 @@ function Shell({ me }: { me: Me }) {
             {t(NAV_META[id].labelKey)}
           </button>
         ))}
+        <RoleToggle viewRole={viewRole} onSwitch={switchRole} />
       </nav>
     </div>
   );

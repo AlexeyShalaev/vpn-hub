@@ -10,6 +10,7 @@ import {
   monthlyPrice,
   monthlyPriceIn,
   providerNameById,
+  selectRegionalPlan,
 } from "./providerPlans";
 import type { Provider, ProviderPlan } from "./types";
 
@@ -111,4 +112,13 @@ describe("price normalization to a single currency per month", () => {
     expect(currencySymbol("EUR")).toBe("€");
     expect(currencySymbol("XYZ")).toBe("XYZ");
   });
+});
+
+it("never substitutes a different location or infers NL from an MVPS plan name", () => {
+  const nl = { ...basePlan, id: "mvps-nl-9", region: "Netherlands", country: "NL" };
+  expect(selectRegionalPlan([nl], "NL")).toEqual(nl);
+  expect(selectRegionalPlan([nl], "Netherlands")).toEqual(nl);
+  expect(selectRegionalPlan([nl], "Germany")).toBeNull();
+  expect(selectRegionalPlan([nl], "")).toBeNull();
+  expect(selectRegionalPlan([basePlan, { ...basePlan, id: "p2" }], "")).toBeNull();
 });

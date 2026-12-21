@@ -49,10 +49,10 @@ async def providers(store: ProviderStore = Depends(service(ProviderStore))) -> l
 
 @router.get("/providers/{pid}/plans")
 async def provider_plans(pid: str, _: Identity = Depends(require_user)) -> list[dict]:
-    # справочные тарифные планы провайдера — для автозаполнения цены/квоты при создании сервера
+    """Provider plans with fetchedAt (Unix seconds) and staleReason (null, empty, source_error or missing_plans)."""
     from vpnhub.infra.provider_plans import plans_for  # noqa: PLC0415 — лёгкий локальный импорт
 
-    return await plans_for(pid)
+    return await plans_for(pid, with_status=True)
 
 
 @router.get("/fx/rates")
@@ -309,6 +309,22 @@ async def revoke_server_client(
     svc: ServerAccessService = Depends(service(ServerAccessService)),
 ) -> dict:
     return await svc.revoke_client(ident.id, sid, cid)
+
+
+class ClientPauseBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[str] = Field(min_length=1, max_length=200)
+    pause: StrictBool
+
+
+@router.post("/servers/{sid}/clients/pause-batch")
+async def pause_server_clients(
+    sid: str,
+    body: ClientPauseBatch,
+    ident: Identity = Depends(require_user),
+    svc: ServerAccessService = Depends(service(ServerAccessService)),
+) -> dict:
+    return await svc.set_paused_many(ident.id, sid, body.ids, pause=body.pause)
 
 
 @router.post("/servers/{sid}/clients/{cid}/pause")

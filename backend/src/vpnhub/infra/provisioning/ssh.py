@@ -110,12 +110,12 @@ class SshClient:
 
     # ------------------------------------------------------------------ exec ---
 
-    async def run(self, command: str) -> SshResult:
+    async def run(self, command: str, *, stdin: str | None = None) -> SshResult:
         """Выполнить команду/скрипт целиком; вернуть stdout/stderr/exit_status."""
         if self.creds.authorize:
             await self.creds.authorize()
         try:
-            r = await self._c.run(command, check=False)
+            r = await self._c.run(command, check=False, input=stdin)
         except asyncssh.Error as e:
             raise SshError(f"Ошибка выполнения команды: {e}") from e
         return SshResult(
