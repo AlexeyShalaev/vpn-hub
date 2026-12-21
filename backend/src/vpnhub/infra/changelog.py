@@ -27,6 +27,40 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.16.0",
+        "date": "2026-12-21",
+        "notes": [
+            {
+                "ru": "Карта диагностики учитывает отчёты с устройств: передача и маршрут через VPN показаны отдельно для домашней и мобильной сети. Карточка перечисляет факты, не больше одной гипотезы с пометкой «Гипотеза» и один следующий безопасный шаг. Запуски без VPN служат только фоном и не засчитываются как работа туннеля",  # noqa: E501
+                "en": 'The diagnostic map now uses device reports: transfer and the route through the VPN are shown separately for home and mobile networks. The card lists facts, at most one hypothesis labelled "Hypothesis" and one next safe step. Runs without VPN are context only and never count as a working tunnel',  # noqa: E501
+            },
+            {
+                "ru": "Видно, сколько ключей ещё может работать на защищённом сервере, и что сделать дальше. Удаление группы, удаление участника и изменение доступа сначала показывают последствия для каждого сервера: какие конфиги и участники потеряют доступ и будет ли перезапуск Xray. Приглашение в группу с защищённым сервером больше не мешает регистрации",  # noqa: E501
+                "en": "Each protected server shows how many keys may still work on it and what to do next. Deleting a group, removing a member and changing access first preview the impact on every server: which configs and members lose access and whether Xray restarts. An invite to a group with a protected server no longer blocks registration",  # noqa: E501
+            },
+            {
+                "ru": "Каталог провайдеров: цены хранятся и сравниваются точно, без ошибок округления. Если провайдер публикует цену продления, минимальный срок, плату за установку, НДС или IPv4, они показываются, а неопубликованные условия помечены как неизвестные. Последние проверенные цены сохраняются после перезапуска панели. Сломанный или частичный ответ источника отмечается явно, у карточек есть ссылка на источник и дата проверки",  # noqa: E501
+                "en": "Provider catalog: prices are stored and compared exactly, with no rounding errors. Renewal price, minimum term, setup fee, VAT and IPv4 are shown when the provider publishes them; unpublished terms are marked unknown. The last verified prices survive a panel restart. A broken or partial source response is labelled, and cards link to their source with a check date",  # noqa: E501
+            },
+            {
+                "ru": "История наблюдений хранится до 90 дней в виде почасовых итогов. Сбой засчитывается только после двух неудач подряд или совпадения с другой сетью, одиночная ошибка проверки оповещения не вызывает. Окна обслуживания — от 15 минут до 7 дней. Резервный сервер можно выбрать из всех своих серверов с оценкой и причинами, а подтверждённые сбои за сутки видны на экране «Серверы». Ничего не переключается автоматически",  # noqa: E501
+                "en": "Observation history is kept for up to 90 days as hourly totals. A failure counts only after two misses in a row or a matching miss in another network; a single failed check raises no alert. Maintenance windows run from 15 minutes to 7 days. A backup can be chosen from all your servers with a verdict and reasons, and confirmed failures of the last day appear on the Servers screen. Nothing switches over automatically",  # noqa: E501
+            },
+            {
+                "ru": "AmneziaWG: при установке можно выбрать сборку из списка, непроверенные сборки требуют явного согласия. Сервер можно обновить на другую сборку того же профиля: ключи и клиенты сохраняются, при сбое остаётся прежний контейнер. Смена профиля (Legacy → 2.0, 2.0 → 3.1) показывается только как предпросмотр с последствиями. Серверы arm64 отклоняются до установки, а обнаруженный AWG 3.1 помечается как неподдерживаемый",  # noqa: E501
+                "en": "AmneziaWG: a build can be chosen at install time; unverified builds need explicit consent. A server can be updated to another build of the same profile: keys and clients are kept, and the old container stays if the update fails. A profile change (Legacy → 2.0, 2.0 → 3.1) is a preview of the consequences only. arm64 servers are refused before install, and a detected AWG 3.1 is marked unsupported",  # noqa: E501
+            },
+            {
+                "ru": "Исправлено: после перезапуска контейнера AmneziaWG или хоста клиенты, приостановленные за превышение лимита трафика, снова получали доступ. Теперь приостановка восстанавливается при каждой синхронизации",  # noqa: E501
+                "en": "Fixed: after an AmneziaWG container or host restart, clients suspended for exceeding their traffic limit got access back. The suspension is now restored on every sync",  # noqa: E501
+            },
+            {
+                "ru": "Панель работает на Python 3.15",
+                "en": "The panel runs on Python 3.15",
+            },
+        ],
+    },
+    {
         "v": "0.15.0",
         "date": "2026-12-21",
         "notes": [
