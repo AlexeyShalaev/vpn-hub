@@ -299,6 +299,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Сервер участвует в мультихоп-цепочке. Сначала удалите цепочку, затем отправьте сервер в архив",
         "en": "The server is part of a multi-hop chain. Remove the chain first, then archive the server",
     },
+    "diagnostics.invalid": {
+        "ru": "Проверьте формат отчёта, сервер, время и уникальность запуска.",
+        "en": "Check the report format, server, timestamp and unique run ID.",
+    },
     "server.protected": {
         "ru": "Сервер защищён. Ключи на VPS могут работать. Для отзыва обратитесь к владельцу.",
         "en": "Server protected. Keys may still work on the VPS. Ask the owner to revoke them.",
