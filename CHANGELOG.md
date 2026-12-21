@@ -5,15 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.16.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.16.0...v0.16.1) (2026-12-21)
+## [0.16.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.16.0...v0.16.1) - 2026-12-21
 
-
-### Bug Fixes
-
-* keep AmneziaWG keys in step with the live interface and show leftover keys ([2ae01fc](https://github.com/AlexeyShalaev/vpn-hub/commit/2ae01fcfc369dc69fdf5c548dc4179d2a5c9a7b7))
-* keep AmneziaWG keys in step with the live interface and show leftover keys ([2fd9115](https://github.com/AlexeyShalaev/vpn-hub/commit/2fd91151863c701b0933271212df4141df694498))
-* serialize AmneziaWG config changes per server ([ad19b3e](https://github.com/AlexeyShalaev/vpn-hub/commit/ad19b3e28a2cd86c513bd9fba32e2e869f5193eb))
-* write AmneziaWG config with every section on its own line ([5fde9ce](https://github.com/AlexeyShalaev/vpn-hub/commit/5fde9ceaf11124a004aeaac1ee747fecd12599f2))
+- Fixed: after an AmneziaWG key was revoked, the server config file could be written with two lines glued together, and no later change reached the running interface. Revoked keys kept working and new ones never connected. The file is now always written whole, and an already glued file is repaired on the next change
+- Issuing or revoking an AmneziaWG key counts as done only once the key is added to or removed from both the config file and the running interface. Otherwise the panel shows an error with the server's response instead of silently deleting the config. Changes on one server run one at a time
+- Keys on a server with no config in the panel no longer appear in Monitoring as nameless rows: they are marked "outside panel". "Show external" lists all such keys, including ones that are live but missing from the config file, and each can be revoked. Check this list before the first change after updating: keys missing from the file will be disconnected
+- Fixed: deleting a user did not revoke the keys of their devices, and a failure while issuing a multi-protocol bundle left keys on the server that the panel did not know about
 
 ## [0.16.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.15.0...v0.16.0) - 2026-12-21
 
