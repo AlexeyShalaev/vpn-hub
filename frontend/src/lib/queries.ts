@@ -17,6 +17,9 @@ import type {
   FinanceUsage,
   FxRates,
   Group,
+  GroupChange,
+  GroupChangePreview,
+  GroupChangeResult,
   InvitePeek,
   Me,
   MemberCandidate,
@@ -242,13 +245,15 @@ export const listGroups = () => http.get<Group[]>("/groups");
 export const getGroup = (id: string) => http.get<Group>(`/groups/${id}`);
 export const createGroup = (b: { name: string }) => http.post<Group>("/groups", b);
 export const updateGroup = (id: string, b: { name: string }) => http.patch<Group>(`/groups/${id}`, b);
-export const deleteGroup = (id: string) => http.del(`/groups/${id}`);
+export const deleteGroup = (id: string) => http.del<GroupChangeResult<{ ok: boolean }>>(`/groups/${id}`);
+export const previewGroupChange = (id: string, change: GroupChange) =>
+  http.post<GroupChangePreview>(`/groups/${id}/preview`, change);
 export const regenToken = (id: string) => http.post<Group>(`/groups/${id}/token`);
 export const addMember = (id: string, b: AddMemberBody) => http.post<Group>(`/groups/${id}/members`, b);
 export const memberCandidates = (id: string, search: string) =>
   http.get<MemberCandidate[]>(`/groups/${id}/candidates?q=${encodeURIComponent(search)}`);
 export const toggleMemberRole = (gid: string, mid: string) => http.post<Group>(`/groups/${gid}/members/${mid}/role`);
-export const removeMember = (gid: string, mid: string) => http.del<Group>(`/groups/${gid}/members/${mid}`);
+export const removeMember = (gid: string, mid: string) => http.del<GroupChangeResult>(`/groups/${gid}/members/${mid}`);
 export const setGroupLimit = (gid: string, maxDevices: number | null) =>
   http.patch<Group>(`/groups/${gid}/limit`, { maxDevices });
 export const setMemberLimit = (gid: string, mid: string, maxDevices: number | null) =>
@@ -258,11 +263,11 @@ export const setGroupBytes = (gid: string, maxBytes: number | null) =>
 export const setMemberBytes = (gid: string, mid: string, maxBytes: number | null) =>
   http.patch<Group>(`/groups/${gid}/members/${mid}/byte-limit`, { maxBytes });
 export const toggleGroupPool = (gid: string, poolId: string) =>
-  http.put<Group>(`/groups/${gid}/access/pools/${poolId}`);
+  http.put<GroupChangeResult>(`/groups/${gid}/access/pools/${poolId}`);
 export const toggleGroupServer = (gid: string, serverId: string) =>
-  http.put<Group>(`/groups/${gid}/access/servers/${serverId}`);
+  http.put<GroupChangeResult>(`/groups/${gid}/access/servers/${serverId}`);
 export const toggleGroupServerVpn = (gid: string, serverId: string, type: string) =>
-  http.put<Group>(`/groups/${gid}/access/servers/${serverId}/vpns/${type}`);
+  http.put<GroupChangeResult>(`/groups/${gid}/access/servers/${serverId}/vpns/${type}`);
 
 // member
 export const listAvailable = () => http.get<AvailableServer[]>("/me/available");

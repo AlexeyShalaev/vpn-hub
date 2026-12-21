@@ -2,7 +2,7 @@
 
 import { type Lang, tFor } from "./i18n";
 import { countryLabel } from "./locations";
-import type { PaymentMethod, Provider } from "./types";
+import type { PaymentMethod, Provider, ProviderCapability } from "./types";
 
 export const PAYMENT_METHODS: readonly PaymentMethod[] = [
   "ru_card",
@@ -18,6 +18,28 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
 // описание карточки на языке интерфейса; английского нет — показываем русское
 export function providerBlurb(p: Provider, lang: Lang): string {
   return lang === "en" && p.blurbEn ? p.blurbEn : p.blurb;
+}
+
+// Что панель умеет для провайдера. Карточка без явного списка: каталог и ручной импорт есть у всех,
+// обновление цен — если провайдер есть в реестре живых тарифов. API управления панель не реализует.
+export function providerCapabilities(p: Provider, live: boolean): ProviderCapability[] {
+  if (p.capabilities?.length) return p.capabilities;
+  return live ? ["catalog", "priceRefresh", "import"] : ["catalog", "import"];
+}
+
+export function providerNoDataReason(p: Provider, lang: Lang): string {
+  return (lang === "en" && p.noDataReasonEn ? p.noDataReasonEn : p.noDataReason) ?? "";
+}
+
+// Сведения об источнике относятся к сайту провайдера: у карточки, которую пользователь перевёл на другой
+// сайт, отметку проверки не показываем (сравниваем домен второго уровня: billing.x.ru и x.ru — один сайт).
+export function sourceMatchesCard(p: Provider, url: string): boolean {
+  const site = (value: string) => new URL(value).hostname.toLowerCase().split(".").slice(-2).join(".");
+  try {
+    return site(url) === site(p.url);
+  } catch {
+    return false;
+  }
 }
 
 // ── поиск и фильтры каталога ────────────────────────────────────────────────────

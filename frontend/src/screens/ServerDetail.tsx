@@ -1179,7 +1179,19 @@ export function ServerDetailScreen() {
             {t("protection.title")} · {t(`protection.${server.protectionMode}`)}
           </strong>
           <div>{t("protection.hint")}</div>
+          <div>{t("protection.inFlight")}</div>
           {locked && <div>{t("protection.resume")}</div>}
+          {!!server.pendingRevocations && (
+            <div role="status" style={{ overflowWrap: "anywhere" }}>
+              <strong>{t("protection.pendingRevocations", { n: server.pendingRevocations })}</strong>
+              {" · "}
+              {(server.protocols ?? [])
+                .filter((p) => p.pendingRevocations)
+                .map((p) => `${protoLabel(t, p.proto)}: ${p.pendingRevocations}`)
+                .join(", ")}
+              <div>{t(locked ? "protection.pendingLift" : "protection.pendingSync")}</div>
+            </div>
+          )}
           <div className="rowflex" style={{ flexWrap: "wrap" }}>
             {(["normal", "locked", "isolated"] as const).map((mode) => (
               <Btn
@@ -1188,7 +1200,10 @@ export function ServerDetailScreen() {
                 disabled={mode === server.protectionMode || protection.isPending}
                 onClick={() => {
                   const label = t(`protection.${mode}`);
-                  const warning = mode === "normal" ? t("protection.resume") : t("protection.hint");
+                  const warning =
+                    mode === "normal"
+                      ? t("protection.resume")
+                      : `${t("protection.hint")}\n\n${t("protection.inFlight")}`;
                   if (window.confirm(t("protection.confirm", { name: server.name, mode: label }) + "\n\n" + warning))
                     protection.mutate({ snapshot: server, mode });
                 }}

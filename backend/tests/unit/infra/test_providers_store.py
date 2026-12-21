@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from pytest_lazy_fixtures import lf
 
 from vpnhub.api.config import Settings
 from vpnhub.core.errors import BadRequest, NotFound
+from vpnhub.infra.provider_plans.keys import PLAN_SOURCES, _provider_key
 from vpnhub.infra.providers_store import _DEFAULT, _PRE_MERGE_DEFAULT_IDS, ProviderStore
 
 pytestmark = pytest.mark.unit
@@ -536,3 +538,97 @@ def test_catalog_sources_present_and_distinct(local_settings: Settings) -> None:
     store.delete("landvps")
     assert store.sync_default_providers() == 0
     assert all(item["id"] != "landvps" for item in store.list())
+
+
+_REVIEWED = ("firstbyte", "firstvds", "xorek", "edis-global", "aeza", "mvps", "netcup", "fornex", "bluevps", "landvps")
+
+
+def _site(url: str) -> str:
+    host = url.split("/")[2].lower()
+    return ".".join(host.split(".")[-2:])
+
+
+def test__default_catalog__reviewed_sources_are_data_with_capabilities() -> None:
+    """Ссылка на источник, дата проверки и возможности хранятся в карточке; автоматическое обновление цен
+    заявлено только у провайдеров из реестра живых тарифов, а у ручных есть причина на двух языках."""
+    live = {src.id for src in PLAN_SOURCES}
+    defaults = {p["id"]: ProviderStore._norm(p) for p in yaml.safe_load(_DEFAULT.read_text(encoding="utf-8"))}
+    for pid in _REVIEWED:
+        card = defaults[pid]
+        assert card["checkedAt"] == "2026-12-21", pid
+        assert _site(card["sourceUrl"]) == _site(card["url"]), pid  # источник на сайте самого провайдера
+        assert "catalog" in card["capabilities"] and "import" in card["capabilities"], pid
+        if "testUrl" in card:
+            assert card["testUrl"].startswith("https://"), pid
+        if _provider_key(pid) in live:
+            assert "priceRefresh" in card["capabilities"] and "noDataReason" not in card, pid
+        else:
+            assert "priceRefresh" not in card["capabilities"], pid
+            assert card["noDataReason"] and card["noDataReasonEn"], pid
+    for pid, card in defaults.items():
+        assert "managementApi" not in card.get("capabilities", []), pid  # API управления не реализован
+        if "priceRefresh" in card.get("capabilities", []):
+            assert _provider_key(pid) in live, pid
+    assert defaults["firstbyte"]["sourceUrl"] != defaults["firstvds"]["sourceUrl"]
+
+
+def test__norm__source_meta__drops_invalid_values_and_omits_empty(empty_store: ProviderStore) -> None:
+    item = empty_store.create(
+        {
+            "name": "Acme",
+            "sourceUrl": "http://insecure.example",
+            "testUrl": "https://lg.acme.example/",
+            "checkedAt": "21.12.2026",
+            "capabilities": "catalog, priceRefresh, purchase",
+            "noDataReason": "  ",
+        }
+    )
+    assert item["testUrl"] == "https://lg.acme.example/"
+    assert item["capabilities"] == ["catalog", "priceRefresh"]  # покупки нет и не будет
+    assert not {"sourceUrl", "checkedAt", "noDataReason", "noDataReasonEn"} & set(item)
+    assert ProviderStore._norm({"name": "A", "checkedAt": datetime.date(2026, 12, 21)})["checkedAt"] == "2026-12-21"
+
+
+def test__sync__backfills_source_meta_and_keeps_local_overrides(local_settings: Settings, providers_path: Path) -> None:
+    """Файл от прошлой версии получает сведения об источнике; правка пользователя (в т.ч. своя ссылка) остаётся."""
+    providers_path.write_text(
+        yaml.safe_dump(
+            [
+                {"id": "mvps", "name": "MVPS.net", "url": "https://www.mvps.net/", "blurb": "мой текст"},
+                {"id": "netcup", "name": "netcup", "sourceUrl": "https://www.netcup.com/de/server/vps"},
+            ],
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+    _seeded_file(providers_path).write_text(json.dumps(_default_ids()), encoding="utf-8")
+    store = ProviderStore(local_settings)
+
+    store.sync_default_providers()
+
+    items = {p["id"]: p for p in store.list()}
+    assert items["mvps"]["blurb"] == "мой текст"
+    assert items["mvps"]["sourceUrl"] == "https://www.mvps.net/vps/netherlands"
+    assert items["mvps"]["testUrl"] == "https://www.mvps.net/speedtest/snl"
+    assert items["mvps"]["capabilities"] == ["catalog", "priceRefresh", "import"]
+    assert items["netcup"]["sourceUrl"] == "https://www.netcup.com/de/server/vps"  # своё значение не трогаем
+    assert items["netcup"]["noDataReason"]  # а отсутствующие ключи доливаются
+    store.update("mvps", {"name": "MVPS"})
+    assert store.list()[0]["sourceUrl"] == "https://www.mvps.net/vps/netherlands"  # правка в админке не стирает
+
+
+def test__sync__respects_source_fields_cleared_by_user(local_settings: Settings, providers_path: Path) -> None:
+    """Очищенные пользователем сведения об источнике не возвращаются следующим sync и не видны в API."""
+    store = ProviderStore(local_settings)
+    store.sync_default_providers()
+
+    cleared = store.update("mvps", {"testUrl": "", "capabilities": []})
+    store.sync_default_providers()
+    ProviderStore(local_settings).sync_default_providers()  # и после перезапуска
+
+    mvps = next(p for p in store.list() if p["id"] == "mvps")
+    assert "testUrl" not in cleared and "capabilities" not in cleared
+    assert "testUrl" not in mvps and "capabilities" not in mvps
+    assert mvps["sourceUrl"] == "https://www.mvps.net/vps/netherlands"  # остальное не тронуто
+    on_disk = next(p for p in yaml.safe_load(providers_path.read_text(encoding="utf-8")) if p["id"] == "mvps")
+    assert on_disk["testUrl"] == "" and on_disk["capabilities"] == []

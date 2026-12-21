@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 import re
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,7 @@ from vpnhub.infra.provider_plans import (
     parse_yun62_plans,
     plan_bandwidth_bytes,
 )
+from vpnhub.infra.provider_plans.common import PartialCatalogError, SourceFormatError
 
 pytestmark = pytest.mark.unit
 
@@ -370,8 +373,10 @@ def test__parse_firstbyte_plans__extracts_current_price_specs_region_and_availab
         "period": "month",
         "available": True,
         "sourceUrl": "https://firstbyte.ru/vps-vds/kvm-ssd/",
+        "trafficPeriod": "month",  # «5 Тб/мес»
     }
     assert by_id["fb-msk-highhdd-kvm-sas-1"]["trafficTb"] is None
+    assert "trafficPeriod" not in by_id["fb-msk-highhdd-kvm-sas-1"]  # безлимит — периода нет
     assert by_id["fb-msk-highhdd-kvm-sas-1"]["portMbps"] == 200
     assert by_id["fb-kvm-ssd-1-db"]["region"] == "ОАЭ"
     assert by_id["fb-kvm-ssd-1-db"]["available"] is False
@@ -1062,13 +1067,15 @@ async def test__fetch_nuxt_providers__parse_the_downloaded_page(
     assert len(plans) == 2
 
 
-async def test__fetch_timeweb_plans__network_error_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test__fetch_timeweb_plans__network_error_is_a_source_error(monkeypatch: pytest.MonkeyPatch) -> None:
     async def boom(url: str, timeout: float) -> str:
         raise TimeoutError
 
     monkeypatch.setattr(provider_plans.timeweb, "_fetch_browser_url", boom)
 
-    assert await provider_plans.fetch_timeweb_plans() == []
+    with pytest.raises(TimeoutError):
+        await provider_plans.fetch_timeweb_plans()
+    assert await provider_plans.plans_for("timeweb", with_status=True) == []
 
 
 # --- публичные API облаков (Vultr, Linode) ------------------------------------------------------
@@ -1199,13 +1206,14 @@ async def test__fetch_vultr_plans__follows_cursor_pages(monkeypatch: pytest.Monk
     assert len(plans) == 3
 
 
-async def test__fetch_linode_plans__api_error_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test__fetch_linode_plans__api_error_is_a_source_error(monkeypatch: pytest.MonkeyPatch) -> None:
     async def boom(url: str, timeout: float) -> Any:
         raise OSError("down")
 
     monkeypatch.setattr(provider_plans.linode, "_fetch_json", boom)
 
-    assert await provider_plans.fetch_linode_plans() == []
+    with pytest.raises(OSError, match="down"):
+        await provider_plans.fetch_linode_plans()
 
 
 # --- Hetzner (HTML линеек + фид цен) ------------------------------------------------------------
@@ -1289,15 +1297,18 @@ async def test__fetch_hetzner_plans__loads_prices_and_every_line(monkeypatch: py
     async def fake_fetch_browser_url(url: str, timeout: float) -> str:
         pages.append(url)
         if url.endswith("general-purpose/"):
-            raise TimeoutError  # одна линейка недоступна — остальные всё равно разбираются
+            raise TimeoutError  # одна линейка недоступна — остальные разбираются, но каталог неполный
         return HETZNER_PAGE if url.endswith("cost-optimized/") else "<html></html>"
 
     monkeypatch.setattr(provider_plans.hetzner, "_fetch_json", fake_fetch_json)
     monkeypatch.setattr(provider_plans.hetzner, "_fetch_browser_url", fake_fetch_browser_url)
 
-    plans = await provider_plans.fetch_hetzner_plans()
+    with pytest.raises(PartialCatalogError) as caught:
+        await provider_plans.fetch_hetzner_plans()
 
+    plans = caught.value.plans
     assert len(pages) == 3
+    assert caught.value.failed == 1
     assert len(plans) == 4
     assert {p["sourceUrl"] for p in plans} == {"https://www.hetzner.com/cloud/cost-optimized/"}
 
@@ -1368,24 +1379,33 @@ def test__parse_whmcs_page__reads_standard_cart_products_in_any_layout() -> None
 @pytest.mark.parametrize(
     ("text", "default", "expected"),
     [
-        ("Starting from $1,299.00 USD Monthly", "", (1299.0, "USD", 1, "")),
-        ("Desde $6,000CLP Mensualmente", "", (6000.0, "CLP", 1, "")),
-        ("Desde $79.900 Mensualmente", "CLP", (79900.0, "CLP", 1, "")),
-        ("R$ 49,90 mensal", "", (49.9, "BRL", 1, "")),
-        ("€7.99EUR Quarterly €5.00 Setup Fee", "", (2.66, "EUR", 3, "quarterly")),
-        ("from €2.54 /mo €30.50/yr Select", "", (2.54, "EUR", 1, "")),  # цикл — ближайший к цене
-        ("Начиная от 1069.00 руб. ежемесячно", "", (1069.0, "RUB", 1, "")),
-        ("საწყისი ფასი 55.00 GEL / თვე", "", (55.0, "GEL", 1, "")),
+        ("Starting from $1,299.00 USD Monthly", "", ("1299.00", "USD", 1, "", None)),
+        ("Desde $6,000CLP Mensualmente", "", ("6000", "CLP", 1, "", None)),
+        ("Desde $79.900 Mensualmente", "CLP", ("79900", "CLP", 1, "", None)),
+        ("R$ 49,90 mensal", "", ("49.90", "BRL", 1, "", None)),
+        ("€7.99EUR Quarterly €5.00 Setup Fee", "", ("2.66", "EUR", 3, "quarterly", "5.00")),
+        ("from €2.54 /mo €30.50/yr Select", "", ("2.54", "EUR", 1, "", None)),  # цикл — ближайший к цене
+        ("Начиная от 1069.00 руб. ежемесячно", "", ("1069.00", "RUB", 1, "", None)),
+        ("საწყისი ფასი 55.00 GEL / თვე", "", ("55.00", "GEL", 1, "", None)),
         ("$10.00 USD One Time", "", None),
         ("Free", "", None),
     ],
 )
 def test__whmcs_parse_price__currencies_separators_and_cycles(
-    text: str, default: str, expected: tuple[float, str, int, str] | None
+    text: str, default: str, expected: tuple[str, str, int, str, str | None] | None
 ) -> None:
+    from decimal import Decimal
+
     from vpnhub.infra.provider_plans.whmcs import _parse_price
 
-    assert _parse_price(text, default) == expected
+    priced = _parse_price(text, default)
+    if expected is None:
+        assert priced is None
+        return
+    assert priced is not None
+    monthly, currency, months, cycle, setup = expected
+    assert (priced.monthly, priced.currency, priced.months, priced.cycle) == (Decimal(monthly), currency, months, cycle)
+    assert priced.setup == (Decimal(setup) if setup else None)
 
 
 @pytest.mark.parametrize(
@@ -1480,23 +1500,31 @@ def test__parse_whmcs_page__no_products_in_either_theme() -> None:
     )
 
 
-async def test__fetch_whmcs_plans__skips_unreachable_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test__fetch_whmcs_plans__unreachable_page_makes_the_catalog_partial(monkeypatch: pytest.MonkeyPatch) -> None:
     pages = (
         provider_plans.WhmcsPage("https://a.example/store/vps", "Vienna, Austria", "AT"),
         provider_plans.WhmcsPage("https://a.example/store/down", "Oslo, Norway", "NO"),
+        provider_plans.WhmcsPage("https://a.example/store/gone", "Riga, Latvia", "LV"),
     )
 
     async def fake_fetch_browser_url(url: str, timeout: float) -> str:
         if url.endswith("down"):
             raise TimeoutError
+        if url.endswith("gone"):  # снятая витрина — не сбой источника
+            raise urllib.error.HTTPError(url, 404, "Not Found", Message(), None)
         return WHMCS_PAGE
 
     monkeypatch.setattr(provider_plans.whmcs, "_fetch_browser_url", fake_fetch_browser_url)
 
-    plans = await provider_plans.fetch_whmcs_plans("edis", pages)
+    with pytest.raises(PartialCatalogError) as caught:
+        await provider_plans.fetch_whmcs_plans("edis", pages)
 
-    assert {p["region"] for p in plans} == {"Vienna, Austria"}
-    assert len(plans) == 3
+    assert caught.value.failed == 1
+    assert {p["region"] for p in caught.value.plans} == {"Vienna, Austria"}
+    assert len(caught.value.plans) == 3
+    with pytest.raises(ConnectionError):  # не открылась ни одна витрина
+        await provider_plans.fetch_whmcs_plans("edis", pages[1:2])
+    assert len(await provider_plans.fetch_whmcs_plans("edis", pages[::2])) == 3  # 404 не делает каталог неполным
 
 
 async def test__plans_for__routes_whmcs_providers_to_their_store_config(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1676,21 +1704,24 @@ async def test__fetch_billmanager_plans__downloads_and_handles_errors(monkeypatc
     down = provider_plans.BillmanagerSource("https://down.example/billmgr", "https://down.example")
 
     assert len(await provider_plans.fetch_billmanager_plans("x", ok)) == 4
-    assert await provider_plans.fetch_billmanager_plans("x", down) == []
+    with pytest.raises(TimeoutError):  # сбой загрузки — ошибка источника, а не пустой прайс
+        await provider_plans.fetch_billmanager_plans("x", down)
     assert len(calls) == 2
 
 
-def test__parse_billmanager_export__broken_xml_is_empty() -> None:
+def test__parse_billmanager_export__broken_xml_is_a_source_error() -> None:
     source = provider_plans.BillmanagerSource("https://my.example.ru/billmgr", "https://example.ru")
 
-    assert provider_plans.parse_billmanager_export("x", source, "<doc><pricelist>") == []
+    with pytest.raises(SourceFormatError):
+        provider_plans.parse_billmanager_export("x", source, "<doc><pricelist>")
 
 
 def test__parse_billmanager_export__rejects_documents_with_dtd() -> None:
     source = provider_plans.BillmanagerSource("https://my.example.ru/billmgr", "https://example.ru")
     bomb = '<?xml version="1.0"?><!DOCTYPE doc [<!ENTITY a "aaaa">]>' + BM_EXPORT
 
-    assert provider_plans.parse_billmanager_export("x", source, bomb) == []
+    with pytest.raises(SourceFormatError):
+        provider_plans.parse_billmanager_export("x", source, bomb)
 
 
 # --- 4VPS (публичный POST getTariffs) -----------------------------------------------------------

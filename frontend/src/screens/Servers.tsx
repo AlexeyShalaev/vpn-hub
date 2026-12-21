@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { IncidentsSummary } from "../components/HistoryCard";
 import { Btn, Empty, Icon, ScreenHeader, SkeletonCard, StatusBadge, VpnChip } from "../components/ui";
+import { transferBrief } from "../lib/diagnosis";
 import { useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import { archivedDate, splitByArchive } from "../lib/serverArchive";
@@ -12,10 +14,11 @@ function mono(name: string) {
   return (name || "?").slice(0, 2).toUpperCase();
 }
 
-function ServerCard({ s }: { s: Server }) {
+function ServerCard({ s, backupName }: { s: Server; backupName?: string }) {
   const go = useNav((n) => n.go);
   const t = useT();
   const chips = s.vpns.filter((v) => v.installed);
+  const transfer = transferBrief(s.observations, t);
   return (
     <button
       onClick={() => go("server", { serverId: s.id })}
@@ -77,6 +80,11 @@ function ServerCard({ s }: { s: Server }) {
             {s.provider} · {s.location}
           </div>
           <div>{s.protectionMode && s.protectionMode !== "normal" && t(`protection.${s.protectionMode}`)}</div>
+          {backupName && (
+            <div style={{ fontSize: 12.5, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {t("history.preferredOf", { name: backupName })}
+            </div>
+          )}
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -103,6 +111,11 @@ function ServerCard({ s }: { s: Server }) {
               VPN · {t(`diag.${row.source}`)} {row.protocol} · {t(`diag.${row.state}`)}
             </span>
           ))}
+        {transfer && (
+          <span className="muted" style={{ fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>
+            {transfer}
+          </span>
+        )}
       </div>
       <div
         style={{
@@ -306,6 +319,7 @@ export function ServersScreen() {
           )}
 
           {showArchive && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{t("servers.archiveHint")}</div>}
+          {!showArchive && <IncidentsSummary onOpen={(serverId) => go("server", { serverId })} />}
 
           {showSearch && (
             <div style={{ position: "relative" }}>
@@ -357,7 +371,7 @@ export function ServersScreen() {
           ) : (
             <div className="grid">
               {filtered.map((s) => (
-                <ServerCard key={s.id} s={s} />
+                <ServerCard key={s.id} s={s} backupName={all.find((item) => item.id === s.preferredBackupId)?.name} />
               ))}
             </div>
           )}

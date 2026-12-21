@@ -15,7 +15,7 @@ from typing import Any
 import structlog
 from cashews import Cache
 
-from vpnhub.infra.provider_plans.http import _fetch_url
+from vpnhub.infra.provider_plans.http import fetch_direct
 
 log = structlog.get_logger(__name__)
 
@@ -49,6 +49,15 @@ def _parse_cbr(text: str) -> dict[str, float]:
     return rates
 
 
+async def cached_rates() -> dict[str, Any] | None:
+    """Last fetched rates (fresh, then stale) without any network request; None when nothing is cached."""
+    fresh: dict[str, Any] | None = await _cache.get(f"{_CACHE_KEY}:fresh")
+    if fresh:
+        return fresh
+    stale: dict[str, Any] | None = await _cache.get(f"{_CACHE_KEY}:stale")
+    return {**stale, "source": "cbr-stale"} if stale else None
+
+
 async def get_rates() -> dict[str, Any]:
     """Курсы к RUB (кэш → сеть → stale → fallback). Возвращает {base, rates, at, source}."""
     fresh: dict[str, Any] | None = await _cache.get(f"{_CACHE_KEY}:fresh")
@@ -59,7 +68,7 @@ async def get_rates() -> dict[str, Any]:
         if cached:
             return cached
         try:
-            text = await _fetch_url(_CBR_URL, _TIMEOUT)
+            text = await fetch_direct(_CBR_URL, _TIMEOUT)
             rates = _parse_cbr(text)
         except Exception as e:  # сеть/парсинг: отдаём stale или fallback, UI не должен падать
             log.warning("fx rates fetch failed", error=str(e))

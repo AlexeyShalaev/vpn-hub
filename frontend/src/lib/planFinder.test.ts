@@ -83,3 +83,23 @@ describe("plan location", () => {
     expect(planLocation(plan("c", { region: "Франкфурт(Германия)" })).key).toBe("DE");
   });
 });
+
+describe("exact money in the finder", () => {
+  it("compares the exact source amount, not a binary float", () => {
+    const exact: FinderPlan[] = [
+      plan("dec", { price: 0.30000000000000004, priceDecimal: "0.30", currency: "USD" }),
+      plan("over", { price: 0.31, priceDecimal: "0.31", currency: "USD" }),
+    ];
+    const f = { ...DEFAULT_PLAN_FILTER, currency: "USD", priceMax: "0.3" };
+    const ranked = rankPlans(exact, f, rates);
+    expect(ids(ranked)).toEqual(["dec"]);
+    expect(ranked[0].monthlyMicros).toBe(300_000n);
+  });
+
+  it("orders equal exact prices stably and keeps unknown port out of the port filter", () => {
+    const tie = [plan("a", { price: 5, priceDecimal: "5.00" }), plan("b", { price: 5, priceDecimal: "5" })];
+    expect(ids(rankPlans(tie, DEFAULT_PLAN_FILTER, rates))).toEqual(["a", "b"]);
+    const port = [plan("known", { portMbps: 1000 }), plan("unknown", { portMbps: 1000, portKnown: false })];
+    expect(ids(rankPlans(port, { ...DEFAULT_PLAN_FILTER, portMin: "100" }, rates))).toEqual(["known"]);
+  });
+});

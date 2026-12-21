@@ -8,6 +8,7 @@ import time
 from vpnhub.core import audit_types
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import component_versions, remediation
+from vpnhub.services.sync_logic import parse_pending
 
 
 def rel_time(epoch: float | None) -> str | None:
@@ -107,6 +108,8 @@ def protocol_to_dict(p: m.ServerProtocol) -> dict:
         "errorCode": p.error_code,
         "remediation": _remediation_dict(p),
         "externalClients": p.external_clients,
+        # ключи, удалённые в Hub, но ещё не снятые на VPS (долг на отзыв; снимет sync)
+        "pendingRevocations": len(parse_pending(p.pending_revoke_json)),
         "imageVersion": p.image_version,
         "latestVersion": component_versions.latest_version(p.proto),
         "updateAvailable": component_versions.update_available(p.proto, p.image_version),
@@ -132,7 +135,9 @@ def server_to_dict(s: m.Server, secret: str | None = None) -> dict:
         "providerMetadata": dict(s.provider_metadata or {}),
         "protectionMode": s.protection_mode,
         "protectionRevision": s.protection_revision,
+        "pendingRevocations": sum(len(parse_pending(p.pending_revoke_json)) for p in s.protocols),
         "archivedAt": s.archived_at,  # epoch секунд, null = не в архиве
+        "preferredBackupId": s.preferred_backup_id,  # ручной выбор резерва владельцем, null = не выбран
         "vpns": [vpn_to_dict(v) for v in sorted(s.vpns, key=lambda x: x.type)],
         "protocols": [protocol_to_dict(p) for p in sorted(s.protocols, key=lambda x: x.proto)],
     }

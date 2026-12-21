@@ -29,6 +29,7 @@ _METRIC_TABLES = (
     "server_metrics",
     "server_metrics_hourly",
     "server_observations",
+    "server_observations_hourly",
 )
 _DAY = 86400.0
 
@@ -127,12 +128,14 @@ async def trim_oldest_raw_day(session: Any, now: float) -> int:
     """
     floor = now - _DAY  # последние сутки не трогаем
     trimmed = 0
-    for model in (m.TrafficSample, m.ServerMetric, m.ServerObservation):
+    # подробные наблюдения срезаем только в уже свёрнутых часах, чтобы 7/30 дней не теряли данные
+    rolled = (await session.execute(select(func.max(m.ServerObservationHourly.bucket)))).scalar_one_or_none()
+    for model, limit in ((m.TrafficSample, floor), (m.ServerMetric, floor), (m.ServerObservation, rolled or 0)):
         at_col = model.at
         oldest = (await session.execute(select(func.min(at_col)))).scalar_one_or_none()
         if oldest is None:
             continue
-        slice_end = min(oldest + _DAY, floor)
+        slice_end = min(oldest + _DAY, floor, limit)
         if slice_end <= oldest:
             continue
         res: Any = await session.execute(sa_delete(model).where(at_col < slice_end))

@@ -368,6 +368,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Сервер в архиве. Верните его из архива, чтобы выполнить эту операцию",
         "en": "The server is archived. Restore it to run this operation",
     },
+    "server.backup_invalid": {
+        "ru": "Резервом можно выбрать только другой ваш сервер не из архива",
+        "en": "Choose another of your servers that is not archived as the backup",
+    },
     "server.no_error_to_fix": {"ru": "Нет ошибки для исправления", "en": "There is no error to fix"},
     "server.no_protocols_selected": {
         "ru": "Не выбрано ни одного протокола для установки",

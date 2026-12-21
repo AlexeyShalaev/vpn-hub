@@ -13,8 +13,8 @@ from typing import Any
 
 import structlog
 
-from ..common import _int, _norm, _tariff_name
-from ..http import _fetch_browser_url
+from ..common import _int, _norm, _tariff_name, checked_pages
+from ..http import _fetch_browser_url, page_gone
 from ..links import _IshostingLinkParser
 
 log = structlog.get_logger(__name__)
@@ -360,16 +360,17 @@ def parse_ishosting_plans(pages: Mapping[str, str]) -> list[dict[str, Any]]:
     return sorted(by_id.values(), key=lambda p: (str(p["region"]).lower(), float(p["price"]), str(p["id"])))
 
 
-async def _fetch_ishosting_pages(urls: Iterable[str], timeout: float) -> dict[str, str]:
+async def _fetch_ishosting_pages(urls: Iterable[str], timeout: float) -> tuple[dict[str, str], int, int]:
+    """(страницы, сколько не загрузилось, сколько запрошено); снятая страница (404/410) — не сбой."""
     sem = asyncio.Semaphore(_ISHOSTING_FETCH_CONCURRENCY)
 
-    async def one(url: str) -> tuple[str, str]:
+    async def one(url: str) -> tuple[str, str, bool]:
         async with sem:
             try:
                 html = await _fetch_browser_url(url, timeout)
             except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
                 log.warning("provider_plans_fetch_failed", provider="ishosting", url=url, error=str(exc))
-                return url, ""
+                return url, "", not page_gone(exc)
             if "cf-mitigated" in html.lower() or "just a moment" in html.lower():
                 log.warning(
                     "provider_plans_fetch_failed",
@@ -377,11 +378,11 @@ async def _fetch_ishosting_pages(urls: Iterable[str], timeout: float) -> dict[st
                     url=url,
                     error="cloudflare_challenge",
                 )
-                return url, ""
-            return url, html
+                return url, "", True
+            return url, html, False
 
     pairs = await asyncio.gather(*(one(u) for u in sorted(set(urls))))
-    return {url: html for url, html in pairs if html}
+    return {url: html for url, html, _ in pairs if html}, sum(failed for *_, failed in pairs), len(pairs)
 
 
 async def fetch_ishosting_plans(timeout: float = _ISHOSTING_TIMEOUT) -> list[dict[str, Any]]:
@@ -390,7 +391,7 @@ async def fetch_ishosting_plans(timeout: float = _ISHOSTING_TIMEOUT) -> list[dic
         landing = await _fetch_browser_url(_ISHOSTING_VPS_URL, timeout)
     except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider="ishosting", url=_ISHOSTING_VPS_URL, error=str(exc))
-        landing = ""
-    urls = discover_ishosting_plan_urls({_ISHOSTING_VPS_URL: landing})
-    pages = await _fetch_ishosting_pages(urls, timeout)
-    return parse_ishosting_plans(pages)
+        landing = None
+    urls = discover_ishosting_plan_urls({_ISHOSTING_VPS_URL: landing or ""})
+    pages, failed, total = await _fetch_ishosting_pages(urls, timeout)
+    return checked_pages(parse_ishosting_plans(pages), failed + (landing is None), total + 1)

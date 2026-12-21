@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -128,6 +129,8 @@ class Server(BaseTable, DatetimeColumnsMixin):
     protection_mode: Mapped[str] = mapped_column(String(12), default="normal", server_default="normal")
     protection_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     archived_at: Mapped[float | None] = mapped_column(nullable=True)
+    # Ручной выбор владельца: какой из его серверов считать резервом. Hub ничего не переключает сам.
+    preferred_backup_id: Mapped[str | None] = mapped_column(ForeignKey("servers.id", ondelete="SET NULL"))
 
     vpns: Mapped[list[ServerVpn]] = relationship(back_populates="server", cascade="all, delete-orphan", lazy="selectin")
     protocols: Mapped[list[ServerProtocol]] = relationship(
@@ -159,6 +162,59 @@ class ServerObservation(BaseTable):
         Index("server_observations_scope_idx", "server_id", "owner_user_id", "at"),
         UniqueConstraint("server_id", "owner_user_id", "run_id", name="server_observations_run_uq"),
     )
+
+
+class ServerObservationHourly(BaseTable):
+    """Закрытый час одной серии наблюдений. Пустые часы не хранятся.
+
+    Маски — 4 бита на 15-минутные окна часа: были данные, был успех, был сбой. Задержки — только
+    успешные, в виде гистограммы `history.LATENCY_EDGES`: медиана и p95 по ней приблизительные.
+    """
+
+    __tablename__ = "server_observations_hourly"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"))
+    owner_user_id: Mapped[str] = mapped_column(String(32))
+    bucket: Mapped[int] = mapped_column(BigInteger, index=True)  # epoch начала часа
+    source: Mapped[str] = mapped_column(String(32))
+    stage: Mapped[str] = mapped_column(String(16))
+    protocol: Mapped[str] = mapped_column(String(32), server_default="")
+    transport: Mapped[str] = mapped_column(String(24), server_default="")
+    attempts: Mapped[int] = mapped_column(Integer)
+    successes: Mapped[int] = mapped_column(Integer)
+    failures: Mapped[int] = mapped_column(Integer)
+    degraded: Mapped[int] = mapped_column(Integer)
+    window_mask: Mapped[int] = mapped_column(SmallInteger)
+    success_mask: Mapped[int] = mapped_column(SmallInteger)
+    failure_mask: Mapped[int] = mapped_column(SmallInteger)
+    latency_count: Mapped[int] = mapped_column(Integer)
+    latency_min: Mapped[int | None] = mapped_column(Integer)
+    latency_max: Mapped[int | None] = mapped_column(Integer)
+    latency_hist: Mapped[list[list[int]] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    __table_args__ = (
+        UniqueConstraint(
+            "server_id",
+            "owner_user_id",
+            "bucket",
+            "source",
+            "stage",
+            "protocol",
+            "transport",
+            name="server_observations_hourly_series_uq",
+        ),
+    )
+
+
+class ServerMaintenanceWindow(BaseTable):
+    """Окно обслуживания: оповещения истории не поднимаются. Досрочное завершение сдвигает ends_at."""
+
+    __tablename__ = "server_maintenance_windows"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"))
+    owner_user_id: Mapped[str] = mapped_column(String(32))
+    starts_at: Mapped[float] = mapped_column()
+    ends_at: Mapped[float] = mapped_column()
+    __table_args__ = (Index("server_maintenance_windows_scope_idx", "server_id", "owner_user_id", "ends_at"),)
 
 
 class ServerPrice(BaseTable):
@@ -581,6 +637,22 @@ class ServerMetricHourly(BaseTable):
         UniqueConstraint("server_id", "bucket", name="server_metrics_hourly_uq"),
         Index("server_metrics_hourly_scope_idx", "server_id", "bucket"),
     )
+
+
+class ProviderPlanSnapshot(BaseTable):
+    """Последний принятый снимок тарифов источника из реестра: переживает перезапуск панели.
+
+    Одна строка на источник. `pending_digest`/`pending_count` — отклонённый как массовое исчезновение набор
+    (id, регион) и сколько загрузок подряд он приходил: после нескольких подряд он принимается. Это кэш,
+    в резервные копии не входит.
+    """
+
+    __tablename__ = "provider_plan_snapshots"
+    provider_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    fetched_at: Mapped[int] = mapped_column(BigInteger)  # epoch секунд принятого ответа
+    plans: Mapped[list[dict[str, Any]]] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    pending_digest: Mapped[str | None] = mapped_column(String(64))
+    pending_count: Mapped[int | None] = mapped_column(Integer)
 
 
 class Setting(BaseTable):

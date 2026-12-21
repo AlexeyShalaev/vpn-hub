@@ -13,7 +13,7 @@ from typing import Any
 
 import structlog
 
-from ..common import _int, _norm, _speed_mbps, _tariff_name
+from ..common import SourceFormatError, _int, _norm, _speed_mbps, _tariff_name, checked_pages
 from ..http import _fetch_url, _post_form_url
 
 log = structlog.get_logger(__name__)
@@ -260,8 +260,8 @@ async def _fetch_ufo_country_pages(
     countries: Iterable[tuple[str, str]],
     nonce: str,
     timeout: float,
-) -> dict[str, str]:
-    async def one(country: tuple[str, str]) -> tuple[str, str]:
+) -> tuple[dict[str, str], int, int]:
+    async def one(country: tuple[str, str]) -> tuple[str, str, bool]:
         slug, name = country
         source_url = f"{_UFO_PLANS_URL}#country={slug}"
         try:
@@ -278,15 +278,15 @@ async def _fetch_ufo_country_pages(
             payload = json.loads(raw)
             if payload.get("success") is not True:
                 log.warning("provider_plans_fetch_failed", provider="ufo", country=slug, error=str(payload.get("data")))
-                return source_url, ""
+                return source_url, "", True
             data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
-            return source_url, str(data.get("vds") or "")
+            return source_url, str(data.get("vds") or ""), False
         except (TimeoutError, OSError, UnicodeDecodeError, urllib.error.URLError, json.JSONDecodeError) as exc:
             log.warning("provider_plans_fetch_failed", provider="ufo", country=slug, country_name=name, error=str(exc))
-            return source_url, ""
+            return source_url, "", True
 
     pairs = await asyncio.gather(*(one(c) for c in countries))
-    return {url: html for url, html in pairs if html}
+    return {url: html for url, html, _ in pairs if html}, sum(failed for *_, failed in pairs), len(pairs)
 
 
 async def fetch_ufo_plans(timeout: float = _UFO_TIMEOUT) -> list[dict[str, Any]]:
@@ -294,8 +294,9 @@ async def fetch_ufo_plans(timeout: float = _UFO_TIMEOUT) -> list[dict[str, Any]]
     landing = await _fetch_url(_UFO_PLANS_URL, timeout)
     pages = {_UFO_PLANS_URL: landing}
     countries = discover_ufo_countries(landing) or [("russia", "Россия")]
-    if nonce := _ufo_nonce(landing):
-        pages.update(await _fetch_ufo_country_pages(countries, nonce, timeout))
-    else:
+    if not (nonce := _ufo_nonce(landing)):
         log.warning("provider_plans_nonce_missing", provider="ufo")
-    return parse_ufo_plans(pages)
+        raise SourceFormatError("ufo: landing page has no AJAX nonce")
+    country_pages, failed, total = await _fetch_ufo_country_pages(countries, nonce, timeout)
+    pages.update(country_pages)
+    return checked_pages(parse_ufo_plans(pages), failed, total)

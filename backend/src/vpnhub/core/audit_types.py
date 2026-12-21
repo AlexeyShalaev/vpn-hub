@@ -11,6 +11,8 @@ AUTH_LOGIN = "auth.login"
 GROUP_JOIN = "group.join"
 CONFIG_DOWNLOAD = "config.download"
 ACCESS_REVOKE = "access.revoke"
+ACCESS_GRANT = "access.grant"
+GROUP_ACCESS = "group.server_access"
 PASSKEY_ADD = "passkey.add"
 PASSKEY_REMOVE = "passkey.remove"
 SERVER_PROTECTION = "server.protection"
@@ -23,6 +25,8 @@ LABELS: dict[str, str] = {
     GROUP_JOIN: "Вступление в группу",
     CONFIG_DOWNLOAD: "Выдача конфига",
     ACCESS_REVOKE: "Отзыв доступа",
+    ACCESS_GRANT: "Выдан новый доступ",
+    GROUP_ACCESS: "Изменён доступ группы к серверу",
     PASSKEY_ADD: "Добавлен ключ доступа",
     PASSKEY_REMOVE: "Удалён ключ доступа",
     SERVER_PROTECTION: "Изменение защиты сервера",

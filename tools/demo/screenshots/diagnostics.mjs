@@ -17,7 +17,7 @@ const at = Math.floor(Date.now() / 1000) - 65;
 function fixture(n, name, provider) {
   const isolated = n === 1;
   const installed = n !== 2;
-  function observation(stage, source, reason, result, protocol = null, transport = null) {
+  function observation(stage, source, reason, result, protocol = null, transport = null, measured = {}) {
     const time = result === "unknown" ? null : at - (isolated ? 86400 : 0);
     return {
       stage,
@@ -31,8 +31,27 @@ function fixture(n, name, provider) {
       at: time,
       lastSuccessAt: result === "success" ? time : null,
       ageSeconds: time ? at + 65 - time : null,
+      receivedBytes: measured.receivedBytes ?? null,
+      expectedBytes: measured.expectedBytes ?? null,
     };
   }
+  // Mirrors reports() below: demo3 and demo4 ran the device check in both networks.
+  const client = (network) => {
+    if (n < 3) return ["transfer", "route"].map((stage) => observation(stage, network, "unobserved", "unknown"));
+    const cut = n === 3 && network === "mobile";
+    return [
+      observation(
+        "transfer",
+        network,
+        cut ? "interrupted" : "ok",
+        cut ? "failure" : "success",
+        "awg",
+        "HTTPS",
+        cut ? { receivedBytes: 16384, expectedBytes: 65536 } : { receivedBytes: 1048576, expectedBytes: 1048576 },
+      ),
+      observation("route", network, "matched", "success", "awg", "HTTPS"),
+    ];
+  };
   const vpn = (network) => {
     if (!installed || isolated) return observation("vpn", network, "unobserved", "unknown");
     const failed = n === 3 && network === "mobile";
@@ -87,7 +106,9 @@ function fixture(n, name, provider) {
         : observation("service", "docker", "unobserved", "unknown"),
       vpn("home"),
       vpn("mobile"),
-      ...["dns", "route", "transfer"].map((stage) => observation(stage, "client", "unobserved", "unknown")),
+      observation("dns", "client", "unobserved", "unknown"),
+      ...client("home"),
+      ...client("mobile"),
     ],
   };
 }
@@ -170,6 +191,25 @@ function history(server, compare) {
   return { hours: 24, truncated: false, series, timeline: [], servers: info };
 }
 
+function backups(server) {
+  const describe = (s) => ({ id: s.id, name: s.name, provider: s.provider, network: {}, cost: null });
+  return {
+    period: "7d",
+    truncated: false,
+    rate: null,
+    current: { ...describe(server), preferredBackupId: null, networks: ["home"] },
+    candidates: servers
+      .filter((s) => s.id !== server.id)
+      .map((s) => ({
+        ...describe(s),
+        verdict: "insufficient",
+        reasons: [{ code: "smallSample", source: "home" }],
+        flags: { sameProvider: false, sameAsn: false, samePrefix: false },
+        networks: [],
+      })),
+  };
+}
+
 function api(path, query) {
   if (path === "/auth/me")
     return {
@@ -182,6 +222,7 @@ function api(path, query) {
     };
   if (path === "/setup/status") return { needed: false, keyFromEnv: false };
   if (path === "/servers") return servers;
+  if (path === "/observation-incidents") return { truncated: false, servers: {}, incidents: [] };
   const server = servers.find((s) => path.startsWith(`/servers/${s.id}`));
   if (server) {
     if (path.endsWith(`/${server.id}`)) return server;
@@ -189,6 +230,7 @@ function api(path, query) {
     if (path.endsWith("/metrics")) return { current: null, samples: [] };
     if (path.endsWith("/diagnostics/reports")) return reports(server);
     if (path.endsWith("/observation-history")) return history(server, query.get("compare"));
+    if (path.endsWith("/backup-candidates")) return backups(server);
   }
   throw new Error(`Unmocked API path ${path}`);
 }
@@ -259,6 +301,17 @@ try {
         console.error(errors, (await page.locator("body").innerText()).slice(0, 800));
         throw e;
       }
+      // Next safe step per scenario; the list shows the transfer stage in words.
+      const steps = {
+        demo1: "Снимите изоляцию",
+        demo2: "VPN на сервере не установлен",
+        demo3: "сравните, где обрывается передача",
+        demo4: "Действий не требуется",
+      };
+      await page
+        .getByText(server ? new RegExp(steps[server.id]) : "Передача: дом OK · моб. обрыв")
+        .first()
+        .waitFor();
       if (server?.id === "demo1")
         for (const name of ["Синхронизировать", "Проверить"]) {
           assert.ok(await page.getByRole("button", { name, exact: true }).isDisabled(), name);

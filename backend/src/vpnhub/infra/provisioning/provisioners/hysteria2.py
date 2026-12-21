@@ -159,6 +159,7 @@ class HysteriaProvisioner:
         block = f"\ntrafficStats:\n  listen: {_STATS_LISTEN}\n  secret: {secret}\n"
         await ssh.upload_to_container(self.spec.container, block, self.spec.hysteria_config_path, append=True)
         await ssh.run(f"sudo docker restart {self.spec.container}")
+        await ssh.restarted(self.spec.id)
         return secret
 
     async def _read_stats_secret(self, ssh: SshClient) -> str:

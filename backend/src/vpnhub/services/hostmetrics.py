@@ -34,6 +34,7 @@ from vpnhub.infra.provisioning.script_runner import list_known_containers
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.uow import Uow
+from vpnhub.services import history
 from vpnhub.services.metrics_retention import chunked_delete, raw_retention_override
 from vpnhub.services.protection import guarded_creds
 from vpnhub.services.traffic import (
@@ -439,8 +440,8 @@ class HostMetricsService:
         now = time.time()
         rolled = await self._rollup_hourly(now)
         purged = await self._purge_old(now)
-        await chunked_delete(self.uow, m.ServerObservation, m.ServerObservation.at < now - 30 * 86400)
-        result = {"hourly": rolled, **purged}
+        observations = await self._observations(now)
+        result = {"hourly": rolled, **purged, **observations}
         log.info("server_metrics_rollup_tick", **result)
         return result
 
@@ -479,6 +480,20 @@ class HostMetricsService:
             self.uow, m.ServerMetricHourly, m.ServerMetricHourly.bucket < hourly_cutoff
         )
         return {"purged_raw": purged_raw, "purged_hourly": purged_hourly}
+
+    async def _observations(self, now: float) -> dict[str, int]:
+        """Roll closed hours of history first, then trim detailed rows and old aggregates."""
+        async with self.uow.query() as tx:
+            raw_days = await history.raw_retention_days(tx.session, self.settings)
+        raw_cutoff = now - raw_days * 86400
+        rolled = await history.rollup(self.uow, now, retained_from=raw_cutoff)
+        row, agg = m.ServerObservation, m.ServerObservationHourly
+        hourly_cutoff = now - self.settings.server_observations_hourly_retention_days * 86400
+        return {
+            "observations_hourly": rolled,
+            "purged_observations": await chunked_delete(self.uow, row, row.at < raw_cutoff),
+            "purged_observations_hourly": await chunked_delete(self.uow, agg, agg.bucket < hourly_cutoff),
+        }
 
     async def enable_stats(self, owner_id: str, sid: str) -> dict[str, str]:
         """Включить точную онлайн-статистику на сервере (owner-scoped).

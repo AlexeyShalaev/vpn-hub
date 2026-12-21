@@ -596,4 +596,18 @@ class ConfigService:
                     client_name=client_name,
                 )
             )
+            # A new client on the server is an access grant; re-downloads reuse it and stay config.download.
+            server = await tx.servers.get(server_id)
+            user = await tx.users.get(d.user_id)
+            tx.audit.add_event(
+                at=time.time(),
+                actor_kind="user",
+                actor_id=d.user_id,
+                actor_name=user.name if user else "",
+                type_=audit_types.ACCESS_GRANT,
+                target_kind="server",
+                target_id=server_id,
+                owner_user_id=server.owner_user_id if server else None,
+                meta_json=json.dumps({"vpn": spec.vendor, "proto": spec.label, "deviceId": device_id}),
+            )
             await tx.session.flush()

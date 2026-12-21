@@ -158,6 +158,15 @@ async def test_update_requires_preview_confirmation_and_respects_protection(uow,
     )
     assert next(p for p in result["protocols"] if p["proto"] == "awg")["state"] == "installing"
     assert queued == [("awg", NEWER.id)]
+    async with uow.query() as tx:  # the refused attempts left no trace; the accepted one is on the timeline
+        notes = (
+            await tx.session.scalars(
+                select(m.ServerObservation.protocol).where(
+                    m.ServerObservation.server_id == sid, m.ServerObservation.reason == "rebuild"
+                )
+            )
+        ).all()
+    assert notes == ["awg"]
     with pytest.raises(BadRequest) as error:  # the same lock: no second rebuild while one runs
         await svc.protocol_op(owner, sid, "awg", "update", {"awgBuild": NEWER.id, "confirmed": True})
     assert error.value.key == "awg.update_in_progress"

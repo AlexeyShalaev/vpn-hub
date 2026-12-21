@@ -15,7 +15,7 @@ from typing import Any
 
 import structlog
 
-from ..common import make_plan, sort_plans
+from ..common import SourceFormatError, make_plan, sort_plans
 from ..http import _fetch_json
 
 log = structlog.get_logger(__name__)
@@ -72,9 +72,9 @@ async def _fetch(provider_id: str, api: str, pricing_url: str, timeout: float = 
         regions = await _fetch_json(f"{api}/v2/regions", timeout)
     except (TimeoutError, OSError, ValueError, urllib.error.URLError) as exc:
         log.warning("provider_plans_fetch_failed", provider=provider_id, url=api, error=str(exc))
-        return []
+        raise
     if not isinstance(sizes, dict) or not isinstance(regions, dict):
-        return []
+        raise SourceFormatError(f"{provider_id}: unexpected API payload")
     return parse_binarylane_sizes(provider_id, pricing_url, sizes, regions)
 
 
