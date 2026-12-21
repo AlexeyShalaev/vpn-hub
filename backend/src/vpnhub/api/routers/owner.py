@@ -6,15 +6,19 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from vpnhub.api.deps import require_user, service
 from vpnhub.infra.providers_store import ProviderStore
 from vpnhub.services.auth import Identity
+from vpnhub.services.evidence import VpnReport
 from vpnhub.services.finance import FinanceService
 from vpnhub.services.groups import GroupService
+from vpnhub.services.history import NetworkNotes, Period
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.multihop import ChainService
 from vpnhub.services.pools import PoolService
+from vpnhub.services.protection import Mode
 from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.traffic import TrafficService
@@ -45,10 +49,10 @@ async def providers(store: ProviderStore = Depends(service(ProviderStore))) -> l
 
 @router.get("/providers/{pid}/plans")
 async def provider_plans(pid: str, _: Identity = Depends(require_user)) -> list[dict]:
-    # справочные тарифные планы провайдера — для автозаполнения цены/квоты при создании сервера
+    """Provider plans with fetchedAt (Unix seconds) and staleReason (null, empty, source_error or missing_plans)."""
     from vpnhub.infra.provider_plans import plans_for  # noqa: PLC0415 — лёгкий локальный импорт
 
-    return await plans_for(pid)
+    return await plans_for(pid, with_status=True)
 
 
 @router.get("/fx/rates")
@@ -86,6 +90,24 @@ async def get_server(
     sid: str, ident: Identity = Depends(require_user), svc: ServerService = Depends(service(ServerService))
 ) -> dict:
     return await svc.get(ident.id, sid)
+
+
+class ProtectionChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Mode
+    revision: int = Field(strict=True, ge=0)
+    confirmed: StrictBool
+
+
+@router.post("/servers/{sid}/protection")
+async def change_protection(
+    sid: str,
+    body: ProtectionChange,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Owner-only change. Stale or unconfirmed requests return HTTP 409."""
+    return await svc.change_protection(ident.id, sid, body.mode, body.revision, body.confirmed)
 
 
 @router.patch("/servers/{sid}")
@@ -142,6 +164,50 @@ async def check_server(
     sid: str, ident: Identity = Depends(require_user), svc: ServerService = Depends(service(ServerService))
 ) -> dict:
     return await svc.check(ident.id, sid)
+
+
+@router.put("/servers/{sid}/network-notes")
+async def update_network_notes(
+    sid: str,
+    body: NetworkNotes,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Replace manual network notes. Empty object clears them."""
+    return await svc.update_network_notes(ident.id, sid, body)
+
+
+@router.post("/servers/{sid}/maintenance")
+async def begin_maintenance(
+    sid: str,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Mute Hub history alerts for one hour. Repeating does not extend an active window."""
+    return await svc.begin_maintenance(ident.id, sid)
+
+
+@router.get("/servers/{sid}/observation-history")
+async def observation_history(
+    sid: str,
+    period: Period = "24h",
+    compare: str | None = Query(None, max_length=32),
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Owner-scoped hourly attempt counts and timeline. Does not contact either server."""
+    return await svc.observation_history(ident.id, sid, period, compare)
+
+
+@router.post("/servers/{sid}/vpn-report")
+async def report_vpn(
+    sid: str,
+    body: VpnReport,
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    """Record the owner's current client observation, without contacting the server."""
+    return await svc.report_vpn(ident.id, sid, body)
 
 
 @router.post("/servers/{sid}/sync")
@@ -243,6 +309,22 @@ async def revoke_server_client(
     svc: ServerAccessService = Depends(service(ServerAccessService)),
 ) -> dict:
     return await svc.revoke_client(ident.id, sid, cid)
+
+
+class ClientPauseBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[str] = Field(min_length=1, max_length=200)
+    pause: StrictBool
+
+
+@router.post("/servers/{sid}/clients/pause-batch")
+async def pause_server_clients(
+    sid: str,
+    body: ClientPauseBatch,
+    ident: Identity = Depends(require_user),
+    svc: ServerAccessService = Depends(service(ServerAccessService)),
+) -> dict:
+    return await svc.set_paused_many(ident.id, sid, body.ids, pause=body.pause)
 
 
 @router.post("/servers/{sid}/clients/{cid}/pause")

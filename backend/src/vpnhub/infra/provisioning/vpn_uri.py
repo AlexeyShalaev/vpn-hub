@@ -21,6 +21,7 @@ from urllib.parse import quote
 
 from vpnhub.infra.provisioning import constants as c
 from vpnhub.infra.provisioning.awg_params import AwgParams
+from vpnhub.infra.provisioning.errors import ProvisioningError
 
 # ---------------------------------------------------------------- qCompress ---
 
@@ -231,6 +232,15 @@ CHAIN_OUTBOUND_TAG = "chain-exit"
 FREEDOM_OUTBOUND: dict = {"protocol": "freedom"}
 
 
+def check_transport(network: str, flow: str, path: str) -> None:
+    """Ограничения поддерживаемых в Hub профилей VLESS."""
+    if network == "tcp" and flow == c.XRAY_DEFAULT_FLOW and not path:
+        return
+    if network == "xhttp" and not flow and path.startswith("/") and not any(ch.isspace() for ch in path):
+        return
+    raise ProvisioningError("xray_transport", "Проверьте транспорт, flow и путь XHTTP в настройках Xray")
+
+
 def build_chain_outbound(
     *,
     host: str,
@@ -255,6 +265,7 @@ def build_chain_outbound(
     Транспорт ДОЛЖЕН совпадать с inbound exit-контейнера: `xray` → tcp+flow=vision, `xray_xhttp` →
     network=xhttp + xhttpSettings(path) и flow="" (Vision на XHTTP не применяется).
     """
+    check_transport(network, flow, path)
     stream: dict = {
         "network": network,
         "security": c.XRAY_DEFAULT_SECURITY,
@@ -333,6 +344,7 @@ def build_vless_url(
     network="xhttp": транспорт задаётся type=xhttp + path/mode; flow (xtls-rprx-vision) не
     применяется (работает только с raw/tcp), поэтому вызывающий передаёт flow="".
     """
+    check_transport(network, flow, path)
     params = [
         ("encryption", "none"),
         ("security", c.XRAY_DEFAULT_SECURITY),
@@ -345,6 +357,8 @@ def build_vless_url(
     if network and network != "tcp":
         params += [("type", network), ("path", path), ("mode", mode)]
     query = "&".join(f"{k}={quote(str(v), safe='')}" for k, v in params if v)
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
     return f"vless://{uuid}@{host}:{port}?{query}#{quote(_clean_alias(alias))}"
 
 

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 
 import structlog
@@ -13,7 +15,6 @@ from .common import _clone_plans
 from .keys import _provider_key
 
 _PROVIDER_PLANS_CACHE_TTL_S = 30 * 60
-_PROVIDER_PLANS_STALE_TTL_S = 6 * 60 * 60
 _PROVIDER_PLANS_EMPTY_TTL_S = 5 * 60
 _PlanFetcher = Callable[[], Awaitable[list[dict[str, Any]]]]
 log = structlog.get_logger(__name__)
@@ -21,6 +22,7 @@ log = structlog.get_logger(__name__)
 _PROVIDER_PLANS_CACHE = Cache()
 _PROVIDER_PLANS_CACHE.setup("mem://")
 _PROVIDER_PLANS_CACHE_VERSION = 0
+_LAST_SUCCESS: dict[str, _Snapshot] = {}
 _PROVIDER_PLANS_PROVIDER_VERSIONS: dict[str, int] = {}
 _PLANS_REFRESH_LOCKS: dict[str, asyncio.Lock] = {}
 _PLANS_LOCK = asyncio.Lock()
@@ -33,87 +35,87 @@ def clear_provider_plan_cache(provider_id: str | None = None) -> None:
         _PROVIDER_PLANS_CACHE_VERSION += 1
         _PROVIDER_PLANS_PROVIDER_VERSIONS.clear()
         _PLANS_REFRESH_LOCKS.clear()
+        _LAST_SUCCESS.clear()
         return
     key = _provider_key(provider_id)
     _PROVIDER_PLANS_PROVIDER_VERSIONS[key] = _PROVIDER_PLANS_PROVIDER_VERSIONS.get(key, 0) + 1
     _PLANS_REFRESH_LOCKS.pop(key, None)
+    _LAST_SUCCESS.pop(key, None)
 
 
-def _freeze_plans(plans: Iterable[Mapping[str, Any]]) -> tuple[dict[str, Any], ...]:
-    return tuple(_clone_plans(plans))
+@dataclass(frozen=True)
+class _Snapshot:
+    plans: tuple[dict[str, Any], ...]
+    fetched_at: int
+    reason: str | None = None
+
+    def rows(self, with_status: bool) -> list[dict[str, Any]]:
+        rows = _clone_plans(self.plans)
+        if with_status:
+            for row in rows:
+                # Совместимое числовое поле в JSON, в снимке MVPS цена хранится как Decimal.
+                if "priceDecimal" in row:
+                    row["price"] = float(row["priceDecimal"])
+                row.update(fetchedAt=self.fetched_at, staleReason=self.reason)
+        return rows
 
 
 def _cache_key(provider_id: str, bucket: str) -> str:
-    provider_version = _PROVIDER_PLANS_PROVIDER_VERSIONS.get(provider_id, 0)
-    return f"provider-plans:v{_PROVIDER_PLANS_CACHE_VERSION}:{provider_id}:v{provider_version}:{bucket}"
+    version = _PROVIDER_PLANS_PROVIDER_VERSIONS.get(provider_id, 0)
+    return f"provider-plans:v{_PROVIDER_PLANS_CACHE_VERSION}:{provider_id}:v{version}:{bucket}"
 
 
-async def _store_provider_plans(
-    provider_id: str,
-    plans: Iterable[Mapping[str, Any]],
-    *,
-    fresh_ttl: int,
-    stale: bool,
-) -> tuple[dict[str, Any], ...]:
-    frozen = _freeze_plans(plans)
-    if fresh_ttl > 0:
-        await _PROVIDER_PLANS_CACHE.set(_cache_key(provider_id, "fresh"), frozen, expire=fresh_ttl)
-    if stale:
-        await _PROVIDER_PLANS_CACHE.set(
-            _cache_key(provider_id, "stale"),
-            frozen,
-            expire=_PROVIDER_PLANS_STALE_TTL_S,
-        )
-    return frozen
+def _unique(plans: list[dict[str, Any]]) -> dict[tuple[str, str], dict[str, Any]]:
+    # У некоторых витрин один SKU встречается в нескольких локациях.
+    unique: dict[tuple[str, str], dict[str, Any]] = {}
+    for plan in plans:
+        if not plan.get("id"):
+            raise ValueError("Missing plan id")
+        key = (str(plan["id"]), str(plan.get("region", "")))
+        if unique.setdefault(key, plan) != plan:
+            raise ValueError("Conflicting plan data")
+    return unique
 
 
-async def _extend_stale_cache(provider_id: str, cached: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    frozen = await _store_provider_plans(
-        provider_id,
-        cached,
-        fresh_ttl=_PROVIDER_PLANS_CACHE_TTL_S,
-        stale=True,
-    )
-    return _clone_plans(frozen)
-
-
-async def _refresh_lock(provider_id: str) -> asyncio.Lock:
-    async with _PLANS_LOCK:
-        return _PLANS_REFRESH_LOCKS.setdefault(provider_id, asyncio.Lock())
-
-
-async def _cached_provider_plans(provider_id: str, fetcher: _PlanFetcher) -> list[dict[str, Any]]:
-    """TTL-кэш в памяти процесса, чтобы UI не парсил сайт провайдера на каждый запрос."""
-    key = provider_id.strip().lower()
-    cached = await _PROVIDER_PLANS_CACHE.get(_cache_key(key, "fresh"))
-    if cached is not None:
-        return _clone_plans(cached)
-
-    async with await _refresh_lock(key):
-        cached = await _PROVIDER_PLANS_CACHE.get(_cache_key(key, "fresh"))
-        if cached is not None:
-            return _clone_plans(cached)
-        stale = await _PROVIDER_PLANS_CACHE.get(_cache_key(key, "stale"))
-
-        try:
-            fresh = await fetcher()
-        except Exception as exc:
-            if stale is not None:
-                log.warning("provider_plans_cache_stale", provider=key, error=str(exc))
-                return await _extend_stale_cache(key, stale)
-            raise
-
+async def _refresh(fetcher: _PlanFetcher, previous: _Snapshot | None) -> _Snapshot:
+    try:
+        fresh = _unique(await fetcher())
+    except Exception:
+        reason = "source_error"
+    else:
         if not fresh:
-            if stale is not None:
-                log.warning("provider_plans_cache_stale_empty", provider=key)
-                return await _extend_stale_cache(key, stale)
-            await _store_provider_plans(key, (), fresh_ttl=_PROVIDER_PLANS_EMPTY_TTL_S, stale=False)
-            return []
+            reason = "empty"
+        elif previous and len(_unique(list(previous.plans)).keys() - fresh.keys()) * 2 >= len(previous.plans):
+            reason = "missing_plans"
+        else:
+            return _Snapshot(tuple(_clone_plans(fresh.values())), int(time.time()))
+    if previous:
+        return _Snapshot(previous.plans, previous.fetched_at, reason)
+    return _Snapshot((), 0, reason)
 
-        frozen = await _store_provider_plans(
-            key,
-            fresh,
-            fresh_ttl=_PROVIDER_PLANS_CACHE_TTL_S,
-            stale=True,
-        )
-        return _clone_plans(frozen)
+
+async def _cached_provider_plans(
+    provider_id: str, fetcher: _PlanFetcher, *, with_status: bool = False
+) -> list[dict[str, Any]]:
+    """Успешный снимок живёт в памяти процесса, ошибки ограничивают частоту повторных запросов."""
+    key = provider_id.strip().lower()
+    async with _PLANS_LOCK:
+        lock = _PLANS_REFRESH_LOCKS.setdefault(key, asyncio.Lock())
+        fresh_key = _cache_key(key, "fresh")
+    async with lock:
+        cached: _Snapshot | None = await _PROVIDER_PLANS_CACHE.get(fresh_key)
+        if cached is not None:
+            return cached.rows(with_status)
+        previous = _LAST_SUCCESS.get(key)
+        snapshot = await _refresh(fetcher, previous)
+        if snapshot.reason:
+            log.warning("provider_plans_refresh_rejected", provider=key, reason=snapshot.reason)
+            ttl = _PROVIDER_PLANS_EMPTY_TTL_S
+        else:
+            # Только фиксированные id из реестра, максимум один последний снимок на источник.
+            if _PLANS_REFRESH_LOCKS.get(key) is lock:
+                _LAST_SUCCESS[key] = snapshot
+            ttl = _PROVIDER_PLANS_CACHE_TTL_S
+        if ttl > 0:
+            await _PROVIDER_PLANS_CACHE.set(fresh_key, snapshot, expire=ttl)
+        return snapshot.rows(with_status)

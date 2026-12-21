@@ -95,6 +95,10 @@ export const updateServer = (id: string, b: Record<string, unknown>) => http.pat
 export const deleteServer = (id: string) => http.del(`/servers/${id}`);
 export const archiveServer = (id: string) => http.post<Server>(`/servers/${id}/archive`);
 export const unarchiveServer = (id: string) => http.post<Server>(`/servers/${id}/unarchive`);
+export const changeProtection = (server: Server, mode: NonNullable<Server["protectionMode"]>) =>
+  http.post<Server>(`/servers/${server.id}/protection`, { mode, revision: server.protectionRevision, confirmed: true });
+export const reportVpn = (id: string, report: import("./types").VpnReport) =>
+  http.post<{ ok: true }>(`/servers/${id}/vpn-report`, report);
 export const checkServer = (id: string) => http.post<Server>(`/servers/${id}/check`);
 // миграция на новый VPS: новые SSH-реквизиты + фоновая переустановка установленных протоколов;
 // выданные конфиги помечаются revoked (перевыдача — материал сервера генерится заново)
@@ -106,7 +110,7 @@ export const migrateServer = (
     `/servers/${id}/migrate`,
     b,
   );
-export const syncServer = (id: string) => http.post<Server>(`/servers/${id}/sync`);
+export const syncServer = (id: string) => http.post<Server & { syncSucceeded?: boolean }>(`/servers/${id}/sync`);
 // install: protos — выбранные протоколы вендора (id); пусто → все. Для start/stop/remove тело игнорируется.
 export const vpnOp = (id: string, type: string, op: string, protos?: string[]) =>
   http.post<Server>(`/servers/${id}/vpns/${type}/${op}`, protos?.length ? { protos } : undefined);
@@ -193,6 +197,11 @@ export const renameServerClient = (sid: string, cid: string, name: string) =>
 export const revokeServerClient = (sid: string, cid: string) =>
   http.del<{ ok: boolean }>(`/servers/${sid}/clients/${cid}`);
 // ручная пауза/старт доступа по конфигу (cid = config_id); статус → paused/active
+export const pauseServerClients = (sid: string, ids: string[], pause: boolean) =>
+  http.post<{ ok: boolean; status: string; applied: string[]; failed: string[] }>(
+    `/servers/${sid}/clients/pause-batch`,
+    { ids, pause },
+  );
 export const pauseServerClient = (sid: string, cid: string) =>
   http.post<{ ok: boolean; status: string }>(`/servers/${sid}/clients/${cid}/pause`);
 export const resumeServerClient = (sid: string, cid: string) =>

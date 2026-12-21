@@ -12,7 +12,11 @@ ChainLink. Реальная правка server.json — в XrayProvisioner.set_
 
 from __future__ import annotations
 
-import structlog
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from weakref import WeakValueDictionary
+
 from sqlalchemy import select
 
 from vpnhub.api.config import Settings
@@ -21,13 +25,30 @@ from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services.protection import require_changes
 from vpnhub.services.provisioning import ProvisioningService
-
-log = structlog.get_logger(__name__)
 
 # Мультихоп поддержан для СЕМЕЙСТВА Xray (VLESS+Reality): xray (tcp) и xray_xhttp (XHTTP). entry
 # предъявляет обычный vless-клиент exit; транспорт outbound на entry подстраивается под exit-протокол.
 _DEFAULT_CHAIN_PROTO = "xray"
+
+
+# Hub runs one replica. Protect the preflight -> SSH -> commit gap without holding DB connections.
+_CHAIN_LOCKS: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+
+
+@asynccontextmanager
+async def chain_operation(*server_ids: str) -> AsyncIterator[None]:
+    """Serialize topology changes with destructive operations in stable endpoint order."""
+    async with AsyncExitStack() as stack:
+        for sid in sorted(set(server_ids)):
+            await stack.enter_async_context(_CHAIN_LOCKS.setdefault(sid, asyncio.Lock()))
+        yield
+
+
+async def require_detached(tx: UowTransaction, sid: str) -> None:
+    if await tx.servers.in_chains(sid):
+        raise BadRequest(key="multihop.detach_first")
 
 
 def _is_chain_proto(proto: str) -> bool:
@@ -112,8 +133,13 @@ class ChainService:
         if entry_sid == exit_sid:
             raise BadRequest(key="multihop.entry_exit_must_differ")
 
+        async with chain_operation(entry_sid, exit_sid):
+            return await self._create(owner_id, entry_sid, exit_sid, entry_proto, exit_proto)
+
+    async def _create(self, owner_id: str, entry_sid: str, exit_sid: str, entry_proto: str, exit_proto: str) -> dict:
         prov = ProvisioningService(self.uow, self.settings)
         async with self.uow.query() as tx:
+            await require_changes(tx, [entry_sid, exit_sid], owner_id)
             entry = await self._owned(tx, owner_id, entry_sid)
             exit_srv = await self._owned(tx, owner_id, exit_sid)
             for srv in (entry, exit_srv):
@@ -141,10 +167,25 @@ class ChainService:
         # шаг 1: клиент на exit (entry предъявит его uuid как обычный vless-клиент)
         try:
             client = await prov.add_client(exit_srv, exit_sp, f"chain:{entry.name}")
-        except Exception as e:
-            raise BadRequest(key="multihop.exit_client_create_failed", params={"error": str(e)}) from e
+        except Exception:
+            raise BadRequest(key="multihop.exit_client_create_failed") from None
 
-        # шаг 2: outbound entry → exit (под транспорт exit); при сбое откатываем клиента exit
+        # Record the exit credential before touching entry. A cancelled request or
+        # crash during set_chain must leave a retryable cleanup operation.
+        async with self.uow.transaction() as tx:
+            link = m.ChainLink(
+                owner_user_id=owner_id,
+                entry_server_id=entry_sid,
+                exit_server_id=exit_sid,
+                proto=entry_proto,
+                exit_client_id=client.client_id,
+                state="error",
+                error="entry_unconfirmed",
+            )
+            tx.session.add(link)
+            await tx.session.flush()
+            chain_id = link.id
+
         try:
             await prov.set_chain(
                 entry,
@@ -156,61 +197,73 @@ class ChainService:
                 exit_network=exit_network,
                 exit_path=exit_path,
             )
-        except Exception as e:
+        except Exception:
             try:
                 await prov.revoke_client(exit_srv, exit_sp, client.client_id)
-            except Exception as rollback_err:
-                log.warning("chain rollback failed", entry=entry_sid, exit=exit_sid, error=str(rollback_err))
-            raise BadRequest(key="multihop.entry_chain_apply_failed", params={"error": str(e)}) from e
+            except Exception:
+                raise BadRequest(key="multihop.entry_unconfirmed") from None
+            async with self.uow.transaction() as tx:
+                pending = await tx.session.get(m.ChainLink, chain_id)
+                if pending is not None:
+                    await tx.session.delete(pending)
+            raise BadRequest(key="multihop.entry_chain_apply_failed") from None
 
         async with self.uow.transaction() as tx:
-            link = m.ChainLink(
-                owner_user_id=owner_id,
-                entry_server_id=entry_sid,
-                exit_server_id=exit_sid,
-                proto=entry_proto,
-                exit_client_id=client.client_id,
-                state="linked",
-            )
-            tx.session.add(link)
-            await tx.session.flush()
-            return chain_to_dict(link, exit_name=exit_srv.name)
+            current = await tx.session.get(m.ChainLink, chain_id)
+            if current is None:
+                raise NotFound(key="multihop.chain_not_found")
+            current.state, current.error = "linked", None
+            return chain_to_dict(current, exit_name=exit_srv.name)
 
     async def delete(self, owner_id: str, entry_sid: str, chain_id: str) -> dict:
-        """Снять цепочку: вернуть outbound entry к freedom и снять клиента exit (оба best-effort)."""
+        """Clear entry first, then revoke the exit credential. Keep the link on either failure."""
         prov = ProvisioningService(self.uow, self.settings)
-        async with self.uow.query() as tx:
-            entry = await self._owned(tx, owner_id, entry_sid)
-            link = await tx.session.get(m.ChainLink, chain_id)
-            if link is None or link.owner_user_id != owner_id or link.entry_server_id != entry_sid:
-                raise NotFound(key="multihop.chain_not_found")
-            exit_srv = await tx.servers.get(link.exit_server_id)
-            entry_sp = next((p for p in entry.protocols if p.proto == link.proto), None)
-            # exit-протокол цепочки не хранится, поэтому клиента снимаем на том Xray-контейнере exit,
-            # где он реально есть (иначе лишний рестарт другого контейнера уронил бы его сессии).
-            exit_sps = (
-                [p for p in exit_srv.protocols if _is_chain_proto(p.proto) and p.installed and p.material_encrypted]
-                if exit_srv is not None
-                else []
-            )
-            exit_client_id = link.exit_client_id
+        async with chain_operation(entry_sid):
+            async with self.uow.transaction() as tx:
+                link = await tx.session.get(m.ChainLink, chain_id)
+                if link is None or link.owner_user_id != owner_id or link.entry_server_id != entry_sid:
+                    raise NotFound(key="multihop.chain_not_found")
+                await require_changes(tx, [entry_sid, link.exit_server_id], owner_id)
+                entry = await self._owned(tx, owner_id, entry_sid)
+                exit_srv = await self._owned(tx, owner_id, link.exit_server_id)
+                exit_client_id = link.exit_client_id
+                needs_clear = link.error != "exit_unconfirmed"
+                entry_sp = self._chain_sp(entry, link.proto) if needs_clear else None
+                # A crash during SSH must not leave the UI claiming the route is still linked.
+                link.state = "error"
+                if needs_clear:
+                    link.error = "entry_unconfirmed"
 
-        if entry_sp is not None and entry_sp.installed and entry_sp.material_encrypted:
-            try:
-                await prov.clear_chain(entry, entry_sp)
-            except Exception as e:
-                log.warning("chain clear failed", entry=entry_sid, error=str(e))
-        if exit_srv is not None and exit_client_id:
-            for exit_sp in exit_sps:
+            if entry_sp is not None:
                 try:
+                    await prov.clear_chain(entry, entry_sp)
+                except Exception:
+                    raise BadRequest(key="multihop.entry_unconfirmed") from None
+                async with self.uow.transaction() as tx:
+                    current = await tx.session.get(m.ChainLink, chain_id)
+                    if current is None:
+                        raise NotFound(key="multihop.chain_not_found")
+                    current.error = "exit_unconfirmed"
+
+            # Older links do not store the exit protocol. Absence can only be confirmed
+            # after reading every installed Xray container, including XHTTP.
+            candidates = [p for p in exit_srv.protocols if _is_chain_proto(p.proto) and p.installed]
+            if (
+                not candidates
+                or not exit_client_id
+                or any(not p.running or not p.material_encrypted for p in candidates)
+            ):
+                raise BadRequest(key="multihop.exit_unconfirmed")
+            try:
+                for exit_sp in candidates:
                     if exit_client_id in await prov.client_ids(exit_srv, exit_sp):
                         await prov.revoke_client(exit_srv, exit_sp, exit_client_id)
-                        break
-                except Exception as e:
-                    log.warning("chain exit revoke failed", exit=link.exit_server_id, proto=exit_sp.proto, error=str(e))
+            except Exception:
+                raise BadRequest(key="multihop.exit_unconfirmed") from None
 
-        async with self.uow.transaction() as tx:
-            obj = await tx.session.get(m.ChainLink, chain_id)
-            if obj is not None:
-                await tx.session.delete(obj)
-        return {"ok": True}
+            async with self.uow.transaction() as tx:
+                await require_changes(tx, [entry_sid, exit_srv.id], owner_id)
+                current = await tx.session.get(m.ChainLink, chain_id)
+                if current is not None:
+                    await tx.session.delete(current)
+            return {"ok": True}

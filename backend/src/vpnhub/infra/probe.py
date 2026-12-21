@@ -25,6 +25,19 @@ class ProbeResult:
     latency_ms: int | None
     detail: str
 
+    @property
+    def reason(self) -> str:
+        """Стабильный код, без адресов и текста исключений."""
+        if self.ok:
+            return "connected"
+        return {
+            "адрес не задан": "no_address",
+            "таймаут": "timeout",
+            "соединение отклонено": "refused",
+            "хост недоступен": "unreachable",
+            "ошибка зонда": "probe_error",
+        }.get(self.detail, "connection_error")
+
 
 async def probe_tcp(host: str, port: int, timeout: float) -> ProbeResult:
     """Открыть TCP-соединение к host:port и измерить латентность.
