@@ -29,13 +29,21 @@ SIZES = (4096, 65536, 1048576)
 PROTOCOLS = ("awg", "awg_legacy", "xray", "xray_xhttp", "openvpn", "outline", "hysteria2")
 _FAMILIES = {"ipv4": socket.AF_INET, "ipv6": socket.AF_INET6}
 _HOST = re.compile(
-    r"https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(?::443)?/?",
+    r"https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9]))(?::443)?/?",
     re.IGNORECASE | re.ASCII,
 )
 
 
 class DiagnosticError(Exception):
     """Fixed local reason code. Never propagate response text or credentials."""
+
+
+class UnreachedError(DiagnosticError):
+    """The Hub never answered a permission request. Nothing further is attempted."""
+
+    def __init__(self, stage: str) -> None:
+        super().__init__("dns_error" if stage == "dns" else "permission_unavailable")
+        self.stage = stage
 
 
 class _Parser(argparse.ArgumentParser):
@@ -97,7 +105,7 @@ def resolve(hub: str, family: str) -> Target:
             4, lambda: socket.getaddrinfo(host + ".", 443, family=_FAMILIES[family], type=socket.SOCK_STREAM)
         )
     except OSError:
-        raise DiagnosticError("dns_error") from None
+        raise UnreachedError("dns") from None
     if not records or any(not _allowed_address(str(record[4][0])) for record in records):
         raise DiagnosticError("unsafe_address")
     return Target(host, str(records[0][4][0]), family)
@@ -168,16 +176,36 @@ def _permission(target: Target, base: str, token: str) -> bool:
         return isinstance(permission, dict) and permission.get("allowed") is True
 
 
-def _sample(target: Target, size: int) -> dict[str, Any]:
+def _sample(family: str, size: int, reason: str = "timeout") -> dict[str, Any]:
     return {
         "expectedBytes": size,
         "receivedBytes": 0,
         "status": None,
         "ttfbMs": None,
-        "family": target.family,
+        "family": family,
         "route": "unknown",
         "integrity": False,
-        "reason": "timeout",
+        "reason": reason,
+    }
+
+
+def _stage(error: Exception) -> str:
+    if isinstance(error, TimeoutError):
+        return "timeout"
+    return "tls" if isinstance(error, ssl.SSLError) else "connection"
+
+
+def report(args: argparse.Namespace, measurements: list[dict[str, Any]], permission: str) -> dict[str, Any]:
+    return {
+        "version": 1,
+        "runId": str(uuid.uuid4()),
+        "serverId": args.server,
+        "at": int(time.time()),
+        "network": args.network,
+        "mode": args.mode,
+        "protocol": args.protocol,
+        "permission": permission,
+        "measurements": measurements,
     }
 
 
@@ -231,15 +259,21 @@ def run(args: argparse.Namespace, target: Target, token: str) -> dict[str, Any]:
     if not re.fullmatch(r"[a-zA-Z0-9_-]{43}", token):
         raise DiagnosticError("invalid_token")
     base = f"/api/v1/servers/{args.server}/diagnostics"
-    measurements = []
+    measurements: list[dict[str, Any]] = []
     for size in SIZES:
         try:
             allowed = _bounded(6, lambda: _permission(target, base, token))
-        except (OSError, ValueError, http.client.HTTPException):
+        except (OSError, http.client.HTTPException) as exc:
+            if not measurements:
+                raise UnreachedError(_stage(exc)) from None
+            # Permission was confirmed earlier in this run: record the stage, send nothing more.
+            measurements.append(_sample(target.family, size, _stage(exc)))
+            break
+        except ValueError:
             raise DiagnosticError("permission_unavailable") from None
         if not allowed:
             raise DiagnosticError("permission_denied")
-        progress = _sample(target, size)
+        progress = _sample(target.family, size)
         try:
             sample = _bounded(12, partial(_download, target, base, token, size, progress))
         except TimeoutError:
@@ -248,16 +282,7 @@ def run(args: argparse.Namespace, target: Target, token: str) -> dict[str, Any]:
         measurements.append(sample)
         if sample["reason"] != "ok":
             break
-    return {
-        "version": 1,
-        "runId": str(uuid.uuid4()),
-        "serverId": args.server,
-        "at": int(time.time()),
-        "network": args.network,
-        "mode": args.mode,
-        "protocol": args.protocol,
-        "measurements": measurements,
-    }
+    return report(args, measurements, "confirmed")
 
 
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -281,19 +306,28 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     return args
 
 
+def _save(destination: Path, data: dict[str, Any]) -> None:
+    with destination.open("x", encoding="utf-8") as file:
+        json.dump(data, file, indent=2)
+        file.write("\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Write a new local report only. Never accept credentials on the command line."""
     try:
         args = _arguments(argv)
         destination = Path(args.output)
-        target = resolve(args.hub, args.family)
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", getpass.GetPassWarning)
-            token = getpass.getpass(f"One-time diagnostic token for https://{target.host}: ")
-        report = run(args, target, token)
-        with destination.open("x", encoding="utf-8") as file:
-            json.dump(report, file, indent=2)
-            file.write("\n")
+        try:
+            target = resolve(args.hub, args.family)
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                token = getpass.getpass(f"One-time diagnostic token for https://{target.host}: ")
+            data = run(args, target, token)
+        except UnreachedError as exc:
+            _save(destination, report(args, [_sample(args.family, SIZES[0], exc.stage)], "unconfirmed"))
+            sys.stdout.write("Hub not reached before permission. View-only report saved; Hub will not import it.\n")
+            raise
+        _save(destination, data)
         sys.stdout.write("Local report saved. Review before importing into Hub. No report was uploaded.\n")
     except DiagnosticError as exc:
         sys.stderr.write(f"{exc}\n")

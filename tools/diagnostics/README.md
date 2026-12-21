@@ -9,6 +9,7 @@ Windows 10/11 и Linux с Python 3.11 или новее. Достаточно с
 1. Используйте свой одноразовый стенд. Нужны домен панели с публичным адресом, порт 443
    и доверенный сертификат. Укажите только адрес панели, без пути, параметров и логина.
    Клиент не принимает IP-литералы и внутренние адреса. Перенаправления запрещены.
+   Кириллический домен укажите в виде punycode, например `https://hub.xn--p1ai` для `.рф`.
 2. Откройте карточку тестового сервера в Hub под учётной записью владельца. Сверьте
    внутренний ID и название протокола. Код протокола должен соответствовать установленному
    на сервере. В примерах ниже замените домен, ID и код своими значениями.
@@ -40,7 +41,8 @@ python3 tools/diagnostics/check.py --hub https://hub.example.org --server demo01
 
 Код выхода 0 означает, что отчёт сохранён. Откройте JSON перед ручным импортом на
 странице этого же сервера. Утилита не отправляет отчёт. В файле версии 1 хранятся
-ID сервера и запуска, время завершения в секундах Unix, сеть, режим, протокол и измерения.
+ID сервера и запуска, время завершения в секундах Unix, сеть, режим, протокол, отметка
+`permission` и измерения.
 IP клиента, домен панели, токен, содержимое файлов и ответы сервера в отчёт не входят.
 Не публикуйте отчёт без проверки, в нём есть внутренний ID.
 
@@ -55,11 +57,26 @@ IP клиента, домен панели, токен, содержимое ф�
   При NAT, прокси и раздельной маршрутизации совпадение не доказывает прохождение
   всех запросов через VPN. При `mismatch` или `unknown` маршрут не подтверждён.
   Метки `baseline` и `tunnel` задаёт владелец, утилита не определяет состояние VPN.
+- `reason` у измерения без байтов показывает стадию сбоя: `connection` (TCP),
+  `tls`, `timeout`, `dns`. Если панель уже подтвердила разрешение в этом запуске,
+  а следующий запрос разрешения или загрузка оборвались до первого байта, отчёт
+  с `permission=confirmed` сохраняется с кодом выхода 0. В нём `receivedBytes=0`
+  и `status=null` для этой загрузки. Такой отчёт можно импортировать и сравнить сети.
 
-Код выхода 2 означает, что отчёт создать не удалось. При `dns_error` не удалось
-разрешить имя панели. При `permission_denied` или `permission_unavailable` проверьте
-защиту, права и срок действия токена. Старые отчёты остаются на диске и не разрешают
-новые сетевые проверки.
+Код выхода 2 означает, что проверка не состоялась. Если панель не ответила ни на один
+запрос, утилита дальше не обращается к сети. Это случаи `dns_error` (имя панели не
+разрешилось) и `permission_unavailable` после сбоя TCP, TLS или таймаута. Тогда
+сохраняется отчёт только для просмотра: `permission=unconfirmed`, одно измерение 4 КиБ
+без байтов со стадией сбоя. Hub такой отчёт не импортирует (`diagnostics.unconfirmed`).
+Без ответа панели нельзя отличить сбой сети от сбоя самой панели, а старый токен не
+должен заменять текущее разрешение. Сравните такие файлы двух сетей вручную.
+При `permission_denied`, некорректном ответе на запрос разрешения и `unsafe_address`
+отчёт не создаётся. Проверьте защиту, права и срок действия токена. Старые отчёты
+остаются на диске и не разрешают новые сетевые проверки.
+
+Импорт ранее собранных отчётов доступен и при блокировке или изоляции сервера:
+он только записывает данные в Hub и не обращается к серверу. Код для нового запуска
+в этих режимах не выдаётся. Для сервера в архиве импорт закрыт.
 
 ## Контрольный ресурс и тесты
 
@@ -71,10 +88,22 @@ IP клиента, домен панели, токен, содержимое ф�
 уникальную метку ответа и все байты. DNS ограничен 4 секундами, запрос разрешения
 6 секундами, каждая загрузка 12 секундами. Общий объём контрольных тел до 1 118 208 байт.
 
-Синтетические проверки из каталога `backend` подменяют DNS и HTTPS. Они воспроизводят
-сбой DNS, смену политики, обрыв, подмену содержимого, ответ портала, попытку редиректа
-и разные результаты двух сетей. Реальная панель и токен для тестов не нужны.
+Синтетические проверки из каталога `backend` подменяют DNS и HTTPS. Реальная панель,
+сервер и токен для тестов не нужны.
+
+| Сценарий | Тесты |
+|---|---|
+| Порт открыт, баннера нет | `tests/integration/services/test_evidence.py::test_tcp_history_and_no_banner`, `tests/unit/infra/test_probe.py::test__probe_tcp__silent_open_port__detail_is_port_open` |
+| DNS не отвечает | `test_diagnostic_cli.py::test_dns_timeout_stops_before_permission`, `test_diagnostics.py::test_unconfirmed_report_is_view_only` |
+| Сбой TCP, TLS или таймаут до первого байта | `test_diagnostic_cli.py::test_failure_before_first_byte_after_permission`, `test_diagnostics.py::test_early_failure_after_permission_is_recorded` |
+| Ответ оборвался после 16 КиБ | `test_diagnostic_cli.py::test_two_networks_and_partial_transfer`, `test_diagnostics.py::test_two_networks_and_duplicate_import` |
+| Неверный файл того же размера | `test_diagnostic_cli.py::test_untrusted_or_incomplete_response[bad-content-corrupt]` |
+| Запрос ушёл мимо туннеля | `test_diagnostics.py::test_server_side_route_comparison` |
+| Две сети дают разные результаты | `test_diagnostic_cli.py::test_two_networks_and_partial_transfer`, `test_diagnostics.py::test_two_networks_and_duplicate_import` |
+| Повторный импорт не задваивает | `test_diagnostics.py::test_two_networks_and_duplicate_import` |
+| Базовые замеры не дают оповещений | `test_diagnostics.py::test_baseline_failures_never_alert_or_pair` |
+| Права, защита и архив | `test_diagnostics.py::test_non_owners_and_reused_grant`, `test_import_works_while_protected_but_grants_do_not`, `test_archived_server_refuses_grant_and_import`, `test_unauthenticated_http_requests_are_refused` |
 
 ```sh
-uv run --no-sync pytest -q tests/unit/test_diagnostic_cli.py
+uv run --no-sync pytest -q tests/unit/test_diagnostic_cli.py tests/integration/services/test_diagnostics.py
 ```

@@ -89,6 +89,8 @@ function Summary({ row, history, compare }: { row: Series; history: History; com
           t(`diag.${row.stage}`),
           row.protocol === "baseline" ? t("history.baseline") : row.protocol,
           row.transport,
+          // Transfer rows come only from imported client reports.
+          row.stage === "transfer" && t("transfer.client"),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -227,6 +229,7 @@ export function HistoryView({
                   event.stage && t(`diag.${event.stage}`),
                   event.protocol,
                   event.transport,
+                  event.stage === "transfer" && t("transfer.client"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}

@@ -24,6 +24,8 @@ type Period = Literal["24h", "7d", "30d"]
 _HOURS = {"24h": 24, "7d": 168, "30d": 720}
 _MAX_ROWS = 250_000
 _TIMELINE_SIZE = 50
+# Client runs without VPN measure the owner's own network, not the server: shown, never alerted or paired.
+BASELINE = "baseline"
 _AUDIT = {
     audit_types.ACCESS_REVOKE: "access",
     audit_types.SERVER_PROTECTION: "protection",
@@ -125,11 +127,15 @@ class _Series:
     failed: bool = False
     last_notice: float = 0
 
-    def append(self, at: float, result: str, latency: int | None) -> str | None:
+    def append(self, at: float, result: str, latency: int | None, *, incidents: bool = True) -> str | None:
         counts = self.hours.setdefault(bucket_start(at, 3600), [0, 0, 0])
         counts[0] += 1
         counts[1] += int(result == "success")
         counts[2] += int(result == "failure")
+        if result == "success" and latency is not None:
+            self.latencies.append(latency)
+        if not incidents:
+            return None
         window = bucket_start(at, 900)
         self.windows.add(window)
         if result == "failure":
@@ -137,12 +143,9 @@ class _Series:
             if not self.failed:
                 self.failed = True
                 return "failure"
-        if result == "success":
-            if latency is not None:
-                self.latencies.append(latency)
-            if self.failed:
-                self.failed = False
-                return "recovery"
+        if result == "success" and self.failed:
+            self.failed = False
+            return "recovery"
         return None
 
     def summary(self) -> dict:
@@ -237,7 +240,7 @@ async def overview(uow: Uow, owner_id: str, sid: str, period: Period, compare: s
                     maintenance_until[server_id] = at + 3600
             else:
                 series_state = streams[key]
-                event = series_state.append(at, result, latency)
+                event = series_state.append(at, result, latency, incidents=proto != BASELINE)
                 if (
                     event == "failure"
                     and at >= maintenance_until.get(server_id, 0)
@@ -285,7 +288,7 @@ async def overview(uow: Uow, owner_id: str, sid: str, period: Period, compare: s
     for (server_id, source, stage, proto, transport), stream in sorted(streams.items()):
         other = (
             streams.get((compare or "", source, stage, proto, transport))
-            if server_id == sid and len(ids) == 2
+            if server_id == sid and len(ids) == 2 and proto != BASELINE
             else None
         )
         series.append(

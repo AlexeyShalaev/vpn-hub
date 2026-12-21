@@ -326,6 +326,11 @@ const ru = {
   "transfer.hide": "Скрыть код",
   "transfer.client": "Отчёт клиента",
   "transfer.select": "Выберите установленный протокол для проверки.",
+  "transfer.dns": "Имя панели не разрешилось",
+  "transfer.protected":
+    "Пока сервер защищён, новые проверки недоступны. Импорт ранее собранных отчётов работает: он только сохраняет данные в Hub и не обращается к серверу.",
+  "transfer.viewOnly":
+    "Утилита не получила разрешение от панели: она не ответила до первой загрузки. Отчёт только для просмотра. Hub его не импортирует, потому что сбой мог быть на стороне панели.",
   "diag.tcp": "TCP к порту SSH",
   "diag.ssh": "Баннер SSH",
   "diag.service": "Контейнер",
@@ -1860,6 +1865,11 @@ const en = {
   "transfer.hide": "Hide code",
   "transfer.client": "Client report",
   "transfer.select": "Select an installed protocol to test.",
+  "transfer.dns": "Hub name did not resolve",
+  "transfer.protected":
+    "New checks are unavailable while the server is protected. Importing earlier reports still works: it only saves data in Hub and never contacts the server.",
+  "transfer.viewOnly":
+    "The tool never received a permission answer: the Hub did not respond before the first download. This report is view-only. Hub will not import it because the Hub itself may have failed.",
   "diag.tcp": "TCP to SSH port",
   "diag.ssh": "SSH banner",
   "diag.service": "Container",

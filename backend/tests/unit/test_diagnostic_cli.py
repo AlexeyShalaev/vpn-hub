@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import ssl
 import uuid
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -17,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from vpnhub.infra.provisioning.constants import PROTOCOLS
+from vpnhub.services.diagnostics import ClientReport
 
 pytestmark = pytest.mark.unit
 TOKEN = "Z" * 43
@@ -109,6 +111,7 @@ def test_two_networks_and_partial_transfer(cli, hub, capsys) -> None:
     assert hub.calls == ["permission", "payload/4096", "permission", "payload/65536"]
     assert hub.closed == 4
     home = json.loads(Path("home.json").read_text())
+    assert ClientReport.model_validate(home).permission == "confirmed"
     assert home["network"] == "home" and home["mode"] == "tunnel"
     assert home["serverId"] == "synthetic" and home["version"] == 1
     assert uuid.UUID(home["runId"]).version == 4
@@ -206,9 +209,27 @@ def test_dns_timeout_stops_before_permission(cli, monkeypatch, capsys) -> None:
         raise TimeoutError("sensitive exception text")
 
     monkeypatch.setattr(cli.socket, "getaddrinfo", stalled)
+    monkeypatch.setattr(cli, "_Connection", lambda target: pytest.fail("request after DNS failure"))
+    monkeypatch.setattr(cli.getpass, "getpass", lambda prompt: pytest.fail("token is not needed"))
     assert cli.main(ARGS) == 2
-    assert capsys.readouterr().err == "dns_error\n"
-    assert not Path("home.json").exists()
+    out, err = capsys.readouterr()
+    assert err == "dns_error\n" and "View-only" in out
+    report = json.loads(Path("home.json").read_text())
+    assert report["permission"] == "unconfirmed"
+    assert report["measurements"] == [
+        {
+            "expectedBytes": 4096,
+            "receivedBytes": 0,
+            "status": None,
+            "ttfbMs": None,
+            "family": "ipv4",
+            "route": "unknown",
+            "integrity": False,
+            "reason": "dns",
+        }
+    ]
+    assert ClientReport.model_validate(report).permission == "unconfirmed"
+    assert "sensitive" not in json.dumps(report)
 
 
 @pytest.mark.parametrize(
@@ -219,11 +240,20 @@ def test_dns_timeout_stops_before_permission(cli, monkeypatch, capsys) -> None:
         "https://x.org/path",
         "https://x.org:444",
         "https://127.0.0.1",
+        "https://hub.xn--",
+        "https://hub.xn--p1ai-",
     ],
 )
 def test_invalid_origins_fail_before_dns(cli, origin) -> None:
     with pytest.raises(cli.DiagnosticError, match="invalid_origin"):
         cli.resolve(origin, "ipv4")
+
+
+def test_idn_punycode_origin(cli, monkeypatch) -> None:
+    resolver = Mock(return_value=[(None, None, None, None, ("8.8.8.8", 443))])
+    monkeypatch.setattr(cli.socket, "getaddrinfo", resolver)
+    assert cli.resolve("https://hub.xn--p1ai", "ipv4").host == "hub.xn--p1ai"
+    assert resolver.call_args.args[0] == "hub.xn--p1ai."
 
 
 def test_deadline_preserves_received_bytes(cli, hub, monkeypatch) -> None:
@@ -262,17 +292,57 @@ def test_cli_protocol_choices_match_hub(cli) -> None:
     assert set(cli.PROTOCOLS) == set(PROTOCOLS)
 
 
-def test_missing_permission_no_fallback_to_old_file(cli, hub, capsys) -> None:
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [(TimeoutError, "timeout"), (ssl.SSLError, "tls"), (ConnectionRefusedError, "connection")],
+)
+def test_missing_permission_no_fallback_to_old_file(cli, hub, capsys, error, reason) -> None:
     Path("previous.json").write_text('{"allowed":true}')
 
     def failed(path, response):
-        raise TimeoutError("do not log this")
+        raise error("do not log this")
 
     hub.change = failed
     assert cli.main(ARGS) == 2
     assert capsys.readouterr().err == "permission_unavailable\n"
     assert hub.calls == ["permission"]
+    report = ClientReport.model_validate_json(Path("home.json").read_text())
+    assert report.permission == "unconfirmed"
+    assert [(m.reason, m.received_bytes, m.status) for m in report.measurements] == [(reason, 0, None)]
+    assert Path("previous.json").read_text() == '{"allowed":true}'
+
+
+def test_malformed_permission_answer_writes_nothing(cli, hub, capsys) -> None:
+    def malformed(path, response):
+        response.write(b"{not json}")
+        response.seek(0)
+
+    hub.change = malformed
+    assert cli.main(ARGS) == 2
+    assert capsys.readouterr().err == "permission_unavailable\n"
+    assert hub.calls == ["permission"]
     assert not Path("home.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [(TimeoutError, "timeout"), (ssl.SSLError, "tls"), (ConnectionResetError, "connection")],
+)
+@pytest.mark.parametrize("step", ["permission", "payload/65536"])
+def test_failure_before_first_byte_after_permission(cli, hub, error, reason, step) -> None:
+    def fail(path, response):
+        if len(hub.calls) > 2 and path == step:
+            raise error("do not log this")
+
+    hub.change = fail
+    assert cli.main(ARGS) == 0
+    assert hub.calls == ["permission", "payload/4096", "permission", "payload/65536"][: 3 + (step != "permission")]
+    report = ClientReport.model_validate_json(Path("home.json").read_text())
+    assert report.permission == "confirmed"
+    first, last = report.measurements
+    assert first.integrity
+    assert (last.expected_bytes, last.received_bytes, last.status, last.ttfb_ms) == (65536, 0, None, None)
+    assert (last.reason, last.integrity) == (reason, False)
 
 
 @pytest.mark.parametrize(

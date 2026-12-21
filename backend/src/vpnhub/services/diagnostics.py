@@ -22,6 +22,7 @@ from vpnhub.services import history
 from vpnhub.services.protection import require_allowed
 
 SIZES = (4096, 65536, 1048576)
+UNREACHED = ("dns", "connection", "tls", "timeout")
 
 
 class Measurement(BaseModel):
@@ -33,7 +34,7 @@ class Measurement(BaseModel):
     family: Literal["ipv4", "ipv6"]
     route: Literal["matched", "mismatch", "unknown"]
     integrity: bool
-    reason: Literal["ok", "timeout", "interrupted", "corrupt", "http", "invalid_response", "connection", "tls"]
+    reason: Literal["ok", "timeout", "interrupted", "corrupt", "http", "invalid_response", "connection", "tls", "dns"]
 
 
 class ClientReport(BaseModel):
@@ -45,13 +46,23 @@ class ClientReport(BaseModel):
     network: Literal["home", "mobile"]
     mode: Literal["baseline", "tunnel"]
     protocol: str = Field(min_length=1, max_length=24)
+    # "unconfirmed": the Hub was never reached before a permission answer. View-only, never imported.
+    permission: Literal["confirmed", "unconfirmed"] = "confirmed"
     measurements: list[Measurement] = Field(min_length=1, max_length=3)
 
     @model_validator(mode="after")
     def consistent(self) -> Self:
         if self.protocol not in PROTOCOLS:
             raise ValueError("protocol")
+        unreached = self.permission == "unconfirmed"
         for index, row in enumerate(self.measurements):
+            # DNS is resolved once, before any request, so it can only fail an unconfirmed run.
+            if row.reason == "dns" and not unreached:
+                raise ValueError("unreached")
+            if unreached and (
+                len(self.measurements) != 1 or row.reason not in UNREACHED or row.received_bytes or row.status
+            ):
+                raise ValueError("unreached")
             if row.expected_bytes != SIZES[index] or row.received_bytes > row.expected_bytes:
                 raise ValueError("size")
             if row.received_bytes and row.status != 200:
@@ -146,10 +157,15 @@ class DiagnosticService:
             return _route(peer, server.ip)
 
     async def ingest(self, owner: str, sid: str, report: ClientReport) -> dict:
+        if report.permission != "confirmed":
+            raise BadRequest(key="diagnostics.unconfirmed")
         if report.server_id != sid or not time.time() - 30 * 86400 <= report.at <= time.time() + 60:
             raise BadRequest(key="diagnostics.invalid")
         async with self.uow.transaction() as tx:
-            server = await self._owned(tx, owner, sid, active=True)
+            # Earlier results stay importable while protected: this only writes to the database.
+            server = await self._owned(tx, owner, sid, active=False)
+            if server.archived_at is not None:
+                raise BadRequest(key="server.archived")
             o = m.ServerObservation
             data = report.model_dump(by_alias=True)
             previous = await tx.session.scalar(
@@ -172,7 +188,7 @@ class DiagnosticService:
                 owner_id=owner,
                 stage="transfer",
                 source=report.network,
-                protocol=report.protocol if report.mode == "tunnel" else "baseline",
+                protocol=report.protocol if report.mode == "tunnel" else history.BASELINE,
                 transport="HTTPS",
                 at=report.at,
                 result=result,

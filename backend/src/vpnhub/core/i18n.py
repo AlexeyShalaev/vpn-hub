@@ -303,6 +303,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Проверьте формат отчёта, сервер, время и уникальность запуска.",
         "en": "Check the report format, server, timestamp and unique run ID.",
     },
+    "diagnostics.unconfirmed": {
+        "ru": "Утилита не получила разрешение от панели. Такой отчёт только для просмотра и не импортируется.",
+        "en": "The tool never got a permission answer from the Hub. This report is view-only and cannot be imported.",
+    },
     "server.protected": {
         "ru": "Сервер защищён. Ключи на VPS могут работать. Для отзыва обратитесь к владельцу.",
         "en": "Server protected. Keys may still work on the VPS. Ask the owner to revoke them.",
