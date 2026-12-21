@@ -1011,6 +1011,12 @@ const ru = {
   "srvDetail.chainCreated": "Цепочка Xray создана — трафик Xray пойдёт через выходной сервер",
   "srvDetail.chainDeleteFailed": "Не удалось удалить цепочку",
   "srvDetail.chainDeleted": "Цепочка удалена",
+  "srvDetail.entryUnconfirmed":
+    "Состояние входа неизвестно. Проверьте Xray и повторите снятие цепочки. Ключ выхода сохранён.",
+  "srvDetail.exitUnconfirmed":
+    "Вход уже отключён от цепочки. Ключ на выходе может работать. Проверьте Xray на выходе и повторите снятие цепочки.",
+  "srvDetail.chainRestart":
+    "Изменение цепочки может перезапустить Xray на обоих серверах и прервать подключения. Продолжить?",
   "srvDetail.chainEntryProto": "Входной протокол",
   "srvDetail.chainExitVia": "→ выход через",
   "srvDetail.check": "Проверить",
@@ -2562,6 +2568,11 @@ const en = {
   "srvDetail.chainCreated": "Xray chain created — Xray traffic will route through the exit server",
   "srvDetail.chainDeleteFailed": "Failed to delete the chain",
   "srvDetail.chainDeleted": "Chain deleted",
+  "srvDetail.entryUnconfirmed":
+    "Entry state unknown. Check Xray and retry removing the chain. The exit key is retained.",
+  "srvDetail.exitUnconfirmed":
+    "Entry detached. The exit key may still work. Check Xray on the exit server and retry removing the chain.",
+  "srvDetail.chainRestart": "Changing this chain may restart Xray on both servers and interrupt connections. Continue?",
   "srvDetail.chainEntryProto": "Entry protocol",
   "srvDetail.chainExitVia": "→ exit via",
   "srvDetail.check": "Check",

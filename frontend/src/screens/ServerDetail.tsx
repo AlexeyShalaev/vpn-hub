@@ -728,7 +728,7 @@ function ChainSection({ server }: { server: Server }) {
   const chainsQ = useQuery({
     queryKey: ["chains", server.id],
     queryFn: () => q.listChains(server.id),
-    enabled: entryProtos.length > 0,
+    enabled: !!server.id,
   });
   const serversQ = useQuery({ queryKey: ["servers"], queryFn: () => q.listServers() });
 
@@ -741,7 +741,13 @@ function ChainSection({ server }: { server: Server }) {
   const entryProtoEff = entryProto && freeEntryProtos.includes(entryProto) ? entryProto : (freeEntryProtos[0] ?? "");
   // выходные точки: чужие онлайн-серверы владельца × их Xray-семейства протоколы (сервер + протокол)
   const exitEndpoints = (serversQ.data ?? [])
-    .filter((s) => s.id !== server.id && s.status === "online" && !isArchived(s))
+    .filter(
+      (s) =>
+        s.id !== server.id &&
+        s.status === "online" &&
+        !isArchived(s) &&
+        (!s.protectionMode || s.protectionMode === "normal"),
+    )
     .flatMap((s) =>
       chainableProtos(s).map((proto) => ({
         key: `${s.id}|${proto}`,
@@ -761,7 +767,10 @@ function ChainSection({ server }: { server: Server }) {
       invalidate();
       toast(t("srvDetail.chainCreated"));
     },
-    onError: (e) => toast(e instanceof Error ? e.message : t("srvDetail.chainCreateFailed")),
+    onError: (e) => {
+      invalidate();
+      toast(e instanceof Error ? e.message : t("srvDetail.chainCreateFailed"));
+    },
   });
   const deleteMut = useMutation({
     mutationFn: (chainId: string) => q.deleteChain(server.id, chainId),
@@ -769,7 +778,10 @@ function ChainSection({ server }: { server: Server }) {
       invalidate();
       toast(t("srvDetail.chainDeleted"));
     },
-    onError: (e) => toast(e instanceof Error ? e.message : t("srvDetail.chainDeleteFailed")),
+    onError: (e) => {
+      invalidate();
+      toast(e instanceof Error ? e.message : t("srvDetail.chainDeleteFailed"));
+    },
   });
 
   return (
@@ -784,7 +796,7 @@ function ChainSection({ server }: { server: Server }) {
         {t("srvDetail.multihopExplainBefore")} <strong>Xray / Xray XHTTP</strong> {t("srvDetail.multihopExplainAfter")}
       </p>
 
-      {entryProtos.length === 0 ? (
+      {entryProtos.length === 0 && !chains.length ? (
         <p className="muted-3" style={{ fontSize: 12.5 }}>
           {t("srvDetail.multihopNeedsXray")}
         </p>
@@ -797,7 +809,7 @@ function ChainSection({ server }: { server: Server }) {
               style={{
                 justifyContent: "space-between",
                 gap: 8,
-                flexWrap: "nowrap",
+                flexWrap: "wrap",
                 border: "1px solid var(--border)",
                 borderRadius: 10,
                 padding: "10px 12px",
@@ -809,17 +821,24 @@ function ChainSection({ server }: { server: Server }) {
                   <strong>{protoLabel(t, ch.proto)}</strong> {t("srvDetail.chainExitVia")}{" "}
                   <strong>{ch.exitServerName || ch.exitServerId}</strong>
                 </span>
-                <span className={`badge ${ch.state === "linked" ? "ok" : "warn"}`}>{ch.state}</span>
+                {ch.state !== "error" && <span className="badge neutral">{ch.state}</span>}
               </span>
               <Btn
                 variant="ghost"
                 sm
                 disabled={deleteMut.isPending}
                 title={t("srvDetail.deleteChain")}
-                onClick={() => deleteMut.mutate(ch.id)}
+                onClick={() => {
+                  if (window.confirm(t("srvDetail.chainRestart"))) deleteMut.mutate(ch.id);
+                }}
               >
                 <Icon name="trash" size={14} />
               </Btn>
+              {ch.state === "error" && (
+                <div role="alert" style={{ width: "100%", overflowWrap: "anywhere" }}>
+                  {t(ch.error === "exit_unconfirmed" ? "srvDetail.exitUnconfirmed" : "srvDetail.entryUnconfirmed")}
+                </div>
+              )}
             </div>
           ))}
           {freeEntryProtos.length > 0 && exitEndpoints.length > 0 ? (
@@ -852,7 +871,13 @@ function ChainSection({ server }: { server: Server }) {
                   </option>
                 ))}
               </select>
-              <Btn variant="primary" disabled={!exitKey || createMut.isPending} onClick={() => createMut.mutate()}>
+              <Btn
+                variant="primary"
+                disabled={!exitEndpoints.some((ep) => ep.key === exitKey) || createMut.isPending}
+                onClick={() => {
+                  if (window.confirm(t("srvDetail.chainRestart"))) createMut.mutate();
+                }}
+              >
                 {createMut.isPending ? <Spinner /> : t("common.create")}
               </Btn>
             </div>
