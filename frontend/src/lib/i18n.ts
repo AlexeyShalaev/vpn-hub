@@ -2191,7 +2191,8 @@ const en = {
   "catalog.massDrop": "At least half the plans disappeared. Showing data from {time}.",
   "catalog.stale": "Stale prices. Last successful fetch {time}.",
   "catalog.partial": "Some provider pages failed to load; the list may be incomplete. Data from {time}.",
-  "catalog.plansReplaced": "The provider's previous plans disappeared. The new list was confirmed by repeated fetches and accepted {time}.",
+  "catalog.plansReplaced":
+    "The provider's previous plans disappeared. The new list was confirmed by repeated fetches and accepted {time}.",
   "catalog.reviewed": "Source checked {date}",
   "catalog.sourceLink": "Official source",
   "catalog.lookingGlass": "Provider network test",
