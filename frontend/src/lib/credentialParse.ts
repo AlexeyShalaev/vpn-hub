@@ -195,6 +195,15 @@ interface ProviderProfile {
 
 const PROVIDERS: ProviderProfile[] = [
   { id: "firstbyte", signature: /firstbyte/i },
+  { id: "firstvds", signature: /^(?:Provider|Провайдер):[ \t]*firstvds[ \t]*$/im },
+  { id: "mvps", signature: /^(?:Provider|Провайдер):[ \t]*mvps(?:\.net)?[ \t]*$/im },
+  { id: "netcup", signature: /^(?:Provider|Провайдер):[ \t]*netcup[ \t]*$/im },
+  { id: "fornex", signature: /^(?:Provider|Провайдер):[ \t]*fornex[ \t]*$/im },
+  { id: "bluevps", signature: /^(?:Provider|Провайдер):[ \t]*bluevps[ \t]*$/im },
+  { id: "landvps", signature: /^(?:Provider|Провайдер):[ \t]*landvps[ \t]*$/im },
+  { id: "aeza", signature: /^(?:Provider|Провайдер):[ \t]*a[eé]za[ \t]*$/im },
+  { id: "xorek", signature: /^(?:Provider|Провайдер):[ \t]*xorekcloud[ \t]*$/im },
+  { id: "edis-global", signature: /^(?:Provider|Провайдер):[ \t]*edis global[ \t]*$/im },
   { id: "ufo", signature: /ufo[\s.-]?host/i },
   { id: "ishosting", signature: /is[\s*.-]?hosting/i },
   { id: "ahost", signature: /\bahost\b/i },

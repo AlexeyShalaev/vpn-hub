@@ -116,3 +116,67 @@ async def test_mixed_pool_and_group_are_atomic(uow, settings, session_maker) -> 
         assert set(await tx.pools.server_ids(pool.id)) == {a.id, b.id}
         assert (await tx.pools.get(pool.id)).name == pool.name
         assert (await tx.groups.get(group.id)).members == []
+
+
+@pytest.mark.parametrize("mode", ["locked", "isolated"])
+@pytest.mark.parametrize("pause", [True, False])
+async def test_protected_batch_never_dispatches(uow, settings, session_maker, monkeypatch, mode, pause) -> None:
+    from tests.factories.orm import make_device, make_device_config, make_server_protocol
+    from vpnhub.infra.security import encrypt_secret
+
+    async with seed(session_maker) as session:
+        owner = await make_user(session)
+        server = await make_server(session, owner_id=owner.id)
+        server.ssh_auth = "password"
+        await make_server_protocol(
+            session,
+            server_id=server.id,
+            proto="xray",
+            installed=True,
+            material_encrypted=encrypt_secret(settings.secret_key, "{}"),
+        )
+        device = await make_device(session, user_id=owner.id)
+        config = await make_device_config(
+            session,
+            device_id=device.id,
+            server_id=server.id,
+            vpn_type="amnezia",
+            proto="Xray",
+            client_id="synthetic",
+            status="active" if pause else "paused",
+        )
+
+    ssh = AsyncMock()
+    monkeypatch.setattr("asyncssh.connect", ssh)
+    await ServerService(uow, settings).change_protection(owner.id, server.id, mode, 0, True)
+    with pytest.raises(DomainError) as denied:
+        await ServerAccessService(uow, settings).set_paused_many(owner.id, server.id, [config.id], pause=pause)
+    assert denied.value.code == "SERVER_PROTECTED"
+    ssh.assert_not_called()
+    async with session_maker() as session:
+        assert (await session.get(m.DeviceConfig, config.id)).status == config.status
+
+
+async def test_xray_apply_rechecks_policy_before_stdin(uow, settings, session_maker) -> None:
+    from vpnhub.infra.provisioning import constants, xray_edit
+    from vpnhub.infra.provisioning.ssh import SshResult
+
+    async with seed(session_maker) as session:
+        server = await make_server(session, owner_id="owner")
+        server.ssh_auth = "password"
+    ssh = SshClient(ProvisioningService(uow, settings).creds(server))
+    connection = AsyncMock()
+    connection.run.return_value = SshResult('{"inbounds":[]}', "", 0)
+    ssh._conn = connection
+    service = ServerService(uow, settings)
+    with pytest.raises(DomainError) as denied:
+        async with xray_edit.edit(ssh, constants.XRAY) as (doc, _):
+            doc["stats"] = {}
+            await service.change_protection("owner", server.id, "isolated", 0, True)
+    assert denied.value.code == "SERVER_PROTECTED"
+    await service.change_protection("owner", server.id, "normal", 1, True)
+    with pytest.raises(DomainError) as stale:
+        await ssh.run("true", stdin="synthetic")
+    assert stale.value.code == "SERVER_PROTECTED"
+    connection.run.assert_awaited_once()
+    assert connection.run.await_args.kwargs["input"] is None
