@@ -1,7 +1,7 @@
 # VPN Hub app
 
 One switch for all servers of your hubs. The person connects the app to a hub once, by a QR code, a link or an
-address, and servers and keys then appear by themselves. It runs on Android and Windows; other systems come later.
+address, and servers and keys then appear by themselves. It runs on Android, Windows and macOS; Linux and iOS come later.
 
 - **Several hubs** in one app, each with its own token, keys and settings.
 - **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one.
@@ -15,8 +15,9 @@ address, and servers and keys then appear by themselves. It runs on Android and 
 |---|---|
 | `core/` | Go library around [mihomo](https://github.com/MetaCubeX/mihomo). Turns the profile of a hub and the settings of a person into a config, and runs it |
 | `android/` | Kotlin: the VPN service, the tile, encrypted storage, refreshing the profile |
-| `core/desktop/` | Go: the same for a computer, as a system service (`core/cmd/vpnhub-service`). The window talks to it through a named pipe |
+| `core/desktop/` | Go: the same for a computer, as a system service (`core/cmd/vpnhub-service`). The window talks to it through a named pipe on Windows and a socket on macOS |
 | `windows/` | C++: the window and the icon next to the clock; `setup.iss` is the installer |
+| `macos/` | Swift: the window and the icon in the menu bar; `setup/` is the installer |
 | `lib/` | Flutter: the screens |
 
 The API of the hub is in `backend/src/vpnhub/api/routers/client.py`.
@@ -41,6 +42,9 @@ flutter analyze && flutter test
 The installer for Windows is built on Windows, in Git Bash, with Visual Studio and Inno Setup 6:
 `./tool/build_windows.sh`. `.github/workflows/app-windows.yml` does the same for every change, installs the result and
 tries it: the VPN itself, splitting by programs and sites, a silent server, a crash, an update, removal.
+
+The installer for macOS is built on a Mac with Xcode: `./tool/build_macos.sh`. `.github/workflows/app-macos.yml` builds and
+tries it in the same way. Both installers are not signed, so the systems warn about them once.
 
 `./tool/publish.sh` replaces the files that people download.
 
