@@ -36,7 +36,8 @@ import structlog
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
-from sqlalchemy import Date, DateTime, Numeric, select, text
+from sqlalchemy import JSON, Date, DateTime, Insert, Numeric, Table, bindparam, select, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy_foundation_kit import Base
 
 from vpnhub.api.config import Settings
@@ -61,6 +62,7 @@ _FREQ_DAYS = {"daily": 1, "weekly": 7, "monthly": 30}
 # Панель накапливает это сама: в копию не пишется, восстановление не трогает. metric_samples — замеры
 # нагрузки самой панели для графиков администратора, самая большая таблица базы.
 _CACHE_TABLES = frozenset({"provider_plan_snapshots", "metric_samples"})
+_JSON_OR_NULL = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
 _BATCH = 1000
 _HEADER = b'{"format":2,'
 
@@ -122,6 +124,15 @@ def _deser(col_type: object, v: object) -> object:
     if isinstance(col_type, Numeric) and not isinstance(v, Decimal):
         return Decimal(str(v))
     return v
+
+
+def _insert(t: Table) -> tuple[Insert, dict[str, str]]:
+    """Insert for restored rows and the parameter names of its nullable JSON columns.
+
+    A plain insert would turn an empty JSON column into the JSON value `null`, which is not the same in SQL.
+    """
+    names = {c.name: f"json_{c.name}" for c in t.columns if c.nullable and isinstance(c.type, JSON)}
+    return t.insert().values({c: bindparam(name, type_=_JSON_OR_NULL) for c, name in names.items()}), names
 
 
 def _line(value: dict[str, Any]) -> bytes:
@@ -230,8 +241,12 @@ class BackupService:
                 t = tables.get(name)
                 if t is None or not rows:
                     continue
-                converted = [{k: _deser(t.columns[k].type, v) for k, v in r.items() if k in t.columns} for r in rows]
-                await tx.session.execute(t.insert(), converted)
+                insert, params = _insert(t)
+                converted = [
+                    {params.get(k, k): _deser(t.columns[k].type, v) for k, v in r.items() if k in t.columns}
+                    for r in rows
+                ]
+                await tx.session.execute(insert, converted)
 
     # --- файлы бэкапов ---
 

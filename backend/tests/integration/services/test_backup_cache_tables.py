@@ -61,6 +61,8 @@ async def test_round_trip_restores_every_row_in_batches(uow: Uow, service: Backu
 
     assert await _rows(uow) == before
     assert len(before["server_metrics"]) == 25
+    async with uow.query() as tx:  # an empty JSON column stays empty, it does not become the JSON value null
+        assert await tx.session.scalar(text("SELECT count(*) FROM servers WHERE network_notes IS NULL")) == 1
 
 
 async def test_restore_of_a_file_made_before_0_18(uow: Uow, service: BackupService) -> None:
