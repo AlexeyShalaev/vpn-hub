@@ -147,6 +147,7 @@ class AppModel extends ChangeNotifier {
 
   String activeId = '';
   bool onlySites = false, onlyApps = false, lan = true;
+  bool autoStart = true; // only on a computer, a phone has its own setting
   List<String> sites = [], vpnSites = []; // past the VPN; the only ones in the VPN
   List<String> lists = ['banks', 'gov'];
   List<String> apps = [], vpnApps = [];
@@ -191,6 +192,7 @@ class AppModel extends ChangeNotifier {
     onlySites = j['onlySites'] == true;
     onlyApps = j['onlyApps'] == true;
     lan = j['lan'] != false;
+    autoStart = j['autoStart'] != false;
     sites = strings('sites', []);
     vpnSites = strings('vpnSites', []);
     lists = strings('lists', ['banks', 'gov']);
@@ -205,7 +207,7 @@ class AppModel extends ChangeNotifier {
     'hubs': [for (final h in hubs) h.toJson()], 'active': activeId, //
     'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'lists': lists,
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps,
-    'lan': lan, 'dns': dns, 'theme': theme, 'language': chosenLanguage,
+    'lan': lan, 'autoStart': autoStart, 'dns': dns, 'theme': theme, 'language': chosenLanguage,
   };
 
   Future<void> _saving = Future.value();
@@ -292,7 +294,12 @@ class AppModel extends ChangeNotifier {
   // --- the switch ---
 
   Future<void> poll() async {
-    final next = Status(await Native.status());
+    Status next;
+    try {
+      next = Status(await Native.status());
+    } on PlatformException {
+      next = Status(const {'state': 'off', 'error': 'no_service'});
+    }
     if (next.same(status)) return;
     status = next;
     notifyListeners();
@@ -301,13 +308,17 @@ class AppModel extends ChangeNotifier {
   /// False when the person did not allow the VPN.
   Future<bool> toggle() async {
     _restart?.cancel(); // a change made a moment ago must not turn the VPN on again
-    if (!status.off) {
-      await Native.stop();
-      await poll();
-      return true;
+    var allowed = true;
+    try {
+      if (!status.off) {
+        await Native.stop();
+      } else {
+        await _saving;
+        allowed = await Native.start();
+      }
+    } on PlatformException catch (e) {
+      debugPrint('switch: $e'); // the status below tells what is wrong
     }
-    await _saving;
-    final allowed = await Native.start();
     await poll();
     return allowed;
   }

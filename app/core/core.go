@@ -22,15 +22,8 @@ import (
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
-	"golang.org/x/sys/unix"
 	"gopkg.in/yaml.v3"
 )
-
-// Host is what the core needs from the operating system.
-type Host interface {
-	// Protect keeps a socket of the core itself out of the VPN. False means the socket must not be used.
-	Protect(fd int32) bool
-}
 
 // TunAddress and TunDNS are what the VPN interface must be created with.
 const (
@@ -56,31 +49,14 @@ func Check(home, profileJSON, settingsJSON string) error {
 	return err
 }
 
-// Start runs the profile on the VPN interface tunFd. The core works with its own copy, so the caller closes
-// tunFd in any case. Calling it again replaces the previous run.
-func Start(home, profileJSON, settingsJSON string, tunFd int32, host Host) error {
-	mu.Lock()
-	defer mu.Unlock()
-	if host == nil || tunFd <= 0 {
-		return errors.New("no VPN interface")
-	}
-	cfg, err := prepare(home, profileJSON, settingsJSON)
-	if err != nil {
-		return err
-	}
-	own, err := unix.FcntlInt(uintptr(tunFd), unix.F_DUPFD_CLOEXEC, 0)
-	if err != nil {
-		return err
-	}
-	protect(host)
-	cfg.General.Tun = LC.Tun{
-		Enable:         true,
-		Stack:          C.TunGvisor,
-		DNSHijack:      []string{"0.0.0.0:53"},
-		Inet4Address:   []netip.Prefix{netip.PrefixFrom(netip.MustParseAddr(TunAddress), TunAddressPrefix)},
-		MTU:            TunMTU,
-		FileDescriptor: own,
-	}
+// run replaces the current run by the profile. The caller holds mu.
+func run(cfg *config.Config, tun LC.Tun) error {
+	tun.Enable = true
+	tun.Stack = C.TunGvisor
+	tun.DNSHijack = []string{"0.0.0.0:53"}
+	tun.Inet4Address = []netip.Prefix{netip.PrefixFrom(netip.MustParseAddr(TunAddress), TunAddressPrefix)}
+	tun.MTU = TunMTU
+	cfg.General.Tun = tun
 	statistic.DefaultManager.ResetStatistic()
 	forgetInterface() // also when the new one happens to have the same number
 	executor.ApplyConfig(cfg, true)
@@ -111,6 +87,13 @@ func stop() {
 	executor.Shutdown()
 	forgetInterface()
 	running = false
+}
+
+// Running tells whether the core holds the VPN interface.
+func Running() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return running
 }
 
 // NetworkChanged tells the core that the device moved to another network. Connections made through the old

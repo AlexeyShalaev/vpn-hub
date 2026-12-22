@@ -1,0 +1,85 @@
+# Builds the installer of the app for Windows and tries it: installs it, switches the VPN on, breaks things.
+name: App for Windows
+
+on:
+  pull_request:
+    paths: ["app/**", ".github/workflows/app-windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TAGS: with_gvisor,no_easytier,no_tailscale,no_zerotier
+
+jobs:
+  service:
+    name: Service tests
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - shell: bash
+        working-directory: app/core
+        run: go vet -tags $TAGS,trial ./... && go test -tags $TAGS ./...
+
+  windows:
+    name: Installer & trial
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.1"
+          cache: true
+      - name: Inno Setup
+        run: test -e "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" || choco install innosetup -y --no-progress
+      - name: Build
+        run: tool/build_windows.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vpn-hub-setup
+          path: app/build/windows-setup/vpn-hub-setup.exe
+      - name: Install
+        shell: pwsh
+        run: |
+          $setup = Start-Process build\windows-setup\vpn-hub-setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=setup.log' -Wait -PassThru
+          if ($setup.ExitCode) { Get-Content setup.log -Tail 50; exit $setup.ExitCode }
+          sc.exe query VPNHub
+      - name: Trial
+        shell: pwsh
+        working-directory: app/core/desktop/trial
+        env:
+          SETUP: ${{ github.workspace }}\app\build\windows-setup\vpn-hub-setup.exe
+          SHOTS: ${{ github.workspace }}\shots
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          go test -tags "$env:TAGS,trial" -count 1 -v -timeout 12m .
+      - name: Log of the service
+        if: failure()
+        shell: pwsh
+        run: Get-Content "$env:ProgramData\VPN Hub\service.log*" -Tail 200 -ErrorAction Continue; exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore

@@ -67,7 +67,7 @@ class _HubServers extends StatelessWidget {
           )
         else if (profile.revoked)
           RowTile(
-            tr('Телефон отключён от этого хаба', 'This phone was disconnected from the hub'),
+            trDevice('Телефон отключён от этого хаба', 'This phone was disconnected from the hub'),
             color: context.c.danger,
           )
         else ...[

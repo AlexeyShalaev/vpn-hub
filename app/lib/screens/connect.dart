@@ -5,6 +5,7 @@ import '../api.dart';
 import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
+import '../native.dart';
 import '../pairing.dart';
 import '../ui.dart';
 import '../words.dart';
@@ -39,10 +40,15 @@ class ConnectScreen extends StatelessWidget {
                       Text(tr('Подключите хаб', 'Connect a hub'), style: Styles.title, textAlign: TextAlign.center),
                       const SizedBox(height: 10),
                       Text(
-                        tr(
-                          'Откройте в панели «Устройства» → «Добавить устройство» и отсканируйте код. Серверы и ключи появятся здесь сами.',
-                          'Open "Devices" → "Add device" in the panel and scan the code. Servers and keys will appear here by themselves.',
-                        ),
+                        onComputer
+                            ? tr(
+                                'Введите адрес панели и войдите. Серверы и ключи появятся здесь сами.',
+                                'Enter the address of the panel and sign in. Servers and keys will appear here by themselves.',
+                              )
+                            : tr(
+                                'Откройте в панели «Устройства» → «Добавить устройство» и отсканируйте код. Серверы и ключи появятся здесь сами.',
+                                'Open "Devices" → "Add device" in the panel and scan the code. Servers and keys will appear here by themselves.',
+                              ),
                         textAlign: TextAlign.center,
                         style: Styles.body(context),
                       ),
@@ -51,16 +57,18 @@ class ConnectScreen extends StatelessWidget {
                 ),
               ),
             ),
-            BigButton(tr('Сканировать код', 'Scan the code'), onPressed: () => _scan(context)),
-            const SizedBox(height: 10),
+            if (!onComputer) ...[
+              BigButton(tr('Сканировать код', 'Scan the code'), onPressed: () => _scan(context)),
+              const SizedBox(height: 10),
+            ],
             BigButton(
               tr('Ввести адрес хаба', 'Enter the address'),
-              quiet: true,
+              quiet: !onComputer,
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddressScreen())),
             ),
             const SizedBox(height: 14),
             Text(
-              tr(
+              trDevice(
                 'Панель открыта на этом телефоне? Нажмите в ней «Открыть в приложении».',
                 'Is the panel open on this phone? Tap "Open in the app" there.',
               ),
@@ -110,7 +118,7 @@ class _ScanScreenState extends State<ScanScreen> {
               padding: const EdgeInsets.all(32),
               child: Text(
                 error.errorCode == MobileScannerErrorCode.permissionDenied
-                    ? tr(
+                    ? trDevice(
                         'Нет доступа к камере. Разрешите его в настройках телефона или введите адрес хаба вручную.',
                         'No access to the camera. Allow it in the phone settings or enter the address of the hub.',
                       )
@@ -361,7 +369,7 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
   @override
   Widget build(BuildContext context) => Page2(
     title: tr('Подключить этот хаб?', 'Connect this hub?'),
-    intro: tr(
+    intro: trDevice(
       'Интернет телефона пойдёт через серверы этого хаба. Подключайте только тот, чьему владельцу доверяете.',
       'The internet traffic of this phone will go through the servers of this hub. Connect it only if you trust its owner.',
     ),
@@ -429,7 +437,7 @@ class PreparingScreen extends StatelessWidget {
               'Хаб подключён, но доступных серверов у вас нет. Попросите владельца открыть доступ, серверы появятся сами.',
               'The hub is connected, but you have no access to servers. Ask the owner, and they will appear by themselves.',
             )
-          : tr(
+          : trDevice(
               'Хаб создаёт для этого телефона отдельные ключи. Включить VPN можно, как только готов первый сервер.',
               'The hub creates separate keys for this phone. You can turn the VPN on once the first server is ready.',
             ),
@@ -448,10 +456,12 @@ class PreparingScreen extends StatelessWidget {
         else if (servers.isNotEmpty)
           Rows(
             title: tr('Готово $ready из ${servers.length}', '$ready of ${servers.length} ready'),
-            note: tr(
-              'При первом включении телефон спросит разрешение добавить VPN. Нажмите «ОК».',
-              'The first time, the phone asks for permission to add a VPN. Tap "OK".',
-            ),
+            note: onComputer
+                ? null
+                : trDevice(
+                    'При первом включении телефон спросит разрешение добавить VPN. Нажмите «ОК».',
+                    'The first time, the phone asks for permission to add a VPN. Tap "OK".',
+                  ),
             [
               for (final s in servers)
                 RowTile(

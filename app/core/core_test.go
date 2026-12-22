@@ -283,3 +283,17 @@ func TestDeadChoiceIsNotHiddenByAnotherServer(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestProgramsOfAComputer(t *testing.T) {
+	_, rules := built(t, `{"apps": ["chrome.exe", "Яндекс Музыка.exe", "a,b.exe"]}`)
+	if want := []string{"PROCESS-NAME,chrome.exe,DIRECT", "PROCESS-NAME,Яндекс Музыка.exe,DIRECT", "MATCH,VPN"}; !reflect.DeepEqual(rules, want) {
+		t.Error(rules)
+	}
+	_, rules = built(t, `{"onlyApps": true, "apps": ["chrome.exe", "b.exe"]}`)
+	if want := []string{"NOT,((OR,((PROCESS-NAME,chrome.exe),(PROCESS-NAME,b.exe)))),DIRECT", "MATCH,VPN"}; !reflect.DeepEqual(rules, want) {
+		t.Error(rules)
+	}
+	if _, rules = built(t, `{"onlyApps": true}`); len(rules) != 1 {
+		t.Error("nothing is marked, so everything uses the VPN:", rules)
+	}
+}

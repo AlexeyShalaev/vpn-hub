@@ -85,7 +85,7 @@ class HomeScreen extends StatelessWidget {
                               if (!await model.toggle() && context.mounted) {
                                 say(
                                   context,
-                                  tr(
+                                  trDevice(
                                     'Без разрешения телефона VPN не включить',
                                     'The VPN needs the permission of the phone',
                                   ),
@@ -154,7 +154,7 @@ class _View {
         return _View(
           _Look.off,
           off,
-          tr(
+          trDevice(
             'Этот телефон отключён от хаба. Подключите его заново в настройках',
             'This phone was disconnected from the hub. Connect it again in the settings',
           ),
@@ -162,7 +162,11 @@ class _View {
       }
       return _View(_Look.off, off, switch (status.error) {
         'no_server' => _noServer(model),
-        'permission' => tr(
+        'no_service' => tr(
+          'Служба VPN Hub не отвечает. Перезагрузите компьютер или установите приложение заново',
+          'The VPN Hub service does not answer. Restart the computer or install the app again',
+        ),
+        'permission' => trDevice(
           'Телефон не разрешил включить VPN. Возможно, включён другой VPN',
           'The phone did not allow the VPN. Another VPN may be on',
         ),
@@ -173,7 +177,7 @@ class _View {
     if (status.state == 'on' && status.error == 'no_hub') {
       return _View(
         _Look.trouble,
-        tr('Телефон отключён от хаба', 'Disconnected from the hub'),
+        trDevice('Телефон отключён от хаба', 'Disconnected from the hub'),
         tr(
           'Интернета нет, пока VPN включён. Подключите хаб заново в настройках или выключите VPN',
           'No internet while the VPN is on. Connect the hub again in the settings or turn the VPN off',

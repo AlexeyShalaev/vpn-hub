@@ -1,0 +1,160 @@
+package desktop
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+const profile = `{"schema": 1, "revision": "r1", "device": {"name": "PC"}, "servers": [{"id": "s1", "name": "A", "state": "ready",
+ "connections": [{"proto": "outline", "state": "ready", "core": {"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "x"}}]}]}`
+
+func opened(t *testing.T, address string) *VPN {
+	t.Helper()
+	v, err := Open(t.TempDir(), "1.2.3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := fmt.Sprintf(`{"hubs": [{"id": "h1", "url": %q, "token": "secret", "protocols": {}}], "active": "h1"}`, address)
+	if err := v.store.write("state", text); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestOnlyTheHubTakesTheKeysAway(t *testing.T) {
+	code, body := 200, profile
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret" || r.Header.Get("X-App-Version") != "1.2.3" {
+			t.Error(r.Header)
+		}
+		if code == 200 && r.Header.Get("If-None-Match") == `"e1"` {
+			w.WriteHeader(304)
+			return
+		}
+		w.Header().Set("ETag", `"e1"`)
+		w.WriteHeader(code)
+		_, _ = io.WriteString(w, body)
+	}))
+	defer server.Close()
+	v := opened(t, server.URL)
+	step := func(newCode int, newBody, want string) {
+		t.Helper()
+		code, body = newCode, newBody
+		if got := v.refresh("h1"); got != want {
+			t.Errorf("%d %.30s: %s, want %s", newCode, newBody, got, want)
+		}
+	}
+	step(200, profile, updated)
+	step(200, profile, same)
+	step(401, "<html>Sign in to the Wi-Fi", offline)
+	step(401, `{"code": "OTHER"}`, offline)
+	step(503, "", offline)
+	if p, err := v.store.plan(); err != nil || p.revision != "r1" {
+		t.Error("the last profile is lost:", p, err)
+	}
+	step(401, `{"code": "UNAUTHORIZED"}`, revoked)
+	if _, err := v.store.plan(); err != errNoHub {
+		t.Error("the keys are still here:", err)
+	}
+	step(200, profile, updated) // the owner let the computer in again
+	step(200, "", same)
+	if got := v.refresh("gone"); got != revoked {
+		t.Error(got)
+	}
+	if text, _ := v.store.read("profile-gone"); text != "" {
+		t.Error("a removed hub came back")
+	}
+}
+
+func TestBrokenAnswerIsNotSaved(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"revision": "r2"}`)
+	}))
+	defer server.Close()
+	v := opened(t, server.URL)
+	if got := v.refresh("h1"); got != offline {
+		t.Error(got)
+	}
+}
+
+func TestAddressesForTheToken(t *testing.T) {
+	for address, want := range map[string]bool{
+		"https://hub.example.com": true, "http://127.0.0.1:8000": true,
+		"http://hub.example.com": false, "file:///etc/passwd": false, "http://127.0.0.1.example.com": false, "": false,
+	} {
+		if allowedAddress(address) != want {
+			t.Error(address)
+		}
+	}
+}
+
+func TestNamesOfFilesStayInTheStore(t *testing.T) {
+	v := opened(t, "https://hub.example.com")
+	for _, name := range []string{"../state", `..\state`, "a/b", "", "C:"} {
+		if err := v.store.write(name, "x"); err == nil {
+			t.Error("written:", name)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(v.store.dir, "profile-h1"), nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.store.plan(); err == nil || err == errNoHub {
+		t.Error("a storage error looks like a computer without hubs:", err)
+	}
+}
+
+// the window → the helper → the service and back
+func TestWindowTalksToTheService(t *testing.T) {
+	_ = os.Remove(socketPath())
+	listener, err := Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := opened(t, "https://hub.example.com")
+	go func() { _ = v.Serve(listener) }()
+	in, write := io.Pipe()
+	read, out := io.Pipe()
+	go Bridge(in, out)
+	answers := bufio.NewScanner(read)
+	id := 0
+	ask := func(method string, args any) response {
+		t.Helper()
+		id++
+		text, _ := json.Marshal(map[string]any{"id": id, "method": method, "args": args})
+		_, _ = write.Write(append(text, '\n'))
+		if !answers.Scan() {
+			t.Fatal("no answer")
+		}
+		var got response
+		if err := json.Unmarshal(answers.Bytes(), &got); err != nil || got.ID != id {
+			t.Fatal(answers.Text(), err)
+		}
+		return got
+	}
+	if got := ask("device", nil); got.Result.(map[string]any)["version"] != "1.2.3" {
+		t.Error(got)
+	}
+	if got := ask("site", "https://Shop.ru/x"); got.Result != "shop.ru" {
+		t.Error(got)
+	}
+	if got := ask("read", "profile-none"); got.Result != nil || got.Error != "" {
+		t.Error(got)
+	}
+	if got := ask("nonsense", nil); got.Error == "" {
+		t.Error(got)
+	}
+	ask("start", nil) // no profile yet
+	v.wait(func() {})
+	var status struct{ State, Error string }
+	if err := json.Unmarshal([]byte(ask("status", nil).Result.(string)), &status); err != nil || status.State != off || status.Error != "no_hub" {
+		t.Error(status, err)
+	}
+	listener.Close()
+}

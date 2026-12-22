@@ -21,11 +21,11 @@ class SettingsScreen extends StatelessWidget {
     final model = context.model;
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
     final themes = {
-      'system': tr('Как в системе', 'Same as the phone'),
+      'system': trDevice('Как в системе', 'Same as the phone'),
       'light': tr('Светлая', 'Light'),
       'dark': tr('Тёмная', 'Dark'),
     };
-    final languages = {'system': tr('Как в системе', 'Same as the phone'), 'ru': 'Русский', 'en': 'English'};
+    final languages = {'system': trDevice('Как в системе', 'Same as the phone'), 'ru': 'Русский', 'en': 'English'};
 
     return Page2(
       title: tr('Настройки', 'Settings'),
@@ -35,14 +35,22 @@ class SettingsScreen extends StatelessWidget {
           RowTile(tr('Мимо VPN', 'Past the VPN'), subtitle: bypassText(model), onTap: () => open(const SitesScreen())),
         ]),
         Rows(title: tr('Подключение', 'Connection'), [
-          RowTile(
-            tr('Держать VPN включённым', 'Keep the VPN on'),
-            subtitle: tr(
-              'В настройках телефона: шестерёнка рядом с VPN Hub → «Постоянная VPN». Там же запрещается интернет без VPN',
-              'In the phone settings: the gear next to VPN Hub → "Always-on VPN". You can also forbid the internet without the VPN there',
+          if (onComputer)
+            SwitchTile(
+              tr('Включать вместе с компьютером', 'Turn on with the computer'),
+              subtitle: tr('Если VPN был включён перед выключением', 'If the VPN was on before the shutdown'),
+              on: model.autoStart,
+              onChanged: (on) => model.change(() => model.autoStart = on, reconnect: false),
+            )
+          else
+            RowTile(
+              tr('Держать VPN включённым', 'Keep the VPN on'),
+              subtitle: trDevice(
+                'В настройках телефона: шестерёнка рядом с VPN Hub → «Постоянная VPN». Там же запрещается интернет без VPN',
+                'In the phone settings: the gear next to VPN Hub → "Always-on VPN". You can also forbid the internet without the VPN there',
+              ),
+              onTap: Native.openVpnSettings,
             ),
-            onTap: Native.openVpnSettings,
-          ),
           SwitchTile(
             tr('Доступ к домашней сети', 'Home network'),
             subtitle: tr('Принтер, телевизор, роутер', 'Printer, TV, router'),
@@ -151,7 +159,7 @@ class HubsScreen extends StatelessWidget {
       title: tr('Название хаба', 'Name of the hub'),
       action: tr('Сохранить', 'Save'),
       value: hub.name,
-      help: tr('Видно только на этом телефоне', 'Visible only on this phone'),
+      help: trDevice('Видно только на этом телефоне', 'Visible only on this phone'),
       check: (text) async => text.isEmpty || text.length > 40 ? tr('От 1 до 40 знаков', '1 to 40 characters') : null,
     );
     if (name != null) await model.change(() => hub.name = name, reconnect: false);
@@ -161,7 +169,7 @@ class HubsScreen extends StatelessWidget {
     final sure = await confirm(
       context,
       title: tr('Отключить «${hub.name}»?', 'Disconnect ${hub.name}?'),
-      text: tr(
+      text: trDevice(
         'Ключи этого хаба сотрутся с телефона и снимутся с серверов. Чтобы вернуться, нужен новый код или пароль.',
         'The keys of this hub are erased from the phone and removed from the servers. To come back you need a new code or the password.',
       ),
@@ -173,7 +181,7 @@ class HubsScreen extends StatelessWidget {
     if (!told) {
       say(
         context,
-        tr(
+        trDevice(
           'С телефона стёрто, но хаб не ответил. Удалите это устройство и в панели',
           'Erased from the phone, but the hub did not answer. Delete this device in the panel too',
         ),
@@ -200,7 +208,7 @@ class HubsScreen extends StatelessWidget {
             if (model.profile(hub) case final p?)
               p.revoked
                   ? RowTile(
-                      tr('Телефон отключён от этого хаба', 'This phone was disconnected from the hub'),
+                      trDevice('Телефон отключён от этого хаба', 'This phone was disconnected from the hub'),
                       color: context.c.danger,
                     )
                   : RowTile(

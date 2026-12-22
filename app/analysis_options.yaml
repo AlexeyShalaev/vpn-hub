@@ -4,6 +4,7 @@ analyzer:
   exclude:
     - build/**
     - android/**
+    - windows/**
 
 formatter:
   page_width: 120

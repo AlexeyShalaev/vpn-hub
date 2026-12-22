@@ -55,6 +55,9 @@ type Settings struct {
 	Lists     []string          `json:"lists"`     // ids of ready-made lists, see lists.go (not with OnlySites)
 	DNS       string            `json:"dns"`       // own DNS server: address, https:// or tls://; empty for the default
 	LAN       bool              `json:"lan"`       // keep the home network reachable
+	// Programs of a computer, by file name (chrome.exe). Phones split apps with the system instead.
+	Apps     []string `json:"apps"`
+	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
 }
 
 // Build makes the complete config of the core out of the profile and the settings, as JSON (which is YAML).
@@ -108,6 +111,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
 	rules := []string{"IP-CIDR,172.19.0.0/30,REJECT,no-resolve"}
+	rules = append(rules, appRules(set.Apps, set.OnlyApps)...)
 	target, rest := "DIRECT", groupTop
 	sites := set.Sites
 	if set.OnlySites {
@@ -189,6 +193,25 @@ func fallback(name string, members []string) map[string]any {
 		"name": name, "type": "fallback", "proxies": members, "url": checkURL,
 		"interval": checkInterval, "timeout": checkTimeout, "max-failed-times": checkFailures,
 	}
+}
+
+func appRules(apps []string, only bool) (rules []string) {
+	names := []string{}
+	for _, app := range apps {
+		if app != "" && !strings.ContainsAny(app, ",()\r\n") { // these would break the rule apart
+			names = append(names, "PROCESS-NAME,"+app)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	if only {
+		return []string{"NOT,((OR,((" + strings.Join(names, "),(") + ")))),DIRECT"}
+	}
+	for _, name := range names {
+		rules = append(rules, name+",DIRECT")
+	}
+	return rules
 }
 
 func siteRule(site, target string) string {

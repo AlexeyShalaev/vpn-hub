@@ -1,10 +1,22 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/services.dart';
 
-/// Everything that only the operating system can do. The other side is MainActivity.kt.
+import 'bridge.dart';
+
+/// A computer has a service for the VPN, a phone has it inside the app.
+bool onComputer = Platform.isWindows;
+
+/// Everything that only the operating system can do. The other side is MainActivity.kt on Android and
+/// core/desktop on a computer.
 class Native {
   static const _channel = MethodChannel('vpnhub');
+  static final _bridge = Bridge();
+
+  static Future<T?> _call<T>(String method, [Object? args]) async =>
+      onComputer ? await _bridge.call(method, args) as T? : await _channel.invokeMethod<T>(method, args);
 
   static void onLink(void Function(String link) handler) {
     _channel.setMethodCallHandler((call) async {
@@ -12,27 +24,30 @@ class Native {
     });
   }
 
-  static Future<String?> firstLink() => _channel.invokeMethod('link');
-  static Future<Map<String, String>> device() async => (await _channel.invokeMapMethod<String, String>('device'))!;
+  /// The link that opened the app. A computer passes it in the command line, see main().
+  static String? startLink;
+  static Future<String?> firstLink() async => onComputer ? startLink : await _call('link');
 
-  static Future<String?> read(String name) => _channel.invokeMethod('read', name);
-  static Future<void> save(String state) => _channel.invokeMethod('save', state);
-  static Future<void> forget(String hubId) => _channel.invokeMethod('forget', hubId);
+  static Future<Map<String, String>> device() async => (await _call<Map>('device'))!.cast<String, String>();
+
+  static Future<String?> read(String name) => _call('read', name);
+  static Future<void> save(String state) => _call('save', state);
+  static Future<void> forget(String hubId) => _call('forget', hubId);
 
   /// 'updated', 'same', 'revoked' or 'offline'.
-  static Future<String> refresh(String hubId) async => (await _channel.invokeMethod<String>('refresh', hubId))!;
+  static Future<String> refresh(String hubId) async => (await _call<String>('refresh', hubId))!;
 
   /// False when the person did not allow the VPN.
-  static Future<bool> start() async => await _channel.invokeMethod<bool>('start') ?? false;
-  static Future<void> stop() => _channel.invokeMethod('stop');
-  static Future<void> restart() => _channel.invokeMethod('restart');
+  static Future<bool> start() async => await _call<bool>('start') ?? false;
+  static Future<void> stop() => _call('stop');
+  static Future<void> restart() => _call('restart');
   static Future<Map<String, dynamic>> status() async =>
-      jsonDecode((await _channel.invokeMethod<String>('status'))!) as Map<String, dynamic>;
+      jsonDecode((await _call<String>('status'))!) as Map<String, dynamic>;
 
   /// Loads 64 KB through one connection: {"ms": 120} or {"error": "connect" | "frozen"}.
   static Future<Map<String, dynamic>> probe(String hubId, String name) async {
     try {
-      final text = await _channel.invokeMethod<String>('probe', {'hub': hubId, 'name': name});
+      final text = await _call<String>('probe', {'hub': hubId, 'name': name});
       return jsonDecode(text!) as Map<String, dynamic>;
     } on PlatformException {
       return const {'error': 'connect'};
@@ -40,17 +55,36 @@ class Native {
   }
 
   /// The clean form of what was typed, or null when it is not a site.
-  static Future<String?> site(String text) => _channel.invokeMethod('site', text);
-  static Future<String?> dns(String text) => _channel.invokeMethod('dns', text);
+  static Future<String?> site(String text) => _call('site', text);
+  static Future<String?> dns(String text) => _call('dns', text);
 
   static Future<List<({String id, String name})>> apps() async => [
-    for (final app in (await _channel.invokeListMethod<Map>('apps'))!)
+    for (final app in ((await _call<List>('apps')) ?? const []).cast<Map>())
       (id: app['id'] as String, name: app['name'] as String),
   ];
-  static Future<Uint8List?> icon(String id) => _channel.invokeMethod('icon', id);
+  static Future<Uint8List?> icon(String id) async => switch (await _call<Object>('icon', id)) {
+    final String text => base64Decode(text),
+    final Uint8List bytes => bytes,
+    _ => null,
+  };
 
-  static Future<void> openVpnSettings() => _channel.invokeMethod('alwaysOn');
-  static Future<void> openUrl(String url) => _channel.invokeMethod('url', url);
-  static Future<bool> exportFile(String text) async => await _channel.invokeMethod<bool>('exportFile', text) ?? false;
-  static Future<String?> importFile() => _channel.invokeMethod('importFile');
+  static Future<void> openVpnSettings() => _call('alwaysOn');
+  static Future<void> openUrl(String url) => _call('url', url);
+
+  static Future<bool> exportFile(String text) async {
+    if (!onComputer) return await _call<bool>('exportFile', text) ?? false;
+    final place = await FileSelectorPlatform.instance.getSaveLocation(
+      options: const SaveDialogOptions(suggestedName: 'vpn-hub-sites.txt'),
+    );
+    if (place == null) return false;
+    await File(place.path).writeAsString(text);
+    return true;
+  }
+
+  static Future<String?> importFile() async {
+    if (!onComputer) return _call('importFile');
+    final file = await FileSelectorPlatform.instance.openFile();
+    if (file == null || await file.length() > 4 << 20) return null;
+    return utf8.decode(await file.readAsBytes(), allowMalformed: true);
+  }
 }

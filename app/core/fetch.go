@@ -27,8 +27,17 @@ type Answer struct {
 // Fetch loads a page through the running VPN. The app itself stays outside of its own VPN, so this is its
 // way to a hub whose address is blocked. The headers are a JSON object.
 func Fetch(url, headersJSON string) (*Answer, error) {
+	return fetchBy(groupTop, url, headersJSON)
+}
+
+// FetchDirect loads a page past the running VPN.
+func FetchDirect(url, headersJSON string) (*Answer, error) {
+	return fetchBy("DIRECT", url, headersJSON)
+}
+
+func fetchBy(name, url, headersJSON string) (*Answer, error) {
 	mu.Lock()
-	proxy, ok := tunnel.Proxies()[groupTop]
+	proxy, ok := tunnel.Proxies()[name]
 	ok = ok && running
 	mu.Unlock()
 	if !ok {

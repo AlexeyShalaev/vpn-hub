@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
 import 'pairing.dart';
@@ -13,15 +14,60 @@ import 'ui.dart';
 
 final navigator = GlobalKey<NavigatorState>();
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['VPN Hub', 'mihomo', 'meta-rules-dat'], await rootBundle.loadString('LICENSE'));
     yield LicenseEntryWithLineBreaks(['Golos Text'], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
+  Native.startLink = args.where((a) => a.startsWith('vpnhub://')).firstOrNull;
   final model = AppModel();
-  await model.load();
+  while (true) {
+    try {
+      await model.load();
+      break;
+    } on PlatformException {
+      if (!onComputer) rethrow;
+      runApp(const NoService()); // it may still be starting together with the computer
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+  }
   runApp(VpnHubApp(model));
+}
+
+class NoService extends StatelessWidget {
+  const NoService({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: appTheme(Brightness.light),
+    darkTheme: appTheme(Brightness.dark),
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Logo(size: 84),
+                const SizedBox(height: 28),
+                Text(
+                  tr(
+                    'Ждём службу VPN Hub. Если это надолго, перезагрузите компьютер или установите приложение заново.',
+                    'Waiting for the VPN Hub service. If this takes long, restart the computer or install the app again.',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: Styles.body(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class ModelScope extends InheritedNotifier<AppModel> {
@@ -114,6 +160,15 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
         },
         supportedLocales: const [Locale('en'), Locale('ru')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // the screens are made for a phone, in a wide window they stay readable in the middle
+        builder: (context, child) => !onComputer
+            ? child!
+            : ColoredBox(
+                color: context.c.bg,
+                child: Center(
+                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: child),
+                ),
+              ),
         home: model.hubs.isEmpty ? const ConnectScreen() : const HomeScreen(),
       ),
     ),

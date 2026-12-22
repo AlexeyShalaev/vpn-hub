@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vpnhub/i18n.dart';
 import 'package:vpnhub/main.dart';
 import 'package:vpnhub/model.dart';
+import 'package:vpnhub/native.dart';
 
 Map<String, dynamic> server(String id, String name, {String state = 'ready', String? reason}) => {
   'id': id, 'name': name, 'location': '', 'state': state, 'reason': reason, //
@@ -304,6 +305,33 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(phone.calls, contains('stop'));
     expect(phone.calls, isNot(contains('restart')));
+  });
+
+  testWidgets('a computer: own texts, and a missing service is named', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': {'revoked': true},
+      },
+    );
+    await open(tester, phone);
+    expect(find.textContaining('Этот телефон отключён'), findsOneWidget);
+    addTearDown(() => onComputer = false);
+    onComputer = true;
+    phone.profiles['a'] = profile([server('s1', 'Амстердам')]);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1200)));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    await tap(tester, find.byTooltip('Настройки'));
+    expect(find.text('Включать вместе с компьютером'), findsOneWidget);
+    await tap(tester, find.text('Хабы'));
+    await tap(tester, find.text('Добавить хаб'));
+    expect(find.text('Сканировать код'), findsNothing);
+    expect(find.textContaining('на этом компьютере'), findsOneWidget);
   });
 
   testWidgets('connecting again replaces the old connection, a running VPN stays with its hub', (tester) async {

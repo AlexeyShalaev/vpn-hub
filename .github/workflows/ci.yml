@@ -123,8 +123,9 @@ jobs:
         working-directory: app/core
         run: |
           test -z "$(gofmt -l .)"
-          go vet .
+          go vet ./...
           go test -tags cmfa,with_gvisor,no_easytier,no_tailscale,no_zerotier .
+          go test -tags with_gvisor,no_easytier,no_tailscale,no_zerotier ./desktop
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
