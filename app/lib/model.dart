@@ -147,7 +147,7 @@ class AppModel extends ChangeNotifier {
   Map<String, String> device = const {};
 
   String activeId = '';
-  bool onlySites = false, onlyApps = false, lan = true;
+  bool onlySites = false, onlyApps = false, lan = true, noAds = false;
   bool autoStart = true; // only on a computer, a phone has its own setting
   List<String> sites = [], vpnSites = []; // past the VPN; the only ones in the VPN
   List<String> lists = ['banks', 'gov'];
@@ -209,6 +209,7 @@ class AppModel extends ChangeNotifier {
     onlySites = j['onlySites'] == true;
     onlyApps = j['onlyApps'] == true;
     lan = j['lan'] != false;
+    noAds = j['noAds'] == true;
     autoStart = j['autoStart'] != false;
     sites = strings('sites', []);
     vpnSites = strings('vpnSites', []);
@@ -224,7 +225,7 @@ class AppModel extends ChangeNotifier {
     'hubs': [for (final h in hubs) h.toJson()], 'active': activeId, //
     'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'lists': lists,
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps,
-    'lan': lan, 'autoStart': autoStart, 'dns': dns, 'theme': theme, 'language': chosenLanguage,
+    'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'dns': dns, 'theme': theme, 'language': chosenLanguage,
   };
 
   Future<void> _saving = Future.value();

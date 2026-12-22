@@ -55,6 +55,7 @@ type Settings struct {
 	Lists     []string          `json:"lists"`     // ids of ready-made lists, see lists.go (not with OnlySites)
 	DNS       string            `json:"dns"`       // own DNS server: address, https:// or tls://; empty for the default
 	LAN       bool              `json:"lan"`       // keep the home network reachable
+	NoAds     bool              `json:"noAds"`     // refuse connections to advertising and tracking
 	// Programs of a computer, by file name (chrome.exe). Phones split apps with the system instead.
 	Apps     []string `json:"apps"`
 	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
@@ -132,6 +133,10 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		}
 	}
 	providers := map[string]any{}
+	if set.NoAds { // the lists below have whole zones, so it stands before them
+		providers["ads"] = map[string]any{"type": "inline", "behavior": "domain", "payload": strings.Fields(ads)}
+		rules = append(rules, "RULE-SET,ads,REJECT")
+	}
 	if !set.OnlySites {
 		for _, id := range set.Lists {
 			if payload, ok := siteLists[id]; ok {

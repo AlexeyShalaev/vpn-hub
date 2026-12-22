@@ -297,3 +297,15 @@ func TestProgramsOfAComputer(t *testing.T) {
 		t.Error("nothing is marked, so everything uses the VPN:", rules)
 	}
 }
+
+func TestNoAds(t *testing.T) {
+	settings := `{"noAds": true, "lists": ["ru"], "sites": ["ads.example"]}`
+	_, rules := built(t, settings)
+	// own sites first, the ready-made lists last: they have whole zones
+	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,ads.example,DIRECT", "RULE-SET,ads,REJECT", "RULE-SET,ru,DIRECT", "MATCH,VPN"}) {
+		t.Error(rules)
+	}
+	if err := Check(t.TempDir(), strings.Replace(hubProfile, `"id": "VPN"`, `"id": "s2"`, 1), settings); err != nil {
+		t.Error(err)
+	}
+}

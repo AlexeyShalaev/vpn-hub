@@ -444,13 +444,12 @@ void main() {
       },
     );
     await open(tester, phone);
-    await tester.tap(find.byIcon(Icons.tune_rounded));
-    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, find.byIcon(Icons.tune_rounded));
     await tap(tester, find.text('Проверить соединение'));
     await tap(tester, find.text('Сохранить отчёт'));
     await tap(tester, find.text('Сохранить'));
     final text = phone.saved!;
-    expect(text, contains('Амстердам, Xray: down')); // the name instead of the id
+    expect(text, contains('Амстердам, Xray Reality: down')); // the name instead of the id
     expect(text, contains('does not work: connect'));
     expect(text, contains('1 past the VPN'));
     for (final secret in ['secret', 't-a', 'a.example']) {
@@ -470,8 +469,9 @@ void main() {
       (_) {},
     );
     expect(tester.binding.hasScheduledFrame, isTrue);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     expect(find.byType(ConfirmScreen), findsOneWidget);
   });
 }

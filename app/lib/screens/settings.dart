@@ -58,6 +58,15 @@ class SettingsScreen extends StatelessWidget {
             on: model.lan,
             onChanged: (on) => model.change(() => model.lan = on),
           ),
+          SwitchTile(
+            tr('Блокировать рекламу', 'Block ads'),
+            subtitle: tr(
+              'Рекламные сети и счётчики посещений. Если сайт сломался, выключите',
+              'Advertising and tracking networks. Turn off if a site breaks',
+            ),
+            on: model.noAds,
+            onChanged: (on) => model.change(() => model.noAds = on),
+          ),
           RowTile(
             'DNS',
             subtitle: tr('Запросы всегда идут через VPN', 'Requests always go through the VPN'),

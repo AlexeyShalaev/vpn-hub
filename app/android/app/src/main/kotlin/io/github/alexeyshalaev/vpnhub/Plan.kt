@@ -31,6 +31,7 @@ class Plan(
                 .put("sites", state.optJSONArray(if (onlySites) "vpnSites" else "sites") ?: JSONArray())
                 .put("lists", state.optJSONArray("lists") ?: JSONArray())
                 .put("lan", state.optBoolean("lan", true))
+                .put("noAds", state.optBoolean("noAds"))
                 .put("dns", state.optString("dns"))
             return Plan(
                 id, hub.optString("name"), profile.optString("revision"), profile.toString(), settings.toString(), state,

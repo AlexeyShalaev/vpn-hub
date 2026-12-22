@@ -29,6 +29,7 @@ type state struct {
 	Apps      []string `json:"apps"`
 	VPNApps   []string `json:"vpnApps"`
 	LAN       *bool    `json:"lan"`
+	NoAds     bool     `json:"noAds"`
 	DNS       string   `json:"dns"`
 	AutoStart *bool    `json:"autoStart"`
 }
@@ -107,7 +108,7 @@ func (s *store) plan() (plan, error) {
 	}
 	settings, err := json.Marshal(map[string]any{
 		"server": h.Server, "protocols": h.Protocols, "hubSites": h.HubSites, "onlySites": st.OnlySites,
-		"sites": sites, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS,
+		"sites": sites, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
 		"onlyApps": st.OnlyApps, "apps": apps,
 	})
 	return plan{h.ID, last.revision(), string(last.Profile), string(settings)}, err

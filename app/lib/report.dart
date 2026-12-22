@@ -32,7 +32,7 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     'Sites: ${model.onlySites ? 'only ${model.vpnSites.length} in the VPN' : '${model.sites.length} past the VPN'}, '
         'lists: ${model.lists.join(' ')}, list of the hub: ${hub?.hubSites}',
     'Apps: ${model.onlyApps ? 'only ${model.vpnApps.length} in the VPN' : '${model.apps.length} past the VPN'}',
-    'DNS: ${model.dns.isEmpty ? 'default' : 'own'}, home network: ${model.lan}, starts with the computer: ${model.autoStart}',
+    'DNS: ${model.dns.isEmpty ? 'default' : 'own'}, home network: ${model.lan}, ads blocked: ${model.noAds}, starts with the computer: ${model.autoStart}',
     for (final s in servers) ...[
       '',
       '${s.name}: ${s.state}${s.reason == null ? '' : ', ${s.reason}'}',
