@@ -388,6 +388,34 @@ async def test_late_report_during_rollup_of_its_hour_is_counted_once(uow, settin
     assert await _hourly(uow, server.id) == expected
 
 
+@pytest.mark.skipif(not os.environ.get("VPNHUB_TEST_PG_URL"), reason="needs concurrent PostgreSQL transactions")
+async def test_first_rollup_races_with_late_reports(uow, settings, session_maker) -> None:
+    """Before the first rollup there is no hourly row to lock: concurrent first writers must still take turns."""
+    async with seed(session_maker) as s:
+        servers = [await make_server(s, owner_id="owner", name=f"s{i}", ip=f"203.0.113.{i + 1}") for i in range(3)]
+        for server in servers:
+            await make_server_protocol(s, server_id=server.id, proto="awg", installed=True)
+    newest = int(time.time()) // 3600 * 3600 - 3600
+    for server in servers:
+        await _vpn_rows(uow, server.id, newest - 3600, ["home"] * 3)
+        await _vpn_rows(uow, server.id, newest, ["home"] * 3)
+    svc = DiagnosticService(uow, EventBus())
+    reports = [
+        svc.ingest("owner", server.id, ClientReport.model_validate(sample(server.id) | {"at": newest + 60 + i}))
+        for server in servers
+        for i in range(3)
+    ]
+    rollups = [history.rollup(uow, time.time(), retained_from=0) for _ in range(4)]
+    await asyncio.gather(*rollups[:2], *reports, *rollups[2:])
+    await history.rollup(uow, time.time(), retained_from=0)
+    for server in servers:
+        assert await _hourly(uow, server.id) == {
+            (newest - 3600, "vpn", "home"): 3,
+            (newest, "vpn", "home"): 3,
+            (newest, "transfer", "home"): 3,
+        }
+
+
 class _Container:
     """Real diagnostic service; no session resolves, as for a request without a cookie."""
 
