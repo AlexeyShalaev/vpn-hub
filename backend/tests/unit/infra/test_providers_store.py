@@ -17,7 +17,7 @@ from pytest_lazy_fixtures import lf
 from vpnhub.api.config import Settings
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.provider_plans.keys import PLAN_SOURCES, _provider_key
-from vpnhub.infra.providers_store import _DEFAULT, _PRE_MERGE_DEFAULT_IDS, ProviderStore
+from vpnhub.infra.providers_store import _DEFAULT, _PRE_MERGE_DEFAULT_IDS, _SUPERSEDED, ProviderStore
 
 pytestmark = pytest.mark.unit
 
@@ -595,7 +595,7 @@ def test__sync__backfills_source_meta_and_keeps_local_overrides(local_settings: 
         yaml.safe_dump(
             [
                 {"id": "mvps", "name": "MVPS.net", "url": "https://www.mvps.net/", "blurb": "мой текст"},
-                {"id": "netcup", "name": "netcup", "sourceUrl": "https://www.netcup.com/de/server/vps"},
+                {"id": "fornex", "name": "Fornex", "sourceUrl": "https://fornex.com/ru/vps/"},
             ],
             allow_unicode=True,
         ),
@@ -611,10 +611,33 @@ def test__sync__backfills_source_meta_and_keeps_local_overrides(local_settings: 
     assert items["mvps"]["sourceUrl"] == "https://www.mvps.net/vps/netherlands"
     assert items["mvps"]["testUrl"] == "https://www.mvps.net/speedtest/snl"
     assert items["mvps"]["capabilities"] == ["catalog", "priceRefresh", "import"]
-    assert items["netcup"]["sourceUrl"] == "https://www.netcup.com/de/server/vps"  # своё значение не трогаем
-    assert items["netcup"]["noDataReason"]  # а отсутствующие ключи доливаются
+    assert items["fornex"]["sourceUrl"] == "https://fornex.com/ru/vps/"  # своё значение не трогаем
+    assert items["fornex"]["noDataReason"]  # а отсутствующие ключи доливаются
     store.update("mvps", {"name": "MVPS"})
     assert store.list()[0]["sourceUrl"] == "https://www.mvps.net/vps/netherlands"  # правка в админке не стирает
+
+
+def test__sync__replaces_outdated_defaults_but_not_user_edits(local_settings: Settings, providers_path: Path) -> None:
+    """Панель научилась загружать цены: прежняя «причина ручных цен» уходит, если её не меняли."""
+    outdated = {pid: {"id": pid, "name": pid, **fields} for pid, fields in _SUPERSEDED.items()}
+    outdated["aeza"] |= {"noDataReason": "моя заметка", "capabilities": ["catalog"]}
+    providers_path.write_text(yaml.safe_dump(list(outdated.values()), allow_unicode=True), encoding="utf-8")
+    _seeded_file(providers_path).write_text(json.dumps(_default_ids()), encoding="utf-8")
+    store = ProviderStore(local_settings)
+
+    store.sync_default_providers()
+
+    items = {p["id"]: p for p in store.list()}
+    assert items["netcup"]["capabilities"] == ["catalog", "priceRefresh", "import"]
+    assert not {"noDataReason", "noDataReasonEn"} & set(items["netcup"])
+    assert items["aeza"]["noDataReason"] == "моя заметка" and items["aeza"]["capabilities"] == ["catalog"]
+    assert "noDataReasonEn" not in items["aeza"]
+    defaults = {p["id"]: p for p in yaml.safe_load(_DEFAULT.read_text(encoding="utf-8"))}
+    for pid in ("fornex", "bluevps", "landvps"):
+        assert items[pid]["noDataReason"] == defaults[pid]["noDataReason"] != outdated[pid]["noDataReason"]
+    before = providers_path.read_text(encoding="utf-8")
+    store.sync_default_providers()
+    assert providers_path.read_text(encoding="utf-8") == before
 
 
 def test__sync__respects_source_fields_cleared_by_user(local_settings: Settings, providers_path: Path) -> None:

@@ -4,15 +4,19 @@
 from __future__ import annotations
 
 import io
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from types import ModuleType
 from typing import Any
 
 import pytest
 
+from tests.unit.infra.test_provider_plans import _nuxt_html
 from vpnhub.infra import provider_plans
 from vpnhub.infra.provider_plans import billmanager, whmcs
-from vpnhub.infra.provider_plans.providers import firstbyte, mvps
+from vpnhub.infra.provider_plans.common import SourceFormatError
+from vpnhub.infra.provider_plans.providers import aeza, firstbyte, mvps, netcup
 
 pytestmark = pytest.mark.unit
 
@@ -70,6 +74,85 @@ def _bm_plan(pid: int, name: str, cost: str) -> str:
 _BILLMANAGER = "<doc>" + _bm_plan(10, "VPS-1", "390.5000") + _bm_plan(11, "VPS-2", "690.0000") + "</doc>"
 
 
+def _netcup_product(name: str, price: float, **changes: Any) -> dict[str, Any]:
+    return {"name": name, "price": price, "availableToOrder": True, "soldOut": False, "includedIpv4": 0} | changes
+
+
+def _netcup_page(*cards: tuple[str, str, list[dict[str, Any]]]) -> str:
+    """Карточки (название, показанная цена, товары) и состояние страницы, как на витрине netcup."""
+    specs = [("2 vCore", " (x86)"), ("4 GB", "RAM"), ("1 TB", "SSD"), (None, "Traffic included")]
+    state = [
+        {
+            "title": title,
+            "features": [{"highlightedText": bold, "description": text} for bold, text in specs],
+            "productGroup": {"id": 1, "products": products},
+        }
+        for title, _, products in cards
+    ]
+    shown = "".join(
+        '<span data-test="product-group-card-price-info">12 months contract period, from monthly</span>'
+        f'<span data-test="product-group-card-price">€{price}</span>'
+        '<span data-test="product-group-card-vat-note">(incl. 19% VAT)</span>'
+        for _, price, _ in cards
+    )
+    return shown + _nuxt_html({"data": {"page": {"cards": state}}})
+
+
+_NETCUP = _netcup_page(
+    (
+        "VPS 500 G12.5",
+        "8.26",  # (6.44 + 0.50) × 1.19, netcup округляет вверх
+        [
+            _netcup_product("VPS 500 G12.5 iv 12M EU", 6.44),
+            _netcup_product("VPS 500 G12.5 iv 12M NUE", 7.48),
+            _netcup_product("VPS 500 G12.5 iv 12M AMS", 7.48, soldOut=True),
+            _netcup_product("VPS 500 G12.5 iv 1M SIN", 16.2),
+            _netcup_product("VPS 500 G12.5 12M NUE", 1.0),  # снятый вариант без «iv»
+        ],
+    ),
+    ("VPS 1000 G12.5", "14.50", [_netcup_product("VPS 1000 G12.5 iv 12M EU", 11.68)]),
+)
+
+
+def _aeza_page(shown: str = "€ 5.93", **changes: Any) -> str:
+    def node(nid: int, name: str, payload: dict, **extra: Any) -> dict[str, Any]:
+        return {"id": nid, "name": name, "payload": payload, "isAvailable": True} | extra
+
+    def plan(pid: int, name: str, month: int, **extra: Any) -> dict[str, Any]:
+        specs = {"cpu": 1, "net": 25000, "ram": 2, "rom": 30}
+        base = {"id": pid, "name": name, "parameters": specs, "isPublic": True, "isAvailable": True}
+        return base | {"rawPrices": {"hour": 4, "month": month}, "firstPrices": {}} | extra
+
+    dedicated = {"features": "1 IPv4 address,\nTraffic ∞"}
+    page = {
+        "locations": [
+            node(17, "Moscow", {"code": "ru", "isDisabled": False}),
+            node(75, "Warszaw", {"code": "pl", "isDisabled": False}),
+            node(99, "Lab", {"code": "de", "isPrivate": True}),
+        ],
+        "groups": {
+            "17": [
+                node(2, "Shared", {}, localedPayload={"traffic": "∞", "ipv4": "1 address"}),
+                node(43, "Promo", {}, localedPayload={}),
+            ],
+            "75": [node(76, "Dedicated", {"isDisabled": True}, localedPayload=dedicated)],
+            "99": [node(98, "Shared", {})],
+        },
+        "plans": {
+            "2": [plan(153, "MSKs-1", 593), plan(154, "MSKs-2", 1187, isPublic=False)],
+            "43": [plan(269, "PROMO", 599, firstPrices={"month": 199})],
+            "76": [plan(436, "WAW-1", 849)],
+            "98": [plan(1, "LAB", 1)],
+        },
+    } | changes
+    link = '<a href="https://my.aeza.net/order/vps/153" class="x">'
+    return (
+        f"<p>2<!-- --> GB</p><p>RAM</p><p>30<!-- --> GB</p><p>NVMe</p>{link}<p>€ 0.04</p><p>hour</p></a>"
+        f"{link}<div><p>{shown}</p></div><p>month</p></a>"
+        f'<script id="__NEXT_DATA__" type="application/json">{json.dumps({"props": {"pageProps": page}})}</script>'
+    )
+
+
 @dataclass
 class _Source:
     """Что отдаёт подменённая загрузка: тело ответа или исключение."""
@@ -83,11 +166,15 @@ class _Source:
         return self.body
 
 
-def _install_mvps(mp: pytest.MonkeyPatch, src: _Source) -> None:
-    async def get(url: str, timeout: float, *, redirects: bool = True, deadline: float | None = None) -> str:
-        return src.reply()
+def _install_storefront(module: ModuleType) -> Callable[[pytest.MonkeyPatch, _Source], None]:
+    def install(mp: pytest.MonkeyPatch, src: _Source) -> None:
+        async def get(url: str, timeout: float, *, redirects: bool = True, deadline: float | None = None) -> str:
+            assert url == module._URL and not redirects and deadline
+            return src.reply()
 
-    mp.setattr(mvps, "_fetch_url", get)
+        mp.setattr(module, "_fetch_url", get)
+
+    return install
 
 
 def _install_firstbyte(mp: pytest.MonkeyPatch, src: _Source) -> None:
@@ -123,7 +210,30 @@ class _Adapter:
 
 
 ADAPTERS = (
-    _Adapter("mvps", _install_mvps, _MVPS, _MVPS.replace("/ month", "/ year"), "source_error", "<html></html>"),
+    _Adapter(
+        "mvps",
+        _install_storefront(mvps),
+        _MVPS,
+        _MVPS.replace("/ month", "/ year"),
+        "source_error",
+        "<html></html>",
+    ),
+    _Adapter(
+        "netcup",
+        _install_storefront(netcup),
+        _NETCUP,
+        _NETCUP.replace("(incl. 19% VAT)", "(excl. VAT)"),
+        "source_error",
+        "<html></html>",
+    ),
+    _Adapter(
+        "aeza",
+        _install_storefront(aeza),
+        _aeza_page(),
+        _aeza_page(shown="$ 5.93"),
+        "source_error",
+        "<html></html>",
+    ),
     _Adapter(
         "firstbyte", _install_firstbyte, _FIRSTBYTE, _FIRSTBYTE.replace("Цена", "Стоимость"), "source_error", "<p></p>"
     ),
@@ -230,3 +340,63 @@ def test_published_terms_reach_the_plan() -> None:
     source = provider_plans.BILLMANAGER_SOURCES["xorek"]
     first = provider_plans.parse_billmanager_export("xorek", source, _BILLMANAGER)[0]
     assert (first["priceDecimal"], first["ipv4Included"], first["country"]) == ("390.5", True, "DE")
+
+
+def test_netcup_publishes_net_prices_with_their_terms() -> None:
+    plans = {p["id"]: p for p in netcup.parse_netcup_plans(_NETCUP)}
+    assert set(plans) == {f"netcup-vps-500-g12-5-iv-{tail}" for tail in ("12m-eu", "12m-nue", "12m-ams", "1m-sin")} | {
+        "netcup-vps-1000-g12-5-iv-12m-eu"
+    }
+    nue = plans["netcup-vps-500-g12-5-iv-12m-nue"]
+    assert (nue["name"], nue["region"], nue["country"]) == ("VPS 500 G12.5 12M", "Nuremberg", "DE")
+    assert (nue["cpu"], nue["ramGb"], nue["diskGb"], nue["diskType"]) == (2, 4, 1024, "SSD")
+    assert (nue["priceDecimal"], nue["minTermMonths"], nue["currency"]) == ("7.48", 12, "EUR")
+    assert (nue["vatIncluded"], nue["vatRate"]) == (False, "19")
+    assert (nue["ipv4Included"], nue["ipv4Price"]) == (False, "0.5")
+    assert nue["trafficTb"] is None and "trafficKnown" not in nue
+    assert plans["netcup-vps-500-g12-5-iv-12m-ams"]["available"] is False
+    assert plans["netcup-vps-500-g12-5-iv-1m-sin"]["trafficKnown"] is False  # правила для Сингапура другие
+    assert "country" not in plans["netcup-vps-500-g12-5-iv-12m-eu"]  # локацию выбирает провайдер
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        _NETCUP.replace("€14.50", "€11.68"),  # карточка стала показывать нетто: доплата за IPv4 не сходится
+        _NETCUP.replace("12 months contract", "36 months contract"),
+        _NETCUP.replace("2 vCore", "2 ARM Core"),
+        _NETCUP.replace('"soldOut"', '"sold"'),
+    ],
+)
+def test_netcup_changed_page_is_a_format_error(page: str) -> None:
+    with pytest.raises(SourceFormatError):
+        netcup.parse_netcup_plans(page)
+
+
+def test_aeza_reads_cents_and_stock_from_the_page_state() -> None:
+    plans = {p["id"]: p for p in aeza.parse_aeza_plans(_aeza_page())}
+    assert set(plans) == {"aeza-153", "aeza-269", "aeza-436"}  # скрытый тариф и закрытая локация не публикуются
+    shared = plans["aeza-153"]
+    assert (shared["name"], shared["region"], shared["country"]) == ("MSKs-1 Shared", "Moscow", "RU")
+    assert (shared["priceDecimal"], shared["currency"], shared["period"]) == ("5.93", "EUR", "month")
+    assert (shared["cpu"], shared["ramGb"], shared["diskGb"], shared["diskType"]) == (1, 2, 30, "NVMe")
+    assert (shared["portMbps"], shared["ipv4Included"], shared["available"]) == (25000, True, True)
+    assert "trafficKnown" not in shared and "vatIncluded" not in shared  # безлимит опубликован, НДС — нет
+    promo = plans["aeza-269"]
+    assert (promo["priceDecimal"], promo["promoPrice"], promo["trafficKnown"]) == ("5.99", "1.99", False)
+    assert "ipv4Included" not in promo
+    assert (plans["aeza-436"]["available"], plans["aeza-436"]["ipv4Included"]) == (False, True)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        _aeza_page(shown="€ 6.93"),  # карточка и состояние страницы разошлись
+        _aeza_page().replace("order/vps/153", "order/vps/777"),  # единицы цены подтвердить нечем
+        _aeza_page(plans=[]),
+        _aeza_page().replace('"month": 593', '"month": 5.93'),
+    ],
+)
+def test_aeza_changed_page_is_a_format_error(page: str) -> None:
+    with pytest.raises(SourceFormatError):
+        aeza.parse_aeza_plans(page)

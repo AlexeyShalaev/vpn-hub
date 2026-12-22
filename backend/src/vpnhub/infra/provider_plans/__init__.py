@@ -36,6 +36,7 @@ from .providers import (
     vultr,
     yun62,
 )
+from .providers.aeza import fetch_aeza_plans
 from .providers.ahost import discover_ahost_plan_urls, fetch_ahost_plans, parse_ahost_plans
 from .providers.beget import fetch_beget_plans, parse_beget_plans
 from .providers.billmanager_sources import BILLMANAGER_SOURCES
@@ -47,6 +48,7 @@ from .providers.hetzner import fetch_hetzner_plans, parse_hetzner_plans
 from .providers.ishosting import discover_ishosting_plan_urls, fetch_ishosting_plans, parse_ishosting_plans
 from .providers.linode import fetch_linode_plans, parse_linode_plans
 from .providers.mvps import fetch_mvps_plans
+from .providers.netcup import fetch_netcup_plans
 from .providers.serverspace import fetch_serverspace_plans, parse_serverspace_plans
 from .providers.timeweb import fetch_timeweb_plans, parse_timeweb_plans
 from .providers.ufo import discover_ufo_countries, fetch_ufo_plans, parse_ufo_plans
@@ -80,6 +82,8 @@ for _name, _module in _COMPAT_MODULES.items():
 _FETCHER_NAMES: dict[str, str] = {
     "firstbyte": "fetch_firstbyte_plans",
     "mvps": "fetch_mvps_plans",
+    "netcup": "fetch_netcup_plans",
+    "aeza": "fetch_aeza_plans",
     "ufo": "fetch_ufo_plans",
     "ishosting": "fetch_ishosting_plans",
     "ahost": "fetch_ahost_plans",
@@ -135,6 +139,7 @@ __all__ = [
     "discover_fourvps_clusters",
     "discover_ishosting_plan_urls",
     "discover_ufo_countries",
+    "fetch_aeza_plans",
     "fetch_ahost_plans",
     "fetch_beget_plans",
     "fetch_billmanager_plans",
@@ -147,6 +152,7 @@ __all__ = [
     "fetch_linode_plans",
     "fetch_mammoth_plans",
     "fetch_mvps_plans",
+    "fetch_netcup_plans",
     "fetch_serverspace_plans",
     "fetch_timeweb_plans",
     "fetch_ufo_plans",
