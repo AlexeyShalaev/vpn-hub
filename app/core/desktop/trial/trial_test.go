@@ -423,6 +423,23 @@ func TestInstalledApp(t *testing.T) {
 		w.until("on again", working)
 	})
 
+	part("the network goes away and comes back", func(t *testing.T) {
+		run(t, "powershell", "-NoProfile", "-Command", fmt.Sprintf(
+			"Get-NetAdapter -InterfaceIndex %d | Disable-NetAdapter -Confirm:$false; Start-Sleep 8; Get-NetAdapter -InterfaceIndex %d | Enable-NetAdapter", card, card))
+		started := time.Now()
+		for { // the address of the network card comes back in a few seconds
+			if code, ip := curl("https://example.com"); code == "200" && strings.HasPrefix(ip, "198.18.") {
+				t.Logf("the internet is back after %.1f s", time.Since(started).Seconds())
+				break
+			}
+			if time.Since(started) > 60*time.Second {
+				t.Fatalf("no internet: %+v", w.status())
+			}
+			time.Sleep(time.Second)
+		}
+		w.until("on again", working)
+	})
+
 	part("a crash of the service", func(t *testing.T) {
 		pid := regexp.MustCompile(`PID\s+: (\d+)`).FindStringSubmatch(run(t, "sc.exe", "queryex", "VPNHub"))
 		run(t, "taskkill", "/F", "/PID", pid[1])
