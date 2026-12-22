@@ -25,6 +25,7 @@ from vpnhub.infra.provisioning.provisioners.base import read_clients_table
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.security import decrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services.client_gate import client_operation
 from vpnhub.services.limits import used_clients
 from vpnhub.services.protection import require_changes
 from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService
@@ -415,14 +416,15 @@ class ServerAccessService:
         if not isinstance(provisioner, AwgProvisioner):
             raise BadRequest(key="serverAccess.external_revoke_not_supported")
         try:
-            async with SshClient(creds) as ssh:
-                if client_id not in await provisioner.list_peer_ids(ssh):
-                    raise NotFound(key="serverAccess.external_not_found")
-                # a config being issued right now puts its key on the server before the Hub saves it
-                async with self.uow.query() as tx:
-                    if await self._config_id(tx, sid, client_id) is not None:
-                        raise BadRequest(key="serverAccess.external_is_ours")
-                await provisioner.revoke_client(ssh, client_id)
+            with client_operation(sid, [proto_id]):
+                async with SshClient(creds) as ssh:
+                    if client_id not in await provisioner.list_peer_ids(ssh):
+                        raise NotFound(key="serverAccess.external_not_found")
+                    # a config being issued right now puts its key on the server before the Hub saves it
+                    async with self.uow.query() as tx:
+                        if await self._config_id(tx, sid, client_id) is not None:
+                            raise BadRequest(key="serverAccess.external_is_ours")
+                    await provisioner.revoke_client(ssh, client_id)
         except (SshError, ProvisioningError) as e:
             raise BadRequest(key="serverAccess.revoke_unconfirmed") from e
         async with self.uow.transaction() as tx:
@@ -484,38 +486,41 @@ class ServerAccessService:
             if len(set(clients.values())) != len(clients):
                 raise BadRequest(key="serverAccess.pause_not_supported")
             await ProvisioningService.require_not_busy(tx, sid, [cfg.proto or "" for cfg in configs])
-        done = await (prov.suspend_configs(refs) if pause else prov.resume_configs(refs))
-        new_status = "paused" if pause else "active"
+        specs = [spec.id for cfg in configs if (spec := pc.spec_by_label(cfg.proto or ""))]
         applied = []
-        async with self.uow.transaction() as tx:
-            await require_changes(tx, [sid], owner_id)
-            owner = await tx.users.get(owner_id)
-            admin = owner and await tx.admins.is_admin(owner_id)
-            for obj in (
-                await tx.session.scalars(
-                    select(m.DeviceConfig)
-                    .where(m.DeviceConfig.server_id == sid, m.DeviceConfig.id.in_(ids))
-                    .with_for_update()
-                )
-            ).all():
-                if (
-                    clients[obj.id] not in done
-                    or obj.client_id != clients[obj.id]
-                    or obj.status not in {"paused", "active"}
-                ):
-                    continue
-                obj.status = new_status
-                applied.append(obj.id)
-                tx.audit.add_event(
-                    at=time.time(),
-                    actor_kind="admin" if admin else "user",
-                    actor_id=owner_id,
-                    actor_name=owner.name if owner else "",
-                    type_=audit_types.ACCESS_REVOKE,
-                    target_kind="server",
-                    target_id=sid,
-                    owner_user_id=owner_id,
-                    meta_json=json.dumps({"action": "pause" if pause else "resume", "configId": obj.id}),
-                )
+        new_status = "paused" if pause else "active"
+        # a rebuild re-applies pauses from the database, so the status is saved before it may start
+        with client_operation(sid, specs):
+            done = await (prov.suspend_configs(refs) if pause else prov.resume_configs(refs))
+            async with self.uow.transaction() as tx:
+                await require_changes(tx, [sid], owner_id)
+                owner = await tx.users.get(owner_id)
+                admin = owner and await tx.admins.is_admin(owner_id)
+                for obj in (
+                    await tx.session.scalars(
+                        select(m.DeviceConfig)
+                        .where(m.DeviceConfig.server_id == sid, m.DeviceConfig.id.in_(ids))
+                        .with_for_update()
+                    )
+                ).all():
+                    if (
+                        clients[obj.id] not in done
+                        or obj.client_id != clients[obj.id]
+                        or obj.status not in {"paused", "active"}
+                    ):
+                        continue
+                    obj.status = new_status
+                    applied.append(obj.id)
+                    tx.audit.add_event(
+                        at=time.time(),
+                        actor_kind="admin" if admin else "user",
+                        actor_id=owner_id,
+                        actor_name=owner.name if owner else "",
+                        type_=audit_types.ACCESS_REVOKE,
+                        target_kind="server",
+                        target_id=sid,
+                        owner_user_id=owner_id,
+                        meta_json=json.dumps({"action": "pause" if pause else "resume", "configId": obj.id}),
+                    )
         failed = sorted(set(ids) - set(applied))
         return {"ok": not failed, "status": new_status, "applied": applied, "failed": failed}

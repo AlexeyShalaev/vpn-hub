@@ -843,14 +843,20 @@ async def _rebuild(tx: UowTransaction, *conditions: Any) -> int:
     return len(hours)
 
 
+# "vpno"; migrations/env.py uses "vpnh"
+_WATERMARK_LOCK_KEY = 0x76706E6F
+
+
 async def _lock_watermark(tx: UowTransaction) -> None:
-    """Serialise rollups and late merges (PostgreSQL row lock; SQLite has a single writer anyway).
+    """Serialise rollups and late merges until commit (SQLite has a single writer anyway).
 
     Both take this lock first, so a late row is either read from the detailed table by the rollup or
     merged after it against the new watermark, and the hourly unique key never sees two writers.
+    An advisory lock, not a row lock: before the first rollup there is no row to lock, and a rollup
+    deletes and reinserts the newest row, so whoever waited for that row would go on without a lock.
     """
-    agg = m.ServerObservationHourly
-    await tx.session.scalar(select(agg.id).order_by(agg.bucket.desc(), agg.id.desc()).limit(1).with_for_update())
+    if tx.session.get_bind().dialect.name == "postgresql":
+        await tx.session.execute(select(func.pg_advisory_xact_lock(_WATERMARK_LOCK_KEY)))
 
 
 async def rollup(uow: Uow, now: float, *, retained_from: float) -> int:

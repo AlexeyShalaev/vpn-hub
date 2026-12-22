@@ -42,6 +42,7 @@ from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import encrypt_secret
 from vpnhub.infra.uow import Uow
 from vpnhub.services import evidence, history
+from vpnhub.services.client_gate import ProtocolBusy, client_operation, swap_mark
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
 from vpnhub.services.provisioning import PROVISIONED_PROTO_IDS, PROVISIONED_VENDORS, ProvisioningService
 from vpnhub.services.sync_logic import (
@@ -70,6 +71,14 @@ def _netns_suspension(proto_label: str | None) -> bool:
     """Suspension lives in volatile iptables rules inside the container (AmneziaWG)."""
     spec = pc.spec_by_label(proto_label or "")
     return spec is not None and spec.id in (pc.AWG.id, pc.AWG_LEGACY.id)
+
+
+def _installing_now(sp: m.ServerProtocol) -> bool:
+    """Идёт установка. Отметка старше INSTALLING_GRACE_SECONDS осталась от перезапуска панели."""
+    if sp.state != "installing" or sp.updated_at is None:
+        return False
+    since = sp.updated_at if sp.updated_at.tzinfo else sp.updated_at.replace(tzinfo=UTC)  # SQLite отдаёт без зоны
+    return (datetime.now(UTC) - since).total_seconds() < INSTALLING_GRACE_SECONDS
 
 
 def _server_sync_lock(server_id: str) -> asyncio.Lock:
@@ -101,15 +110,11 @@ class SyncService:
                 return {"server": server_id, "reachable": False, "error": "not found"}
             endpoint = server.ip, server.ssh_port, server.protection_revision
             creds = prov.creds(server)
-            now = datetime.now(UTC)
             # пропускаем только СВЕЖИЕ installing (идёт установка); зависшие — сверяем
-            installing = {
-                p.proto
-                for p in server.protocols
-                if p.state == "installing"
-                and p.updated_at is not None
-                and (now - p.updated_at).total_seconds() < INSTALLING_GRACE_SECONDS
-            }
+            installing = {p.proto for p in server.protocols if _installing_now(p)}
+            # идущая пересборка пропускается независимо от её длительности; отметки нужны фазе 3
+            swap_marks = {pid: swap_mark(server_id, pid) for pid in PROVISIONED_PROTO_IDS}
+            installing |= {pid for pid, mark in swap_marks.items() if mark is None}
             provs = {}  # proto_id -> provisioner (с материалом, если есть)
             for p in server.protocols:
                 if p.proto in pc.PROTOCOLS and p.material_encrypted:
@@ -191,6 +196,7 @@ class SyncService:
             endpoint=endpoint,
             observed_at=observed_at,
             awg_by_proto=awg_by_proto,
+            swap_marks=swap_marks,
         )
         if result.get("error"):
             return result
@@ -270,15 +276,25 @@ class SyncService:
     ) -> None:
         if not items:
             return
-        refs = [ref for _cfg_id, _cid, ref in items]
-        done = await (prov.suspend_configs(refs) if suspend else prov.resume_configs(refs))
         new_status = "suspended" if suspend else "active"
-        async with self.uow.transaction() as tx:
-            for cfg_id, client_id, _ref in items:
-                if client_id in done:
-                    obj = await tx.session.get(m.DeviceConfig, cfg_id)
-                    if obj is not None:
-                        obj.status = new_status
+        by_proto: dict[tuple[str, str], list[tuple[str, str, tuple[str, str, Any]]]] = defaultdict(list)
+        for item in items:
+            by_proto[item[2][:2]].append(item)
+        for (server_id, label), group in by_proto.items():
+            spec = pc.spec_by_label(label)
+            try:
+                # пересборка возвращает отсечку по статусам из БД: статус пишем до того, как она начнётся
+                with client_operation(server_id, [spec.id] if spec else []):
+                    refs = [ref for _cfg_id, _cid, ref in group]
+                    done = await (prov.suspend_configs(refs) if suspend else prov.resume_configs(refs))
+                    async with self.uow.transaction() as tx:
+                        for cfg_id, client_id, _ref in group:
+                            if client_id in done:
+                                obj = await tx.session.get(m.DeviceConfig, cfg_id)
+                                if obj is not None:
+                                    obj.status = new_status
+            except ProtocolBusy:
+                continue  # следующая сверка повторит
 
     async def _drain_pending(
         self, ssh: SshClient, server_id: str, pid: str, pending: set[str], obs: ProtocolObservation, provo: Any
@@ -287,7 +303,17 @@ class SyncService:
 
         revoke идемпотентен (снятие отсутствующего — no-op), поэтому ретраи безопасны;
         снимаем только client_id из нашего ledger → внешних клиентов не трогаем.
+        Контейнер пересобирают — долг остаётся: копия состояния вернула бы снятого клиента.
         """
+        try:
+            with client_operation(server_id, [pid]):
+                return await self._drain_open(ssh, server_id, pid, pending, obs, provo)
+        except ProtocolBusy:
+            return set()
+
+    async def _drain_open(
+        self, ssh: SshClient, server_id: str, pid: str, pending: set[str], obs: ProtocolObservation, provo: Any
+    ) -> set[str]:
         to_revoke, drained = plan_drain(pending, obs)
         drained = set(drained)
         if to_revoke and isinstance(provo, XrayProvisioner):
@@ -360,6 +386,7 @@ class SyncService:
         endpoint: tuple[str, str, int] | None = None,
         observed_at: float | None = None,
         awg_by_proto: dict[str, tuple[str | None, bool | None]] | None = None,
+        swap_marks: dict[str, int | None] | None = None,
     ) -> dict:
         revoked = active = external = 0
         async with self.uow.transaction() as tx:
@@ -372,6 +399,11 @@ class SyncService:
                 or (endpoint is not None and endpoint != (server.ip, server.ssh_port, server.protection_revision))
             ):
                 return {"server": server_id, "reachable": True, "error": "target changed mid-sync"}
+            # установка или пересборка началась уже после снимка фазы 1: наблюдение могло застать узел без
+            # контейнера. Записать его — значит снять отметку installing и отозвать живые конфиги.
+            started = {p.proto for p in server.protocols if _installing_now(p)} - installing
+            started |= {pid for pid, mark in (swap_marks or {}).items() if swap_mark(server_id, pid) != mark}
+            observations = {pid: obs for pid, obs in observations.items() if pid not in started}
             if observed_at is not None:
                 evidence.record_services(server, observations, observed_at)
                 history.record_snapshot(tx, server, evidence.observations(server, self.settings), observed_at, "docker")

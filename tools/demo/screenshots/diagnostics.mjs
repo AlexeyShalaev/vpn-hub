@@ -27,7 +27,7 @@ function fixture(n, name, provider) {
       reason,
       result,
       state: isolated ? "disabled" : result,
-      latencyMs: stage === "tcp" ? n * 11 : null,
+      latencyMs: stage === "tcp" ? n * 11 : (measured.latencyMs ?? null),
       at: time,
       lastSuccessAt: result === "success" ? time : null,
       ageSeconds: time ? at + 65 - time : null,
@@ -37,9 +37,10 @@ function fixture(n, name, provider) {
   }
   // Mirrors reports() below: demo3 and demo4 ran the device check in both networks.
   const client = (network) => {
-    if (n < 3) return ["transfer", "route"].map((stage) => observation(stage, network, "unobserved", "unknown"));
+    if (n < 3) return ["dns", "transfer", "route"].map((stage) => observation(stage, network, "unobserved", "unknown"));
     const cut = n === 3 && network === "mobile";
     return [
+      observation("dns", network, "resolved", "success", "awg", null, { latencyMs: network === "home" ? 18 : 46 }),
       observation(
         "transfer",
         network,
@@ -106,7 +107,6 @@ function fixture(n, name, provider) {
         : observation("service", "docker", "unobserved", "unknown"),
       vpn("home"),
       vpn("mobile"),
-      observation("dns", "client", "unobserved", "unknown"),
       ...client("home"),
       ...client("mobile"),
     ],
@@ -131,6 +131,7 @@ function reports(server) {
       network,
       mode: "tunnel",
       protocol: "awg",
+      dns: { result: "ok", ms: i ? 46 : 18 },
       measurements: (partial ? [4096, 65536] : [4096, 65536, 1048576]).map((size, j) => {
         const interrupted = partial && j === 1;
         return {

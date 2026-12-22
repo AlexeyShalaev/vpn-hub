@@ -12,6 +12,7 @@
 Метаданные для поиска/фильтров каталога (`hq`, `countries`, `payments`, `blurbEn`) появились позже
 базовых полей: у дефолтных провайдеров, записанных старой версией без этих КЛЮЧЕЙ, sync доливает их
 из дефолта. Ключ, который уже есть в файле (даже пустой — значит, его очистил пользователь), не трогаем.
+Исключение — значения прошлых дефолтов из `_SUPERSEDED`: пользователь их не менял, а они устарели.
 
 Сведения об источнике карточки (`sourceUrl`, `checkedAt`, `testUrl`, `capabilities`, `noDataReason`/
 `noDataReasonEn`) необязательны: в записи они есть, только если заданы, и доливаются sync так же.
@@ -44,6 +45,48 @@ PAYMENT_METHODS = ("ru_card", "sbp", "ru_wallet", "crypto", "card", "paypal", "b
 CAPABILITIES = ("catalog", "priceRefresh", "import", "managementApi")
 _SOURCE_FIELDS = ("sourceUrl", "checkedAt", "testUrl", "capabilities", "noDataReason", "noDataReasonEn")
 _META_FIELDS = ("hq", "countries", "payments", "blurbEn", *_SOURCE_FIELDS)
+# Значения из дефолтов прошлых версий, которые стали неверными. Карточка, где такое значение осталось как
+# было, получает нынешнее (или теряет поле, если его больше нет); правка пользователя не совпадёт и останется.
+_SUPERSEDED: dict[str, dict[str, object]] = {
+    "netcup": {
+        "noDataReason": (
+            "Цена зависит от срока (1, 12 или 24 месяца) и НДС страны. Проверенного парсера нет, официальный тест"
+            " сети не подтверждён."
+        ),
+        "noDataReasonEn": (
+            "The price depends on the term (1, 12 or 24 months) and country VAT. No verified parser; no official "
+            "network test confirmed."
+        ),
+        "capabilities": ["catalog", "import"],
+    },
+    "aeza": {
+        "noDataReason": (
+            "Почасовая и месячная цена, класс CPU и наличие зависят от локации. Публичный API не проверен, "
+            "парсера нет, официальный тест сети не подтверждён."
+        ),
+        "noDataReasonEn": (
+            "Hourly and monthly prices, CPU class and stock depend on the location. No verified public API or "
+            "parser; no official network test confirmed."
+        ),
+        "capabilities": ["catalog", "import"],
+    },
+    "fornex": {
+        "noDataReason": "Тарифы x86-64 и ARM с вариантами конфигурации. Проверенного парсера публичных цен нет.",
+        "noDataReasonEn": "x86-64 and ARM plans with configuration options. No verified parser for public prices.",
+    },
+    "bluevps": {
+        "noDataReason": "ОС и IPv4 меняют цену конфигурации. Проверенного парсера нет.",
+        "noDataReasonEn": "The OS and IPv4 change the configuration price. No verified parser.",
+    },
+    "landvps": {
+        "noDataReason": (
+            "Период и скидка выбираются при заказе. Проверенного парсера нет, официальный тест сети не подтверждён."
+        ),
+        "noDataReasonEn": (
+            "The term and discount are chosen at checkout. No verified parser; no official network test confirmed."
+        ),
+    },
+}
 _COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -181,7 +224,7 @@ class ProviderStore:
         return len(appended)
 
     def _backfill_metadata(self, defaults: list[dict]) -> tuple[list[dict], bool]:
-        """Долить метаданные дефолтов в записи, где этих КЛЮЧЕЙ ещё нет (файл от старой версии)."""
+        """Долить метаданные дефолтов, которых в записи ещё нет, и заменить устаревшие (_SUPERSEDED)."""
         by_id = {d["id"]: d for d in defaults}
         items: list[dict] = []
         changed = False
@@ -193,6 +236,14 @@ class ProviderStore:
                     if field not in raw and default.get(field):
                         item[field] = default[field]
                         changed = True
+                for field, outdated in _SUPERSEDED.get(item["id"], {}).items():
+                    if raw.get(field) != outdated or default.get(field) == outdated:
+                        continue
+                    if default.get(field):
+                        item[field] = default[field]
+                    else:
+                        item.pop(field, None)
+                    changed = True
             items.append(item)
         return items, changed
 

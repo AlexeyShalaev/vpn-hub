@@ -21,6 +21,8 @@ class PlanSource:
 PLAN_SOURCES: tuple[PlanSource, ...] = (
     PlanSource("firstbyte", "FirstByte"),
     PlanSource("mvps", "MVPS.net"),
+    PlanSource("netcup", "netcup", ("netcup.com", "netcup.de")),
+    PlanSource("aeza", "Aeza", ("aeza.net",)),
     PlanSource("ufo", "UFO Hosting"),
     PlanSource("ishosting", "ISHOSTING", ("ishosting.com",)),
     PlanSource("ahost", "AHost", ("ahost.eu",)),

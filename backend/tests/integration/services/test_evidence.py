@@ -109,7 +109,14 @@ def test_rejects_raw_details() -> None:
 
 
 def client_report(
-    sid: str, *, network: str, at: float, mode: str = "tunnel", route: str = "matched", cut: bool = False
+    sid: str,
+    *,
+    network: str,
+    at: float,
+    mode: str = "tunnel",
+    route: str = "matched",
+    cut: bool = False,
+    dns: int | None = None,
 ) -> ClientReport:
     sizes = SIZES[:2] if cut else SIZES
     rows = [
@@ -136,6 +143,7 @@ def client_report(
             "protocol": "awg",
             "measurements": rows,
         }
+        | ({"dns": {"result": "ok", "ms": dns}} if dns is not None else {})
     )
 
 
@@ -180,12 +188,32 @@ async def test_client_reports_feed_transfer_and_route(uow, settings, session_mak
     assert (mobile["state"], mobile["result"], mobile["reason"]) == ("stale", "degraded", "route_unconfirmed")
     route = rows["mobile", "route", "awg"]
     assert (route["result"], route["reason"]) == ("degraded", "route_unconfirmed")
-    assert rows["client", "dns", None]["state"] == "unknown"
+    assert rows["home", "dns", None]["state"] == rows["mobile", "dns", None]["state"] == "unknown"  # not measured
 
     await svc.change_protection("owner", sid, "isolated", 0, True)
     isolated = _client_rows(await svc.get("owner", sid))
     assert isolated["home", "transfer", "awg"]["state"] == "disabled"
     assert isolated["home", "transfer", "awg"]["at"] == int(now - 60)
+
+
+async def test_dns_time_comes_from_the_client_report(uow, settings, session_maker) -> None:
+    sid = await _awg_server(session_maker)
+    reports = DiagnosticService(uow, EventBus())
+    now = time.time()
+    await reports.ingest("owner", sid, client_report(sid, network="home", at=now - 60, dns=140))
+    await reports.ingest("owner", sid, client_report(sid, network="home", at=now - 90, mode="baseline", dns=0))
+    await reports.ingest("owner", sid, client_report(sid, network="mobile", at=now - 7200, dns=30))
+    rows = _client_rows(await ServerService(uow, settings).get("owner", sid))
+    tunnel, baseline = rows["home", "dns", "awg"], rows["home", "dns", "baseline"]
+    assert (tunnel["state"], tunnel["reason"], tunnel["latencyMs"]) == ("success", "resolved", 140)
+    assert baseline["latencyMs"] == 0  # a cached answer is still a measurement
+    assert rows["mobile", "dns", "awg"]["state"] == "stale"
+    assert ("home", "dns", None) not in rows
+    assert rows["home", "transfer", "awg"]["latencyMs"] is None
+
+    await reports.ingest("owner", sid, client_report(sid, network="home", at=now - 10))  # older client, no DNS
+    rows = _client_rows(await ServerService(uow, settings).get("owner", sid))
+    assert ("home", "dns", "awg") not in rows and ("home", "dns", "baseline") in rows
 
 
 async def test_route_mismatch_and_missing_network(uow, settings, session_maker) -> None:

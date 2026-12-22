@@ -349,7 +349,10 @@ export type GroupChange =
   | { action: "toggleServer"; serverId: string }
   | { action: "toggleServerVpn"; serverId: string; vpn: VpnType };
 
-// Пробный прогон групповой операции на сервере: ничего не пишет и не ходит на узлы.
+// без serverIds состав пула не меняется
+export type PoolChange = { action: "update"; serverIds?: string[] } | { action: "delete" };
+
+// Пробный прогон операции с группой или пулом на сервере: ничего не пишет и не ходит на узлы.
 export interface GroupChangePreview {
   allowed: boolean; // false — защита отклонит всю операцию
   configs: number;

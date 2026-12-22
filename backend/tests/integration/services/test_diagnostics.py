@@ -77,6 +77,9 @@ def sample(sid: str) -> dict:
         {"network": "x"},
         {"mode": "x"},
         {"protocol": "x"},
+        {"dns": {"result": "ok", "ms": -1}},
+        {"dns": {"result": "ok", "ms": 5, "address": "192.0.2.1"}},
+        {"dns": {"result": "failed", "ms": 5}},  # the Hub answered, so its name did resolve
         {"measurements": []},
     ],
 )
@@ -135,13 +138,22 @@ async def test_two_networks_and_duplicate_import(sid: str, uow) -> None:
         await svc.ingest("owner", sid, ClientReport.model_validate(home | {"network": "mobile"}))
     mobile = sample(sid) | {"network": "mobile"}
     await svc.ingest("owner", sid, ClientReport.model_validate(mobile))
-    assert len(await svc.recent("owner", sid)) == 2
+    stored = await svc.recent("owner", sid)
+    assert len(stored) == 2 and all("dns" not in row for row in stored)  # same shape as before the field existed
     with pytest.raises(NotFound):
         await svc.recent("other", sid)
     async with uow.query() as tx:
         rows = (await tx.session.scalars(select(m.ServerObservation))).all()
         assert {r.source: r.reason for r in rows} == {"home": "interrupted", "mobile": "route_unconfirmed"}
         assert (await tx.servers.get(sid)).status == "unknown"
+
+
+async def test_report_with_dns_time_is_imported_once(sid: str, uow) -> None:
+    svc = DiagnosticService(uow, EventBus())
+    data = sample(sid) | {"dns": {"result": "ok", "ms": 12}}
+    assert await svc.ingest("owner", sid, ClientReport.model_validate(data)) == {"duplicate": False}
+    assert await svc.ingest("owner", sid, ClientReport.model_validate(data)) == {"duplicate": True}
+    assert [row["dns"] for row in await svc.recent("owner", sid)] == [{"result": "ok", "ms": 12}]
 
 
 async def test_bad_time_size_and_units(sid: str, uow) -> None:
@@ -195,6 +207,8 @@ async def test_unconfirmed_report_is_view_only(sid: str, uow, reason: str) -> No
         unreached("test", reason="interrupted"),
         unreached("test") | {"measurements": sample("test")["measurements"]},
         unreached("test") | {"permission": "maybe"},
+        unreached("test") | {"dns": {"result": "ok", "ms": 5}},
+        unreached("test", reason="tls") | {"dns": {"result": "timeout", "ms": 4000}},
     ],
 )
 def test_unconfirmed_report_shape(data: dict) -> None:
@@ -386,6 +400,34 @@ async def test_late_report_during_rollup_of_its_hour_is_counted_once(uow, settin
     assert await _hourly(uow, server.id) == expected
     await history.rollup(uow, time.time(), retained_from=0)
     assert await _hourly(uow, server.id) == expected
+
+
+@pytest.mark.skipif(not os.environ.get("VPNHUB_TEST_PG_URL"), reason="needs concurrent PostgreSQL transactions")
+async def test_first_rollup_races_with_late_reports(uow, settings, session_maker) -> None:
+    """Before the first rollup there is no hourly row to lock: concurrent first writers must still take turns."""
+    async with seed(session_maker) as s:
+        servers = [await make_server(s, owner_id="owner", name=f"s{i}", ip=f"203.0.113.{i + 1}") for i in range(3)]
+        for server in servers:
+            await make_server_protocol(s, server_id=server.id, proto="awg", installed=True)
+    newest = int(time.time()) // 3600 * 3600 - 3600
+    for server in servers:
+        await _vpn_rows(uow, server.id, newest - 3600, ["home"] * 3)
+        await _vpn_rows(uow, server.id, newest, ["home"] * 3)
+    svc = DiagnosticService(uow, EventBus())
+    reports = [
+        svc.ingest("owner", server.id, ClientReport.model_validate(sample(server.id) | {"at": newest + 60 + i}))
+        for server in servers
+        for i in range(3)
+    ]
+    rollups = [history.rollup(uow, time.time(), retained_from=0) for _ in range(4)]
+    await asyncio.gather(*rollups[:2], *reports, *rollups[2:])
+    await history.rollup(uow, time.time(), retained_from=0)
+    for server in servers:
+        assert await _hourly(uow, server.id) == {
+            (newest - 3600, "vpn", "home"): 3,
+            (newest, "vpn", "home"): 3,
+            (newest, "transfer", "home"): 3,
+        }
 
 
 class _Container:

@@ -2108,8 +2108,8 @@
   sourceUrl: 'https://fornex.com/virtual-private-servers/'
   testUrl: 'https://fornex.com/help/look-glass-fornex/'
   capabilities: [catalog, import]
-  noDataReason: 'Тарифы x86-64 и ARM с вариантами конфигурации. Проверенного парсера публичных цен нет.'
-  noDataReasonEn: 'x86-64 and ARM plans with configuration options. No verified parser for public prices.'
+  noDataReason: 'Сайт отклоняет автоматические запросы, поэтому цены панель не загружает. Тарифы x86-64 и ARM сверяйте на странице провайдера.'
+  noDataReasonEn: 'The site rejects automated requests, so the panel does not load prices. Check the x86-64 and ARM plans on the provider page.'
 - id: gdms
   name: GDMS (Global Digital Management Solutions)
   url: https://www.global-dms.com/virtual-private-servers/
@@ -6454,8 +6454,8 @@
   checkedAt: '2026-12-21'
   sourceUrl: 'https://landvps.ru/'
   capabilities: [catalog, import]
-  noDataReason: 'Период и скидка выбираются при заказе. Проверенного парсера нет, официальный тест сети не подтверждён.'
-  noDataReasonEn: 'The term and discount are chosen at checkout. No verified parser; no official network test confirmed.'
+  noDataReason: 'Сайт показывает автоматическим запросам CAPTCHA, поэтому цены панель не загружает. Период и скидка выбираются при заказе.'
+  noDataReasonEn: 'The site shows a CAPTCHA to automated requests, so the panel does not load prices. The term and discount are chosen at checkout.'
 - id: aeza
   name: Aeza
   url: https://aeza.net/virtual-servers
@@ -6466,9 +6466,7 @@
   tags: []
   checkedAt: '2026-12-21'
   sourceUrl: 'https://aeza.net/virtual-servers'
-  capabilities: [catalog, import]
-  noDataReason: 'Почасовая и месячная цена, класс CPU и наличие зависят от локации. Публичный API не проверен, парсера нет, официальный тест сети не подтверждён.'
-  noDataReasonEn: 'Hourly and monthly prices, CPU class and stock depend on the location. No verified public API or parser; no official network test confirmed.'
+  capabilities: [catalog, priceRefresh, import]
 - id: mvps
   name: MVPS.net
   url: https://www.mvps.net/
@@ -6612,8 +6610,8 @@
   sourceUrl: 'https://bluevps.com/vps-estonia'
   testUrl: 'https://lg.bluevps.com/'
   capabilities: [catalog, import]
-  noDataReason: 'ОС и IPv4 меняют цену конфигурации. Проверенного парсера нет.'
-  noDataReasonEn: 'The OS and IPv4 change the configuration price. No verified parser.'
+  noDataReason: 'Сайт отклоняет автоматические запросы, поэтому цены панель не загружает. ОС и IPv4 меняют цену конфигурации.'
+  noDataReasonEn: 'The site rejects automated requests, so the panel does not load prices. The OS and IPv4 change the configuration price.'
 - id: civo
   name: Civo
   url: https://www.civo.com/pricing
@@ -6796,9 +6794,7 @@
   payments: [card, paypal, bank]
   checkedAt: '2026-12-21'
   sourceUrl: 'https://www.netcup.com/en/server/vps'
-  capabilities: [catalog, import]
-  noDataReason: 'Цена зависит от срока (1, 12 или 24 месяца) и НДС страны. Проверенного парсера нет, официальный тест сети не подтверждён.'
-  noDataReasonEn: 'The price depends on the term (1, 12 or 24 months) and country VAT. No verified parser; no official network test confirmed.'
+  capabilities: [catalog, priceRefresh, import]
 - id: oracle-cloud
   name: Oracle Cloud Infrastructure
   url: https://www.oracle.com/cloud/compute/pricing/

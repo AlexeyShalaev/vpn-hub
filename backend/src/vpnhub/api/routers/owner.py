@@ -19,7 +19,7 @@ from vpnhub.services.groups import AccessAction, AccessChange, GroupService
 from vpnhub.services.history import NetworkNotes, Period
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.multihop import ChainService
-from vpnhub.services.pools import PoolService
+from vpnhub.services.pools import PoolAction, PoolChange, PoolService
 from vpnhub.services.protection import Mode
 from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.servers import ServerService
@@ -693,15 +693,34 @@ async def update_pool(
     ident: Identity = Depends(require_user),
     svc: PoolService = Depends(service(PoolService)),
 ) -> dict:
-    return await svc.update(ident.id, pid, body.get("name", ""), body.get("serverIds", []))
+    """Without `serverIds` the pool keeps its servers. `revokeFailed` lists revocations the Hub could not confirm."""
+    return await svc.update(ident.id, pid, body.get("name", ""), body.get("serverIds"))
 
 
 @router.delete("/pools/{pid}")
 async def delete_pool(
     pid: str, ident: Identity = Depends(require_user), svc: PoolService = Depends(service(PoolService))
 ) -> dict:
-    await svc.delete(ident.id, pid)
-    return {"ok": True}
+    """`revokeFailed` lists revocations the Hub could not confirm, by server and protocol."""
+    return await svc.delete(ident.id, pid)
+
+
+class PoolPreviewBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    action: PoolAction
+    server_ids: list[str] | None = Field(default=None, alias="serverIds", max_length=1000)
+
+
+@router.post("/pools/{pid}/preview")
+async def preview_pool_change(
+    pid: str,
+    body: PoolPreviewBody,
+    ident: Identity = Depends(require_user),
+    svc: PoolService = Depends(service(PoolService)),
+) -> dict:
+    """Dry run of a pool change, in the format of the group preview. Writes nothing and never contacts servers."""
+    ids = None if body.server_ids is None else tuple(body.server_ids)
+    return await svc.preview(ident.id, pid, PoolChange(body.action, server_ids=ids))
 
 
 # ---------- groups ----------

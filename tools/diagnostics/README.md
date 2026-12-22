@@ -42,12 +42,16 @@ python3 tools/diagnostics/check.py --hub https://hub.example.org --server demo01
 Код выхода 0 означает, что отчёт сохранён. Откройте JSON перед ручным импортом на
 странице этого же сервера. Утилита не отправляет отчёт. В файле версии 1 хранятся
 ID сервера и запуска, время завершения в секундах Unix, сеть, режим, протокол, отметка
-`permission` и измерения.
+`permission`, результат DNS и измерения.
 IP клиента, домен панели, токен, содержимое файлов и ответы сервера в отчёт не входят.
 Не публикуйте отчёт без проверки, в нём есть внутренний ID.
 
 - Успешная последовательность включает 4 КиБ, 64 КиБ и 1 МиБ. На первой ошибке
   проверка останавливается. Одновременных загрузок и автоматических повторов нет.
+- `dns` описывает разрешение имени панели до первого запроса: `result` (`ok`, `timeout`,
+  `failed`) и время `ms`. Сравните его с VPN и без него. Около 0 мс обычно означает ответ
+  из кеша. Имя и полученные адреса в отчёт не попадают. Поле принимает Hub той же версии
+  или новее, поэтому берите утилиту из установленной версии панели.
 - Сравните `receivedBytes` с `expectedBytes` и проверьте `integrity`.
   При `interrupted` и `receivedBytes=16384` успело прийти 16 КиБ.
   При `corrupt` размер верен, содержимое отличается.
@@ -95,6 +99,7 @@ IP клиента, домен панели, токен, содержимое ф�
 |---|---|
 | Порт открыт, баннера нет | `tests/integration/services/test_evidence.py::test_tcp_history_and_no_banner`, `tests/unit/infra/test_probe.py::test__probe_tcp__silent_open_port__detail_is_port_open` |
 | DNS не отвечает | `test_diagnostic_cli.py::test_dns_timeout_stops_before_permission`, `test_diagnostics.py::test_unconfirmed_report_is_view_only` |
+| Время DNS и отчёты без него | `test_diagnostic_cli.py::test_lookup_time_reaches_the_report`, `test_evidence.py::test_dns_time_comes_from_the_client_report` |
 | Сбой TCP, TLS или таймаут до первого байта | `test_diagnostic_cli.py::test_failure_before_first_byte_after_permission`, `test_diagnostics.py::test_early_failure_after_permission_is_recorded` |
 | Ответ оборвался после 16 КиБ | `test_diagnostic_cli.py::test_two_networks_and_partial_transfer`, `test_diagnostics.py::test_two_networks_and_duplicate_import` |
 | Неверный файл того же размера | `test_diagnostic_cli.py::test_untrusted_or_incomplete_response[bad-content-corrupt]` |

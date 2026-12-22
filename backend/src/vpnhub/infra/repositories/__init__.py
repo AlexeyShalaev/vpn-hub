@@ -181,8 +181,14 @@ class PoolRepo(_Repo):
 
     async def set_servers(self, pool_id: str, server_ids: list[str]) -> None:
         await self.session.execute(sa_delete(m.PoolServer).where(m.PoolServer.pool_id == pool_id))
-        for sid in server_ids:
+        for sid in dict.fromkeys(server_ids):
             self.session.add(m.PoolServer(pool_id=pool_id, server_id=sid))
+
+    async def remove(self, pool: m.Pool) -> None:
+        """Удалить пул вместе с составом и выдачами группам (не полагаясь на каскад БД)."""
+        await self.session.execute(sa_delete(m.PoolServer).where(m.PoolServer.pool_id == pool.id))
+        await self.session.execute(sa_delete(m.GroupPoolAccess).where(m.GroupPoolAccess.pool_id == pool.id))
+        await self.session.delete(pool)
 
     async def pools_with_server(self, server_id: str) -> list[str]:
         res = await self.session.execute(select(m.PoolServer.pool_id).where(m.PoolServer.server_id == server_id))
@@ -205,6 +211,16 @@ class GroupRepo(_Repo):
             select(m.GroupPoolAccess.pool_id).where(m.GroupPoolAccess.group_id == group_id)
         )
         return [r[0] for r in res.all()]
+
+    async def with_pool(self, pool_id: str) -> list[m.Group]:
+        """Группы, которым выдан пул (стабильный порядок)."""
+        res = await self.session.execute(
+            select(m.Group)
+            .join(m.GroupPoolAccess, m.GroupPoolAccess.group_id == m.Group.id)
+            .where(m.GroupPoolAccess.pool_id == pool_id)
+            .order_by(m.Group.id)
+        )
+        return list(res.scalars().all())
 
     async def server_access(self, group_id: str) -> dict[str, list[str]]:
         res = await self.session.execute(

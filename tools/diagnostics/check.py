@@ -41,9 +41,10 @@ class DiagnosticError(Exception):
 class UnreachedError(DiagnosticError):
     """The Hub never answered a permission request. Nothing further is attempted."""
 
-    def __init__(self, stage: str) -> None:
+    def __init__(self, stage: str, dns: dict[str, Any] | None) -> None:
         super().__init__("dns_error" if stage == "dns" else "permission_unavailable")
         self.stage = stage
+        self.dns = dns
 
 
 class _Parser(argparse.ArgumentParser):
@@ -56,6 +57,7 @@ class Target:
     host: str
     address: str
     family: str
+    dns: dict[str, Any] | None = None  # how the lookup went: result and duration, no names or addresses
 
 
 def _bounded(seconds: int, operation: Callable[[], T]) -> T:  # noqa: UP047 - Python 3.11 CLI
@@ -100,15 +102,23 @@ def resolve(hub: str, family: str) -> Target:
     if not match or len(match[1]) > 253:
         raise DiagnosticError("invalid_origin")
     host = match[1].lower()
+    start = time.monotonic()
+
+    def lookup(result: str) -> dict[str, Any]:
+        return {"result": result, "ms": int(1000 * (time.monotonic() - start))}
+
     try:
         records = _bounded(
             4, lambda: socket.getaddrinfo(host + ".", 443, family=_FAMILIES[family], type=socket.SOCK_STREAM)
         )
+    except TimeoutError:
+        raise UnreachedError("dns", lookup("timeout")) from None
     except OSError:
-        raise UnreachedError("dns") from None
+        raise UnreachedError("dns", lookup("failed")) from None
+    dns = lookup("ok")
     if not records or any(not _allowed_address(str(record[4][0])) for record in records):
         raise DiagnosticError("unsafe_address")
-    return Target(host, str(records[0][4][0]), family)
+    return Target(host, str(records[0][4][0]), family, dns)
 
 
 class _Connection(http.client.HTTPSConnection):
@@ -195,7 +205,9 @@ def _stage(error: Exception) -> str:
     return "tls" if isinstance(error, ssl.SSLError) else "connection"
 
 
-def report(args: argparse.Namespace, measurements: list[dict[str, Any]], permission: str) -> dict[str, Any]:
+def report(
+    args: argparse.Namespace, measurements: list[dict[str, Any]], permission: str, dns: dict[str, Any] | None
+) -> dict[str, Any]:
     return {
         "version": 1,
         "runId": str(uuid.uuid4()),
@@ -205,6 +217,7 @@ def report(args: argparse.Namespace, measurements: list[dict[str, Any]], permiss
         "mode": args.mode,
         "protocol": args.protocol,
         "permission": permission,
+        **({"dns": dns} if dns else {}),
         "measurements": measurements,
     }
 
@@ -265,7 +278,7 @@ def run(args: argparse.Namespace, target: Target, token: str) -> dict[str, Any]:
             allowed = _bounded(6, lambda: _permission(target, base, token))
         except (OSError, http.client.HTTPException) as exc:
             if not measurements:
-                raise UnreachedError(_stage(exc)) from None
+                raise UnreachedError(_stage(exc), target.dns) from None
             # Permission was confirmed earlier in this run: record the stage, send nothing more.
             measurements.append(_sample(target.family, size, _stage(exc)))
             break
@@ -282,7 +295,7 @@ def run(args: argparse.Namespace, target: Target, token: str) -> dict[str, Any]:
         measurements.append(sample)
         if sample["reason"] != "ok":
             break
-    return report(args, measurements, "confirmed")
+    return report(args, measurements, "confirmed", target.dns)
 
 
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -324,7 +337,8 @@ def main(argv: list[str] | None = None) -> int:
                 token = getpass.getpass(f"One-time diagnostic token for https://{target.host}: ")
             data = run(args, target, token)
         except UnreachedError as exc:
-            _save(destination, report(args, [_sample(args.family, SIZES[0], exc.stage)], "unconfirmed"))
+            measurements = [_sample(args.family, SIZES[0], exc.stage)]
+            _save(destination, report(args, measurements, "unconfirmed", exc.dns))
             sys.stdout.write("Hub not reached before permission. View-only report saved; Hub will not import it.\n")
             raise
         _save(destination, data)
