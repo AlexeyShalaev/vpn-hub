@@ -6,7 +6,7 @@
 - сериализация/десериализация значений строк (_ser/_deser);
 - работа с файлами бэкапов (_path/list_backups/delete_backup/backup_path) через backup_dir=tmp_path.
 
-Методы _dump/_load/create_backup/restore_from_bytes/run_tick завязаны на Postgres
+Методы _write_dump/_load/create_backup/restore_from_bytes/run_tick завязаны на Postgres
 (TRUNCATE ... RESTART IDENTITY CASCADE, таблица alembic_version) и на SQLite не работают —
 их здесь НЕ тестируем.
 """
@@ -14,6 +14,8 @@
 from __future__ import annotations
 
 import base64
+import gzip
+import json
 import os
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -432,3 +434,32 @@ def test__backup_path__missing_file__raises_not_found(service: bk.BackupService)
     with pytest.raises(NotFound) as exc:
         service.backup_path("missing.vhb")
     assert exc.value.http_status == 404
+
+
+# --- _read_dump: текущий и прежний форматы ----------------------------------
+
+
+def test__read_dump__current_format__yields_batches_in_file_order() -> None:
+    lines = [
+        {"format": 2, "app_version": "1", "alembic_revision": "rev"},
+        {"table": "users", "rows": [{"id": "1"}]},
+        {"table": "users", "rows": [{"id": "2"}]},
+        {"table": "devices", "rows": [{"id": "d"}]},
+    ]
+    rev, batches = bk._read_dump(gzip.compress(b"".join(bk._line(x) for x in lines)))
+    assert rev == "rev"
+    assert list(batches) == [("users", [{"id": "1"}]), ("users", [{"id": "2"}]), ("devices", [{"id": "d"}])]
+
+
+def test__read_dump__file_made_before_0_18__split_into_batches() -> None:
+    users = [{"id": str(i)} for i in range(bk._BATCH + 1)]
+    payload = {
+        "app_version": "0.16.1",
+        "alembic_revision": "rev",
+        "tables": {"devices": [{"id": "d"}], "users": users, "metric_samples": [{"id": "m"}]},
+    }
+    rev, batches = bk._read_dump(gzip.compress(json.dumps(payload).encode()))
+    assert rev == "rev"
+    # the panel's own load samples are no longer restored
+    sizes = sorted((name, len(rows)) for name, rows in batches)
+    assert sizes == [("devices", 1), ("users", 1), ("users", bk._BATCH)]

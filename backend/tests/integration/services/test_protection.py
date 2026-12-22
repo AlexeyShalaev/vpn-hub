@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 from unittest.mock import AsyncMock
@@ -70,7 +71,7 @@ async def test_isolation_prevents_dispatch_and_stale_retries(uow, settings, sess
         lambda: svc.update("owner", sid, {"protectionMode": "normal"}),
         lambda: svc.vpn_op("owner", sid, "amnezia", "install"),
         lambda: ServerAccessService(uow, settings).revoke_client("owner", sid, "cfg"),
-        lambda: BackupService(uow, settings)._dump(automatic=True),
+        lambda: BackupService(uow, settings)._write_dump(io.BytesIO(), automatic=True),
         queued.connect,
         lambda: queued.run("true"),
     ):
@@ -334,7 +335,7 @@ async def test_restore_refuses_while_any_server_is_protected(uow, settings, sess
         server = await make_server(session, owner_id="owner", name="kept")
     await ServerService(uow, settings).change_protection("owner", server.id, "locked", 0, True)
     with pytest.raises(DomainError) as denied:
-        await BackupService(uow, settings)._load({"alembic_revision": None, "tables": {"servers": []}})
+        await BackupService(uow, settings)._load(None, [("servers", [])])
     assert denied.value.code == "SERVER_PROTECTED"
     async with session_maker() as session:
         assert (await session.get(m.Server, server.id)).name == "kept"

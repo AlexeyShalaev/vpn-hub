@@ -1,6 +1,6 @@
 """Резервные копии: логический дамп на уровне приложения (не зависит от версии Postgres).
 
-Бэкап = строки всех наших таблиц (через SQLAlchemy) + текущая alembic-ревизия, сериализованные в
+Бэкап = строки наших таблиц (через SQLAlchemy) + текущая alembic-ревизия, сериализованные в
 JSON, сжатые gzip и зашифрованные парольной фразой (выводится из мастер-ключа). Файлы лежат в
 `settings.backup_dir` (смонтированный том). Ключ резолвится из keyring/мастер-ключа, иначе из env
 `VPNHUB_BACKUP_KEY` / таблицы `settings` (`backup_key`). Частота авто-бэкапа — там же
@@ -10,19 +10,27 @@ JSON, сжатые gzip и зашифрованные парольной фра�
 не нуждается в `pg_dump`/`psql`: мы владеем схемой (модели + миграции). Restore возможен только на
 совпадающей alembic-ревизии (иначе — понятная ошибка).
 
-Формат файла `vpnhub-<kind>-<ts>.vhb`: `VHB1` + salt(16) + nonce(12) + AES-256-GCM(gzip(json)).
+Формат файла `vpnhub-<kind>-<ts>.vhb`: `VHB1` + salt(16) + nonce(12) + AES-256-GCM(gzip(text)).
+Text is JSON lines: a header `{"format":2,"app_version":…,"alembic_revision":…}`, then batches
+`{"table":…,"rows":[…]}` in foreign key order. Tables with statistics have hundreds of thousands of rows,
+so both directions work batch by batch: only the compressed text is ever held in memory as a whole.
+Files made before 0.18 hold one JSON object `{"alembic_revision":…,"tables":{…}}`; they can still be read.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import gzip
+import io
 import json
 import os
 import time
+from collections.abc import Iterable, Iterator
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import structlog
 from cryptography.exceptions import InvalidTag
@@ -50,8 +58,11 @@ _SCRYPT_R = 8
 _SCRYPT_P = 1
 
 _FREQ_DAYS = {"daily": 1, "weekly": 7, "monthly": 30}
-# Кэши, которые панель восстанавливает сама: в копию не пишутся, восстановление их не трогает.
-_CACHE_TABLES = frozenset({"provider_plan_snapshots"})
+# Панель накапливает это сама: в копию не пишется, восстановление не трогает. metric_samples — замеры
+# нагрузки самой панели для графиков администратора, самая большая таблица базы.
+_CACHE_TABLES = frozenset({"provider_plan_snapshots", "metric_samples"})
+_BATCH = 1000
+_HEADER = b'{"format":2,'
 
 
 def _backup_tables() -> list:
@@ -113,6 +124,27 @@ def _deser(col_type: object, v: object) -> object:
     return v
 
 
+def _line(value: dict[str, Any]) -> bytes:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
+
+
+def _read_dump(raw: bytes) -> tuple[str | None, Iterator[tuple[str, list[dict[str, Any]]]]]:
+    """(alembic revision, batches of rows) of a decrypted file, in the current or the older format."""
+    src = gzip.GzipFile(fileobj=io.BytesIO(raw))
+    first = src.readline(len(_HEADER))
+    if first == _HEADER:
+        header = json.loads(first + src.readline())
+        return header["alembic_revision"], ((b["table"], b["rows"]) for b in map(json.loads, src))
+    payload = json.loads(first + src.read())
+    data: dict[str, list[dict[str, Any]]] = payload.get("tables") or {}
+    return payload.get("alembic_revision"), (
+        (t.name, rows[i : i + _BATCH])
+        for t in _backup_tables()
+        for rows in (data.get(t.name) or [],)
+        for i in range(0, len(rows), _BATCH)
+    )
+
+
 class BackupService:
     def __init__(self, uow: Uow, settings: Settings) -> None:
         self.uow = uow
@@ -159,24 +191,27 @@ class BackupService:
 
     # --- логический дамп/восстановление (независимо от версии Postgres) ---
 
-    async def _dump(self, *, automatic: bool = False) -> dict:
-        tables = _backup_tables()
+    async def _write_dump(self, out: gzip.GzipFile | io.BytesIO, *, automatic: bool = False) -> None:
         async with self.uow.query() as tx:
+            if tx.session.get_bind().dialect.name == "postgresql":
+                # one snapshot for all tables, otherwise a row added meanwhile could miss its parent
+                await tx.session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
             if automatic and await tx.session.scalar(
                 select(Server.id).where(Server.protection_mode == "isolated").limit(1)
             ):
                 require_allowed("isolated")
             rev = (await tx.session.execute(text("SELECT version_num FROM alembic_version"))).scalar()
-            data: dict[str, list[dict]] = {}
-            for t in tables:
-                rows = (await tx.session.execute(select(t))).mappings().all()
-                data[t.name] = [{k: _ser(v) for k, v in row.items()} for row in rows]
-        return {"app_version": self.settings.version, "alembic_revision": rev, "tables": data}
+            header = {"format": 2, "app_version": self.settings.version, "alembic_revision": rev}
+            await asyncio.to_thread(out.write, _line(header))
+            for t in _backup_tables():
+                result = await tx.session.stream(select(t).execution_options(yield_per=_BATCH))
+                async for part in result.mappings().partitions():
+                    rows = [{k: _ser(v) for k, v in row.items()} for row in part]
+                    await asyncio.to_thread(out.write, _line({"table": t.name, "rows": rows}))
 
-    async def _load(self, payload: dict) -> None:
-        tables = _backup_tables()
-        rev = payload.get("alembic_revision")
-        tdata: dict = payload.get("tables") or {}
+    async def _load(self, rev: str | None, batches: Iterable[tuple[str, list[dict[str, Any]]]]) -> None:
+        """Replace the data with the batches (parents before children) in one transaction."""
+        tables = {t.name: t for t in _backup_tables()}
         async with self.uow.transaction() as tx:
             await tx.session.execute(text("LOCK TABLE servers IN ACCESS EXCLUSIVE MODE"))
             if await tx.session.scalar(select(Server.id).where(Server.protection_mode != "normal").limit(1)):
@@ -187,11 +222,13 @@ class BackupService:
                     key="backup.schema_version_mismatch",
                     params={"backup_rev": rev, "current_rev": cur},
                 )
-            names = ", ".join(f'"{t.name}"' for t in tables)
+            names = ", ".join(f'"{name}"' for name in tables)
             await tx.session.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
-            for t in tables:  # родители раньше детей — FK соблюдены
-                rows = tdata.get(t.name) or []
-                if not rows:
+            source = iter(batches)
+            while (batch := await asyncio.to_thread(next, source, None)) is not None:
+                name, rows = batch
+                t = tables.get(name)
+                if t is None or not rows:
                     continue
                 converted = [{k: _deser(t.columns[k].type, v) for k, v in r.items() if k in t.columns} for r in rows]
                 await tx.session.execute(t.insert(), converted)
@@ -250,14 +287,15 @@ class BackupService:
         key = await self._key()
         if not key:
             raise BadRequest(key="backup.encryption_key_not_set")
-        payload = json.dumps(
-            await self._dump(automatic=kind == "auto"), ensure_ascii=False, separators=(",", ":")
-        ).encode()
-        blob = _encrypt(gzip.compress(payload), key)
+        packed = io.BytesIO()
+        with gzip.GzipFile(fileobj=packed, mode="wb", compresslevel=6) as out:
+            await self._write_dump(out, automatic=kind == "auto")
+        blob = await asyncio.to_thread(_encrypt, packed.getvalue(), key)
         Path(self._dir).mkdir(parents=True, exist_ok=True)
         name = f"vpnhub-{kind}-{time.strftime('%Y-%m-%d_%H-%M-%S')}.vhb"
-        with (Path(self._dir) / name).open("wb") as f:
-            f.write(blob)
+        part = Path(self._dir) / f"{name}.part"  # a crash halfway must not leave a file that looks like a copy
+        part.write_bytes(blob)
+        part.replace(Path(self._dir) / name)
         log.info("backup created", name=name, size=len(blob), kind=kind)
         return {"ok": True, "id": name, "size": len(blob)}
 
@@ -276,10 +314,10 @@ class BackupService:
         if raw is None:
             raise BadRequest(key="backup.wrong_key_or_corrupted")
         try:
-            payload = json.loads(gzip.decompress(raw))
+            rev, batches = await asyncio.to_thread(_read_dump, raw)
         except Exception:
             raise BadRequest(key="backup.corrupted_file") from None
-        await self._load(payload)
+        await self._load(rev, batches)
         log.info("backup restored", size=len(data))
         return {"ok": True}
 
