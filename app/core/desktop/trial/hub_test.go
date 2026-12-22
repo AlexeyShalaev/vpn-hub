@@ -56,8 +56,11 @@ func openHub(t *testing.T, vpnPort string) *fakeHub {
 	leaf, leafKey := certificate(t, "127.0.0.1", authority, authorityKey)
 	file := filepath.Join(t.TempDir(), "authority.crt")
 	must(t, os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: authority.Raw}), 0o644))
-	trust(t, file)
-
+	if !trust(t, file) { // the service takes http too, the window does not
+		hub.Server = httptest.NewServer(routes)
+		t.Cleanup(hub.Close)
+		return hub
+	}
 	hub.Server = httptest.NewUnstartedServer(routes)
 	hub.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{leaf.Raw, authority.Raw}, PrivateKey: leafKey}}}
 	hub.StartTLS()

@@ -9,7 +9,11 @@ const _files = 'https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-l
 
 /// Where the latest app for this device is. The address is written here, so nobody can send a person to
 /// another file.
-final downloadPage = Platform.isWindows ? '$_files/vpn-hub-setup.exe' : '$_files/vpn-hub.apk';
+final downloadPage = switch (Platform.operatingSystem) {
+  'windows' => '$_files/vpn-hub-setup.exe',
+  'macos' => '$_files/vpn-hub.pkg',
+  _ => '$_files/vpn-hub.apk',
+};
 
 /// The version offered for download, such as "0.2.0", or null when it cannot be learned. Nothing about the
 /// person or the hub is sent.

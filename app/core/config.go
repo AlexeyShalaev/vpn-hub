@@ -56,7 +56,8 @@ type Settings struct {
 	DNS       string            `json:"dns"`       // own DNS server: address, https:// or tls://; empty for the default
 	LAN       bool              `json:"lan"`       // keep the home network reachable
 	NoAds     bool              `json:"noAds"`     // refuse connections to advertising and tracking
-	// Programs of a computer, by file name (chrome.exe). Phones split apps with the system instead.
+	// Programs of a computer: a file name (chrome.exe), or the folder of a program on a Mac
+	// (/Applications/Firefox.app). Phones split apps with the system instead.
 	Apps     []string `json:"apps"`
 	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
 }
@@ -111,7 +112,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	}
 
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
-	rules := []string{"IP-CIDR,172.19.0.0/30,REJECT,no-resolve"}
+	rules := []string{"IP-CIDR,172.19.0.0/30,REJECT,no-resolve", "IP-CIDR6,::/0,REJECT,no-resolve"}
 	rules = append(rules, appRules(set.Apps, set.OnlyApps)...)
 	target, rest := "DIRECT", groupTop
 	sites := set.Sites
@@ -163,7 +164,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			"enable": true, "ipv6": false, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",
 			"default-nameserver": []string{"1.1.1.1", "1.0.0.1"},
 			"nameserver":         nameservers,
-			"direct-nameserver":  []string{"system"},
+			"direct-nameserver":  directDNS,
 		},
 		// Apps with their own encrypted DNS connect to bare addresses. The name inside the connection still
 		// tells which site it is, so the site lists keep working for them.
@@ -203,8 +204,16 @@ func fallback(name string, members []string) map[string]any {
 func appRules(apps []string, only bool) (rules []string) {
 	names := []string{}
 	for _, app := range apps {
-		if app != "" && !strings.ContainsAny(app, ",()\r\n") { // these would break the rule apart
+		if app == "" || strings.ContainsAny(app, ",()\r\n") { // these would break the rule apart
+			continue
+		}
+		if !strings.HasPrefix(app, "/") {
 			names = append(names, "PROCESS-NAME,"+app)
+			continue
+		}
+		names = append(names, "PROCESS-PATH-REGEX,^"+regexp.QuoteMeta(app)+"/")
+		if strings.HasSuffix(app, "/Safari.app") { // a part of the system loads the pages for it
+			names = append(names, "PROCESS-NAME,com.apple.WebKit.Networking")
 		}
 	}
 	if len(names) == 0 {

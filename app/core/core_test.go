@@ -78,10 +78,10 @@ func built(t *testing.T, settings string) (groups map[string][]string, rules []s
 	for _, g := range out.Groups {
 		groups[g.Name] = g.Proxies
 	}
-	if out.Rules[0] != "IP-CIDR,172.19.0.0/30,REJECT,no-resolve" {
+	if out.Rules[0] != "IP-CIDR,172.19.0.0/30,REJECT,no-resolve" || out.Rules[1] != "IP-CIDR6,::/0,REJECT,no-resolve" {
 		t.Error(out.Rules)
 	}
-	return groups, out.Rules[1:]
+	return groups, out.Rules[2:]
 }
 
 func TestAutomaticChoiceUsesEverythingReady(t *testing.T) {
@@ -293,6 +293,11 @@ func TestProgramsOfAComputer(t *testing.T) {
 	if want := []string{"NOT,((OR,((PROCESS-NAME,chrome.exe),(PROCESS-NAME,b.exe)))),DIRECT", "MATCH,VPN"}; !reflect.DeepEqual(rules, want) {
 		t.Error(rules)
 	}
+	_, rules = built(t, `{"apps": ["/Applications/Firefox.app", "/Applications/Safari.app"]}`)
+	if want := []string{`PROCESS-PATH-REGEX,^/Applications/Firefox\.app/,DIRECT`, `PROCESS-PATH-REGEX,^/Applications/Safari\.app/,DIRECT`,
+		"PROCESS-NAME,com.apple.WebKit.Networking,DIRECT", "MATCH,VPN"}; !reflect.DeepEqual(rules, want) {
+		t.Error(rules)
+	}
 	if _, rules = built(t, `{"onlyApps": true}`); len(rules) != 1 {
 		t.Error("nothing is marked, so everything uses the VPN:", rules)
 	}
@@ -307,5 +312,32 @@ func TestNoAds(t *testing.T) {
 	}
 	if err := Check(t.TempDir(), strings.Replace(hubProfile, `"id": "VPN"`, `"id": "s2"`, 1), settings); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestDNSOfTheNetwork(t *testing.T) {
+	report := `DNS configuration
+
+resolver #1
+  nameserver[0] : 172.19.0.2
+  if_index : 20 (utun4)
+
+DNS configuration (for scoped queries)
+
+resolver #1
+  nameserver[0] : 192.168.1.1
+  nameserver[1] : fe80::1%en0
+  nameserver[2] : 9.9.9.9
+  if_index : 12 (en0)
+
+resolver #2
+  nameserver[0] : 10.0.0.1
+  if_index : 13 (en1)
+`
+	if got := strings.Join(scopedDNS(report, "en0"), " "); got != "192.168.1.1 9.9.9.9" {
+		t.Error(got)
+	}
+	if got := scopedDNS(report, "en7"); len(got) != 0 {
+		t.Error(got)
 	}
 }

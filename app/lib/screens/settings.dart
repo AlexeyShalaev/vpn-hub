@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../i18n.dart';
@@ -127,9 +128,33 @@ class SettingsScreen extends StatelessWidget {
             tr('Лицензии', 'Licences'),
             onTap: () => showLicensePage(context: context, applicationName: 'VPN Hub'),
           ),
+          if (Native.canUninstall)
+            RowTile(
+              tr('Удалить приложение', 'Remove the app'),
+              color: context.c.danger,
+              onTap: () => _uninstall(context),
+            ),
         ]),
       ],
     );
+  }
+
+  static Future<void> _uninstall(BuildContext context) async {
+    final sure = await confirm(
+      context,
+      title: tr('Удалить VPN Hub с компьютера?', 'Remove VPN Hub from the computer?'),
+      text: tr(
+        'VPN выключится, ключи и настройки сотрутся. Компьютер спросит пароль. В панели хаба устройство останется, удалите его там.',
+        'The VPN goes off, keys and settings are erased. The computer asks for the password. The device stays in the panel of the hub, delete it there.',
+      ),
+      action: tr('Удалить', 'Remove'),
+    );
+    if (!sure) return;
+    try {
+      await Native.uninstall();
+    } on PlatformException {
+      if (context.mounted) say(context, tr('Приложение не удалено', 'The app was not removed'));
+    }
   }
 
   static void _choose(

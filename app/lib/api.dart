@@ -65,7 +65,7 @@ class Api {
       '$url/api/v1/client/$method',
       body: {
         ...proof,
-        'platform': Platform.operatingSystem,
+        'platform': Platform.isMacOS ? 'mac' : Platform.operatingSystem,
         'name': device['name'],
         'appVersion': device['version'],
         'osVersion': device['os'],

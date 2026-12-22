@@ -8,7 +8,7 @@ import 'bridge.dart';
 import 'i18n.dart';
 
 /// A computer has a service for the VPN, a phone has it inside the app.
-bool onComputer = Platform.isWindows;
+bool onComputer = Platform.isWindows || Platform.isMacOS;
 
 /// Everything that only the operating system can do. The other side is MainActivity.kt on Android and
 /// core/desktop on a computer.
@@ -39,9 +39,9 @@ class Native {
   static Future<void> notify(String title, String text) =>
       _channel.invokeMethod('notify', {'title': title, 'text': text});
 
-  /// The link that opened the app. A computer passes it in the command line, see main().
+  /// The link that opened the app. Windows passes it in the command line, see main().
   static String? startLink;
-  static Future<String?> firstLink() async => onComputer ? startLink : await _call('link');
+  static Future<String?> firstLink() async => Platform.isWindows ? startLink : await _channel.invokeMethod('link');
 
   static Future<Map<String, String>> device() async => (await _call<Map>('device'))!.cast<String, String>();
 
@@ -86,6 +86,10 @@ class Native {
   /// Only on a computer, see lib/web.dart.
   static Future<Map<String, dynamic>> web(Map<String, Object> request) async =>
       (await _call<Map<String, dynamic>>('web', request))!;
+
+  /// Asks for the password and removes the app. A Mac has no other place for this, Windows has its own.
+  static final canUninstall = Platform.isMacOS;
+  static Future<void> uninstall() => _call('uninstall');
 
   static Future<void> openVpnSettings() => _call('alwaysOn');
   static Future<void> openUrl(String url) => _call('url', url);

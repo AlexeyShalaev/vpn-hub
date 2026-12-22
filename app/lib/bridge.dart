@@ -12,7 +12,10 @@ class Bridge {
   int _last = 0;
   final _waiting = <int, Completer<Object?>>{};
 
-  static String get _path => '${File(Platform.resolvedExecutable).parent.path}\\vpnhub-service.exe';
+  static String get _path {
+    final folder = File(Platform.resolvedExecutable).parent.path;
+    return Platform.isWindows ? '$folder\\vpnhub-service.exe' : '$folder/vpnhub-service';
+  }
 
   Future<Object?> call(String method, Object? args) async {
     final Process helper;

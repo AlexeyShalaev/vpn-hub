@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const pipeName = `\\.\pipe\vpnhub`
+var socketPath = `\\.\pipe\vpnhub`
 
 // People who are logged in at this computer may talk to the service, but not over the network, and they
 // cannot pretend to be the service (0x12019b is reading and writing without creating a pipe of that name).
@@ -19,12 +19,12 @@ const pipeAccess = "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12019b;;;IU)"
 
 // Listen opens the place where the window finds the service.
 func Listen() (net.Listener, error) {
-	return winio.ListenPipe(pipeName, &winio.PipeConfig{SecurityDescriptor: pipeAccess})
+	return winio.ListenPipe(socketPath, &winio.PipeConfig{SecurityDescriptor: pipeAccess})
 }
 
 func dial() (net.Conn, error) {
 	timeout := 2 * time.Second
-	return winio.DialPipe(pipeName, &timeout)
+	return winio.DialPipe(socketPath, &timeout)
 }
 
 // DataDir is where the service keeps its files. Only the system and administrators can open it.

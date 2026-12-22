@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -112,6 +113,9 @@ func TestNamesOfFilesStayInTheStore(t *testing.T) {
 
 // the window → the helper → the service and back
 func TestWindowTalksToTheService(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		socketPath = filepath.Join(t.TempDir(), "s")
+	}
 	listener, err := Listen()
 	if err != nil {
 		t.Fatal(err)

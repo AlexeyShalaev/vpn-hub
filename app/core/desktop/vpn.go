@@ -195,6 +195,9 @@ func (v *VPN) keepFresh() {
 	var last time.Time
 	for range time.Tick(5 * time.Second) {
 		state, why := v.now()
+		if state == on && core.DNSMoved() {
+			v.restart()
+		}
 		wait := refreshEvery
 		if why != "" {
 			wait = retryEvery
