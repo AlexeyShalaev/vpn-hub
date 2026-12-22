@@ -83,7 +83,9 @@ export function CodeReady({ code, platform, owner }: { code: string; platform: P
         <li>
           {t(phone ? "newDevice.codeStepInstall" : "newDevice.codeStepInstallPc")}{" "}
           <a href={APP_DOWNLOAD[platform]} style={{ fontWeight: 600 }}>
-            {t(phone ? "newDevice.codeDownload" : "newDevice.codeDownloadPc")}
+            {phone
+              ? t("newDevice.codeDownload")
+              : t("newDevice.codeDownloadPc", { system: platform === "mac" ? "macOS" : "Windows" })}
           </a>
         </li>
         <li>{phone ? t("newDevice.codeStepScan") : t("newDevice.codeStepEnter", { host })}</li>

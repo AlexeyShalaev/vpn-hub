@@ -5,6 +5,12 @@ import { useT } from "../lib/i18n";
 import { APP_DOWNLOAD, codeFromHash, pairAppUrl, spaced, visitorPlatform } from "../lib/pairing";
 import * as q from "../lib/queries";
 
+const SYSTEMS = [
+  ["android", "Android"],
+  ["windows", "Windows"],
+  ["mac", "macOS"],
+] as const;
+
 /** Страница из QR-кода, `/pair#КОД`. Открывается обычной камерой телефона, вход в панель не нужен. */
 export function PairScreen() {
   const t = useT();
@@ -15,7 +21,7 @@ export function PairScreen() {
     return () => window.removeEventListener("hashchange", read);
   }, []);
   const peek = useQuery({ queryKey: ["pairing", code], queryFn: () => q.peekPairing(code), enabled: !!code });
-  const platform = visitorPlatform(navigator.userAgent);
+  const platform = visitorPlatform(navigator.userAgent, navigator.maxTouchPoints);
 
   return (
     <div className="auth-wrap">
@@ -54,21 +60,12 @@ export function PairScreen() {
               <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{t("pair.ios")}</p>
             ) : (
               <>
-                <Step
-                  n={1}
-                  title={t("pair.stepInstall")}
-                  sub={platform && t(platform === "windows" ? "pair.windowsSub" : "pair.androidSub")}
-                >
-                  {platform !== "windows" && (
-                    <a className="btn" href={APP_DOWNLOAD.android} style={{ justifyContent: "center" }}>
-                      {t("pair.download", { system: "Android" })}
+                <Step n={1} title={t("pair.stepInstall")} sub={platform && t(`pair.${platform}Sub`)}>
+                  {SYSTEMS.filter(([id]) => !platform || id === platform).map(([id, system]) => (
+                    <a key={id} className="btn" href={APP_DOWNLOAD[id]} style={{ justifyContent: "center" }}>
+                      {t("pair.download", { system })}
                     </a>
-                  )}
-                  {platform !== "android" && (
-                    <a className="btn" href={APP_DOWNLOAD.windows} style={{ justifyContent: "center" }}>
-                      {t("pair.download", { system: "Windows" })}
-                    </a>
-                  )}
+                  ))}
                 </Step>
                 <Step n={2} title={t("pair.stepOpen")}>
                   <a

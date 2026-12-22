@@ -28,6 +28,8 @@ describe("pairing", () => {
     expect(ua("Linux; Android 16; Pixel 9")).toBe("android");
     expect(ua("Windows NT 10.0; Win64; x64")).toBe("windows");
     expect(ua("iPhone; CPU iPhone OS 26_0 like Mac OS X")).toBe("ios");
-    expect(ua("Macintosh; Intel Mac OS X 10_15_7")).toBeNull();
+    expect(ua("Macintosh; Intel Mac OS X 10_15_7")).toBe("mac");
+    expect(visitorPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe("ios"); // iPad
+    expect(ua("X11; Linux x86_64")).toBeNull();
   });
 });

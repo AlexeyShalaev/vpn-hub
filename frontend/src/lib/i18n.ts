@@ -848,7 +848,7 @@ const ru = {
   "newDevice.codeDownload": "скачать APK",
   "newDevice.codeStepScan": "В приложении нажмите «Сканировать код» и наведите камеру на этот код.",
   "newDevice.codeStepInstallPc": "Установите приложение на компьютер:",
-  "newDevice.codeDownloadPc": "скачать для Windows",
+  "newDevice.codeDownloadPc": "скачать для {system}",
   "newDevice.codeStepEnter": "В приложении введите адрес {host} и этот код.",
   "newDevice.codeCopyPc": "Скопировать ссылку для другого компьютера",
   "newDevice.codeOnThisPc": "Панель открыта на этом же компьютере?",
@@ -868,6 +868,8 @@ const ru = {
     "Android спросит разрешение на установку из браузера. Это нормально: приложения нет в Google Play.",
   "pair.windowsSub":
     "Windows предупредит о неизвестном приложении: нажмите «Подробнее», затем «Выполнить в любом случае».",
+  "pair.macSub":
+    "Mac не откроет файл с первого раза: зайдите в «Системные настройки» → «Конфиденциальность и безопасность» и нажмите «Всё равно открыть».",
   "pair.download": "Скачать для {system}",
   "pair.stepOpen": "Вернитесь сюда и откройте его",
   "pair.open": "Открыть в приложении",
@@ -2735,7 +2737,7 @@ const en = {
   "newDevice.codeDownload": "download the APK",
   "newDevice.codeStepScan": "Tap “Scan the code” in the app and point the camera at this code.",
   "newDevice.codeStepInstallPc": "Install the app on the computer:",
-  "newDevice.codeDownloadPc": "download for Windows",
+  "newDevice.codeDownloadPc": "download for {system}",
   "newDevice.codeStepEnter": "Enter the address {host} and this code in the app.",
   "newDevice.codeCopyPc": "Copy a link for another computer",
   "newDevice.codeOnThisPc": "Is the panel open on that same computer?",
@@ -2753,6 +2755,8 @@ const en = {
   "pair.androidSub":
     "Android asks for permission to install from the browser. That is expected: the app is not on Google Play.",
   "pair.windowsSub": "Windows warns about an unknown app: choose “More info”, then “Run anyway”.",
+  "pair.macSub":
+    "The Mac refuses the file at first: go to System Settings → Privacy & Security and choose “Open Anyway”.",
   "pair.download": "Download for {system}",
   "pair.stepOpen": "Come back here and open it",
   "pair.open": "Open in the app",

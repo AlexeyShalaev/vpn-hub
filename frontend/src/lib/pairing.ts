@@ -5,12 +5,15 @@ const FILES = "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-la
 export const APP_DOWNLOAD: Partial<Record<Device["platform"], string>> = {
   android: `${FILES}/vpn-hub.apk`,
   windows: `${FILES}/vpn-hub-setup.exe`,
+  mac: `${FILES}/vpn-hub.pkg`,
 };
 
 /** На чём открыта страница: `null` — для этой системы приложения ещё нет или её не узнать. */
-export function visitorPlatform(userAgent: string): "ios" | "android" | "windows" | null {
-  if (/iPhone|iPad/.test(userAgent)) return "ios";
+export function visitorPlatform(userAgent: string, touchPoints = 0): "ios" | "android" | "windows" | "mac" | null {
+  // iPad называет себя Маком, но у Мака нет сенсорного экрана
+  if (/iPhone|iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1)) return "ios";
   if (/Android/.test(userAgent)) return "android";
+  if (/Macintosh/.test(userAgent)) return "mac";
   return /Windows NT/.test(userAgent) ? "windows" : null;
 }
 
