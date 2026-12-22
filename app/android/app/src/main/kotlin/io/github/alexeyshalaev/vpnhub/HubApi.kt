@@ -1,0 +1,118 @@
+package io.github.alexeyshalaev.vpnhub
+
+import android.content.Context
+import android.os.Build
+import core.Core
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Keeps the saved profile of a hub fresh. Used by the interface and, once an hour, by the running VPN. */
+class HubApi(private val context: Context) {
+    private val store = Store(context)
+
+    /** `updated` means that the connections changed and a running VPN has to be restarted. */
+    enum class Result { UPDATED, SAME, REVOKED, OFFLINE }
+
+    fun refresh(hubId: String): Result {
+        val hub = hub(hubId) ?: return Result.REVOKED
+        val saved = store.read(file(hubId))?.let(::JSONObject)
+        val (code, body, etag) = try {
+            load("${hub.getString("url")}/api/v1/client/profile", hub.getString("token"), saved?.optString("etag"))
+        } catch (_: IOException) {
+            return Result.OFFLINE
+        }
+        when {
+            code == 304 && saved != null -> {
+                save(hubId, saved.put("fetchedAt", System.currentTimeMillis()))
+                return Result.SAME
+            }
+            code == 200 -> {
+                val profile = parse(body)?.takeIf { it.has("servers") && it.has("revision") } ?: return Result.OFFLINE
+                val same = saved?.optJSONObject("profile")?.optString("revision") == profile.getString("revision")
+                save(
+                    hubId,
+                    JSONObject().put("etag", etag).put("fetchedAt", System.currentTimeMillis()).put("profile", profile),
+                )
+                return if (same) Result.SAME else Result.UPDATED
+            }
+            // only the hub itself can take the keys away; the sign-in page of a hotel network cannot
+            code == 401 && parse(body)?.optString("code") == "UNAUTHORIZED" -> {
+                if (saved?.optBoolean("revoked") != true) save(hubId, JSONObject().put("revoked", true))
+                return Result.REVOKED
+            }
+            else -> return Result.OFFLINE
+        }
+    }
+
+    // a hub that was removed while its answer was on the way must not come back
+    private fun save(hubId: String, value: JSONObject) {
+        if (hub(hubId) != null) store.write(file(hubId), value.toString())
+    }
+
+    private fun hub(id: String): JSONObject? {
+        val hubs = store.read("state")?.let(::JSONObject)?.optJSONArray("hubs") ?: return null
+        return (0 until hubs.length()).map(hubs::getJSONObject).firstOrNull { it.getString("id") == id }
+    }
+
+    private fun load(address: String, token: String, etag: String?): Triple<Int, String, String> {
+        val headers = buildMap {
+            put("Authorization", "Bearer $token")
+            put("X-App-Version", version(context))
+            put("X-Os-Version", "Android ${Build.VERSION.RELEASE}")
+            if (!etag.isNullOrEmpty()) put("If-None-Match", etag)
+        }
+        return try {
+            get(address, headers)
+        } catch (e: IOException) {
+            if (Vpn.state != Vpn.State.ON) throw e
+            // the address of the hub may be blocked here, the app itself is outside of its VPN
+            val answer = try {
+                Core.fetch(address, JSONObject(headers).toString())
+            } catch (other: Exception) {
+                throw IOException(other)
+            }
+            Triple(answer.code.toInt(), answer.body, answer.etag)
+        }
+    }
+
+    private fun get(address: String, headers: Map<String, String>): Triple<Int, String, String> {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 15_000
+            connection.instanceFollowRedirects = false // the token is meant for this address only
+            connection.useCaches = false
+            headers.forEach(connection::setRequestProperty)
+            val code = connection.responseCode
+            val stream = if (code >= 400) connection.errorStream else connection.inputStream
+            val body = stream?.use { it.readNBytesCompat(MAX_BODY) } ?: ByteArray(0)
+            return Triple(code, String(body), connection.getHeaderField("ETag").orEmpty())
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    companion object {
+        private const val MAX_BODY = 4 * 1024 * 1024
+
+        fun file(hubId: String) = "profile-$hubId"
+
+        fun version(context: Context): String =
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+
+        private fun parse(text: String): JSONObject? = runCatching { JSONObject(text) }.getOrNull()
+
+        private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val n = read(buffer)
+                if (n < 0) return out.toByteArray()
+                if (out.size() + n > limit) throw IOException("answer too large")
+                out.write(buffer, 0, n)
+            }
+        }
+    }
+}

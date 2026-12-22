@@ -1,0 +1,300 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vpnhub/i18n.dart';
+import 'package:vpnhub/main.dart';
+import 'package:vpnhub/model.dart';
+
+Map<String, dynamic> server(String id, String name, {String state = 'ready', String? reason}) => {
+  'id': id, 'name': name, 'location': '', 'state': state, 'reason': reason, //
+  'usage': {'used': 5 * 1024 * 1024, 'limit': null},
+  'connections': [
+    {'proto': 'xray', 'state': state, 'reason': reason},
+    {'proto': 'outline', 'state': state, 'reason': reason},
+  ],
+};
+
+Map<String, dynamic> hub(String id, String name) => {
+  'id': id,
+  'url': 'https://$id.example',
+  'name': name,
+  'token': 't-$id',
+};
+
+/// Android as the app sees it.
+class Phone {
+  Phone(this.state, this.profiles) {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('vpnhub'),
+      (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'device':
+            return {'name': 'Телефон', 'os': 'Android 16', 'version': '0.1.0'};
+          case 'read':
+            final name = call.arguments as String;
+            final value = name == 'state' ? state : profiles[name.substring(8)];
+            return value == null ? null : jsonEncode(value);
+          case 'save':
+            state = jsonDecode(call.arguments as String) as Map<String, dynamic>;
+          case 'refresh':
+            return refresh;
+          case 'start':
+            status = {'state': 'connecting'};
+            return true;
+          case 'stop':
+            status = {'state': 'off'};
+          case 'status':
+            return jsonEncode(status);
+          case 'site':
+            final text = call.arguments as String;
+            return text.contains('.') ? text.toLowerCase() : null;
+        }
+        return null;
+      },
+    );
+  }
+
+  Map<String, dynamic>? state;
+  final Map<String, Map<String, dynamic>> profiles;
+  Map<String, dynamic> status = {'state': 'off'};
+  String refresh = 'same';
+  final calls = <String>[];
+}
+
+Map<String, dynamic> profile(List<Map<String, dynamic>> servers, {List<String> sites = const []}) => {
+  'fetchedAt': DateTime.now().millisecondsSinceEpoch,
+  'profile': {
+    'revision': 'r',
+    'device': {'name': 'Телефон мамы'},
+    'directSites': sites,
+    'servers': servers,
+  },
+};
+
+void main() {
+  WidgetController.hitTestWarningShouldBeFatal = true;
+  setUp(() => chosenLanguage = 'ru');
+
+  Future<AppModel> open(WidgetTester tester, Phone phone) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final model = AppModel();
+    await model.load();
+    chosenLanguage = 'ru';
+    await tester.pumpWidget(VpnHubApp(model));
+    await tester.pump(const Duration(milliseconds: 100));
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+    return model;
+  }
+
+  // the app asks the VPN every second, so the screen never "settles"
+  Future<void> tap(WidgetTester tester, Finder what) async {
+    if (what.evaluate().isEmpty) await tester.scrollUntilVisible(what, 200, scrollable: find.byType(Scrollable).last);
+    await tester.ensureVisible(what);
+    await tester.pump();
+    await tester.tap(what);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('a new phone starts with connecting a hub', (tester) async {
+    await open(tester, Phone(null, {}));
+    expect(find.text('Подключите хаб'), findsOneWidget);
+    await tap(tester, find.text('Ввести адрес хаба'));
+    await tester.enterText(find.byType(TextField), 'hub');
+    await tap(tester, find.text('Продолжить'));
+    expect(find.text('Это не похоже на адрес хаба'), findsOneWidget);
+  });
+
+  testWidgets('the switch follows the real state of the VPN', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    await open(tester, phone);
+    expect(find.text('VPN выключен'), findsOneWidget);
+    await tap(tester, find.bySemanticsLabel('VPN'));
+    expect(find.text('Подключаемся'), findsOneWidget);
+
+    phone.status = {
+      'state': 'on', 'hub': 'a', //
+      'core': {
+        'health': 'ok',
+        'chain': ['VPN', 'auto', 's1', 's1/xray'],
+        'delays': {'s1/xray': 80},
+      },
+    };
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Интернет идёт через «Амстердам»'), findsOneWidget);
+
+    phone.status = {
+      'state': 'on', 'hub': 'a', //
+      'core': {
+        'health': 'down',
+        'chain': ['VPN', 'auto', 's1', 's1/xray'],
+        'delays': {'s1/xray': 0},
+      },
+    };
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Серверы не отвечают'), findsOneWidget);
+    expect(find.text('Проверить соединение'), findsOneWidget);
+  });
+
+  testWidgets('servers of two hubs with the same names stay apart', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом'), hub('b', 'Дача')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам'), server('s2', 'Варшава', state: 'suspended', reason: 'traffic_limit')]),
+        'b': profile([server('s3', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    expect(find.text('Дом · Авто'), findsOneWidget);
+    await tap(tester, find.text('Дом · Авто'));
+    expect(find.text('Трафик на этот месяц закончился'), findsOneWidget);
+    await tap(tester, find.text('Варшава')); // cannot be chosen
+    expect(model.active!.server, '');
+    await tap(tester, find.text('Амстердам').last);
+    expect((model.activeId, model.active!.server), ('b', 's3'));
+    expect(phone.state!['active'], 'b');
+    expect((phone.state!['hubs'] as List).first['server'], '');
+  });
+
+  testWidgets('sites: each way keeps its own list, and mistakes are not added', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+        'sites': ['bank.ru'],
+        'vpnSites': ['news.com'],
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')], sites: ['x.ru', 'y.ru']),
+      },
+    );
+    final model = await open(tester, phone);
+    await tap(tester, find.text('Мимо VPN'));
+    expect(find.text('Список хаба «Дом»'), findsOneWidget);
+    expect(find.text('2 адреса'), findsOneWidget);
+    await tap(tester, find.text('Добавить'));
+    await tester.enterText(find.byType(TextField), 'nonsense');
+    await tap(tester, find.text('Добавить').last);
+    expect(find.text('Здесь нет адреса сайта'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Shop.ru nonsense');
+    await tap(tester, find.text('Добавить').last);
+    expect(model.sites, ['shop.ru', 'bank.ru']);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, find.text('Через VPN только список'));
+    expect(find.text('news.com'), findsOneWidget);
+    expect(find.text('bank.ru'), findsNothing);
+    expect(phone.state!['sites'], ['shop.ru', 'bank.ru']);
+  });
+
+  testWidgets('changes reach a running VPN once', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    )..status = {'state': 'on', 'hub': 'a', 'core': <String, dynamic>{}};
+    final model = await open(tester, phone);
+    model.change(() => model.lan = false);
+    model.change(() => model.lists.remove('gov'));
+    model.change(() => model.theme = 'dark', reconnect: false);
+    await tester.pump(const Duration(seconds: 2));
+    expect(phone.calls.where((c) => c == 'restart'), hasLength(1));
+    expect(phone.state!['theme'], 'dark');
+  });
+
+  testWidgets('a phone deleted in the panel says so', (tester) async {
+    await open(
+      tester,
+      Phone(
+        {
+          'hubs': [hub('a', 'Дом')],
+          'active': 'a',
+        },
+        {
+          'a': {'revoked': true},
+        },
+      ),
+    );
+    expect(find.textContaining('отключён от хаба'), findsOneWidget);
+  });
+
+  testWidgets('connecting again replaces the old connection, a running VPN stays with its hub', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом'), hub('b', 'Дача')..['url'] = 'https://dacha.example.com'],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+        'b': {'revoked': true},
+      },
+    )..status = {'state': 'on', 'hub': 'a', 'core': <String, dynamic>{}};
+    final model = await open(tester, phone);
+    await model.add(Hub(url: 'https://dacha.example.com', name: 'dacha.example.com', token: 'new'));
+    expect(model.hubs.map((h) => (h.name, h.token)), [('Дом', model.hubs.first.token), ('Дача', 'new')]);
+    expect(model.activeId, 'a');
+    expect(phone.calls, isNot(contains('stop')));
+    expect(phone.calls, isNot(contains('restart')));
+  });
+
+  testWidgets('nothing overflows on a small phone with large text, in both languages and themes', (tester) async {
+    final phone =
+        Phone(
+            {
+              'hubs': [hub('a', 'Очень длинное название домашнего хаба'), hub('b', 'Дача')],
+              'active': 'a',
+              'sites': ['bank.ru'],
+            },
+            {
+              'a': profile([server('s1', 'Франкфурт-на-Майне, запасной'), server('s2', 'Варшава', state: 'preparing')]),
+            },
+          )
+          ..status = {
+            'state': 'on',
+            'hub': 'a',
+            'core': {'health': 'down'},
+          };
+    final model = await open(tester, phone);
+    tester.view.physicalSize = const Size(320 * 2, 568 * 2);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (lang, theme) in [('ru', 'light'), ('en', 'dark')]) {
+      model.change(() {
+        chosenLanguage = lang;
+        model.theme = theme;
+      });
+      await tester.pump(const Duration(seconds: 1));
+      for (final screen in [find.byIcon(Icons.tune_rounded), find.text(tr('Мимо VPN', 'Past the VPN')).last]) {
+        await tap(tester, screen);
+        await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
+        await tester.pump(const Duration(seconds: 1));
+        navigator.currentState!.popUntil((r) => r.isFirst);
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+  });
+}

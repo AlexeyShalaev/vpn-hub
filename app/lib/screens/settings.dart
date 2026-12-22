@@ -1,0 +1,227 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../i18n.dart';
+import '../main.dart';
+import '../model.dart';
+import '../native.dart';
+import '../pairing.dart';
+import '../ui.dart';
+import '../words.dart';
+import 'check.dart';
+import 'connect.dart';
+import 'sites.dart';
+
+const _source = 'https://github.com/AlexeyShalaev/vpn-hub/tree/master/app';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    final themes = {
+      'system': tr('Как в системе', 'Same as the phone'),
+      'light': tr('Светлая', 'Light'),
+      'dark': tr('Тёмная', 'Dark'),
+    };
+    final languages = {'system': tr('Как в системе', 'Same as the phone'), 'ru': 'Русский', 'en': 'English'};
+
+    return Page2(
+      title: tr('Настройки', 'Settings'),
+      children: [
+        Rows([
+          RowTile(tr('Хабы', 'Hubs'), value: '${model.hubs.length}', onTap: () => open(const HubsScreen())),
+          RowTile(tr('Мимо VPN', 'Past the VPN'), subtitle: bypassText(model), onTap: () => open(const SitesScreen())),
+        ]),
+        Rows(title: tr('Подключение', 'Connection'), [
+          RowTile(
+            tr('Держать VPN включённым', 'Keep the VPN on'),
+            subtitle: tr(
+              'В настройках телефона: шестерёнка рядом с VPN Hub → «Постоянная VPN». Там же запрещается интернет без VPN',
+              'In the phone settings: the gear next to VPN Hub → "Always-on VPN". You can also forbid the internet without the VPN there',
+            ),
+            onTap: Native.openVpnSettings,
+          ),
+          SwitchTile(
+            tr('Доступ к домашней сети', 'Home network'),
+            subtitle: tr('Принтер, телевизор, роутер', 'Printer, TV, router'),
+            on: model.lan,
+            onChanged: (on) => model.change(() => model.lan = on),
+          ),
+          RowTile(
+            'DNS',
+            subtitle: tr('Запросы всегда идут через VPN', 'Requests always go through the VPN'),
+            value: model.dns.isEmpty ? 'Cloudflare' : model.dns,
+            onTap: () async {
+              final text = await askText(
+                context,
+                title: 'DNS',
+                action: tr('Сохранить', 'Save'),
+                value: model.dns,
+                hint: '1.1.1.1',
+                help: tr(
+                  'Адрес сервера, https://… или tls://…. Пусто — Cloudflare. Ошибка здесь оставит без интернета',
+                  'Address of a server, https://… or tls://…. Empty means Cloudflare. A mistake here leaves you offline',
+                ),
+                check: (text) async => text.isEmpty || await Native.dns(text) != null
+                    ? null
+                    : tr('Это не адрес DNS-сервера', 'This is not a DNS server'),
+              );
+              if (text != null) await model.change(() => model.dns = text);
+            },
+          ),
+          RowTile(tr('Проверить соединение', 'Check the connection'), onTap: () => open(const CheckScreen())),
+        ]),
+        Rows(title: tr('Вид', 'Look'), [
+          RowTile(
+            tr('Тема', 'Theme'),
+            value: themes[model.theme],
+            onTap: () => _choose(
+              context,
+              tr('Тема', 'Theme'),
+              themes,
+              model.theme,
+              (v) => model.change(() => model.theme = v, reconnect: false),
+            ),
+          ),
+          RowTile(
+            tr('Язык', 'Language'),
+            value: languages[chosenLanguage],
+            onTap: () => _choose(
+              context,
+              tr('Язык', 'Language'),
+              languages,
+              chosenLanguage,
+              (v) => model.change(() => chosenLanguage = v, reconnect: false),
+            ),
+          ),
+        ]),
+        Rows(title: tr('О приложении', 'About'), [
+          RowTile(tr('Версия', 'Version'), value: model.device['version']),
+          RowTile(tr('Исходный код, GPL-3.0', 'Source code, GPL-3.0'), onTap: () => Native.openUrl(_source)),
+          RowTile(
+            tr('Лицензии', 'Licences'),
+            onTap: () => showLicensePage(context: context, applicationName: 'VPN Hub'),
+          ),
+        ]),
+      ],
+    );
+  }
+
+  static void _choose(
+    BuildContext context,
+    String title,
+    Map<String, String> options,
+    String now,
+    ValueChanged<String> done,
+  ) => showModalBottomSheet<void>(
+    context: context,
+    builder: (context) => Padding(
+      padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 14),
+          Rows([
+            for (final option in options.entries)
+              ChoiceTile(
+                option.value,
+                selected: option.key == now,
+                onTap: () {
+                  Navigator.pop(context);
+                  done(option.key);
+                },
+              ),
+          ]),
+        ],
+      ),
+    ),
+  );
+}
+
+class HubsScreen extends StatelessWidget {
+  const HubsScreen({super.key});
+
+  Future<void> _rename(BuildContext context, AppModel model, Hub hub) async {
+    final name = await askText(
+      context,
+      title: tr('Название хаба', 'Name of the hub'),
+      action: tr('Сохранить', 'Save'),
+      value: hub.name,
+      help: tr('Видно только на этом телефоне', 'Visible only on this phone'),
+      check: (text) async => text.isEmpty || text.length > 40 ? tr('От 1 до 40 знаков', '1 to 40 characters') : null,
+    );
+    if (name != null) await model.change(() => hub.name = name, reconnect: false);
+  }
+
+  Future<void> _remove(BuildContext context, AppModel model, Hub hub) async {
+    final sure = await confirm(
+      context,
+      title: tr('Отключить «${hub.name}»?', 'Disconnect ${hub.name}?'),
+      text: tr(
+        'Ключи этого хаба сотрутся с телефона и снимутся с серверов. Чтобы вернуться, нужен новый код или пароль.',
+        'The keys of this hub are erased from the phone and removed from the servers. To come back you need a new code or the password.',
+      ),
+      action: tr('Отключить', 'Disconnect'),
+    );
+    if (!sure) return;
+    final told = await model.remove(hub);
+    if (!context.mounted) return;
+    if (!told) {
+      say(
+        context,
+        tr(
+          'С телефона стёрто, но хаб не ответил. Удалите это устройство и в панели',
+          'Erased from the phone, but the hub did not answer. Delete this device in the panel too',
+        ),
+      );
+    }
+    if (model.hubs.isEmpty) Navigator.popUntil(context, (r) => r.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    return Page2(
+      title: tr('Хабы', 'Hubs'),
+      onRefresh: model.refreshAll,
+      bottom: BigButton(
+        tr('Добавить хаб', 'Add a hub'),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConnectScreen())),
+      ),
+      children: [
+        for (final hub in model.hubs)
+          Rows(title: hub.name, [
+            RowTile(hostOf(hub.url), subtitle: tr('Адрес', 'Address')),
+            if (hub.user.isNotEmpty) RowTile(hub.user, subtitle: tr('Учётная запись', 'Account')),
+            if (model.profile(hub) case final p?)
+              p.revoked
+                  ? RowTile(
+                      tr('Телефон отключён от этого хаба', 'This phone was disconnected from the hub'),
+                      color: context.c.danger,
+                    )
+                  : RowTile(
+                      p.device,
+                      subtitle: tr(
+                        'Это устройство. Обновлено ${ago(p.fetchedAt)}',
+                        'This device. Updated ${ago(p.fetchedAt)}',
+                      ),
+                    ),
+            RowTile(tr('Переименовать', 'Rename'), onTap: () => _rename(context, model, hub)),
+            RowTile(tr('Отключить', 'Disconnect'), color: context.c.danger, onTap: () => _remove(context, model, hub)),
+          ]),
+        if (model.hubs.length > 1)
+          Text(
+            tr(
+              'Хабы не знают друг о друге. VPN работает через один из них.',
+              'Hubs do not know about each other. The VPN uses one of them.',
+            ),
+            style: Styles.small(context),
+          ),
+      ],
+    );
+  }
+}

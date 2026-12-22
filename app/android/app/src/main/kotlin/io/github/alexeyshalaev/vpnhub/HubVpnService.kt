@@ -1,0 +1,318 @@
+package io.github.alexeyshalaev.vpnhub
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.VpnService
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.ParcelFileDescriptor
+import android.provider.Settings
+import android.service.quicksettings.TileService
+import android.util.Log
+import core.Core
+import core.Host
+import java.net.Inet6Address
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** What the interface, the tile and the notification know about the VPN. */
+object Vpn {
+    enum class State { OFF, CONNECTING, ON }
+
+    @Volatile var state = State.OFF
+        private set
+
+    /** Why the VPN is off although nobody switched it off: `no_hub`, `no_server`, `permission`, `failed`. */
+    @Volatile var error = ""
+        private set
+
+    @Volatile var since = 0L
+        private set
+
+    @Volatile var hubId = ""
+
+    fun set(context: Context, value: State, why: String = "") {
+        if (value == State.ON && state != State.ON) since = System.currentTimeMillis()
+        state = value
+        error = why
+        if (value != State.CONNECTING) remember(context, value == State.ON)
+        TileService.requestListeningState(context, ComponentName(context, HubTile::class.java))
+    }
+
+    /** Whether the VPN was on when the process ended. A reboot forgets it: that is what "Always-on VPN" is for. */
+    fun wasOn(context: Context) = notes(context).getInt("on", 0) == boot(context)
+
+    private fun remember(context: Context, on: Boolean) =
+        notes(context).edit().putInt("on", if (on) boot(context) else 0).apply()
+
+    private fun notes(context: Context) = context.getSharedPreferences("vpn", Context.MODE_PRIVATE)
+
+    private fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+
+    fun start(context: Context) {
+        context.startForegroundService(Intent(context, HubVpnService::class.java))
+    }
+
+    fun stop(context: Context) {
+        if (state != State.OFF) {
+            context.startService(Intent(context, HubVpnService::class.java).setAction(HubVpnService.STOP))
+        }
+    }
+}
+
+class HubVpnService : VpnService(), Host {
+    // everything that touches the core runs here, one after another
+    private val worker = Executors.newSingleThreadScheduledExecutor()
+    private var refreshing = false
+    @Volatile private var command = 0 // the last one received
+    private lateinit var watcher: NetworkWatcher
+
+    override fun onCreate() {
+        super.onCreate()
+        watcher = NetworkWatcher(this) { network, dns ->
+            setUnderlyingNetworks(network?.let { arrayOf(it) })
+            worker.submitSafely { Core.networkChanged(dns) }
+        }
+    }
+
+    // Android itself starts the service without our intent when "Always-on VPN" is on
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        command = startId
+        if (intent?.action == STOP) {
+            worker.submitSafely { shutDown(by = startId) }
+            return START_NOT_STICKY
+        }
+        showNotification(getString(R.string.connecting))
+        if (Vpn.state == Vpn.State.OFF) Vpn.set(this, Vpn.State.CONNECTING)
+        worker.submitSafely {
+            connect(startId)
+            keepFresh()
+        }
+        return START_STICKY
+    }
+
+    private fun connect(by: Int = command) {
+        val plan = Plan.load(this) ?: return shutDown("no_hub", by)
+        val home = filesDir.resolve("core").path
+        try {
+            Core.check(home, plan.profile, plan.settings) // before the working connection is replaced
+        } catch (e: Exception) {
+            Log.w(TAG, "the profile cannot be used: ${e.message}")
+            return shutDown("no_server", by)
+        }
+        watcher.start()
+        val fd = try {
+            open(plan)?.detachFd()
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot create the interface", e)
+            null
+        } ?: return shutDown("permission", by)
+        try {
+            Core.start(home, plan.profile, plan.settings, fd, this)
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot start: ${e.message}")
+            runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
+            return shutDown("failed", by)
+        }
+        Vpn.hubId = plan.hubId
+        Vpn.set(this, Vpn.State.ON)
+        showNotification(plan.title)
+    }
+
+    private fun open(plan: Plan): ParcelFileDescriptor? {
+        // No IPv6 address and no route for it: Android then refuses IPv6 connections instead of letting
+        // them pass by the VPN.
+        val builder = Builder()
+            .setSession(getString(R.string.app_name))
+            .setMtu(Core.TunMTU.toInt())
+            .addAddress(Core.TunAddress, Core.TunAddressPrefix.toInt())
+            .addRoute("0.0.0.0", 0)
+            .addDnsServer(Core.TunDNS)
+            .setConfigureIntent(openApp(this))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+        val apps = plan.apps.filter { it != packageName && installed(it) }
+        if (plan.onlyApps && apps.isNotEmpty()) {
+            apps.forEach(builder::addAllowedApplication)
+        } else {
+            if (!plan.onlyApps) apps.forEach(builder::addDisallowedApplication)
+            // Updating an app that is inside its own running VPN makes Android block its network until the
+            // next reboot. A blocked hub is reached with Core.fetch instead.
+            builder.addDisallowedApplication(packageName)
+        }
+        return builder.establish()
+    }
+
+    private fun installed(app: String) = try {
+        packageManager.getPackageInfo(app, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    private fun keepFresh() {
+        if (refreshing) return
+        refreshing = true
+        worker.scheduleWithFixedDelay({
+            try {
+                refresh()
+            } catch (e: Throwable) {
+                Log.w(TAG, "refresh failed", e) // an exception would cancel all later runs
+            }
+        }, 5, 3600, TimeUnit.SECONDS)
+    }
+
+    private fun refresh() {
+        if (Vpn.state != Vpn.State.ON) return
+        when (HubApi(this).refresh(Vpn.hubId)) {
+            HubApi.Result.UPDATED -> connect()
+            HubApi.Result.REVOKED -> shutDown("no_hub")
+            else -> Unit
+        }
+    }
+
+    /** [by] is the command that led here: if a newer one has arrived, the service goes on with that one. */
+    private fun shutDown(why: String = "", by: Int = command) {
+        watcher.stop()
+        Core.stop()
+        Vpn.set(this, Vpn.State.OFF, why)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(by)
+    }
+
+    override fun onRevoke() { // another VPN was switched on, or the permission was taken away
+        worker.submitSafely { shutDown() }
+    }
+
+    override fun onDestroy() {
+        watcher.stop()
+        if (Vpn.state != Vpn.State.OFF) { // otherwise a new service may already be using the core
+            worker.submitSafely {
+                Core.stop()
+                Vpn.set(this, Vpn.State.OFF)
+            }
+        }
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    private fun java.util.concurrent.ExecutorService.submitSafely(task: () -> Unit) {
+        try {
+            execute {
+                try {
+                    task()
+                } catch (e: Throwable) {
+                    Log.e(TAG, "unexpected", e)
+                    if (Vpn.state != Vpn.State.OFF) shutDown("failed")
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // the service is already being destroyed
+        }
+    }
+
+    private fun showNotification(text: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("vpn", getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
+                .apply { setShowBadge(false) },
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, HubVpnService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = Notification.Builder(this, "vpn")
+            .setSmallIcon(R.drawable.ic_vpn)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(text)
+            .setContentIntent(openApp(this))
+            .setOngoing(true)
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(Notification.Action.Builder(null, getString(R.string.switch_off), stop).build())
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
+        } else {
+            startForeground(1, notification)
+        }
+    }
+
+    companion object {
+        const val STOP = "io.github.alexeyshalaev.vpnhub.STOP"
+        private const val TAG = "VpnHub"
+
+        fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+}
+
+/** Follows the network under the VPN: Wi-Fi, mobile data, and the DNS servers that come with them. */
+private class NetworkWatcher(context: Context, private val changed: (Network?, String) -> Unit) {
+    private val manager = context.getSystemService(ConnectivityManager::class.java)
+    private val ready = CountDownLatch(1)
+    private var callback: ConnectivityManager.NetworkCallback? = null
+    private var thread: HandlerThread? = null
+    private var last: Pair<Network, String>? = null
+
+    /** Returns when the current network is known, or after a second without any network. */
+    @Synchronized
+    fun start() {
+        if (callback != null) return
+        val created = object : ConnectivityManager.NetworkCallback() {
+            override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
+                val dns = link.dnsServers
+                    .filterNot { it is Inet6Address && it.isLinkLocalAddress }
+                    .joinToString(",") { it.hostAddress.orEmpty() }
+                // also called when nothing that matters has changed; reacting would drop all connections
+                if (last != network to dns) {
+                    last = network to dns
+                    changed(network, dns)
+                }
+                ready.countDown()
+            }
+
+            override fun onLost(network: Network) {
+                if (last?.first == network) {
+                    last = null
+                    changed(null, "")
+                }
+            }
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        val handler = HandlerThread("network").also { it.start(); thread = it }.let { Handler(it.looper) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            manager.registerBestMatchingNetworkCallback(request, created, handler)
+        } else {
+            manager.requestNetwork(request, created, handler)
+        }
+        callback = created
+        ready.await(1, TimeUnit.SECONDS)
+    }
+
+    @Synchronized
+    fun stop() {
+        callback?.let { runCatching { manager.unregisterNetworkCallback(it) } }
+        callback = null
+        last = null
+        thread?.quitSafely()
+        thread = null
+    }
+}

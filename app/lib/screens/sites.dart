@@ -1,0 +1,184 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../i18n.dart';
+import '../main.dart';
+import '../model.dart';
+import '../native.dart';
+import '../ui.dart';
+import 'apps.dart';
+
+/// Which sites go past the VPN, or which are the only ones in it. Each way has its own list.
+class SitesScreen extends StatelessWidget {
+  const SitesScreen({super.key});
+
+  Future<void> _add(BuildContext context, AppModel model) async {
+    final text = await askText(
+      context,
+      title: tr('Добавить сайты', 'Add sites'),
+      action: tr('Добавить', 'Add'),
+      hint: 'example.ru',
+      help: tr(
+        'Сайт вместе с поддоменами, адрес или подсеть. Можно вставить ссылку или сразу несколько, по одному в строке',
+        'A site with its subdomains, an address or a network. You can paste a link, or several lines at once',
+      ),
+      lines: 6,
+      check: (text) async {
+        final (good, _) = await _clean(text.split(RegExp(r'[\s,;]+')));
+        return good.isEmpty ? tr('Здесь нет адреса сайта', 'There is no site here') : null;
+      },
+    );
+    if (text != null && context.mounted) await _take(context, model, text.split(RegExp(r'[\s,;]+')));
+  }
+
+  static Future<(List<String>, int)> _clean(Iterable<String> lines) async {
+    final good = <String>[];
+    var bad = 0;
+    for (final line in lines.where((l) => l.trim().isNotEmpty)) {
+      final site = await Native.site(line);
+      site == null ? bad++ : good.add(site);
+    }
+    return (good, bad);
+  }
+
+  static Future<void> _take(BuildContext context, AppModel model, Iterable<String> lines) async {
+    final (good, bad) = await _clean(lines.take(5000));
+    final list = model.onlySites ? model.vpnSites : model.sites;
+    final fresh = good.toSet().difference(list.toSet());
+    if (fresh.isNotEmpty) await model.change(() => list.insertAll(0, fresh));
+    if (!context.mounted || (fresh.length == 1 && bad == 0)) return;
+    final added = tr('Добавлено: ${fresh.length}', 'Added: ${fresh.length}');
+    say(context, bad == 0 ? added : '$added. ${tr('Не похоже на сайт: $bad', 'Not a site: $bad')}');
+  }
+
+  /// One site per line, or the file that Amnezia saves: [{"hostname": "example.ru", "ip": "…"}].
+  static List<String> parseFile(String text) {
+    try {
+      if (jsonDecode(text) case final List<dynamic> items) {
+        return [
+          for (final item in items)
+            if (item is String) item else if (item is Map && item['hostname'] is String) item['hostname'] as String,
+        ];
+      }
+    } on FormatException {
+      // plain text
+    }
+    return [for (final line in const LineSplitter().convert(text)) line.split('#').first.trim()];
+  }
+
+  Future<void> _import(BuildContext context, AppModel model) async {
+    final text = await Native.importFile();
+    if (text != null && context.mounted) await _take(context, model, parseFile(text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    final hub = model.active, hubSites = model.profile(hub)?.sites ?? const [];
+    final own = model.onlySites ? model.vpnSites : model.sites;
+    SwitchTile ready(String id, String title, String about) => SwitchTile(
+      title,
+      subtitle: about,
+      on: model.lists.contains(id),
+      onChanged: (on) => model.change(() => on ? model.lists.add(id) : model.lists.remove(id)),
+    );
+
+    return Page2(
+      title: tr('Мимо VPN', 'Past the VPN'),
+      children: [
+        Rows([
+          RowTile(
+            tr('Приложения', 'Apps'),
+            value: model.onlyApps && model.vpnApps.isNotEmpty
+                ? tr('Только ${model.vpnApps.length}', 'Only ${model.vpnApps.length}')
+                : model.onlyApps || model.apps.isEmpty
+                ? tr('Все через VPN', 'All in the VPN')
+                : '${model.apps.length}',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppsScreen())),
+          ),
+        ]),
+        Rows(title: tr('Сайты', 'Sites'), [
+          ChoiceTile(
+            tr('Всё через VPN, кроме списка', 'Everything in the VPN except the list'),
+            selected: !model.onlySites,
+            onTap: () => model.change(() => model.onlySites = false),
+          ),
+          ChoiceTile(
+            tr('Через VPN только список', 'Only the list in the VPN'),
+            selected: model.onlySites,
+            onTap: () => model.change(() => model.onlySites = true),
+          ),
+        ]),
+        if (!model.onlySites)
+          Rows(title: tr('Готовые списки', 'Ready-made lists'), [
+            ready(
+              'banks',
+              tr('Российские банки', 'Russian banks'),
+              tr('Сбер, Т-Банк, ВТБ и другие', 'Sber, T-Bank, VTB and others'),
+            ),
+            ready('gov', tr('Госуслуги и госсайты', 'Government sites'), 'gosuslugi.ru, nalog.gov.ru, mos.ru'),
+            ready(
+              'ru',
+              tr('Все российские сайты', 'All Russian sites'),
+              tr('Зоны .ru, .рф, .su и сервисы Яндекса, VK', 'Zones .ru, .рф, .su and services of Yandex, VK'),
+            ),
+            if (hub != null && hubSites.isNotEmpty)
+              SwitchTile(
+                tr('Список хаба «${hub.name}»', 'List of ${hub.name}'),
+                subtitle: count(hubSites.length, ('адрес', 'адреса', 'адресов'), ('address', 'addresses')),
+                on: hub.hubSites,
+                onChanged: (on) => model.change(() => hub.hubSites = on),
+              ),
+          ]),
+        Rows(
+          title: tr('Свои сайты', 'Your sites'),
+          note: tr(
+            'Банк или магазин всё равно не открывается? Добавьте его приложение в список приложений мимо VPN.',
+            'A bank or a shop still does not open? Add its app to the apps that go past the VPN.',
+          ),
+          [
+            RowTile(
+              tr('Добавить', 'Add'),
+              leading: const Icon(Icons.add_rounded),
+              onTap: () => _add(context, model),
+              trailing: const SizedBox.shrink(),
+            ),
+            for (final site in own)
+              RowTile(
+                _shown(site),
+                trailing: IconButton(
+                  tooltip: tr('Убрать $site', 'Remove $site'),
+                  onPressed: () => model.change(() => own.remove(site)),
+                  icon: Icon(Icons.close_rounded, color: context.c.text2, size: 22),
+                ),
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: BigButton(tr('Из файла', 'From a file'), quiet: true, onPressed: () => _import(context, model)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: BigButton(
+                tr('В файл', 'To a file'),
+                quiet: true,
+                onPressed: own.isEmpty
+                    ? null
+                    : () async {
+                        if (await Native.exportFile('${own.map(_shown).join('\n')}\n') && context.mounted) {
+                          say(context, tr('Сохранено', 'Saved'));
+                        }
+                      },
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _shown(String site) => site.endsWith('/32') ? site.substring(0, site.length - 3) : site;
+}

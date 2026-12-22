@@ -1,0 +1,125 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../i18n.dart';
+import '../main.dart';
+import '../model.dart';
+import '../native.dart';
+import '../ui.dart';
+import '../words.dart';
+
+/// Tries every connection of the active hub by loading a little data through it.
+class CheckScreen extends StatefulWidget {
+  const CheckScreen({super.key});
+
+  @override
+  State<CheckScreen> createState() => _CheckScreenState();
+}
+
+class _CheckScreenState extends State<CheckScreen> {
+  final _results = <String, Map<String, dynamic>>{};
+  bool? _hub;
+  bool _running = false;
+  int _run = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  Future<void> _check() async {
+    final hub = context.model.active;
+    final servers = context.model.profile(hub)?.servers ?? const <Server>[];
+    if (hub == null) return;
+    final run = ++_run;
+    bool gone() => !mounted || run != _run;
+    setState(() {
+      _running = true;
+      _results.clear();
+      _hub = null;
+    });
+    final answers = Api.answers(hub.url).then((ok) => gone() ? null : setState(() => _hub = ok));
+    // servers side by side, the ways of one server in turn: they compete for the same line
+    await Future.wait([
+      for (final s in servers)
+        () async {
+          for (final c in s.connections.where((c) => c.ready)) {
+            if (gone()) return;
+            final result = await Native.probe(hub.id, '${s.id}/${c.proto}');
+            if (gone()) return;
+            setState(() => _results['${s.id}/${c.proto}'] = result);
+          }
+        }(),
+    ]);
+    await answers;
+    if (!gone()) setState(() => _running = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    final servers = model.profile(model.active)?.servers ?? const <Server>[];
+    final worked = _results.values.where((r) => r['ms'] != null).length;
+    final frozen = _results.values.any((r) => r['error'] == 'frozen');
+    return Page2(
+      title: tr('Проверка связи', 'Connection check'),
+      intro: _running
+          ? tr(
+              'Пробуем каждый способ подключения. Это занимает до минуты.',
+              'Trying every way of connecting. This takes up to a minute.',
+            )
+          : _results.isEmpty
+          ? tr('Готовых серверов пока нет, проверять нечего.', 'No server is ready yet, there is nothing to check.')
+          : worked == _results.length
+          ? tr('Всё работает.', 'Everything works.')
+          : worked > 0
+          ? tr('VPN работает: «Авто» сам выберет рабочий способ.', 'The VPN works: "Automatic" picks a way that works.')
+          : frozen
+          ? tr(
+              'Сеть пропускает подключение, но останавливает данные. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
+              'This network lets connections start but stops the data. Try another one: mobile data instead of Wi-Fi, or the other way round.',
+            )
+          : tr(
+              'Ни один способ не сработал. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
+              'Nothing worked. Try another network: mobile data instead of Wi-Fi, or the other way round.',
+            ),
+      bottom: BigButton(tr('Проверить ещё раз', 'Check again'), onPressed: _check, busy: _running),
+      children: [
+        Rows([
+          RowTile(
+            tr('Хаб', 'Hub'),
+            subtitle: _hub == false
+                ? tr('Не отвечает. VPN работает и без него', 'No answer. The VPN works without it')
+                : null,
+            trailing: _mark(context, _hub),
+          ),
+        ]),
+        for (final s in servers)
+          Rows(title: s.name, [
+            for (final c in s.connections)
+              if (c.ready)
+                RowTile(
+                  protocolName(c.proto),
+                  subtitle: switch (_results['${s.id}/${c.proto}']) {
+                    null => null,
+                    {'ms': final int ms} => tr('Работает, $ms мс', 'Works, $ms ms'),
+                    {'error': 'frozen'} => tr('Подключается, но данные не идут', 'Connects, but no data comes'),
+                    _ => tr('Не отвечает', 'No answer'),
+                  },
+                  trailing: _mark(context, _results['${s.id}/${c.proto}']?.containsKey('ms')),
+                )
+              else
+                RowTile(protocolName(c.proto), subtitle: stateText(c.state, c.reason), color: context.c.text2),
+          ]),
+      ],
+    );
+  }
+
+  Widget _mark(BuildContext context, bool? ok) => switch (ok) {
+    null when _running => const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+    null => const SizedBox.shrink(),
+    true => Icon(Icons.check_circle_rounded, color: context.c.ok),
+    false => Icon(Icons.cancel_rounded, color: context.c.danger),
+  };
+}

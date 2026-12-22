@@ -1,0 +1,37 @@
+package io.github.alexeyshalaev.vpnhub
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Everything needed to switch the VPN on without the interface: after a reboot there is none. */
+class Plan(val hubId: String, val title: String, val profile: String, val settings: String, state: JSONObject) {
+    val onlyApps = state.optBoolean("onlyApps")
+    val apps = state.optJSONArray(if (onlyApps) "vpnApps" else "apps").strings()
+
+    companion object {
+        /** Null when there is no hub or its keys were taken away. */
+        fun load(context: Context): Plan? {
+            val store = Store(context)
+            val state = store.read("state")?.let(::JSONObject) ?: return null
+            val hubs = state.optJSONArray("hubs") ?: return null
+            val hub = (0 until hubs.length()).map(hubs::getJSONObject)
+                .firstOrNull { it.getString("id") == state.optString("active") } ?: return null
+            val id = hub.getString("id")
+            val profile = store.read(HubApi.file(id))?.let(::JSONObject)?.optJSONObject("profile") ?: return null
+            val onlySites = state.optBoolean("onlySites")
+            val settings = JSONObject()
+                .put("server", hub.optString("server"))
+                .put("protocols", hub.optJSONObject("protocols") ?: JSONObject())
+                .put("hubSites", hub.optBoolean("hubSites"))
+                .put("onlySites", onlySites)
+                .put("sites", state.optJSONArray(if (onlySites) "vpnSites" else "sites") ?: JSONArray())
+                .put("lists", state.optJSONArray("lists") ?: JSONArray())
+                .put("lan", state.optBoolean("lan", true))
+                .put("dns", state.optString("dns"))
+            return Plan(id, hub.optString("name"), profile.toString(), settings.toString(), state)
+        }
+
+        private fun JSONArray?.strings() = if (this == null) emptyList() else (0 until length()).map(::getString)
+    }
+}
