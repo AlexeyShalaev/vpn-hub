@@ -796,14 +796,17 @@ class ServerService:
 
         Работает только для kind="auto"-ошибок (см. remediation): подбираем подсказку по
         error_code/error первого сбойного протокола вендора, гоняем идемпотентный фикс-скрипт
-        (если есть), затем запускаем обычную фоновую переустановку вендора.
+        (если есть), затем запускаем обычную фоновую переустановку только сбойных протоколов.
         """
         prov = ProvisioningService(self.uow, self.settings)
         async with self.uow.query() as tx:
             s = await self._owned_live(tx, owner_id, sid)
-            errored = next((p for p in s.protocols if p.vendor == vtype and p.state == "error"), None)
-            if errored is None:
+            broken = [p for p in s.protocols if p.vendor == vtype and p.state == "error"]
+            if not broken:
                 raise BadRequest(key="server.no_error_to_fix")
+            errored = broken[0]
+            # a reinstall creates new server keys, so the vendor's working protocols must stay untouched
+            proto_ids = [p.proto for p in broken]
             rem = remediation.resolve(errored.error_code, errored.error)
             if rem is None or rem.kind != "auto" or rem.fix_id is None:
                 raise BadRequest(key="server.fix_not_automatic")
@@ -813,14 +816,14 @@ class ServerService:
             await prov.run_fix(s, fix_id)
         except (SshError, ProvisioningError) as e:
             raise BadRequest(key="server.fix_failed", params={"error": str(e)}) from e
-        # авто-переустановка вендора (как install): помечаем installing и уходим в фон
+        # авто-переустановка сбойных протоколов (как install): помечаем installing и уходим в фон
         async with self.uow.transaction() as tx:
             s = await self._mutable(tx, owner_id, sid)
-            await prov.mark_installing(tx, sid, vtype)
+            await prov.mark_installing(tx, sid, vtype, proto_ids)
             await tx.session.flush()
             await tx.session.refresh(s)
             result = server_to_dict(s, self._secret(s))
-        prov.schedule_install(sid, vtype, revision=s.protection_revision)
+        prov.schedule_install(sid, vtype, proto_ids, revision=s.protection_revision)
         return result
 
     async def _provisioned_op(
