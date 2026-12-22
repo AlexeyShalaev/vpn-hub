@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import re
 import secrets
+from typing import Any
 
 from vpnhub.infra.onlinestats import parse_hysteria_online
 from vpnhub.infra.provisioning import constants as c
-from vpnhub.infra.provisioning import errors, keys, script_runner, vpn_uri
+from vpnhub.infra.provisioning import core_config, errors, keys, script_runner, vpn_uri
 from vpnhub.infra.provisioning.provisioners import base
 from vpnhub.infra.provisioning.provisioners.base import ClientMaterial, ConfigArtifact, ServerMaterial
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
@@ -202,6 +203,16 @@ class HysteriaProvisioner:
         return "true" in res.stdout.lower()
 
     # ---- сборка артефакта (чистая, без SSH) ----
+
+    def build_core(self, *, server_ip: str, port: str, client: ClientMaterial) -> dict[str, Any]:
+        return core_config.hysteria2(
+            server=server_ip,
+            port=port or self.spec.default_port,
+            password=client.client_private_key,
+            sni=self.material.site or self.spec.hysteria_sni,
+            obfs_password=self.material.hysteria_obfs_password,
+            cert_sha256=self.material.hysteria_cert_sha256,
+        )
 
     def build_artifact(self, *, server_ip: str, port: str, server_name: str, client: ClientMaterial) -> ConfigArtifact:
         url = vpn_uri.build_hysteria2_url(

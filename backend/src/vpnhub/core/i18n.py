@@ -198,6 +198,35 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     },
     "config.unknown_vpn_type": {"ru": "Неизвестный тип VPN", "en": "Unknown VPN type"},
     "deps.admin_required": {"ru": "Требуются права администратора", "en": "Administrator privileges required"},
+    "client.code_invalid": {
+        "ru": "Код не подошёл: он уже использован или истёк. Создайте новый в панели.",
+        "en": "This code does not work: it was already used or has expired. Create a new one in the panel.",
+    },
+    "client.device_disconnected": {
+        "ru": "Устройство отключено от хаба. Подключите его заново.",
+        "en": "This device is disconnected from the hub. Connect it again.",
+    },
+    "client.for_others_admin_only": {
+        "ru": "Подключить устройство другому человеку может только администратор",
+        "en": "Only an administrator can connect a device for another person",
+    },
+    "client.platform_unknown": {"ru": "Неизвестная платформа", "en": "Unknown platform"},
+    "client.user_unavailable": {
+        "ru": "Этот пользователь не найден или ещё не активен",
+        "en": "This user was not found or is not active yet",
+    },
+    "device.app_managed": {
+        "ru": "Ключами этого устройства управляет приложение: удалённый ключ появится снова. Поставьте ключ на паузу или удалите устройство целиком.",  # noqa: E501
+        "en": "The app manages the keys on this device, so a deleted key would come back. Pause the key or delete the whole device.",  # noqa: E501
+    },
+    "directSites.invalid": {
+        "ru": "Не похоже на сайт, адрес или подсеть: {value}",
+        "en": "Not a site, an address or a subnet: {value}",
+    },
+    "directSites.too_many": {
+        "ru": "В списке может быть не больше {max} строк",
+        "en": "The list can hold at most {max} entries",
+    },
     "device.limit_reached": {
         "ru": "Достигнут лимит устройств ({used}/{limit}). Обратитесь к владельцу, чтобы увеличить лимит.",
         "en": "Device limit reached ({used}/{limit}). Contact the owner to increase the limit.",

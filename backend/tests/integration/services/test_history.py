@@ -363,7 +363,7 @@ async def test_timeline_records_operations_and_access(uow, settings, session_mak
         server.id, set(), observed, {}, {}, {"xray": "1.1"}, observed_at=time.time()
     )
     await GroupService(uow, settings).toggle_server(owner.id, group.id, server.id)
-    await ConfigService(uow, settings)._persist_client(
+    await ConfigService(uow, settings).persist_client(
         device.id, server.id, pc.spec_by_id("awg"), ClientMaterial(client_id="client-1"), "Member iPhone"
     )
 

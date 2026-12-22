@@ -13,7 +13,7 @@ from typing import Any, cast
 
 from vpnhub.infra.onlinestats import parse_xray_online
 from vpnhub.infra.provisioning import constants as c
-from vpnhub.infra.provisioning import keys, reality, script_runner, vpn_uri, xray_edit
+from vpnhub.infra.provisioning import core_config, keys, reality, script_runner, vpn_uri, xray_edit
 from vpnhub.infra.provisioning.errors import ProvisioningError
 from vpnhub.infra.provisioning.provisioners.base import (
     ClientMaterial,
@@ -320,6 +320,21 @@ class XrayProvisioner:
             public_key=self.material.xray_public_key,
             short_id=self.material.short_id,
             sni=self.material.site or c.XRAY_DEFAULT_SITE,
+        )
+
+    def build_core(self, *, server_ip: str, port: str, client: ClientMaterial) -> dict[str, Any]:
+        is_xhttp = self.spec.xray_network == "xhttp"
+        return core_config.vless(
+            server=server_ip,
+            port=port or self.spec.default_port,
+            uuid=client.client_id,
+            public_key=self.material.xray_public_key,
+            short_id=self.material.short_id,
+            sni=self.material.site or c.XRAY_DEFAULT_SITE,
+            flow="" if is_xhttp else c.XRAY_DEFAULT_FLOW,
+            network=self.spec.xray_network,
+            path=self.material.xhttp_path if is_xhttp else "",
+            mode=self.spec.xray_xhttp_mode if is_xhttp else "",
         )
 
     def build_artifact(self, *, server_ip: str, port: str, server_name: str, client: ClientMaterial) -> ConfigArtifact:

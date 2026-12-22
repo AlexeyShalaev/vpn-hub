@@ -13,6 +13,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
+from vpnhub.api.access_log import hide_tokens
 from vpnhub.api.compression import CatalogGZipMiddleware
 from vpnhub.api.config import get_settings
 from vpnhub.api.routers import api_router
@@ -27,6 +28,7 @@ from vpnhub.infra.keyring import resolve_keys
 from vpnhub.infra.providers_store import ProviderStore
 from vpnhub.infra.security import gen_master_key
 from vpnhub.infra.uow import Uow
+from vpnhub.services.app_provisioning import AppProvisioner
 from vpnhub.services.audit import AuditService
 from vpnhub.services.backups import BackupService
 from vpnhub.services.bootstrap import ensure_bootstrap_admin, normalize_user_phones
@@ -167,6 +169,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             max_instances=1,
             coalesce=True,
         )
+        app_keys = await container.get(AppProvisioner)
+        scheduler.add_job(
+            mx.instrument_job("app-keys", app_keys.run_tick),
+            "interval",
+            seconds=settings.sync_interval,
+            id="app-keys",
+            max_instances=1,
+            coalesce=True,
+        )
 
     scheduler.start()
     app.state.scheduler = scheduler
@@ -205,6 +216,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    hide_tokens()
     # Swagger/ReDoc/OpenAPI выключены по умолчанию (см. Settings.docs_enabled) — в проде не нужны.
     on = settings.docs_enabled
     app = FastAPI(

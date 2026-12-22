@@ -394,6 +394,47 @@ class Device(BaseTable, DatetimeColumnsMixin):
     configs: Mapped[list[DeviceConfig]] = relationship(
         back_populates="device", cascade="all, delete-orphan", lazy="selectin"
     )
+    app: Mapped[DeviceApp | None] = relationship(
+        back_populates="device", cascade="all, delete-orphan", lazy="selectin", uselist=False
+    )
+
+
+class DeviceApp(BaseTable):
+    """Client that takes its settings from the Hub by itself. Such a device gets keys in the background.
+
+    kind="app": VPN Hub app, the token works only in /api/v1/client/*.
+    kind="link": subscription link for a third-party client, the token works only in /sub/<token>.
+    """
+
+    __tablename__ = "device_apps"
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    app_version: Mapped[str] = mapped_column(String(32), default="")
+    os_version: Mapped[str] = mapped_column(String(64), default="")
+    connected_at: Mapped[float] = mapped_column()  # epoch seconds
+    last_seen_at: Mapped[float | None] = mapped_column(nullable=True)
+
+    device: Mapped[Device] = relationship(back_populates="app")
+
+
+class DevicePairing(BaseTable):
+    """One-time code that connects the app to the Hub. Spent by DELETE ... RETURNING."""
+
+    __tablename__ = "device_pairings"
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    device_name: Mapped[str] = mapped_column(String(120), default="")
+    created_by: Mapped[str] = mapped_column(String(32))
+    expires_at: Mapped[float] = mapped_column(index=True)
+
+
+class DirectSite(BaseTable):
+    """Site the Hub administrator suggests opening without the VPN: a domain, an address or a subnet."""
+
+    __tablename__ = "direct_sites"
+    value: Mapped[str] = mapped_column(String(253), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
 
 
 class DeviceConfig(BaseTable):

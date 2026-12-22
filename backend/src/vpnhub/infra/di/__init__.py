@@ -15,12 +15,15 @@ from vpnhub.infra.events import EventBus, get_event_bus
 from vpnhub.infra.providers_store import ProviderStore
 from vpnhub.infra.uow import Uow, build_uow
 from vpnhub.services.admin import AdminService
+from vpnhub.services.app_provisioning import AppProvisioner
 from vpnhub.services.audit import AuditService
 from vpnhub.services.auth import AuthService
 from vpnhub.services.backups import BackupService
+from vpnhub.services.client_apps import ClientAppService
 from vpnhub.services.configs import ConfigService
 from vpnhub.services.devices import DeviceService
 from vpnhub.services.diagnostics import DiagnosticService
+from vpnhub.services.direct_sites import DirectSiteService
 from vpnhub.services.finance import FinanceService
 from vpnhub.services.groups import GroupService
 from vpnhub.services.hostmetrics import HostMetricsService
@@ -81,6 +84,9 @@ class AppProvider(Provider):
     devices = provide(DeviceService)
     diagnostics = provide(DiagnosticService)
     configs = provide(ConfigService)
+    client_apps = provide(ClientAppService)
+    app_provisioner = provide(AppProvisioner)
+    direct_sites = provide(DirectSiteService)
     me = provide(MeService)
     admin = provide(AdminService)
     backups = provide(BackupService)

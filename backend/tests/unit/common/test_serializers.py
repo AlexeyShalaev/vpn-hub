@@ -535,6 +535,7 @@ def test__device_to_dict__maps_configs_to_camelcase() -> None:
         "id": "d1",
         "name": "iPhone 15",
         "platform": "ios",
+        "app": None,
         "configs": [{"serverId": "s1", "type": "amnezia", "proto": "awg", "status": "active", "serverArchived": False}],
     }
 
@@ -547,6 +548,14 @@ def test__device_to_dict__no_configs__empty_configs_list() -> None:
     result = s.device_to_dict(dev)
     # Assert
     assert result["configs"] == []
+
+
+def test__device_to_dict__self_configuring_device__shows_app() -> None:
+    dev = m.Device(id="d3", user_id="u1", name="iPhone", platform="ios")
+    dev.app = m.DeviceApp(kind="link", token_hash="secret", app_version="", os_version="", connected_at=1.0)
+    result = s.device_to_dict(dev)
+    assert result["app"] == {"kind": "link", "version": "", "os": "", "seen": None}
+    assert "secret" not in str(result)
 
 
 # --------------------------------------------------------------------------- #

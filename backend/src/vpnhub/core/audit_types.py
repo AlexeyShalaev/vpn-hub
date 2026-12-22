@@ -18,6 +18,9 @@ PASSKEY_REMOVE = "passkey.remove"
 SERVER_PROTECTION = "server.protection"
 SERVER_ARCHIVE = "server.archive"
 SERVER_UNARCHIVE = "server.unarchive"
+DEVICE_CONNECT = "device.connect"
+DEVICE_DISCONNECT = "device.disconnect"
+DIRECT_SITES = "hub.direct_sites"
 
 # code -> человекочитаемая русская подпись
 LABELS: dict[str, str] = {
@@ -32,6 +35,9 @@ LABELS: dict[str, str] = {
     SERVER_PROTECTION: "Изменение защиты сервера",
     SERVER_ARCHIVE: "Сервер в архиве",
     SERVER_UNARCHIVE: "Сервер возвращён из архива",
+    DEVICE_CONNECT: "Подключено приложение",
+    DEVICE_DISCONNECT: "Отключено приложение",
+    DIRECT_SITES: "Изменён список сайтов мимо VPN",
 }
 
 

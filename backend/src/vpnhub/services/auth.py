@@ -95,25 +95,26 @@ class AuthService:
                 user.status = "active"
 
     async def login(self, phone: str, password: str, *, ip: str | None = None, ua: str | None = None) -> str:
+        async with self.uow.transaction() as tx:
+            return await self._finish_login(tx, await self.user_by_password(tx, phone, password), ip, ua)
+
+    @staticmethod
+    async def user_by_password(tx: UowTransaction, phone: str, password: str) -> m.User:
         np = normalize_phone(phone)
         if not np or not password:
             raise BadRequest(key="auth.enter_phone_password")
-        async with self.uow.transaction() as tx:
-            user = await tx.users.by_phone(np)
-            # verify() всегда, даже без пользователя (заглушка-хеш) → постоянное время ответа.
-            password_ok = verify_password(user.password_hash if user else _DUMMY_PASSWORD_HASH, password)
-            if not user or not password_ok:
-                raise Unauthorized(key="auth.invalid_credentials")
-            return await self._finish_login(tx, user, ip, ua)
+        user = await tx.users.by_phone(np)
+        # verify() всегда, даже без пользователя (заглушка-хеш) → постоянное время ответа.
+        password_ok = verify_password(user.password_hash if user else _DUMMY_PASSWORD_HASH, password)
+        if not user or not password_ok:
+            raise Unauthorized(key="auth.invalid_credentials")
+        return user
 
-    async def _finish_login(
-        self, tx: UowTransaction, user: m.User, ip: str | None, ua: str | None, method: str | None = None
-    ) -> str:
-        """Общие правила входа после проверки учётных данных (пароль или ключ доступа)."""
+    @staticmethod
+    async def admit(tx: UowTransaction, user: m.User) -> str:
+        """Можно ли этому пользователю войти → admin|user. Общее для панели и приложения."""
         if await tx.admins.is_admin(user.id):
-            token = await self._make_session(tx, "admin", user.id, ip, ua)
-            self._audit_login(tx, "admin", user, ip, method)
-            return token
+            return "admin"
         if user.status == "blocked":
             raise Unauthorized(key="auth.account_blocked")
         # подхватить приглашения, появившиеся после регистрации или отложенные защитой сервера
@@ -121,8 +122,15 @@ class AuthService:
             user.status = "active"
         if user.status == "pending":
             raise Unauthorized(key="auth.account_pending")
-        token = await self._make_session(tx, "user", user.id, ip, ua)
-        self._audit_login(tx, "user", user, ip, method)
+        return "user"
+
+    async def _finish_login(
+        self, tx: UowTransaction, user: m.User, ip: str | None, ua: str | None, method: str | None = None
+    ) -> str:
+        """Общие правила входа после проверки учётных данных (пароль или ключ доступа)."""
+        kind = await self.admit(tx, user)
+        token = await self._make_session(tx, kind, user.id, ip, ua)
+        self._audit_login(tx, kind, user, ip, method)
         return token
 
     # ---- вход по ключу доступа (passkey, WebAuthn) ----

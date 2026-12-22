@@ -17,9 +17,10 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+from typing import Any
 
 from vpnhub.infra.provisioning import constants as c
-from vpnhub.infra.provisioning import errors, keys, script_runner, templates
+from vpnhub.infra.provisioning import core_config, errors, keys, script_runner, templates
 from vpnhub.infra.provisioning.provisioners import base
 from vpnhub.infra.provisioning.provisioners.base import ClientMaterial, ConfigArtifact, ServerMaterial
 from vpnhub.infra.provisioning.ssh import SshClient
@@ -204,6 +205,18 @@ class OpenVpnProvisioner:
         return "true" in res.stdout.lower()
 
     # ---- сборка артефактов (чистая, без SSH) ----
+
+    def build_core(self, *, server_ip: str, port: str, client: ClientMaterial) -> dict[str, Any]:
+        blob = json.loads(client.client_private_key) if client.client_private_key else {}
+        return core_config.openvpn(
+            server=server_ip,
+            port=port or self.spec.default_port,
+            transport=self.material.transport or self.spec.transport,
+            ca=self.material.ca_cert,
+            cert=blob.get("cert", ""),
+            key=blob.get("priv", ""),
+            tls_auth=_sanitize_static_key(self.material.ta_key) if self.material.ta_key else "",
+        )
 
     def build_artifact(self, *, server_ip: str, port: str, server_name: str, client: ClientMaterial) -> ConfigArtifact:
         blob = json.loads(client.client_private_key) if client.client_private_key else {}
