@@ -65,7 +65,7 @@ function MethodCard({
   );
 }
 
-/** Одноразовый код для нашего приложения: QR для другого телефона, кнопка для этого. */
+/** Одноразовый код для нашего приложения: QR для другого телефона, кнопка для этого. Компьютеру QR не показать. */
 export function CodeReady({ code, platform, owner }: { code: string; platform: Platform; owner?: string }) {
   const t = useT();
   const toast = useStore((s) => s.toast);
@@ -75,19 +75,20 @@ export function CodeReady({ code, platform, owner }: { code: string; platform: P
   useEffect(() => {
     toDataUrl(page, 420).then(setQr, () => setQr(""));
   }, [page]);
+  const phone = platform === "android";
   if (protocol !== "https:") return <p style={{ margin: 0, lineHeight: 1.5 }}>{t("newDevice.codeNeedsHttps")}</p>;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
         <li>
-          {t("newDevice.codeStepInstall")}{" "}
+          {t(phone ? "newDevice.codeStepInstall" : "newDevice.codeStepInstallPc")}{" "}
           <a href={APP_DOWNLOAD[platform]} style={{ fontWeight: 600 }}>
-            {t("newDevice.codeDownload")}
+            {t(phone ? "newDevice.codeDownload" : "newDevice.codeDownloadPc")}
           </a>
         </li>
-        <li>{t("newDevice.codeStepScan")}</li>
+        <li>{phone ? t("newDevice.codeStepScan") : t("newDevice.codeStepEnter", { host })}</li>
       </ol>
-      {qr && (
+      {phone && qr && (
         <img
           src={qr}
           alt={t("newDevice.codeQrAlt")}
@@ -98,16 +99,18 @@ export function CodeReady({ code, platform, owner }: { code: string; platform: P
         <div className="mono" style={{ fontSize: 24, fontWeight: 600, letterSpacing: "0.06em" }}>
           {spaced(code)}
         </div>
-        <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
-          {t("newDevice.codeManual", { host })}
-        </div>
+        {phone && (
+          <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
+            {t("newDevice.codeManual", { host })}
+          </div>
+        )}
       </div>
       <Btn onClick={() => copyText(page, toast, t("newDevice.copied"))}>
         <Icon name="copy" size={16} />
-        {t("newDevice.codeCopy")}
+        {t(phone ? "newDevice.codeCopy" : "newDevice.codeCopyPc")}
       </Btn>
       <p style={{ fontSize: 14, margin: 0, textAlign: "center" }}>
-        {t("newDevice.codeOnThis")}{" "}
+        {t(phone ? "newDevice.codeOnThis" : "newDevice.codeOnThisPc")}{" "}
         <a href={pairAppUrl(origin, code)} style={{ fontWeight: 600 }}>
           {t("newDevice.open")}
         </a>

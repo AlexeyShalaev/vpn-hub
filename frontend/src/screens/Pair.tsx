@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Icon } from "../components/ui";
 import { useT } from "../lib/i18n";
-import { APP_DOWNLOAD, codeFromHash, pairAppUrl, spaced } from "../lib/pairing";
+import { APP_DOWNLOAD, codeFromHash, pairAppUrl, spaced, visitorPlatform } from "../lib/pairing";
 import * as q from "../lib/queries";
 
 /** Страница из QR-кода, `/pair#КОД`. Открывается обычной камерой телефона, вход в панель не нужен. */
@@ -15,7 +15,7 @@ export function PairScreen() {
     return () => window.removeEventListener("hashchange", read);
   }, []);
   const peek = useQuery({ queryKey: ["pairing", code], queryFn: () => q.peekPairing(code), enabled: !!code });
-  const ios = /iPhone|iPad/.test(navigator.userAgent);
+  const platform = visitorPlatform(navigator.userAgent);
 
   return (
     <div className="auth-wrap">
@@ -50,14 +50,25 @@ export function PairScreen() {
                 </>
               )}
             </dl>
-            {ios ? (
+            {platform === "ios" ? (
               <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{t("pair.ios")}</p>
             ) : (
               <>
-                <Step n={1} title={t("pair.stepInstall")} sub={t("pair.stepInstallSub")}>
-                  <a className="btn" href={APP_DOWNLOAD.android} style={{ justifyContent: "center" }}>
-                    {t("pair.download")}
-                  </a>
+                <Step
+                  n={1}
+                  title={t("pair.stepInstall")}
+                  sub={platform && t(platform === "windows" ? "pair.windowsSub" : "pair.androidSub")}
+                >
+                  {platform !== "windows" && (
+                    <a className="btn" href={APP_DOWNLOAD.android} style={{ justifyContent: "center" }}>
+                      {t("pair.download", { system: "Android" })}
+                    </a>
+                  )}
+                  {platform !== "android" && (
+                    <a className="btn" href={APP_DOWNLOAD.windows} style={{ justifyContent: "center" }}>
+                      {t("pair.download", { system: "Windows" })}
+                    </a>
+                  )}
                 </Step>
                 <Step n={2} title={t("pair.stepOpen")}>
                   <a
@@ -83,7 +94,17 @@ export function PairScreen() {
   );
 }
 
-function Step({ n, title, sub, children }: { n: number; title: string; sub?: string; children: React.ReactNode }) {
+function Step({
+  n,
+  title,
+  sub,
+  children,
+}: {
+  n: number;
+  title: string;
+  sub?: string | null;
+  children: React.ReactNode;
+}) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ fontWeight: 600, fontSize: 15 }}>

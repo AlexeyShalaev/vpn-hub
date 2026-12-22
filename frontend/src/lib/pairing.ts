@@ -1,9 +1,18 @@
 import type { Device } from "./types";
 
 /** Последняя сборка нашего приложения. Тег не меняется, меняется файл в нём. */
+const FILES = "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest";
 export const APP_DOWNLOAD: Partial<Record<Device["platform"], string>> = {
-  android: "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk",
+  android: `${FILES}/vpn-hub.apk`,
+  windows: `${FILES}/vpn-hub-setup.exe`,
 };
+
+/** На чём открыта страница: `null` — для этой системы приложения ещё нет или её не узнать. */
+export function visitorPlatform(userAgent: string): "ios" | "android" | "windows" | null {
+  if (/iPhone|iPad/.test(userAgent)) return "ios";
+  if (/Android/.test(userAgent)) return "android";
+  return /Windows NT/.test(userAgent) ? "windows" : null;
+}
 
 /** Содержимое QR. Код стоит после `#`, поэтому не попадает в журналы сервера и прокси. */
 export function pairPageUrl(origin: string, code: string): string {

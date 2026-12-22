@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeFromHash, pairAppUrl, pairPageUrl, spaced } from "./pairing";
+import { codeFromHash, pairAppUrl, pairPageUrl, spaced, visitorPlatform } from "./pairing";
 
 describe("pairing", () => {
   it("keeps the code after # so servers never see it", () => {
@@ -21,5 +21,13 @@ describe("pairing", () => {
 
   it("splits the code for reading aloud", () => {
     expect(spaced("ABCD2345")).toBe("ABCD 2345");
+  });
+
+  it("knows which app the visitor needs", () => {
+    const ua = (system: string) => visitorPlatform(`Mozilla/5.0 (${system}) AppleWebKit/537.36`);
+    expect(ua("Linux; Android 16; Pixel 9")).toBe("android");
+    expect(ua("Windows NT 10.0; Win64; x64")).toBe("windows");
+    expect(ua("iPhone; CPU iPhone OS 26_0 like Mac OS X")).toBe("ios");
+    expect(ua("Macintosh; Intel Mac OS X 10_15_7")).toBeNull();
   });
 });
