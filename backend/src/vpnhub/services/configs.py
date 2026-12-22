@@ -24,6 +24,7 @@ from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services.access import effective_access
+from vpnhub.services.client_gate import client_operation
 from vpnhub.services.limits import (
     effective_byte_limit,
     fmt_bytes,
@@ -311,12 +312,13 @@ class ConfigService:
 
         # фаза 2: если материала нет — добавляем клиента на сервере и сохраняем
         if client is None:
-            try:
-                async with SshClient(creds) as ssh:
-                    client = await prov_obj.add_client(ssh, server_ip, port, client_name)
-            except (SshError, ProvisioningError) as e:
-                raise BadRequest(key="config.create_failed", params={"error": str(e)}) from e
-            await self._persist_client(device_id, server_id, spec, client, client_name)
+            with client_operation(server_id, [spec.id]):
+                try:
+                    async with SshClient(creds) as ssh:
+                        client = await prov_obj.add_client(ssh, server_ip, port, client_name)
+                except (SshError, ProvisioningError) as e:
+                    raise BadRequest(key="config.create_failed", params={"error": str(e)}) from e
+                await self._persist_client(device_id, server_id, spec, client, client_name)
 
         # Имя, которое увидит клиент (description в vpn://). Для amnezia, когда выдаётся ОДИН протокол
         # (не объединённый бандл awg/awg_legacy/xray), добавляем метку протокола — иначе конфиги разных
@@ -412,17 +414,18 @@ class ConfigService:
         created: dict[str, ClientMaterial] = {}
         if missing:
             error: SshError | ProvisioningError | None = None
-            try:
-                async with SshClient(creds) as ssh:
-                    for spec, port, provisioner in missing:
-                        created[spec.id] = await provisioner.add_client(ssh, server_ip, port, client_name)
-            except (SshError, ProvisioningError) as e:
-                error = e
-            # clients already added on the server are saved even when a later one failed: otherwise
-            # their keys stay on the server with nobody in the Hub owning them
-            for spec, _port, _prov in missing:
-                if spec.id in created:
-                    await self._persist_client(device_id, server_id, spec, created[spec.id], client_name)
+            with client_operation(server_id, [spec.id for spec, _port, _prov in missing]):
+                try:
+                    async with SshClient(creds) as ssh:
+                        for spec, port, provisioner in missing:
+                            created[spec.id] = await provisioner.add_client(ssh, server_ip, port, client_name)
+                except (SshError, ProvisioningError) as e:
+                    error = e
+                # clients already added on the server are saved even when a later one failed: otherwise
+                # their keys stay on the server with nobody in the Hub owning them
+                for spec, _port, _prov in missing:
+                    if spec.id in created:
+                        await self._persist_client(device_id, server_id, spec, created[spec.id], client_name)
             if error is not None:
                 raise BadRequest(key="config.create_failed", params={"error": str(error)}) from error
 

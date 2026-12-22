@@ -5,28 +5,33 @@ SSH is always a fake; nothing leaves the process.
 
 from __future__ import annotations
 
+import asyncio
 import json
+from functools import partial
 
 import pytest
 from sqlalchemy import select
 
+import vpnhub.services.configs as configs_mod
 import vpnhub.services.provisioning as prov_mod
 import vpnhub.services.sync as sync_mod
-from tests.factories.orm import make_device, make_server, make_user, seed
+from tests.factories.orm import make_device, make_device_config, make_server, make_user, seed
 from vpnhub.core.errors import BadRequest, DomainError
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import awg_builds, script_runner
 from vpnhub.infra.provisioning.errors import make as make_error
 from vpnhub.infra.provisioning.provisioners.awg import AwgProvisioner
-from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
+from vpnhub.infra.provisioning.provisioners.base import ClientMaterial, ServerMaterial
 from vpnhub.infra.provisioning.ssh import SshError, SshResult
 from vpnhub.infra.security import encrypt_secret
+from vpnhub.services import client_gate
 from vpnhub.services.configs import ConfigService
 from vpnhub.services.devices import DeviceService
 from vpnhub.services.provisioning import ProvisioningService
 from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.sync import SyncService
+from vpnhub.services.sync_logic import ProtocolObservation
 
 pytestmark = pytest.mark.integration
 
@@ -424,3 +429,160 @@ async def test_sync_keeps_3_1_mark_when_config_is_unreadable(uow, settings, sess
     await SyncService(uow, settings).sync_server(sid)  # _FakeSsh.files is empty: every read fails
     sp = await _sp(uow, sid)
     assert (sp.state, sp.error_code) == ("error", "awg_unsupported")
+
+
+# --- a rebuild that starts while a client operation is already running (see services/client_gate.py) ---
+
+
+class _Race:
+    """A fake node: the rebuild copies the peers that exist when it starts, the last writer wins."""
+
+    def __init__(self, monkeypatch, settings) -> None:
+        self.peers: set[str] = set()
+        self.log: list[str] = []
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+        race = self
+
+        async def rebuild(self, ssh, ip, port):
+            race.log.append("rebuild")
+            copied = set(race.peers)
+            await asyncio.sleep(0)
+            race.peers = copied
+
+        async def observe(self, ssh):
+            return NEWER.image, False
+
+        async def add(self, ssh, ip, port, name):
+            await race.hold()
+            race.peers.add("NEWPUB")
+            race.log.append("added")
+            return ClientMaterial(
+                client_id="NEWPUB", client_private_key="priv", client_public_key="NEWPUB", client_ip="10.8.1.7"
+            )
+
+        async def revoke(self, ssh, client_id):
+            await race.hold()
+            race.peers.discard(client_id)
+            race.log.append("revoked")
+
+        async def suspend(self, ssh, material):
+            if not race.release.is_set():
+                await race.hold()
+            race.log.append(f"held {material.client_id}")
+
+        for module in (prov_mod, configs_mod):
+            monkeypatch.setattr(module, "SshClient", _FakeSsh)
+        for name, fake in (
+            ("rebuild", rebuild),
+            ("observe", observe),
+            ("add_client", add),
+            ("revoke_client", revoke),
+            ("suspend_client", suspend),
+        ):
+            monkeypatch.setattr(AwgProvisioner, name, fake)
+
+    async def hold(self) -> None:
+        self.entered.set()
+        await self.release.wait()
+
+    async def overlap(self, operation, rebuild) -> object:
+        """Start the operation, start the rebuild while it is on the server, then let it finish."""
+        running = asyncio.create_task(operation)
+        await asyncio.wait_for(self.entered.wait(), 5)
+        rebuilding = asyncio.create_task(rebuild)
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert "rebuild" not in self.log
+        self.release.set()
+        result, _ = await asyncio.wait_for(asyncio.gather(running, rebuilding), 10)
+        return result
+
+
+async def _config(session_maker, owner, sid, *, client_id: str = "pk") -> tuple[str, str]:
+    async with seed(session_maker) as s:
+        device = await make_device(s, user_id=owner)
+        cfg = await make_device_config(
+            s, device_id=device.id, server_id=sid, vpn_type="amnezia", proto="AmneziaWG", client_id=client_id
+        )
+        return device.id, cfg.id
+
+
+async def test_rebuild_waits_for_a_config_being_issued(uow, settings, session_maker, monkeypatch) -> None:
+    owner, sid = await _server(session_maker, settings)
+    async with seed(session_maker) as s:
+        device = await make_device(s, user_id=owner)
+    race = _Race(monkeypatch, settings)
+    await race.overlap(
+        ConfigService(uow, settings)._generate_provisioned("amnezia", owner, sid, device.id, "AmneziaWG", "ios"),
+        ProvisioningService(uow, settings)._rebuild_one(sid, "awg", NEWER.id, revision=0),
+    )
+    assert race.log == ["added", "rebuild"]
+    assert race.peers == {"NEWPUB"}
+    async with uow.query() as tx:
+        saved = (await tx.session.scalars(select(m.DeviceConfig.client_id))).all()
+    assert saved == ["NEWPUB"]
+
+
+async def test_rebuild_waits_for_a_revoke_and_a_pause(uow, settings, session_maker, monkeypatch) -> None:
+    owner, sid = await _server(session_maker, settings)
+    _, cfg_id = await _config(session_maker, owner, sid)
+    prov = ProvisioningService(uow, settings)
+    race = _Race(monkeypatch, settings)
+    race.peers = {"pk"}
+    # the pause is saved before the swap, so the rebuild re-applies it in the new container
+    result = await race.overlap(
+        ServerAccessService(uow, settings).set_paused_many(owner, sid, [cfg_id], pause=True),
+        prov._rebuild_one(sid, "awg", NEWER.id, revision=0),
+    )
+    assert result["applied"] == [cfg_id]
+    assert race.log == ["held pk", "rebuild", "held pk"]
+
+    race.log.clear()
+    race.entered.clear()
+    race.release.clear()
+    failed = await race.overlap(
+        prov.revoke_on_servers([(sid, "AmneziaWG", "pk")]), prov._rebuild_one(sid, "awg", NEWER.id, revision=0)
+    )
+    assert failed == set()
+    assert race.log[:2] == ["revoked", "rebuild"]
+    assert race.peers == set()
+
+
+async def test_rebuild_gives_up_when_operations_do_not_finish(uow, settings, session_maker, monkeypatch) -> None:
+    _, sid = await _server(session_maker, settings)
+    monkeypatch.setattr(prov_mod, "SshClient", _NoSsh)
+    monkeypatch.setattr(prov_mod, "container_swap", partial(client_gate.container_swap, timeout=0.01))
+    with client_gate.client_operation(sid, ["awg"]):
+        await ProvisioningService(uow, settings)._rebuild_one(sid, "awg", NEWER.id, revision=0)
+    sp = await _sp(uow, sid)
+    assert (sp.state, sp.error_code, sp.installed, sp.running) == ("error", "awg_clients_busy", True, True)
+    assert sp.build_id == DEFAULT.id
+
+
+async def test_sync_that_overlapped_a_rebuild_does_not_store_what_it_saw(uow, settings, session_maker) -> None:
+    """Sync read the node while the old container was gone: live configs must survive that."""
+    owner, sid = await _server(session_maker, settings)
+    _, cfg_id = await _config(session_maker, owner, sid)
+    marks = {"awg": client_gate.swap_mark(sid, "awg")}
+    gone = {"awg": ProtocolObservation("awg", present=False, running=False, readable_clients=False)}
+    sync = SyncService(uow, settings)
+
+    async with client_gate.container_swap(sid, "awg"):
+        await sync._apply(sid, set(), gone, {}, {}, {}, swap_marks=marks)
+    await sync._apply(sid, set(), gone, {}, {}, {}, swap_marks=marks)  # finished before sync saved
+    sp = await _sp(uow, sid)
+    assert (sp.state, sp.installed, sp.running) == ("installed", True, True)
+    async with uow.query() as tx:
+        assert (await tx.session.get(m.DeviceConfig, cfg_id)).status == "active"
+
+    # the same observation without a rebuild in between is stored
+    await sync._apply(sid, set(), gone, {}, {}, {}, swap_marks={"awg": client_gate.swap_mark(sid, "awg")})
+    assert (await _sp(uow, sid)).installed is False
+
+
+async def test_sync_keeps_the_revoke_debt_while_the_container_is_replaced(uow, settings) -> None:
+    sync = SyncService(uow, settings)
+    seen = ProtocolObservation("awg", present=True, running=True, readable_clients=True, client_ids={"gone"})
+    async with client_gate.container_swap("srv-debt", "awg"):
+        assert await sync._drain_pending(None, "srv-debt", "awg", {"gone"}, seen, None) == set()

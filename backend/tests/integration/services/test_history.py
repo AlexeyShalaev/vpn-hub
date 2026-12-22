@@ -353,6 +353,11 @@ async def test_timeline_records_operations_and_access(uow, settings, session_mak
     async with uow.query() as tx:
         target = await tx.servers.get(server.id)
     await SshClient(guarded_creds(uow, target, settings.secret_key)).restarted("xray")
+    async with uow.transaction() as tx:  # the mocked install task has finished
+        sp = await tx.session.scalar(
+            select(m.ServerProtocol).where(m.ServerProtocol.server_id == server.id, m.ServerProtocol.proto == "xray")
+        )
+        sp.state = "installed"
     observed = {"xray": ProtocolObservation("xray", present=True, running=True, readable_clients=True)}
     await SyncService(uow, settings)._apply(
         server.id, set(), observed, {}, {}, {"xray": "1.1"}, observed_at=time.time()

@@ -38,6 +38,7 @@ from vpnhub.infra.provisioning.ssh import SshError
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services import evidence, history
+from vpnhub.services.client_gate import client_operation
 from vpnhub.services.groups import bind_waiting_invites
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
 from vpnhub.services.multihop import chain_operation, require_detached
@@ -1113,19 +1114,20 @@ class ServerService:
         except ProvisioningError as e:
             raise BadRequest(e.message) from e
 
-        try:
-            await prov.set_protocol_params(s, sp, target)
-        except (SshError, ProvisioningError) as e:
-            raise BadRequest(key="server.apply_params_failed", params={"error": str(e)}) from e
+        with client_operation(sid, [proto_id]):
+            try:
+                await prov.set_protocol_params(s, sp, target)
+            except (SshError, ProvisioningError) as e:
+                raise BadRequest(key="server.apply_params_failed", params={"error": str(e)}) from e
 
-        async with self.uow.transaction() as tx:
-            s = await self._mutable(tx, owner_id, sid)
-            sp2 = next((p for p in s.protocols if p.proto == proto_id), None)
-            if sp2 is not None:
-                sp2.params_json = json.dumps(target.as_dict())
-            await tx.session.flush()
-            await tx.session.refresh(s)
-            return server_to_dict(s, self._secret(s))
+            async with self.uow.transaction() as tx:
+                s = await self._mutable(tx, owner_id, sid)
+                sp2 = next((p for p in s.protocols if p.proto == proto_id), None)
+                if sp2 is not None:
+                    sp2.params_json = json.dumps(target.as_dict())
+                await tx.session.flush()
+                await tx.session.refresh(s)
+                return server_to_dict(s, self._secret(s))
 
     async def set_protocol_limit(self, owner_id: str, sid: str, proto_id: str, max_clients: int | None) -> dict:
         """Мягкий лимит числа конфигов на протоколе (панельный soft-cap; None = без лимита).

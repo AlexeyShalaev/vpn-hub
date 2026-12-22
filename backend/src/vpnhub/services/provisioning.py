@@ -39,6 +39,7 @@ from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services import history
+from vpnhub.services.client_gate import ProtocolBusy, client_operation, container_swap
 from vpnhub.services.protection import guarded_creds
 from vpnhub.services.sync_logic import dump_pending, parse_pending
 
@@ -102,6 +103,11 @@ def _spawn(coro: Any) -> None:
     task = asyncio.ensure_future(coro)
     _bg_tasks.add(task)
     task.add_done_callback(_bg_tasks.discard)
+
+
+def _require_drained(drained: bool) -> None:
+    if not drained:
+        raise RebuildError(errors.make("awg_clients_busy"), intact=True)
 
 
 class ProvisioningService:
@@ -317,6 +323,13 @@ class ProvisioningService:
         _spawn(self._rebuild_one(server_id, proto_id, build_id, revision=revision))
 
     async def _rebuild_one(self, server_id: str, proto_id: str, build_id: str, *, revision: int) -> None:
+        """Wait for client operations already running on the container, then rebuild it (see client_gate)."""
+        async with container_swap(server_id, proto_id) as drained:
+            await self._rebuild_drained(server_id, proto_id, build_id, revision=revision, drained=drained)
+
+    async def _rebuild_drained(
+        self, server_id: str, proto_id: str, build_id: str, *, revision: int, drained: bool
+    ) -> None:
         """Rebuild one AmneziaWG container from another build of the same profile (keys and peers kept).
 
         Called only after ServerService.update_protocol validated the build and the owner confirmed.
@@ -346,6 +359,7 @@ class ProvisioningService:
         awg = AwgProvisioner(loaded.spec, params=loaded.params, material=loaded.material, build=build)
         intact, error, code, observed, started = True, None, None, None, False
         try:
+            _require_drained(drained)
             async with SshClient(creds) as ssh:
                 started = True
                 await awg.rebuild(ssh, server_ip, port)
@@ -625,21 +639,10 @@ class ProvisioningService:
             if not jobs:
                 continue
             try:
-                async with SshClient(creds) as ssh:
-                    for label, (prov_obj, ids) in jobs.items():
-                        if isinstance(prov_obj, XrayProvisioner):
-                            try:
-                                await prov_obj.change_clients(ssh, ids, remove=True, revoke=True)
-                                failed.difference_update((server_id, label, cid) for cid in ids)
-                            except Exception:
-                                log.warning("xray revoke unconfirmed", server=server_id, count=len(ids))
-                            continue
-                        for cid in ids:
-                            try:
-                                await prov_obj.revoke_client(ssh, cid)
-                                failed.discard((server_id, label, cid))
-                            except Exception:
-                                log.warning("revoke client failed", server=server_id)
+                with client_operation(server_id, [obj.spec.id for obj, _ids in jobs.values()]):
+                    failed -= await self._revoke_jobs(server_id, creds, jobs)
+            except ProtocolBusy:
+                log.info("revoke: container is being rebuilt", server=server_id)
             except SshError:
                 log.warning("revoke: ssh unavailable", server=server_id)
             except DomainError as error:
@@ -648,6 +651,27 @@ class ProvisioningService:
                     raise
                 log.warning("revoke: server protected during revoke", server=server_id)
         return failed
+
+    @staticmethod
+    async def _revoke_jobs(server_id: str, creds: ServerCreds, jobs: dict[str, tuple[Any, set[str]]]) -> set[RevokeRef]:
+        """Revoke clients of one server in one SSH session; return the confirmed refs."""
+        done: set[RevokeRef] = set()
+        async with SshClient(creds) as ssh:
+            for label, (prov_obj, ids) in jobs.items():
+                if isinstance(prov_obj, XrayProvisioner):
+                    try:
+                        await prov_obj.change_clients(ssh, ids, remove=True, revoke=True)
+                        done.update((server_id, label, cid) for cid in ids)
+                    except Exception:
+                        log.warning("xray revoke unconfirmed", server=server_id, count=len(ids))
+                    continue
+                for cid in ids:
+                    try:
+                        await prov_obj.revoke_client(ssh, cid)
+                        done.add((server_id, label, cid))
+                    except Exception:
+                        log.warning("revoke client failed", server=server_id)
+        return done
 
     @staticmethod
     async def revoke_plan(
@@ -782,27 +806,40 @@ class ProvisioningService:
                 continue
             op = "suspend" if suspend else "resume"
             try:
-                async with SshClient(creds) as ssh:
-                    for prov_obj, materials in jobs.values():
-                        if isinstance(prov_obj, XrayProvisioner):
-                            ids = {m.client_id for m in materials}
-                            try:
-                                await prov_obj.change_clients(ssh, ids, remove=suspend)
-                                done.update(ids)
-                            except Exception:
-                                log.warning(f"xray {op} failed", server=server_id, count=len(ids))
-                            continue
-                        for mat in materials:
-                            try:
-                                if suspend:
-                                    await prov_obj.suspend_client(ssh, mat)
-                                else:
-                                    await prov_obj.resume_client(ssh, mat)
-                                done.add(mat.client_id)
-                            except Exception:
-                                log.warning(f"{op} client failed", server=server_id)
+                with client_operation(server_id, jobs):
+                    done |= await self._client_state_jobs(server_id, creds, jobs, suspend=suspend)
+            except ProtocolBusy:  # the caller keeps the old status and retries
+                log.info(f"{op}: container is being rebuilt", server=server_id)
             except SshError:
                 log.warning(f"{op}: ssh unavailable", server=server_id)
+        return done
+
+    @staticmethod
+    async def _client_state_jobs(
+        server_id: str, creds: ServerCreds, jobs: dict[str, tuple[Any, list[ClientMaterial]]], *, suspend: bool
+    ) -> set[str]:
+        """Suspend or resume clients of one server in one SSH session; return the applied client ids."""
+        op = "suspend" if suspend else "resume"
+        done: set[str] = set()
+        async with SshClient(creds) as ssh:
+            for prov_obj, materials in jobs.values():
+                if isinstance(prov_obj, XrayProvisioner):
+                    ids = {m.client_id for m in materials}
+                    try:
+                        await prov_obj.change_clients(ssh, ids, remove=suspend)
+                        done.update(ids)
+                    except Exception:
+                        log.warning(f"xray {op} failed", server=server_id, count=len(ids))
+                    continue
+                for mat in materials:
+                    try:
+                        if suspend:
+                            await prov_obj.suspend_client(ssh, mat)
+                        else:
+                            await prov_obj.resume_client(ssh, mat)
+                        done.add(mat.client_id)
+                    except Exception:
+                        log.warning(f"{op} client failed", server=server_id)
         return done
 
     async def suspend_configs(self, refs: list[tuple[str, str, ClientMaterial]]) -> set[str]:
