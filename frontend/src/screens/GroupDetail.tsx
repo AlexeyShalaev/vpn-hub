@@ -201,8 +201,6 @@ export function GroupDetailScreen() {
     );
   }
 
-  const mono = (group.name || "?").slice(0, 2).toUpperCase();
-
   return (
     <div className="stack">
       <ScreenHeader
@@ -211,9 +209,13 @@ export function GroupDetailScreen() {
         onBack={() => go("groups")}
         action={
           <div className="rowflex" style={{ gap: 8 }}>
+            <Btn variant="primary" sm onClick={() => setInviting(true)}>
+              <Icon name="link" size={16} />
+              {t("groupDetail.inviteMember")}
+            </Btn>
             <Btn
               variant="default"
-              sm
+              icon
               onClick={() => {
                 setRenameName(group.name);
                 setRenaming(true);
@@ -222,47 +224,12 @@ export function GroupDetailScreen() {
             >
               <Icon name="edit" size={16} />
             </Btn>
-            <Btn variant="danger" sm onClick={() => setConfirmDelete(true)} title={t("common.delete")}>
+            <Btn variant="danger" icon onClick={() => setConfirmDelete(true)} title={t("common.delete")}>
               <Icon name="trash" size={16} />
             </Btn>
           </div>
         }
       />
-
-      {/* Шапка с аватаром группы */}
-      <div className="card rowflex" style={{ gap: 14, alignItems: "center" }}>
-        <div
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 14,
-            background: "var(--accent-soft)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontWeight: 700,
-            fontSize: 17,
-            flex: "none",
-          }}
-        >
-          {mono}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="title" style={{ fontSize: 18 }}>
-            {group.name}
-          </div>
-          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
-            {t("groupDetail.membersCount", { n: group.members.length })} ·{" "}
-            {t("groupDetail.serversAvailableCount", { n: serverCount })}
-          </div>
-        </div>
-      </div>
-
-      {/* Пригласить участника */}
-      <Btn variant="primary" block onClick={() => setInviting(true)}>
-        <Icon name="link" size={18} />
-        {t("groupDetail.inviteMember")}
-      </Btn>
 
       {/* Доступы группы */}
       <div className="card" style={{ cursor: "pointer" }} onClick={() => go("access", { groupId: group.id })}>
@@ -342,7 +309,7 @@ export function GroupDetailScreen() {
             {t("common.add")}
           </Btn>
         </div>
-        <div className="stack" style={{ gap: 8 }}>
+        <div>
           {group.members.map((m) => (
             <MemberRow
               key={m.id}
@@ -807,38 +774,28 @@ function MemberRow({
 }) {
   const t = useT();
   return (
-    <div className="card-row" style={{ gap: 12 }}>
+    <div className="member-row">
       <Avatar name={member.name} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="rowflex" style={{ gap: 8 }}>
-          <span
-            style={{
-              fontWeight: 600,
-              fontSize: 14.5,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {member.name}
-          </span>
-          {member.status === "invited" && <span className="badge warn">{t("groupDetail.invited")}</span>}
-        </div>
+      <div className="member-name">
+        <span>{member.name}</span>
+        {member.status === "invited" && <span className="badge warn">{t("groupDetail.invited")}</span>}
       </div>
-      <Btn variant="default" sm onClick={onEditLimit} title={t("groupDetail.personalLimitsTitle")}>
-        {member.maxDevices != null || member.maxBytes != null
-          ? [
-              member.maxDevices != null ? t("groupDetail.devicesShort", { n: member.maxDevices }) : null,
-              member.maxBytes != null ? fmtBytes(member.maxBytes) : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : t("groupDetail.limits")}
-      </Btn>
-      <Btn variant="default" sm onClick={onToggleRole} title={t("groupDetail.changeRole")}>
-        {member.role === "admin" ? t("groupDetail.roleAdminShort") : t("groupDetail.roleMemberShort")}
-      </Btn>
-      <Btn variant="ghost" sm onClick={onRemove} title={t("common.delete")}>
+      <div className="member-actions">
+        <Btn sm onClick={onEditLimit} title={t("groupDetail.personalLimitsTitle")}>
+          {member.maxDevices != null || member.maxBytes != null
+            ? [
+                member.maxDevices != null ? t("groupDetail.devicesShort", { n: member.maxDevices }) : null,
+                member.maxBytes != null ? fmtBytes(member.maxBytes) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : t("groupDetail.limits")}
+        </Btn>
+        <Btn sm onClick={onToggleRole} title={t("groupDetail.changeRole")}>
+          {member.role === "admin" ? t("groupDetail.roleAdminShort") : t("groupDetail.roleMemberShort")}
+        </Btn>
+      </div>
+      <Btn variant="ghost" icon onClick={onRemove} title={t("common.delete")}>
         <Icon name="x" size={16} />
       </Btn>
     </div>

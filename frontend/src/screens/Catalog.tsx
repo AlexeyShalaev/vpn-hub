@@ -91,6 +91,9 @@ function PlanTerms({ plan }: { plan: ProviderPlan }) {
   );
 }
 
+// у многих провайдеров локация уже стоит в названии тарифа — второй раз её не пишем
+const planPlace = (p: ProviderPlan) => (p.region && !p.name.includes(p.region) ? `${p.region} · ` : "");
+
 // Модалка «Тарифы провайдера»: распарсенные планы (GET /providers/{pid}/plans). Кнопка «Купить» ведёт
 // на исходную страницу тарифа, «Выбрать» — открывает форму сервера с этим провайдером (автозаполнение).
 function PlansModal({
@@ -142,7 +145,7 @@ function PlansModal({
                   opacity: p.available === false ? 0.55 : 1,
                 }}
               >
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 13.5 }}>
                     {p.name}
                     {p.available === false && (
@@ -153,12 +156,15 @@ function PlansModal({
                     )}
                   </div>
                   <div className="muted-3" style={{ fontSize: 12 }}>
-                    {p.region} · {planSpecs(p)}
+                    {planPlace(p)}
+                    {planSpecs(p)}
                   </div>
                   <PlanTerms plan={p} />
                 </div>
-                <div style={{ fontWeight: 700, fontSize: 13.5, whiteSpace: "nowrap" }}>{fmtPrice(p)}</div>
-                <Btn variant="ghost" sm onClick={() => onPick(p)}>
+                <div style={{ fontWeight: 700, fontSize: 13.5, whiteSpace: "nowrap", marginLeft: "auto" }}>
+                  {fmtPrice(p)}
+                </div>
+                <Btn sm onClick={() => onPick(p)}>
                   {t("catalog.select")}
                 </Btn>
               </div>
@@ -384,7 +390,7 @@ function PlanFinderModal({
                 className="input"
                 value={filter.currency}
                 onChange={(e) => patch({ currency: e.target.value })}
-                style={{ width: "auto", flex: "none", padding: "11px 8px" }}
+                style={{ width: "auto", flex: "none" }}
               >
                 {currencyOpts.map((c) => (
                   <option key={c} value={c}>
@@ -433,16 +439,16 @@ function PlanFinderModal({
               >
                 <div style={{ flex: "1 1 200px", minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                    <span className="badge" style={{ marginRight: 6 }}>
-                      {p.providerLabel}
-                    </span>
-                    {p.name}
+                    <span className="muted">{p.providerLabel}</span> · {p.name}
                   </div>
                   <div className="muted-3" style={{ fontSize: 12 }}>
-                    {p.region} · {planSpecs(p)}
+                    {planPlace(p)}
+                    {planSpecs(p)}
                   </div>
                   <PlanTerms plan={p} />
-                  <div style={{ fontSize: 12 }}>{snapshotLabel(p)}</div>
+                  <div className="muted-3" style={{ fontSize: 12 }}>
+                    {snapshotLabel(p)}
+                  </div>
                 </div>
                 <div
                   className="rowflex"
@@ -543,7 +549,7 @@ function QuoteForm({ n }: { n: number }) {
   const [quote, setQuote] = useState<Quote>({ first: "", renew: "", ipv4: "", setup: "" });
   const totals = quoteTotals(quote);
   return (
-    <fieldset className="stack" style={{ minWidth: 0, border: "1px solid var(--border-strong)", borderRadius: 10 }}>
+    <fieldset className="quote">
       <legend>{t("catalog.offer", { n })}</legend>
       {(["first", "renew", "setup", "ipv4"] as const).map((field) => (
         <label key={field}>
@@ -559,13 +565,12 @@ function QuoteForm({ n }: { n: number }) {
         </label>
       ))}
       <output>
-        <span>
-          {t("catalog.firstTotal")} · <strong>{totals.first ?? t("catalog.unknownAmount")}</strong>
-        </span>
-        <br />
-        <span>
-          {t("catalog.nextTotal")} · <strong>{totals.renew ?? t("catalog.unknownAmount")}</strong>
-        </span>
+        {(["first", "renew"] as const).map((kind) => (
+          <span key={kind} className="quote-total">
+            {t(kind === "first" ? "catalog.firstTotal" : "catalog.nextTotal")}{" "}
+            {totals[kind] ? <strong>{totals[kind]}</strong> : <span>{t("catalog.unknownAmount")}</span>}
+          </span>
+        ))}
       </output>
     </fieldset>
   );
@@ -575,7 +580,9 @@ function CompareCosts({ onClose }: { onClose: () => void }) {
   const t = useT();
   return (
     <Modal title={t("catalog.compare")} wide onClose={onClose}>
-      <p>{t("catalog.hint")}</p>
+      <p className="muted small" style={{ marginBottom: 14 }}>
+        {t("catalog.hint")}
+      </p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 230px),1fr))", gap: 12 }}>
         <QuoteForm n={1} />
         <QuoteForm n={2} />
@@ -617,7 +624,7 @@ function countryOptions(lists: string[][]): [string, string][] {
 }
 
 // селект в ряду фильтров — по высоте как кнопки-мультивыборы, а не как поле формы
-const compactSelect: CSSProperties = { width: "auto", padding: "6px 10px", fontSize: 13 };
+const compactSelect: CSSProperties = { width: "auto", padding: "6px 32px 6px 10px", fontSize: 13 };
 // пара полей «от/до» в одну строку (общий .rowflex переносит их в столбик на узких ячейках)
 const pairRow: CSSProperties = { display: "flex", gap: 6, alignItems: "center" };
 
@@ -742,10 +749,8 @@ export function CatalogScreen() {
         onBack={() => go("servers")}
         action={
           <div className="rowflex" style={{ gap: 8, flexWrap: "wrap" }}>
-            <Btn variant="ghost" onClick={() => setShowCompare(true)}>
-              {t("catalog.compare")}
-            </Btn>
-            <Btn variant="ghost" onClick={() => setShowFinder(true)}>
+            <Btn onClick={() => setShowCompare(true)}>{t("catalog.compare")}</Btn>
+            <Btn onClick={() => setShowFinder(true)}>
               <Icon name="search" size={16} />
               {t("catalog.findTariff")}
             </Btn>
@@ -873,10 +878,10 @@ export function CatalogScreen() {
                     </div>
                     {isAdmin && (
                       <div style={{ display: "flex", gap: 4 }}>
-                        <Btn variant="ghost" sm onClick={() => openEdit(p)}>
+                        <Btn variant="ghost" icon title={t("common.edit")} onClick={() => openEdit(p)}>
                           <Icon name="edit" size={16} />
                         </Btn>
-                        <Btn variant="ghost" sm onClick={() => setConfirmId(p.id)}>
+                        <Btn variant="ghost" icon title={t("common.delete")} onClick={() => setConfirmId(p.id)}>
                           <Icon name="trash" size={16} />
                         </Btn>
                       </div>
@@ -958,7 +963,7 @@ export function CatalogScreen() {
 
           {shown.length > limit && (
             <div style={{ display: "flex", justifyContent: "center" }}>
-              <Btn variant="ghost" onClick={() => setLimit((n) => n + PAGE_SIZE)}>
+              <Btn onClick={() => setLimit((n) => n + PAGE_SIZE)}>
                 {t("catalog.showMore", { n: shown.length - limit })}
               </Btn>
             </div>

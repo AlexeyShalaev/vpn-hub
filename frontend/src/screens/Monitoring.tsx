@@ -2,15 +2,16 @@
 // серверам и протоколам. Данные — GET /monitoring (TrafficService.global_overview), собранные
 // в monitor-тике по SSH (wg dump / xray statsquery / hysteria trafficStats). Сводка сверху +
 // фильтр по серверу/протоколу + сортировка + честный диагноз сбора. Поллинг как у остального owner-UI.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { LineChart } from "../components/chart";
-import { Btn, Empty, Icon, Modal, MultiSelect, ScreenHeader, Spinner } from "../components/ui";
+import { PauseBtn } from "../components/PauseBtn";
+import { Btn, Empty, Icon, Modal, MultiSelect, ScreenHeader, Segmented, Spinner } from "../components/ui";
 import type { TFunc } from "../lib/i18n";
 import { tg, useT } from "../lib/i18n";
+import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
 import type { CollectionHealth, MonitoringClient } from "../lib/types";
-import { useStore } from "../store";
 
 // свежесть данных сбора: max lastCollectedAt по всем серверам (для «обновлено N назад»)
 function collectionFreshness(collection?: Record<string, CollectionHealth>): number | null {
@@ -52,27 +53,6 @@ function periodLabel(t: TFunc, p: Period): string {
       return t("period.90d");
     case "365d":
       return t("mon.periodYear");
-  }
-}
-
-function protoLabel(t: TFunc, p: string): string {
-  switch (p) {
-    case "awg":
-      return t("proto.awg");
-    case "awg_legacy":
-      return t("proto.awgLegacy");
-    case "xray":
-      return t("proto.xray");
-    case "xray_xhttp":
-      return t("proto.xrayXhttp");
-    case "hysteria2":
-      return t("proto.hysteria2");
-    case "openvpn":
-      return t("proto.openvpn");
-    case "outline":
-      return t("proto.outline");
-    default:
-      return p;
   }
 }
 
@@ -235,7 +215,6 @@ export function MonitoringScreen() {
   const [selected, setSelected] = useState<MonitoringClient | null>(null);
 
   const qc = useQueryClient();
-  const toast = useStore((s) => s.toast);
   const mq = useQuery({
     queryKey: ["monitoring", period],
     queryFn: () => q.monitoring(period),
@@ -245,17 +224,6 @@ export function MonitoringScreen() {
     retry: 2,
     refetchOnWindowFocus: true,
   });
-  // ручная пауза/старт конфига прямо из мониторинга (тот же suspend/resume, статус paused/active)
-  const pauseMut = useMutation({
-    mutationFn: (v: { sid: string; cid: string; pause: boolean }) =>
-      v.pause ? q.pauseServerClient(v.sid, v.cid) : q.resumeServerClient(v.sid, v.cid),
-    onSuccess: (_r, v) => {
-      qc.invalidateQueries({ queryKey: ["monitoring"] });
-      toast(v.pause ? t("mon.configPaused") : t("mon.configResumed"));
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : t("common.error")),
-  });
-
   const clients = mq.data?.clients ?? [];
   const summary = mq.data?.summary;
   const freshness = collectionFreshness(mq.data?.collection);
@@ -295,23 +263,6 @@ export function MonitoringScreen() {
     out = [...out].sort((a, b) => cmp[sort](a, b) || Number(b.online) - Number(a.online));
     return out;
   }, [clients, selServers, selProtos, selUsers, sort]);
-
-  const th: React.CSSProperties = {
-    textAlign: "left",
-    padding: "8px 10px",
-    fontSize: 12,
-    fontWeight: 600,
-    color: "var(--text-3)",
-    whiteSpace: "nowrap",
-    borderBottom: "1px solid var(--border)",
-  };
-  const td: React.CSSProperties = { padding: "9px 10px", fontSize: 13.5, borderBottom: "1px solid var(--border)" };
-  const num: React.CSSProperties = {
-    ...td,
-    textAlign: "right",
-    fontVariantNumeric: "tabular-nums",
-    whiteSpace: "nowrap",
-  };
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -359,7 +310,7 @@ export function MonitoringScreen() {
       </div>
 
       {/* сводка */}
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+      <div className="kpis">
         <SummaryTile
           label={t("mon.onlineNow")}
           value={summary ? String(summary.clientsOnline) : "—"}
@@ -410,14 +361,16 @@ export function MonitoringScreen() {
           {t("mon.shown", { n: rows.length })}
         </span>
         <div style={{ flex: 1 }} />
-        <span className="muted-3" style={{ fontSize: 12 }}>
-          {t("mon.sortLabel")}
-        </span>
-        {(["traffic", "speed", "name"] as SortKey[]).map((s) => (
-          <Btn key={s} variant={s === sort ? "primary" : "ghost"} sm onClick={() => setSort(s)}>
-            {s === "traffic" ? t("mon.sortByTraffic") : s === "speed" ? t("mon.sortBySpeed") : t("mon.sortByName")}
-          </Btn>
-        ))}
+        <Segmented
+          label={t("mon.sortLabel")}
+          value={sort}
+          onChange={setSort}
+          options={[
+            ["traffic", t("mon.sortByTraffic")],
+            ["speed", t("mon.sortBySpeed")],
+            ["name", t("mon.sortByName")],
+          ]}
+        />
       </div>
 
       {/* таблица клиентов */}
@@ -449,70 +402,65 @@ export function MonitoringScreen() {
         ) : (
           <div style={{ overflowX: "auto" }}>
             {rows.some((c) => !c.external && c.proto.startsWith("xray")) && (
-              <div role="note" style={{ fontSize: 13.5, padding: 12 }}>
+              <div role="note" className="muted small" style={{ padding: "12px 14px 4px" }}>
                 {t("srvAccess.xrayRestart")}
               </div>
             )}
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <table className="data-table">
               <thead>
                 <tr>
-                  <th style={th}>{t("mon.colClient")}</th>
-                  <th style={th}>{t("mon.colProtocol")}</th>
-                  <th style={th}>{t("mon.colServer")}</th>
-                  <th style={{ ...th, textAlign: "center" }}>{t("mon.colOnline")}</th>
-                  <th style={{ ...th, textAlign: "right" }}>{t("mon.colDownloaded")}</th>
-                  <th style={{ ...th, textAlign: "right" }}>{t("mon.colUploaded")}</th>
-                  <th style={{ ...th, textAlign: "right" }}>{t("mon.colSpeed")}</th>
-                  <th style={{ ...th, textAlign: "right" }}>{t("mon.colActivity")}</th>
-                  <th style={{ ...th, textAlign: "center" }} />
+                  <th>{t("mon.colClient")}</th>
+                  <th>{t("mon.colProtocol")}</th>
+                  <th>{t("mon.colServer")}</th>
+                  <th className="num">{t("mon.colDownloaded")}</th>
+                  <th className="num">{t("mon.colUploaded")}</th>
+                  <th className="num">{t("mon.colSpeed")}</th>
+                  <th className="num">{t("mon.colActivity")}</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
                 {rows.map((c) => (
                   <tr
                     key={`${c.serverId}:${c.proto}:${c.clientId}`}
+                    className={c.serverId ? "link" : undefined}
                     onClick={() => c.serverId && setSelected(c)}
-                    style={c.serverId ? { cursor: "pointer" } : undefined}
                     title={c.serverId ? t("mon.showTrafficChart") : undefined}
                   >
-                    <td style={td}>
+                    <td className="lead">
                       <div style={{ fontWeight: 600 }}>{clientName(t, c)}</div>
                       {c.external && (
-                        <div className="muted-3" style={{ fontSize: 11.5 }}>
+                        <div className="muted-3" style={{ fontSize: 12 }}>
                           {t("mon.outsidePanel")}
                         </div>
                       )}
                     </td>
-                    <td style={td}>
-                      <span className="badge">{protoLabel(t, c.proto)}</span>
+                    <td>
+                      <span className="badge neutral">{protoLabel(t, c.proto)}</span>
                     </td>
-                    <td style={{ ...td, color: "var(--text-2)" }}>{c.serverName || "—"}</td>
-                    <td style={{ ...td, textAlign: "center" }}>
-                      <OnlineDot online={c.online} title={c.online ? t("diag.clientActive") : t("diag.clientIdle")} />
+                    <td className="muted">{c.serverName || "—"}</td>
+                    <td className="brk" />
+                    <td className="num" data-label="↓">
+                      {fmtBytes(c.txTotal)}
                     </td>
-                    <td style={num}>{fmtBytes(c.txTotal)}</td>
-                    <td style={num}>{fmtBytes(c.rxTotal)}</td>
-                    <td style={num}>{c.online ? `${fmtSpeed(c.txSpeed)} / ${fmtSpeed(c.rxSpeed)}` : "—"}</td>
-                    <td style={{ ...num, color: "var(--text-3)" }}>
-                      {c.online ? t("mon.rightNow") : fmtAgo(t, c.lastSeen)}
+                    <td className="num" data-label="↑">
+                      {fmtBytes(c.rxTotal)}
                     </td>
-                    <td style={{ ...td, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
+                    <td className="num speed">{c.online ? `${fmtSpeed(c.txSpeed)} / ${fmtSpeed(c.rxSpeed)}` : ""}</td>
+                    <td className="num muted-3">
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                        {c.online ? t("mon.rightNow") : fmtAgo(t, c.lastSeen)}
+                        <OnlineDot online={c.online} title={c.online ? t("diag.clientActive") : t("diag.clientIdle")} />
+                      </span>
+                    </td>
+                    <td className="mid" onClick={(e) => e.stopPropagation()}>
                       {!c.external && c.configId && c.serverId && (c.status === "active" || c.status === "paused") && (
-                        <Btn
-                          variant="ghost"
-                          sm
-                          disabled={pauseMut.isPending}
-                          title={c.status === "active" ? t("mon.pauseConfig") : t("mon.resumeConfig")}
-                          onClick={() =>
-                            pauseMut.mutate({
-                              sid: c.serverId as string,
-                              cid: c.configId as string,
-                              pause: c.status === "active",
-                            })
-                          }
-                        >
-                          <Icon name={c.status === "active" ? "stop" : "play"} size={14} />
-                        </Btn>
+                        <PauseBtn
+                          active={c.status === "active"}
+                          serverId={c.serverId}
+                          configId={c.configId}
+                          onDone={() => qc.invalidateQueries({ queryKey: ["monitoring"] })}
+                        />
                       )}
                     </td>
                   </tr>

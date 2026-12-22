@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Btn, Icon, ScreenHeader } from "../components/ui";
+import { Icon, ScreenHeader } from "../components/ui";
 import {
   AMNEZIA_APP,
   DEFAULTVPN_APP,
@@ -25,7 +25,7 @@ export function SetupScreen() {
       <ScreenHeader title={t("setup.title")} sub={t("setup.sub")} />
 
       {/* выбор платформы */}
-      <div style={{ marginBottom: 18 }}>
+      <div>
         <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-2)", marginBottom: 9 }}>
           {t("setup.pickPlatform")}
         </div>
@@ -50,12 +50,14 @@ export function SetupScreen() {
       </div>
 
       {/* рекомендованное приложение */}
-      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 16 }}>
-        <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{t("setup.recommendedApp")}</div>
-        <AppRow app={guide.app} openLabel={t("setup.openStore")} storeLabel={t(guide.app.storeKey)} />
+      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="section-label">{t("setup.recommendedApp")}</div>
+        <AppRow app={guide.app} storeLabel={t(guide.app.storeKey)} />
 
         <div style={{ borderTop: "1px solid var(--border)", paddingTop: 14 }}>
-          <div style={{ fontSize: 11.5, color: "var(--text-3)", marginBottom: 12 }}>{t("setup.stepsTitle")}</div>
+          <div className="section-label" style={{ marginBottom: 12 }}>
+            {t("setup.stepsTitle")}
+          </div>
           <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 12 }}>
             {guide.stepKeys.map((k, i) => (
               <li key={k} style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
@@ -84,22 +86,20 @@ export function SetupScreen() {
 
       {/* приложения по формату конфига (Amnezia / Outline) */}
       <div className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{t("setup.vendorApps")}</div>
+        <div className="section-label">{t("setup.vendorApps")}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ fontSize: 12, color: "var(--text-3)" }}>{t("setup.vendorAmnezia")}</div>
-          <AppRow app={AMNEZIA_APP} openLabel={t("setup.openStore")} storeLabel={t(AMNEZIA_APP.storeKey)} />
+          <div style={{ fontSize: 13, color: "var(--text-2)" }}>{t("setup.vendorAmnezia")}</div>
+          <AppRow app={AMNEZIA_APP} storeLabel={t(AMNEZIA_APP.storeKey)} />
           {/* DefaultVPN есть только в App Store — показываем лишь для iPhone/iPad */}
-          {platform === "ios" && (
-            <AppRow app={DEFAULTVPN_APP} openLabel={t("setup.openStore")} storeLabel={t(DEFAULTVPN_APP.storeKey)} />
-          )}
+          {platform === "ios" && <AppRow app={DEFAULTVPN_APP} storeLabel={t(DEFAULTVPN_APP.storeKey)} />}
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ fontSize: 12, color: "var(--text-3)" }}>{t("setup.vendorOutline")}</div>
-          <AppRow app={OUTLINE_APP} openLabel={t("setup.openStore")} storeLabel={t(OUTLINE_APP.storeKey)} />
+          <div style={{ fontSize: 13, color: "var(--text-2)" }}>{t("setup.vendorOutline")}</div>
+          <AppRow app={OUTLINE_APP} storeLabel={t(OUTLINE_APP.storeKey)} />
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ fontSize: 12, color: "var(--text-3)" }}>{t("setup.vendorOpenvpn")}</div>
-          <AppRow app={OPENVPN_APP} openLabel={t("setup.openStore")} storeLabel={t(OPENVPN_APP.storeKey)} />
+          <div style={{ fontSize: 13, color: "var(--text-2)" }}>{t("setup.vendorOpenvpn")}</div>
+          <AppRow app={OPENVPN_APP} storeLabel={t(OPENVPN_APP.storeKey)} />
         </div>
       </div>
 
@@ -110,7 +110,6 @@ export function SetupScreen() {
           gap: 8,
           fontSize: 12.5,
           color: "var(--text-3)",
-          marginTop: 16,
           lineHeight: 1.5,
         }}
       >
@@ -121,7 +120,8 @@ export function SetupScreen() {
   );
 }
 
-function AppRow({ app, openLabel, storeLabel }: { app: GuideApp; openLabel: string; storeLabel: string }) {
+function AppRow({ app, storeLabel }: { app: GuideApp; storeLabel: string }) {
+  const t = useT();
   return (
     <div
       style={{
@@ -155,11 +155,15 @@ function AppRow({ app, openLabel, storeLabel }: { app: GuideApp; openLabel: stri
         <div style={{ fontWeight: 600, fontSize: 14 }}>{app.name}</div>
         <div style={{ fontSize: 12, color: "var(--text-3)" }}>{storeLabel}</div>
       </div>
-      <a href={app.url} target="_blank" rel="noopener" style={{ textDecoration: "none", flex: "none" }}>
-        <Btn sm>
-          <Icon name="external" size={15} />
-          {openLabel}
-        </Btn>
+      <a
+        href={app.url}
+        target="_blank"
+        rel="noopener"
+        className="btn sm"
+        aria-label={t("setup.openApp", { name: app.name })}
+      >
+        {t("setup.open")}
+        <Icon name="external" size={15} />
       </a>
     </div>
   );

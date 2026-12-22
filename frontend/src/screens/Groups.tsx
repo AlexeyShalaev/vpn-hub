@@ -143,7 +143,9 @@ export function GroupsScreen() {
                     {c.memberLabel}
                   </div>
                 </div>
-                <Icon name="back" size={18} />
+                <span className="muted-3">
+                  <Icon name="chevron" size={18} />
+                </span>
               </div>
 
               <div style={{ display: "flex", alignItems: "center" }}>

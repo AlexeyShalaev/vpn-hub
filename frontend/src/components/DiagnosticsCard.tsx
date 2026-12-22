@@ -8,6 +8,24 @@ import { useStore } from "../store";
 import { TransferReports } from "./TransferReports";
 import { Btn } from "./ui";
 
+const TONE: Record<Observation["state"], string> = {
+  success: "ok",
+  failure: "danger",
+  degraded: "warn",
+  stale: "neutral",
+  disabled: "neutral",
+  not_applicable: "neutral",
+  unknown: "neutral",
+};
+
+// Проверки собраны по месту, откуда смотрели: сама панель и Docker на сервере, затем сети устройств.
+const GROUPS: { key: TKey; sources: Observation["source"][] }[] = [
+  { key: "diag.panel", sources: ["panel", "docker"] },
+  { key: "diag.home", sources: ["home"] },
+  { key: "diag.mobile", sources: ["mobile"] },
+  { key: "diag.client", sources: ["client"] },
+];
+
 function ObservationRow({ row }: { row: Observation }) {
   const t = useT();
   const locale = useStore((s) => s.lang) === "en" ? "en-GB" : "ru-RU";
@@ -15,57 +33,37 @@ function ObservationRow({ row }: { row: Observation }) {
   const network = row.source === "home" || row.source === "mobile";
   const manual = network && row.stage === "vpn";
   const reported = network && !manual;
+  const origin = [
+    row.source === "docker" && t("diag.docker"),
+    row.protocol === "baseline" ? t("transfer.baseline") : row.protocol !== "ssh" && row.protocol,
+    manual && row.transport,
+    row.at != null && manual && t("diag.manual"),
+    row.at != null && reported && t("transfer.client"),
+  ].filter(Boolean);
   return (
-    <li
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        justifyContent: "space-between",
-        gap: 8,
-        padding: "12px 0",
-        borderTop: "1px solid var(--border)",
-      }}
-    >
-      <div>
-        <strong>{t(`diag.${row.stage}`)}</strong>
-        <div className="muted" style={{ fontSize: 13 }}>
-          {[
-            t(`diag.${row.source}`),
-            manual && t("diag.manual"),
-            reported && t("transfer.client"),
-            row.protocol === "baseline" ? t("transfer.baseline") : row.protocol !== "ssh" && row.protocol,
-            manual && row.transport,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+    <li className="diag-row">
+      <div className="diag-line">
+        <span>{t(`diag.${row.stage}`)}</span>
+        <span className={`badge ${TONE[row.state] ?? "neutral"}`}>{t(`diag.${row.state}`)}</span>
+      </div>
+      {origin.length > 0 && <div className="diag-note">{origin.join(" · ")}</div>}
+      {row.at != null && (
+        <div className="diag-note">
+          {t(`diag.${row.reason}` as TKey)}
+          {row.latencyMs != null && ` · ${row.latencyMs} ms`}
+          {row.expectedBytes != null &&
+            ` · ${t("diag.received", {
+              got: formatBytes(row.receivedBytes ?? 0, t),
+              total: formatBytes(row.expectedBytes, t),
+            })}`}
+          {` · ${stamp(row.at)}`}
         </div>
-      </div>
-      <div>
-        <strong>{t(`diag.${row.state}`)}</strong>
-        {row.at != null && (
-          <>
-            {" · "}
-            {t(`diag.${row.reason}` as TKey)}
-            {row.latencyMs != null && ` · ${row.latencyMs} ms`}
-            {row.expectedBytes != null && (
-              <div className="muted" style={{ fontSize: 13 }}>
-                {t("diag.received", {
-                  got: formatBytes(row.receivedBytes ?? 0, t),
-                  total: formatBytes(row.expectedBytes, t),
-                })}
-              </div>
-            )}
-            <div className="muted" style={{ fontSize: 13 }}>
-              {stamp(row.at)}
-            </div>
-          </>
-        )}
-        {row.lastSuccessAt != null && row.lastSuccessAt !== row.at && (
-          <div className="muted" style={{ fontSize: 13 }}>
-            {t("diag.last")} · {stamp(row.lastSuccessAt)}
-          </div>
-        )}
-      </div>
+      )}
+      {row.lastSuccessAt != null && row.lastSuccessAt !== row.at && (
+        <div className="diag-note">
+          {t("diag.last")} · {stamp(row.lastSuccessAt)}
+        </div>
+      )}
     </li>
   );
 }
@@ -86,9 +84,11 @@ function ReportForm({ server, protocols }: { server: Server; protocols: string[]
   });
   return (
     <details>
-      <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("diag.report")}</summary>
-      <p className="muted">{t("diag.info")}</p>
-      <div className="rowflex" style={{ flexWrap: "wrap", alignItems: "end" }}>
+      <summary>{t("diag.report")}</summary>
+      <p className="muted small" style={{ margin: "4px 0 12px" }}>
+        {t("diag.info")}
+      </p>
+      <div className="controls">
         <label>
           {t("diag.network")}
           <select
@@ -140,23 +140,43 @@ export function DiagnosticsCard({ server }: { server: Server }) {
   const protocols = server.protocols.filter((p) => p.installed).map((p) => p.proto);
   const summary = diagnose(server, t, (at) => new Date(at * 1000).toLocaleString(locale));
   return (
-    <section className="card" style={{ overflowWrap: "anywhere" }}>
-      <h3 style={{ marginTop: 0 }}>{t("diag.title")}</h3>
-      <h4 style={{ margin: "0 0 4px" }}>{t("diag.summary")}</h4>
-      <p style={{ marginTop: 0 }}>{summary.facts}</p>
-      {summary.hypothesis && <p className="muted">{summary.hypothesis}</p>}
-      <h4 style={{ margin: "0 0 4px" }}>{t("diag.nextStep")}</h4>
-      <p style={{ marginTop: 0 }}>{summary.step}</p>
-      <p className="muted">{t("diag.hint")}</p>
-      <ul style={{ padding: 0, listStyle: "none" }}>
-        {server.observations.map((row) => (
-          <ObservationRow key={row.source + row.stage + row.protocol} row={row} />
-        ))}
-      </ul>
-      <TransferReports key={server.id + String(server.protectionRevision)} server={server} />
-      {server.archivedAt == null &&
-        (!server.protectionMode || server.protectionMode === "normal") &&
-        protocols.length > 0 && <ReportForm key={server.id} server={server} protocols={protocols} />}
+    <section className="card stack" style={{ overflowWrap: "anywhere" }}>
+      <h3 className="title">{t("diag.title")}</h3>
+      <div className="diag-summary">
+        <div>
+          <h4 className="section-label">{t("diag.summary")}</h4>
+          <p>{summary.facts}</p>
+          {summary.hypothesis && <p className="muted">{summary.hypothesis}</p>}
+        </div>
+        <div>
+          <h4 className="section-label">{t("diag.nextStep")}</h4>
+          <p>{summary.step}</p>
+        </div>
+      </div>
+      <div className="diag-groups">
+        {GROUPS.map(({ key, sources }) => {
+          const rows = (server.observations ?? []).filter((row) => sources.includes(row.source));
+          return (
+            rows.length > 0 && (
+              <section key={key}>
+                <h4 className="section-label">{t(key)}</h4>
+                <ul>
+                  {rows.map((row) => (
+                    <ObservationRow key={row.source + row.stage + row.protocol} row={row} />
+                  ))}
+                </ul>
+              </section>
+            )
+          );
+        })}
+      </div>
+      <p className="muted-3 small">{t("diag.hint")}</p>
+      <div className="folds">
+        <TransferReports key={server.id + String(server.protectionRevision)} server={server} />
+        {server.archivedAt == null &&
+          (!server.protectionMode || server.protectionMode === "normal") &&
+          protocols.length > 0 && <ReportForm key={server.id} server={server} protocols={protocols} />}
+      </div>
     </section>
   );
 }

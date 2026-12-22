@@ -195,6 +195,7 @@ const PATHS: Record<string, ReactNode> = {
   refresh: <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 4v4h-4" />,
   swap: <path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" />,
   play: <path d="M7 5l12 7-12 7z" />,
+  pause: <path d="M8 5v14M16 5v14" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
   download: <path d="M12 4v11m-5-5l5 5 5-5M5 20h14" />,
   share: (
@@ -256,19 +257,21 @@ export function Btn({
   children,
   variant = "default",
   sm,
+  icon,
   block,
   ...rest
 }: {
   children: ReactNode;
   variant?: "default" | "primary" | "danger" | "ghost";
   sm?: boolean;
+  icon?: boolean; // внутри одна иконка: квадратная кнопка, подпись — в title
   block?: boolean;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  const cls = ["btn", variant !== "default" ? variant : "", sm ? "sm" : "", block ? "block" : ""]
+  const cls = ["btn", variant !== "default" ? variant : "", sm ? "sm" : "", icon ? "icon" : "", block ? "block" : ""]
     .filter(Boolean)
     .join(" ");
   return (
-    <button className={cls} {...rest}>
+    <button type="button" className={cls} aria-label={icon ? rest.title : undefined} {...rest}>
       {children}
     </button>
   );
@@ -392,8 +395,62 @@ export function KeyInput({
   );
 }
 
-export function Switch({ on, onClick }: { on: boolean; onClick?: () => void }) {
-  return <button type="button" className={`switch ${on ? "on" : ""}`} onClick={onClick} />;
+// busy — положение уже показано новым, сервер ещё подтверждает; повторное нажатие не принимается.
+// locked — значением управляют в другом месте: нажатие только объясняет, где.
+export function Switch({
+  on,
+  label,
+  busy,
+  locked,
+  onClick,
+}: {
+  on: boolean;
+  label: string;
+  busy?: boolean;
+  locked?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      aria-busy={busy || undefined}
+      className={`switch${on ? " on" : ""}${busy ? " busy" : ""}${locked ? " locked" : ""}`}
+      onClick={busy ? undefined : onClick}
+    />
+  );
+}
+
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  disabled,
+}: {
+  options: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (next: T) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map(([id, text]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={id === value}
+          disabled={disabled}
+          onClick={() => id !== value && onChange(id)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function Avatar({ name }: { name: string }) {
@@ -459,19 +516,43 @@ export function Modal({
   wide?: boolean;
   xl?: boolean; // плотные инструменты (подбор тарифа): шире wide, на мобиле всё равно во всю ширину
 }) {
+  const t = useT();
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  // Esc закрывает верхнюю модалку; фокус переходит внутрь и возвращается на место при закрытии.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    if (!box.current?.contains(before)) box.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const open = document.querySelectorAll(".modal");
+      if (open[open.length - 1] === box.current) close.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      before?.focus?.();
+    };
+  }, []);
   // Портал в body: модалка не должна зависеть от трансформируемых/анимируемых
   // родителей (иначе position: fixed считается от них, и центрирование ломается).
   return createPortal(
     <div className="overlay" onClick={onClose}>
       <div
+        ref={box}
         className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
         style={xl ? { maxWidth: 880 } : wide ? { maxWidth: 560 } : undefined}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
           <h3>{title}</h3>
           <div className="spacer" />
-          <Btn variant="ghost" sm onClick={onClose}>
+          <Btn variant="ghost" icon title={t("common.close")} onClick={onClose}>
             <Icon name="x" size={18} />
           </Btn>
         </div>
@@ -504,15 +585,16 @@ export function ScreenHeader({
   action?: ReactNode;
   onBack?: () => void;
 }) {
+  const t = useT();
   return (
     <div className="screen-header">
       {onBack && (
-        <Btn variant="ghost" sm onClick={onBack}>
+        <Btn variant="ghost" icon title={t("common.back")} onClick={onBack}>
           <Icon name="back" size={18} />
         </Btn>
       )}
       <div className="screen-header-titles">
-        <div style={{ fontSize: 22, fontWeight: 800 }}>{title}</div>
+        <h1 className="screen-title">{title}</h1>
         {sub && (
           <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
             {sub}
@@ -570,6 +652,13 @@ export function SkeletonCard() {
 function toggleIn(arr: string[], v: string): string[] {
   return arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
 }
+// выпадающий список у правого края телефона сдвигаем влево, чтобы он не уходил за экран
+function keepOnScreen(el: HTMLDivElement | null) {
+  if (!el) return;
+  const over = el.getBoundingClientRect().right - (window.innerWidth - 12);
+  if (over > 0) el.style.left = `${-over}px`;
+}
+
 export function MultiSelect({
   label,
   options,
@@ -614,15 +703,23 @@ export function MultiSelect({
     color: "var(--text)",
     cursor: "pointer",
     whiteSpace: "nowrap",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 34,
   };
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <button type="button" style={trigger} onClick={() => setOpen((o) => !o)}>
-        {label}: <b>{summary}</b> ▾
+      <button type="button" style={trigger} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {label}: <b>{summary}</b>
+        <span style={{ display: "inline-flex", color: "var(--text-3)", transform: "rotate(90deg)" }}>
+          <Icon name="chevron" size={13} />
+        </span>
       </button>
       {open && (
         <div
+          ref={keepOnScreen}
           style={{
             position: "absolute",
             zIndex: 30,

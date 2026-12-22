@@ -6,7 +6,7 @@ import { ApiError } from "../lib/api";
 import { useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import type { VpnAdvancedProtocol, VpnType } from "../lib/types";
-import { VPN_LABEL } from "../lib/types";
+import { PROTO_STATE_LABEL, type ProtocolState, VPN_LABEL } from "../lib/types";
 import { copyText, useStore } from "../store";
 
 // пресеты зеркалят бэкенд (infra/provisioning/awg_params.py); значения применяет сервер.
@@ -358,7 +358,7 @@ export function VpnAdvancedModal({
                         <span
                           className={`badge ${p.state === "installed" ? "ok" : p.state === "error" ? "danger" : "neutral"}`}
                         >
-                          {p.state}
+                          {PROTO_STATE_LABEL[p.state as ProtocolState] ?? p.state}
                         </span>
                       </div>
                       {p.externalClients > 0 && (

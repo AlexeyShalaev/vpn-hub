@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { PasskeysSection } from "../components/PasskeysSection";
-import { Avatar, Btn, Field, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
+import { Avatar, Btn, Field, Icon, Modal, ScreenHeader, Segmented, Spinner } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { LANG_LABEL, LANGS, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
@@ -105,12 +105,7 @@ export function ProfileScreen() {
       {/* Безопасность */}
       <div className="card stack" style={{ gap: 12 }}>
         <div className="rowflex" style={{ justifyContent: "space-between" }}>
-          <div
-            className="muted-3"
-            style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase" }}
-          >
-            {t("profile.security")}
-          </div>
+          <div className="section-label">{t("profile.security")}</div>
           <Btn sm onClick={() => setPwOpen(true)}>
             <Icon name="edit" size={15} />
             {t("profile.changePassword")}
@@ -147,38 +142,34 @@ export function ProfileScreen() {
 
       {/* Администрирование (для админа) */}
       {me?.isAdmin && (
-        <div className="card stack" style={{ gap: 10 }}>
-          <div
-            className="muted-3"
-            style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase" }}
-          >
-            {t("profile.admin")}
-          </div>
-          <Btn variant="ghost" block onClick={() => go("users")} style={{ justifyContent: "flex-start" }}>
+        <div className="card">
+          <div className="section-label">{t("profile.admin")}</div>
+          <button type="button" className="link-row" onClick={() => go("users")}>
             <Icon name="users" size={18} />
-            {t("nav.users")}
-            <span className="muted-3" style={{ fontSize: 12.5, fontWeight: 400, marginLeft: 4 }}>
-              {t("profile.usersHint")}
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontWeight: 600, fontSize: 14.5 }}>{t("nav.users")}</span>
+              <span className="muted-3" style={{ display: "block", fontSize: 12.5 }}>
+                {t("profile.usersHint")}
+              </span>
             </span>
-          </Btn>
-          <Btn variant="ghost" block onClick={() => go("system")} style={{ justifyContent: "flex-start" }}>
+            <Icon name="chevron" size={16} />
+          </button>
+          <button type="button" className="link-row" onClick={() => go("system")}>
             <Icon name="system" size={18} />
-            {t("nav.system")}
-            <span className="muted-3" style={{ fontSize: 12.5, fontWeight: 400, marginLeft: 4 }}>
-              {t("profile.systemHint")}
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontWeight: 600, fontSize: 14.5 }}>{t("nav.system")}</span>
+              <span className="muted-3" style={{ display: "block", fontSize: 12.5 }}>
+                {t("profile.systemHint")}
+              </span>
             </span>
-          </Btn>
+            <Icon name="chevron" size={16} />
+          </button>
         </div>
       )}
 
       {/* Режим работы */}
       <div className="card stack" style={{ gap: 12 }}>
-        <div
-          className="muted-3"
-          style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase" }}
-        >
-          {t("profile.mode")}
-        </div>
+        <div className="section-label">{t("profile.mode")}</div>
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>
           {t("profile.modeHint")}
         </p>
@@ -220,32 +211,14 @@ export function ProfileScreen() {
               {t("profile.themeHint")}
             </div>
           </div>
-          {/* На десктопе — таблетки, на мобиле — компактный select (три кнопки не помещаются в строку). */}
+          {/* На мобиле три кнопки рядом с подписью не помещаются — там компактный select. */}
           <div className="theme-pills">
-            {THEMES.map((pref) => {
-              const active = themePref === pref;
-              return (
-                <button
-                  key={pref}
-                  type="button"
-                  onClick={() => setThemePref(pref)}
-                  className={active ? "" : "muted"}
-                  style={{
-                    border: "1px solid var(--border)",
-                    borderRadius: 8,
-                    padding: "5px 11px",
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    background: "transparent",
-                    color: active ? "var(--text)" : undefined,
-                    opacity: active ? 1 : 0.6,
-                  }}
-                >
-                  {themeLabel(pref)}
-                </button>
-              );
-            })}
+            <Segmented
+              label={t("profile.theme")}
+              options={THEMES.map((pref) => [pref, themeLabel(pref)] as const)}
+              value={themePref}
+              onChange={setThemePref}
+            />
           </div>
           <select
             className="theme-select"
@@ -267,29 +240,12 @@ export function ProfileScreen() {
               {t("profile.languageHint")}
             </div>
           </div>
-          <div className="row" style={{ gap: 6 }}>
-            {LANGS.map((l) => (
-              <button
-                key={l}
-                type="button"
-                onClick={() => setLang(l)}
-                className={lang === l ? "" : "muted"}
-                style={{
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                  padding: "5px 11px",
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  background: "transparent",
-                  color: lang === l ? "var(--text)" : undefined,
-                  opacity: lang === l ? 1 : 0.6,
-                }}
-              >
-                {LANG_LABEL[l]}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={t("profile.language")}
+            options={LANGS.map((l) => [l, LANG_LABEL[l]] as const)}
+            value={lang}
+            onChange={setLang}
+          />
         </div>
       </div>
 

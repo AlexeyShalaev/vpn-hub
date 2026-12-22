@@ -368,7 +368,7 @@ try {
         await capture("-preview", transfer);
         const compare = page.getByLabel("Сравнить с сервером");
         await compare.selectOption("demo4");
-        await page.getByText("Резерв · Лаборатория В", { exact: true }).waitFor();
+        await page.locator("strong", { hasText: "Резерв · Лаборатория В" }).waitFor();
         await capture("-fallback", page.getByText("История и резерв", { exact: true }));
       }
     }

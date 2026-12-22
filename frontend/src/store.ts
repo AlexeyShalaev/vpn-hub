@@ -92,7 +92,8 @@ export const useStore = create<State>((set) => ({
   toast: (toastMsg) => {
     set({ toastMsg });
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => set({ toastMsg: null }), 2000);
+    // длинное сообщение нужно успеть прочитать
+    toastTimer = setTimeout(() => set({ toastMsg: null }), Math.min(8000, 2000 + toastMsg.length * 45));
   },
 }));
 

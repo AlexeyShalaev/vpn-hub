@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Btn, Empty, Field, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
-import { useT } from "../lib/i18n";
+import { type TFunc, useT } from "../lib/i18n";
+import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
 import type { Device, DeviceConfig } from "../lib/types";
 import { PLATFORM_LABEL, VPN_LABEL } from "../lib/types";
@@ -27,7 +28,6 @@ function TrafficUsageCard({ rows }: { rows: import("../lib/types").MyUsage[] }) 
         display: "flex",
         flexDirection: "column",
         gap: 12,
-        marginBottom: 16,
       }}
     >
       <div
@@ -77,8 +77,8 @@ function TrafficUsageCard({ rows }: { rows: import("../lib/types").MyUsage[] }) 
   );
 }
 
-function configLabel(c: DeviceConfig, serverName: string) {
-  return `${serverName} · ${c.proto || VPN_LABEL[c.type]}`;
+function configLabel(t: TFunc, c: DeviceConfig, serverName: string) {
+  return `${serverName} · ${c.proto ? protoLabel(t, c.proto) : VPN_LABEL[c.type]}`;
 }
 
 function DeviceCard({
@@ -205,7 +205,7 @@ function DeviceCard({
                         <span
                           style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                         >
-                          {c.proto || VPN_LABEL[c.type]}
+                          {c.proto ? protoLabel(t, c.proto) : VPN_LABEL[c.type]}
                           {suspended ? (
                             <span title={t("devices.suspendedTrafficHint")}>
                               {` · ${t("devices.suspendedTraffic")}`}
@@ -468,7 +468,7 @@ export function DevicesScreen() {
           }
         >
           <p className="muted" style={{ fontSize: 14 }}>
-            {t("devices.revokeConfigBody", { label: configLabel(revokingCfg.config, revokingCfg.serverName) })}
+            {t("devices.revokeConfigBody", { label: configLabel(t, revokingCfg.config, revokingCfg.serverName) })}
           </p>
         </Modal>
       )}

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { type ChartLine, LineChart } from "../components/chart";
-import { Btn, FilePicker, Icon, KeyInput, Modal, ScreenHeader, Spinner } from "../components/ui";
+import { Btn, FilePicker, Icon, KeyInput, Modal, ScreenHeader, Segmented, Spinner } from "../components/ui";
 import { type TFunc, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import { downloadRecoveryKey } from "../lib/recoveryKey";
@@ -68,15 +68,7 @@ function downloadBackup(id: string) {
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      style={{
-        font: "700 12px/1 var(--font)",
-        letterSpacing: ".05em",
-        textTransform: "uppercase",
-        color: "var(--text-3)",
-        marginBottom: 12,
-      }}
-    >
+    <div className="section-label" style={{ marginBottom: 12 }}>
       {children}
     </div>
   );
@@ -126,29 +118,22 @@ function MonitoringSection() {
   return (
     <div className="card">
       <div
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          flexWrap: "wrap",
+          marginBottom: 12,
+        }}
       >
-        <SectionLabel>{t("system.monitoring")}</SectionLabel>
-        <div style={{ display: "flex", gap: 4, marginBottom: 12 }}>
-          {PERIODS.map((p) => (
-            <button
-              key={p.value}
-              type="button"
-              onClick={() => setPeriod(p.value)}
-              style={{
-                font: "600 12px/1 var(--font)",
-                padding: "6px 10px",
-                borderRadius: 8,
-                cursor: "pointer",
-                border: "1px solid var(--border)",
-                background: period === p.value ? "var(--accent)" : "var(--surface-2)",
-                color: period === p.value ? "#fff" : "var(--text-2)",
-              }}
-            >
-              {t(p.labelKey)}
-            </button>
-          ))}
-        </div>
+        <div className="section-label">{t("system.monitoring")}</div>
+        <Segmented
+          label={t("system.monitoring")}
+          options={PERIODS.map((p) => [p.value, t(p.labelKey)] as const)}
+          value={period}
+          onChange={setPeriod}
+        />
       </div>
       <p style={{ fontSize: 12.5, color: "var(--text-3)", margin: "0 0 14px" }}>{t("system.monitoringHint")}</p>
 
@@ -256,18 +241,9 @@ function StorageSection() {
   return (
     <>
       <div className="card">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <SectionLabel>{t("system.deployment")}</SectionLabel>
-          <span
-            style={{
-              font: "700 12px/1 var(--font)",
-              padding: "5px 10px",
-              borderRadius: 999,
-              background: badge.bg,
-              color: badge.fg,
-              marginBottom: 12,
-            }}
-          >
+        <div className="rowflex" style={{ justifyContent: "space-between", gap: "8px 12px", marginBottom: 12 }}>
+          <div className="section-label">{t("system.deployment")}</div>
+          <span className="badge" style={{ background: badge.bg, color: badge.fg }}>
             {d.methodLabel}
           </span>
         </div>
@@ -776,29 +752,18 @@ export function SystemScreen() {
 
       {/* Лимиты на пользователя по умолчанию (глобальный дефолт) */}
       <div className="card">
-        <div
-          style={{
-            font: "700 12px/1 var(--font)",
-            letterSpacing: ".05em",
-            textTransform: "uppercase",
-            color: "var(--text-3)",
-            marginBottom: 12,
-          }}
-        >
-          {t("system.defaultUserLimits")}
-        </div>
+        <SectionLabel>{t("system.defaultUserLimits")}</SectionLabel>
         <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
           {t("system.defaultUserLimitsHint")}
         </p>
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 16, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-              <span className="muted">{t("system.devicesLabel")}</span>
+        <div className="stack">
+          <div className="form-row">
+            <label>
+              <span>{t("system.devicesLabel")}</span>
               <input
                 className="input"
                 type="number"
                 min={1}
-                style={{ width: 120 }}
                 value={devLimit}
                 onChange={(e) => setDevLimit(e.target.value)}
               />
@@ -817,10 +782,10 @@ export function SystemScreen() {
               {t("common.save")}
             </Btn>
           </div>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 10, flexWrap: "wrap" }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-              <span className="muted">{t("system.trafficPerPeriod")}</span>
-              <div style={{ display: "grid", gridTemplateColumns: "140px 92px", gap: 8 }}>
+          <div className="form-row">
+            <label>
+              <span>{t("system.trafficPerPeriod")}</span>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 92px", gap: 8 }}>
                 <input
                   className="input"
                   type="number"
@@ -862,41 +827,29 @@ export function SystemScreen() {
       {/* (2b) Хранение метрик: ретеншн по времени/размеру + текущее использование */}
       {sysQ.data?.metrics && (
         <div className="card">
-          <div
-            style={{
-              font: "700 12px/1 var(--font)",
-              letterSpacing: ".05em",
-              textTransform: "uppercase",
-              color: "var(--text-3)",
-              marginBottom: 12,
-            }}
-          >
-            {t("system.metricsStorage")}
-          </div>
+          <SectionLabel>{t("system.metricsStorage")}</SectionLabel>
           <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
             {t("system.metricsStorageHint")} {metricsUsageLine(t, sysQ.data.metrics)}
           </p>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 16, flexWrap: "wrap" }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-              <span className="muted">{t("system.rawRetentionDaysLabel")}</span>
+          <div className="form-row">
+            <label>
+              <span>{t("system.rawRetentionDaysLabel")}</span>
               <input
                 className="input"
                 type="number"
                 min={0}
-                style={{ width: 200 }}
                 placeholder={t("system.defaultDaysPlaceholder", { n: sysQ.data.metrics.defaultRawRetentionDays })}
                 value={metricsDays}
                 onChange={(e) => setMetricsDays(e.target.value)}
               />
             </label>
-            <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-              <span className="muted">{t("system.sizeCapLabel")}</span>
+            <label>
+              <span>{t("system.sizeCapLabel")}</span>
               <input
                 className="input"
                 type="number"
                 min={0}
                 step={0.5}
-                style={{ width: 200 }}
                 placeholder={
                   sysQ.data.metrics.autoSizeCapGb > 0
                     ? t("system.autoCapPlaceholder", {
@@ -948,20 +901,12 @@ export function SystemScreen() {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
+            flexWrap: "wrap",
             gap: 12,
             marginBottom: 14,
           }}
         >
-          <div
-            style={{
-              font: "700 12px/1 var(--font)",
-              letterSpacing: ".05em",
-              textTransform: "uppercase",
-              color: "var(--text-3)",
-            }}
-          >
-            {t("system.dbBackups")}
-          </div>
+          <div className="section-label">{t("system.dbBackups")}</div>
           <div style={{ display: "flex", gap: 8 }}>
             <Btn sm variant="ghost" onClick={() => setImportOpen(true)}>
               <Icon name="refresh" size={15} />

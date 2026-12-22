@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { LineChart } from "../components/chart";
 import { Btn, Empty, Icon, ScreenHeader, Spinner, StatusBadge } from "../components/ui";
@@ -78,17 +78,13 @@ const fmtDayLabel = (at: number) =>
 
 function KpiCard({ icon, label, value, sub }: { icon: string; label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="card" style={{ minHeight: 118, display: "flex", flexDirection: "column", gap: 12 }}>
-      <div className="rowflex" style={{ gap: 9, color: "var(--text-2)", fontSize: 12.5, fontWeight: 700 }}>
+    <div className="card kpi">
+      <div className="kpi-label">
         <Icon name={icon} size={17} />
         {label}
       </div>
-      <div style={{ fontSize: 25, fontWeight: 800, lineHeight: 1.1 }}>{value}</div>
-      {sub && (
-        <div className="muted-3" style={{ fontSize: 12.5, lineHeight: 1.4 }}>
-          {sub}
-        </div>
-      )}
+      <div className="kpi-value">{value}</div>
+      {sub && <div className="kpi-sub">{sub}</div>}
     </div>
   );
 }
@@ -97,7 +93,16 @@ function UtilizationBar({ pct }: { pct: number | null }) {
   const value = Math.max(0, Math.min(100, pct ?? 0));
   const color = value >= 90 ? "var(--danger)" : value >= 75 ? "var(--warn)" : "var(--ok)";
   return (
-    <div style={{ height: 8, borderRadius: 999, background: "var(--surface-3)", overflow: "hidden", minWidth: 120 }}>
+    <div
+      style={{
+        height: 8,
+        borderRadius: 999,
+        background: "var(--surface-3)",
+        overflow: "hidden",
+        minWidth: 80,
+        flex: 1,
+      }}
+    >
       <div style={{ height: "100%", width: `${value}%`, background: color }} />
     </div>
   );
@@ -138,7 +143,7 @@ function DataQuality({ rows }: { rows: FinanceServerRow[] }) {
       <div className="title" style={{ marginBottom: 12 }}>
         {t("finance.dataQualityTitle")}
       </div>
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(90px, 1fr))" }}>
         <Insight value={String(noPrice)} label={t("finance.noPriceCount")} tone={noPrice ? "warn" : "ok"} />
         <Insight value={String(noQuota)} label={t("finance.noQuotaCount")} tone={noQuota ? "warn" : "ok"} />
         <Insight value={String(hot)} label={t("finance.hotQuotaCount")} tone={hot ? "danger" : "ok"} />
@@ -235,7 +240,7 @@ function SaleCalculator({
 
   return (
     <div className="card stack" style={{ gap: 14 }}>
-      <div className="rowflex" style={{ gap: 10 }}>
+      <div className="card-head">
         <Icon name="finance" />
         <div>
           <div className="title">{t("finance.calcTitle")}</div>
@@ -278,7 +283,7 @@ function SaleCalculator({
       {!hasAny ? (
         <Empty title={t("finance.calcNoDataTitle")} sub={t("finance.calcNoDataSub")} />
       ) : (
-        <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+        <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))" }}>
           {costPerGb != null && (
             <CalcCard
               title={t("finance.calcPerGbTitle")}
@@ -313,16 +318,6 @@ function SaleCalculator({
 
 // --- «кто и как использует серверы» ---
 
-const usageGrid: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns:
-    "minmax(150px, 1.3fr) minmax(120px, .9fr) minmax(120px, 1fr) minmax(80px, .5fr) minmax(120px, .9fr) minmax(120px, .9fr)",
-  gap: 12,
-  alignItems: "center",
-};
-
-const headerCell: CSSProperties = { color: "var(--text-3)", fontSize: 11, fontWeight: 800, textTransform: "uppercase" };
-
 function UsageRow({
   name,
   usedBytes,
@@ -344,21 +339,31 @@ function UsageRow({
 }) {
   const t = useT();
   return (
-    <div style={{ ...usageGrid, padding: "12px 0", borderBottom: "1px solid var(--border)" }}>
-      <div style={{ fontWeight: 700, fontSize: 13.5, color: muted ? "var(--text-3)" : "inherit", minWidth: 0 }}>
-        <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
-      </div>
-      <div style={{ fontSize: 13, fontWeight: 700 }}>{fmtBytes(t, usedBytes)}</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        <UtilizationBar pct={sharePct} />
-        <span className="muted-3" style={{ fontSize: 12 }}>
-          {fmtPct(sharePct)}
-        </span>
-      </div>
-      <div style={{ fontSize: 13 }}>{deviceCount == null ? "—" : deviceCount}</div>
-      <div style={{ fontSize: 13, fontWeight: 700 }}>{fmtMoney(cost, cur)}</div>
-      <div style={{ fontSize: 13, color: "var(--ok)", fontWeight: 700 }}>{fmtMoney(suggested, cur)}</div>
-    </div>
+    <tr>
+      <td className={`lead${muted ? " muted" : ""}`} style={{ fontWeight: 700 }}>
+        {name}
+      </td>
+      <td className="num">
+        <b>{fmtBytes(t, usedBytes)}</b>
+      </td>
+      <td className="wide">
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <UtilizationBar pct={sharePct} />
+          <span className="muted num" style={{ fontSize: 12.5, minWidth: 44 }}>
+            {fmtPct(sharePct)}
+          </span>
+        </div>
+      </td>
+      <td className="num" data-label={t("finance.usageColDevices")}>
+        {deviceCount == null ? "—" : deviceCount}
+      </td>
+      <td className="num" data-label={t("finance.usageColCost")}>
+        {fmtMoney(cost, cur)}
+      </td>
+      <td className="num" data-label={t("finance.usageColSuggested")}>
+        <b style={{ color: "var(--ok)" }}>{fmtMoney(suggested, cur)}</b>
+      </td>
+    </tr>
   );
 }
 
@@ -473,6 +478,19 @@ export function FinanceScreen() {
             </option>
           ))}
         </select>
+        <Btn
+          variant="ghost"
+          icon
+          title={t("finance.refresh")}
+          disabled={reportQ.isFetching}
+          onClick={() => {
+            reportQ.refetch();
+            usageQ.refetch();
+          }}
+          style={{ marginLeft: "auto" }}
+        >
+          {reportQ.isFetching ? <Spinner /> : <Icon name="refresh" size={16} />}
+        </Btn>
       </div>
 
       {fxQ.data && (
@@ -499,7 +517,7 @@ export function FinanceScreen() {
             </div>
           )}
 
-          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+          <div className="kpis">
             <KpiCard
               icon="finance"
               label={t("finance.kpiExpense", { period: range.label })}
@@ -545,7 +563,7 @@ export function FinanceScreen() {
           </div>
 
           {/* графики трендов */}
-          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))" }}>
             <div className="card stack" style={{ gap: 10 }}>
               <div className="title">{t("finance.chartCostTitle")}</div>
               <LineChart lines={[costLine]} fmtX={fmtDayLabel} fmtY={(v) => fmtMoneyCompact(v, cur)} />
@@ -576,7 +594,7 @@ export function FinanceScreen() {
 
           {/* кто и как использует серверы */}
           <div className="card stack" style={{ gap: 12 }}>
-            <div className="rowflex" style={{ gap: 10 }}>
+            <div className="card-head">
               <Icon name="monitoring" />
               <div>
                 <div className="title">{t("finance.usageTitle")}</div>
@@ -592,16 +610,18 @@ export function FinanceScreen() {
             ) : !usage || (usage.users.length === 0 && usage.external.usedBytes === 0) ? (
               <Empty title={t("finance.usageEmptyTitle")} sub={t("finance.usageEmptySub")} />
             ) : (
-              <div style={{ overflowX: "auto" }}>
-                <div style={{ minWidth: 760 }}>
-                  <div style={{ ...usageGrid, padding: "0 0 9px", borderBottom: "1px solid var(--border)" }}>
-                    <div style={headerCell}>{t("finance.usageColUser")}</div>
-                    <div style={headerCell}>{t("finance.colTraffic")}</div>
-                    <div style={headerCell}>{t("finance.usageColShare")}</div>
-                    <div style={headerCell}>{t("finance.usageColDevices")}</div>
-                    <div style={headerCell}>{t("finance.usageColCost")}</div>
-                    <div style={headerCell}>{t("finance.usageColSuggested")}</div>
-                  </div>
+              <table className="data-table flush">
+                <thead>
+                  <tr>
+                    <th>{t("finance.usageColUser")}</th>
+                    <th className="num">{t("finance.colTraffic")}</th>
+                    <th style={{ width: "26%" }}>{t("finance.usageColShare")}</th>
+                    <th className="num">{t("finance.usageColDevices")}</th>
+                    <th className="num">{t("finance.usageColCost")}</th>
+                    <th className="num">{t("finance.usageColSuggested")}</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {usage.users.map((u: FinanceUsageUser) => {
                     const cost = conv(u.costByCurrency).amount;
                     return (
@@ -633,8 +653,8 @@ export function FinanceScreen() {
                         />
                       );
                     })()}
-                </div>
-              </div>
+                </tbody>
+              </table>
             )}
           </div>
 
@@ -643,93 +663,67 @@ export function FinanceScreen() {
           {/* серверы: цена (в своей валюте) + расход/себестоимость в выбранной валюте */}
           {report.servers.length > 0 && (
             <div className="card stack" style={{ gap: 12 }}>
-              <div className="rowflex" style={{ gap: 10 }}>
+              <div className="card-head">
                 <Icon name="servers" />
                 <div className="title">{t("finance.serversTitle")}</div>
               </div>
-              <div style={{ overflowX: "auto" }}>
-                <div style={{ minWidth: 820 }}>
-                  <div style={{ ...serverGrid, padding: "0 0 9px", borderBottom: "1px solid var(--border)" }}>
-                    <div style={headerCell}>{t("finance.colServer")}</div>
-                    <div style={headerCell}>{t("finance.colPrice")}</div>
-                    <div style={headerCell}>{t("finance.colExpense")}</div>
-                    <div style={headerCell}>{t("finance.colTraffic")}</div>
-                    <div style={headerCell}>{t("finance.colCostPerGb")}</div>
-                  </div>
+              <table className="data-table flush">
+                <thead>
+                  <tr>
+                    <th>{t("finance.colServer")}</th>
+                    <th className="num">{t("finance.colPrice")}</th>
+                    <th className="num">{t("finance.colExpense")}</th>
+                    <th style={{ width: "26%" }}>{t("finance.colTraffic")}</th>
+                    <th className="num">{t("finance.colCostPerGb")}</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {report.servers.map((s) => {
                     const exp = conv(s.costByCurrency).amount;
                     const gb = s.trafficUsedBytes / GIB;
                     const perGb = gb > 0 && exp > 0 ? exp / gb : null;
                     return (
-                      <div
-                        key={s.serverId}
-                        style={{ ...serverGrid, padding: "13px 0", borderBottom: "1px solid var(--border)" }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <button
-                            type="button"
-                            onClick={() => go("server", { serverId: s.serverId })}
-                            style={{
-                              border: 0,
-                              background: "transparent",
-                              fontWeight: 800,
-                              fontSize: 14.5,
-                              padding: 0,
-                              textAlign: "left",
-                              display: "block",
-                              maxWidth: "100%",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
+                      <tr key={s.serverId} className="link" onClick={() => go("server", { serverId: s.serverId })}>
+                        <td className="lead">
+                          <button type="button" className="text-link">
                             {s.name}
                           </button>
-                          <div className="muted-3" style={{ fontSize: 12, marginTop: 4 }}>
+                          <div className="muted-3" style={{ fontSize: 12.5 }}>
                             {[s.location, s.providerPlan || s.provider].filter(Boolean).join(" · ")}
                           </div>
-                          <div style={{ marginTop: 7 }}>
-                            <StatusBadge status={s.status} />
+                          {s.status === "offline" && (
+                            <div style={{ marginTop: 6 }}>
+                              <StatusBadge status={s.status} />
+                            </div>
+                          )}
+                        </td>
+                        <td className="num">{fmtServerPrice(t, s.price)}</td>
+                        <td className="brk" />
+                        <td className="num" data-label={t("finance.colExpense")}>
+                          <b>{fmtMoney(exp, cur)}</b>
+                        </td>
+                        <td className="wide">
+                          <div style={{ fontSize: 13, marginBottom: 6 }}>
+                            <b>{fmtBytes(t, s.trafficUsedBytes)}</b>{" "}
+                            <span className="muted">
+                              / {fmtBytes(t, s.trafficQuotaBytes)}
+                              {s.trafficUtilizationPct != null && ` · ${fmtPct(s.trafficUtilizationPct)}`}
+                            </span>
                           </div>
-                        </div>
-                        <div style={{ fontSize: 13 }}>{fmtServerPrice(t, s.price)}</div>
-                        <div style={{ fontSize: 13, fontWeight: 700 }}>{fmtMoney(exp, cur)}</div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700 }}>
-                            {fmtBytes(t, s.trafficUsedBytes)} / {fmtBytes(t, s.trafficQuotaBytes)}
-                          </div>
-                          <UtilizationBar pct={s.trafficUtilizationPct} />
-                          <div className="muted-3" style={{ fontSize: 12 }}>
-                            {fmtPct(s.trafficUtilizationPct)}
-                          </div>
-                        </div>
-                        <div style={{ fontSize: 13 }}>
-                          {perGb != null ? `${fmtMoney(perGb, cur)} / ${t("finance.unitGb")}` : "—"}
-                        </div>
-                      </div>
+                          {s.trafficUtilizationPct != null && <UtilizationBar pct={s.trafficUtilizationPct} />}
+                        </td>
+                        <td className="num" data-label={t("finance.colCostPerGb")}>
+                          {perGb != null ? fmtMoney(perGb, cur) : "—"}
+                        </td>
+                      </tr>
                     );
                   })}
-                </div>
-              </div>
+                </tbody>
+              </table>
             </div>
           )}
-
-          <div className="rowflex" style={{ justifyContent: "flex-end" }}>
-            <Btn variant="ghost" sm onClick={() => reportQ.refetch()}>
-              <Icon name="refresh" size={15} />
-              {t("finance.refresh")}
-            </Btn>
-          </div>
         </>
       )}
     </div>
   );
 }
-
-const serverGrid: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns:
-    "minmax(200px, 1.4fr) minmax(120px, .8fr) minmax(120px, .8fr) minmax(180px, 1fr) minmax(120px, .8fr)",
-  gap: 14,
-  alignItems: "center",
-};

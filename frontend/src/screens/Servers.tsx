@@ -19,6 +19,8 @@ function ServerCard({ s, backupName }: { s: Server; backupName?: string }) {
   const t = useT();
   const chips = s.vpns.filter((v) => v.installed);
   const transfer = transferBrief(s.observations, t);
+  const vpnRows = s.observations?.filter((item) => item.stage === "vpn") ?? [];
+  const vpnSeen = vpnRows.filter((row) => row.state !== "unknown");
   return (
     <button
       onClick={() => go("server", { serverId: s.id })}
@@ -79,7 +81,11 @@ function ServerCard({ s, backupName }: { s: Server; backupName?: string }) {
           >
             {s.provider} · {s.location}
           </div>
-          <div>{s.protectionMode && s.protectionMode !== "normal" && t(`protection.${s.protectionMode}`)}</div>
+          {s.protectionMode && s.protectionMode !== "normal" && (
+            <span className="badge warn" style={{ marginTop: 4 }}>
+              {t(`protection.${s.protectionMode}`)}
+            </span>
+          )}
           {backupName && (
             <div style={{ fontSize: 12.5, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis" }}>
               {t("history.preferredOf", { name: backupName })}
@@ -88,29 +94,23 @@ function ServerCard({ s, backupName }: { s: Server; backupName?: string }) {
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <StatusBadge status={s.status} evidence={s.observations} />
         {s.latency && (
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              fontSize: 12,
-              color: "var(--text-2)",
-              whiteSpace: "nowrap",
-            }}
-          >
-            <Icon name="refresh" size={13} />
+          <span className="muted" style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>
             {s.latency}
           </span>
         )}
-        <StatusBadge status={s.status} evidence={s.observations} />
-        {s.observations
-          ?.filter((item) => item.stage === "vpn")
-          .map((row) => (
-            <span key={row.source + row.protocol} className="muted" style={{ fontSize: 12 }}>
-              VPN · {t(`diag.${row.source}`)} {row.protocol} · {t(`diag.${row.state}`)}
-            </span>
-          ))}
+        {vpnSeen.map((row) => (
+          <span key={row.source + row.protocol} className="muted" style={{ fontSize: 12.5 }}>
+            VPN · {t(`diag.${row.source}`)} {row.protocol} · {t(`diag.${row.state}`)}
+          </span>
+        ))}
+        {/* TCP к SSH ничего не говорит о самом VPN: если замеров нет, пишем это одной строкой */}
+        {vpnRows.length > 0 && vpnSeen.length === 0 && !transfer && (
+          <span className="muted-3" style={{ fontSize: 12.5 }}>
+            {t("servers.vpnUnchecked")}
+          </span>
+        )}
         {transfer && (
           <span className="muted" style={{ fontSize: 12, minWidth: 0, overflowWrap: "anywhere" }}>
             {transfer}
@@ -135,6 +135,7 @@ function ServerCard({ s, backupName }: { s: Server; backupName?: string }) {
           alignItems: "center",
           gap: 7,
           flexWrap: "wrap",
+          marginTop: "auto",
           minHeight: 24,
         }}
       >
