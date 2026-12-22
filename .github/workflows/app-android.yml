@@ -17,6 +17,7 @@ concurrency:
 env:
   TAGS: with_gvisor,no_easytier,no_tailscale,no_zerotier
   IMAGE: system-images;android-36;google_apis;x86_64
+  ANDROID_AVD_HOME: /home/runner/avd
 
 jobs:
   android:
@@ -47,7 +48,9 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$sdk/sdkmanager" --install "ndk;28.2.13676358" emulator platform-tools "$IMAGE" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$sdk/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6
+          emulator_list=$("$ANDROID_HOME/emulator/emulator" -list-avds) && grep -qx phone <<< "$emulator_list"
       # a profile build is as fast as a release, and takes a hub without a certificate
       - name: Build
         run: |
@@ -57,6 +60,7 @@ jobs:
         run: |
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat /tmp/emulator.log; exit 1; }
+          adb shell settings put global hide_error_dialogs 1
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
