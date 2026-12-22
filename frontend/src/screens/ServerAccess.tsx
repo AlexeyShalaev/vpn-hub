@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { PauseBtn } from "../components/PauseBtn";
 import { Btn, Field, Icon, Modal, Spinner } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { useT } from "../lib/i18n";
+import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
 import type { ServerClientConfig } from "../lib/types";
 import { useNav } from "../nav";
@@ -74,8 +76,8 @@ function GroupPauseBtn({
         ? t("srvAccess.pauseAllUser")
         : t("srvAccess.resumeAllUser");
   return (
-    <Btn variant="ghost" sm disabled={disabled} title={label} onClick={() => onRun(action)}>
-      <Icon name={action.pause ? "stop" : "play"} size={14} />
+    <Btn sm disabled={disabled} onClick={() => onRun(action)}>
+      <Icon name={action.pause ? "pause" : "play"} size={15} />
       {label}
     </Btn>
   );
@@ -96,8 +98,8 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
   const [revoke, setRevoke] = useState<{ cid: string; label: string } | null>(null);
 
   const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ["server-access", serverId] });
     qc.invalidateQueries({ queryKey: ["server", serverId] });
+    return qc.invalidateQueries({ queryKey: ["server-access", serverId] });
   };
 
   const renameMut = useMutation({
@@ -115,16 +117,6 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
       invalidate();
       setRevoke(null);
       toast(t("srvAccess.accessRevoked"));
-    },
-    onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error")),
-  });
-  // ручная пауза/старт доступа по конфигу (тот же suspend/resume-механизм, статус → paused/active)
-  const pauseMut = useMutation({
-    mutationFn: (v: { cid: string; pause: boolean }) =>
-      v.pause ? q.pauseServerClient(serverId, v.cid) : q.resumeServerClient(serverId, v.cid),
-    onSuccess: (_r, v) => {
-      invalidate();
-      toast(v.pause ? t("srvAccess.configPaused") : t("srvAccess.configResumed"));
     },
     onError: (e) => toast(e instanceof ApiError ? e.message : t("common.error")),
   });
@@ -156,7 +148,7 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
   const { pools, groups, users } = data;
 
   return (
-    <>
+    <div className="stack">
       {/* Где используется */}
       <div className="card stack">
         <div className="muted-3" style={sectionTitle}>
@@ -195,6 +187,7 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
                       className="rowflex"
                       style={{
                         justifyContent: "space-between",
+                        flexWrap: "nowrap",
                         width: "100%",
                         textAlign: "left",
                         border: "1px solid var(--border)",
@@ -252,24 +245,26 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
                       {u.phone}
                     </div>
                   </div>
-                  <div className="stack" style={{ gap: 6, alignItems: "flex-end", maxWidth: "60%" }}>
-                    <div className="rowflex" style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                      {u.groups.map((gn) => (
-                        <span key={gn} style={chip}>
-                          {gn}
-                        </span>
-                      ))}
-                      {!u.hasAccess && <span style={{ ...chip, color: "var(--warn)" }}>{t("srvAccess.noAccess")}</span>}
-                    </div>
-                    {/* пауза/продолжение всех конфигов всего пользователя */}
+                  <div className="rowflex" style={{ gap: 6, justifyContent: "flex-end" }}>
+                    {u.groups.map((gn) => (
+                      <span key={gn} className="badge neutral">
+                        {gn}
+                      </span>
+                    ))}
+                    {!u.hasAccess && <span className="badge warn">{t("srvAccess.noAccess")}</span>}
+                  </div>
+                </div>
+                {/* пауза всех конфигов пользователя: при одном устройстве хватает кнопок ниже */}
+                {groupByDevice(u.configs).length > 1 && groupPauseAction(u.configs) && (
+                  <div>
                     <GroupPauseBtn
                       configs={u.configs}
                       scope="user"
-                      disabled={pauseMut.isPending || bulkPauseMut.isPending || revokeMut.isPending}
+                      disabled={bulkPauseMut.isPending || revokeMut.isPending}
                       onRun={bulkPauseMut.mutate}
                     />
                   </div>
-                </div>
+                )}
 
                 {u.configs.length === 0 ? (
                   <div className="muted-3" style={{ fontSize: 12.5 }}>
@@ -303,12 +298,14 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
                             </span>
                             <span style={{ opacity: 0.7 }}>· {configs.length}</span>
                           </div>
-                          <GroupPauseBtn
-                            configs={configs}
-                            scope="device"
-                            disabled={pauseMut.isPending || bulkPauseMut.isPending || revokeMut.isPending}
-                            onRun={bulkPauseMut.mutate}
-                          />
+                          {configs.length > 1 && (
+                            <GroupPauseBtn
+                              configs={configs}
+                              scope="device"
+                              disabled={bulkPauseMut.isPending || revokeMut.isPending}
+                              onRun={bulkPauseMut.mutate}
+                            />
+                          )}
                         </div>
                         {configs.map((c) => (
                           <div
@@ -327,7 +324,7 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
                                 {c.clientName || c.device}
                               </div>
                               <div className="muted-3" style={{ fontSize: 12 }}>
-                                {c.proto}
+                                {protoLabel(t, c.proto)}
                                 {c.status === "paused"
                                   ? ` · ${t("srvAccess.statusPaused")}`
                                   : c.status === "suspended"
@@ -337,32 +334,28 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
                                       : ""}
                               </div>
                             </div>
-                            <div className="rowflex" style={{ flexWrap: "nowrap" }}>
+                            <div className="rowflex" style={{ flexWrap: "nowrap", flex: "none", gap: 2 }}>
                               {(c.status === "active" || c.status === "paused") && (
-                                <Btn
-                                  variant="ghost"
-                                  sm
-                                  disabled={pauseMut.isPending || bulkPauseMut.isPending || revokeMut.isPending}
-                                  title={
-                                    c.status === "active"
-                                      ? t("srvAccess.pauseConfigTitle")
-                                      : t("srvAccess.resumeConfigTitle")
-                                  }
-                                  onClick={() => pauseMut.mutate({ cid: c.id, pause: c.status === "active" })}
-                                >
-                                  <Icon name={c.status === "active" ? "stop" : "play"} size={15} />
-                                </Btn>
+                                <PauseBtn
+                                  active={c.status === "active"}
+                                  serverId={serverId}
+                                  configId={c.id}
+                                  disabled={bulkPauseMut.isPending || revokeMut.isPending}
+                                  onDone={invalidate}
+                                />
                               )}
                               <Btn
                                 variant="ghost"
-                                sm
+                                icon
+                                title={t("common.rename")}
                                 onClick={() => setRename({ cid: c.id, name: c.clientName || c.device })}
                               >
                                 <Icon name="edit" size={15} />
                               </Btn>
                               <Btn
                                 variant="ghost"
-                                sm
+                                icon
+                                title={t("srvAccess.revokeConfirm")}
                                 onClick={() => setRevoke({ cid: c.id, label: c.clientName || c.device })}
                               >
                                 <Icon name="trash" size={15} />
@@ -421,6 +414,6 @@ export function ServerAccessSections({ serverId }: { serverId: string }) {
           <p className="muted">{t("srvAccess.revokeConfigBody", { label: revoke.label })}</p>
         </Modal>
       )}
-    </>
+    </div>
   );
 }

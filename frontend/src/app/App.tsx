@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
+import { DialogHost } from "../components/DialogHost";
 import { NavLink } from "../components/NavLink";
 import { PhoneField } from "../components/PhoneField";
 import { RoleSwitch, RoleToggle, useSwitchRole } from "../components/RoleSwitch";
@@ -34,8 +35,7 @@ import { useStore } from "../store";
 
 function Toast() {
   const msg = useStore((s) => s.toastMsg);
-  if (!msg) return null;
-  return <div className="toast">{msg}</div>;
+  return <div role="status">{msg && <div className="toast">{msg}</div>}</div>;
 }
 
 function AuthScreen({ redirect = true, joinName }: { redirect?: boolean; joinName?: string }) {
@@ -627,7 +627,7 @@ function Shell({ me }: { me: Me }) {
           aria-current={screen === "profile" ? "page" : undefined}
         >
           <Icon name="profile" />
-          {me.name}
+          <span className="ellipsis">{me.name}</span>
         </NavLink>
       </aside>
 
@@ -766,6 +766,7 @@ export function App() {
       <ErrorBoundary>
         <Shell me={current} />
       </ErrorBoundary>
+      <DialogHost />
       <Toast />
     </>
   );

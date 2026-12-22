@@ -81,9 +81,7 @@ function UserRow({ u, onOpen }: { u: AdminUser; onOpen: () => void }) {
             style={{
               fontWeight: 700,
               fontSize: 15.5,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              overflowWrap: "anywhere",
             }}
           >
             {u.name}
@@ -95,12 +93,9 @@ function UserRow({ u, onOpen }: { u: AdminUser; onOpen: () => void }) {
           )}
           <StatusBadge status={u.status} />
         </div>
-        <div className="mono" style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 2 }}>
-          {u.phone}
+        <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 2 }}>
+          <span className="mono">{u.phone}</span> · {t("users.since", { date: u.createdAt })}
         </div>
-      </div>
-      <div style={{ fontSize: 12, color: "var(--text-3)", whiteSpace: "nowrap", flex: "none" }}>
-        {t("users.since", { date: u.createdAt })}
       </div>
     </button>
   );
@@ -297,7 +292,7 @@ export function UsersScreen() {
 
   const filtered = useMemo(() => {
     const sq = query.trim().toLowerCase();
-    if (sq.length < 3) return all;
+    if (!sq) return all;
     return all.filter((u) => `${u.name} ${u.phone}`.toLowerCase().includes(sq));
   }, [all, query]);
 
@@ -308,7 +303,7 @@ export function UsersScreen() {
     if (editId && !editing) setEditId(null);
   }, [editId, editing]);
 
-  const hasQuery = query.trim().length >= 3;
+  const hasQuery = query.trim() !== "";
 
   return (
     <div className="screen">

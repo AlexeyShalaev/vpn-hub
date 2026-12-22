@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Empty, Icon, ScreenHeader, Spinner } from "../components/ui";
-import type { TFunc } from "../lib/i18n";
+import type { TFunc, TKey } from "../lib/i18n";
 import { useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import type { AuditEvent } from "../lib/types";
@@ -48,7 +48,7 @@ export function EventList({ events }: { events: AuditEvent[] }) {
     return <Empty title={t("events.emptyTitle")} sub={t("events.emptySub")} />;
   }
   return (
-    <div className="stack" style={{ gap: 8 }}>
+    <div className="card rows">
       {events.map((e) => (
         <EventRow key={e.id} event={e} />
       ))}
@@ -56,28 +56,50 @@ export function EventList({ events }: { events: AuditEvent[] }) {
   );
 }
 
+const TYPE_ICON: [prefix: string, icon: string][] = [
+  ["auth", "logout"],
+  ["passkey", "key"],
+  ["config", "download"],
+  ["group", "groups"],
+  ["access", "access"],
+  ["server", "servers"],
+];
+
+const TARGET_KIND: Record<string, TKey> = {
+  server: "events.targetServer",
+  group: "events.targetGroup",
+  device: "events.targetDevice",
+  config: "events.targetConfig",
+  user: "events.targetUser",
+};
+
 function EventRow({ event }: { event: AuditEvent }) {
   const t = useT();
+  const kind = event.targetKind ?? "";
+  const icon = TYPE_ICON.find(([prefix]) => event.type.startsWith(prefix))?.[1] ?? "events";
   return (
-    <div className="card" style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 14px" }}>
-      <span style={{ color: "var(--text-3)", flex: "none", marginTop: 1 }}>
-        <Icon name="events" size={17} />
+    <div className="event-row">
+      <span className="event-icon">
+        <Icon name={icon} size={16} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontWeight: 700, fontSize: 14 }}>{event.label}</span>
-          <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{actorKindLabel(t, event.actorKind)}</span>
+        <div style={{ fontWeight: 600, fontSize: 14 }}>{event.label}</div>
+        <div className="muted" style={{ fontSize: 13, overflowWrap: "anywhere" }}>
+          {[event.actorName, actorKindLabel(t, event.actorKind)].filter(Boolean).join(" · ")}
+          {event.targetId && (
+            <span className="muted-3" title={event.targetId}>
+              {" · "}
+              {kind in TARGET_KIND ? t(TARGET_KIND[kind]) : kind || t("events.resource")}{" "}
+              <span className="mono" style={{ fontSize: 12 }}>
+                {event.targetId.slice(0, 8)}
+              </span>
+            </span>
+          )}
         </div>
-        <div style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 2 }}>{event.actorName}</div>
-        {event.targetId && (
-          <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 2 }}>
-            {event.targetKind ?? t("events.resource")}: {event.targetId}
-          </div>
-        )}
       </div>
-      <div style={{ flex: "none", textAlign: "right" }}>
-        <div style={{ fontSize: 12, color: "var(--text-2)" }}>{event.rel ?? event.at}</div>
-        <div style={{ fontSize: 11, color: "var(--text-3)", marginTop: 2 }}>{event.at}</div>
+      <div style={{ flex: "none", textAlign: "right", fontSize: 12.5 }}>
+        <div className="muted">{event.rel ?? event.at}</div>
+        {event.rel && <div className="muted-3">{event.at}</div>}
       </div>
     </div>
   );
@@ -109,9 +131,9 @@ export function EventsScreen() {
     <div className="stack">
       <ScreenHeader title={t("events.title")} sub={t("events.sub")} />
 
-      <div className="card" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-end" }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 180, flex: 1 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>{t("events.filterType")}</span>
+      <div className="controls">
+        <label>
+          {t("events.filterType")}
           <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
             {typeOptions(t).map((o) => (
               <option key={o.value} value={o.value}>
@@ -120,12 +142,12 @@ export function EventsScreen() {
             ))}
           </select>
         </label>
-        <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>{t("events.filterFrom")}</span>
+        <label>
+          {t("events.filterFrom")}
           <input className="input" type="date" value={since} onChange={(e) => setSince(e.target.value)} />
         </label>
-        <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>{t("events.filterTo")}</span>
+        <label>
+          {t("events.filterTo")}
           <input className="input" type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
         </label>
       </div>

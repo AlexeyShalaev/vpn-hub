@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Btn, Icon, Modal, ScreenHeader, Spinner, Switch } from "../components/ui";
+import { ask, notify } from "../lib/dialog";
+import { type AccessToggle, applyToggle, overlay, toggleTarget } from "../lib/groupAccess";
 import { useT } from "../lib/i18n";
 import { accessPreview, confirmGroupChange, confirmPoolChange, reportRevokeFailed } from "../lib/protection";
 import * as q from "../lib/queries";
 import { isArchived } from "../lib/serverArchive";
-import type { GroupChange, GroupChangeResult, Pool, Server, VpnType } from "../lib/types";
+import type { Group, GroupChangeResult, Pool, Server, VpnType } from "../lib/types";
 import { VPN_LABEL } from "../lib/types";
 import { useNav } from "../nav";
 import { useStore } from "../store";
@@ -23,6 +25,59 @@ interface PoolFormState {
   id: string | null;
   name: string;
   serverIds: string[];
+}
+
+// Переключатели доступа: положение меняется сразу, а запросы уходят по одному в порядке нажатий.
+// Каждый — серверный пробный прогон (защита, отзыв, перезапуск Xray), вопрос владельцу и запись.
+// Отказ или ошибка возвращают переключатель к данным сервера.
+function useAccessToggles(group: Group | undefined, servers: Server[]) {
+  const t = useT();
+  const qc = useQueryClient();
+  const toast = useStore((s) => s.toast);
+  const [queue, setQueue] = useState<{ gid: string; change: AccessToggle; wanted: Group["access"] }[]>([]);
+  const last = useRef<Promise<void>>(Promise.resolve());
+
+  const mine = queue.filter((item) => item.gid === group?.id);
+  const busy = new Set(mine.map((item) => toggleTarget(item.change)));
+
+  // переключатель уже выглядит включённым, а запрос ещё в пути: закрытие вкладки молча потеряло бы изменение
+  const saving = queue.length > 0;
+  useEffect(() => {
+    if (!saving) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saving]);
+
+  const run = async (gid: string, c: AccessToggle) => {
+    try {
+      if (!(await confirmGroupChange(gid, c, t))) return;
+      const result =
+        c.action === "togglePool"
+          ? await q.toggleGroupPool(gid, c.poolId)
+          : c.action === "toggleServer"
+            ? await q.toggleGroupServer(gid, c.serverId)
+            : await q.toggleGroupServerVpn(gid, c.serverId, c.vpn);
+      reportRevokeFailed(result.revokeFailed, t);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : t("common.error"));
+    }
+    // ждём свежие данные: иначе переключатель на миг вернётся в старое положение
+    await qc.invalidateQueries({ queryKey: ["groups"] });
+  };
+
+  const change = (c: AccessToggle) => {
+    if (!group || busy.has(toggleTarget(c))) return;
+    const item = { gid: group.id, change: c, wanted: applyToggle(group.access, c, servers) };
+    setQueue((all) => [...all, item]);
+    last.current = last.current
+      .then(() => run(item.gid, c))
+      .catch(() => {})
+      .then(() => setQueue((all) => all.filter((x) => x !== item)));
+  };
+
+  const access = group && mine.reduce((acc, item) => overlay(acc, item.change, item.wanted), group.access);
+  return { access, busy, change };
 }
 
 export function AccessScreen() {
@@ -50,7 +105,9 @@ export function AccessScreen() {
   // Выбранная группа: из params.groupId, иначе первая.
   const [selectedGid, setSelectedGid] = useState<string | undefined>(params.groupId);
   const accGid = selectedGid || groups?.[0]?.id;
-  const accGroup = groups?.find((g) => g.id === accGid);
+  const savedGroup = groups?.find((g) => g.id === accGid);
+  const { access, busy, change } = useAccessToggles(savedGroup, servers ?? []);
+  const accGroup = savedGroup && access ? { ...savedGroup, access } : undefined;
 
   // Модалка пула
   const [poolForm, setPoolForm] = useState<PoolFormState | null>(null);
@@ -59,7 +116,7 @@ export function AccessScreen() {
   const invalidateGroups = () => qc.invalidateQueries({ queryKey: ["groups"] });
 
   // новый пул ещё никому не выдан: достаточно проверить защиту по списку серверов
-  const preview = (ids: string[]) => {
+  const preview = async (ids: string[]) => {
     const { rows, missing, blocked } = accessPreview(ids, servers ?? []);
     if (missing) {
       toast(t("protection.reload"));
@@ -80,40 +137,19 @@ export function AccessScreen() {
       )
       .join("\n");
     if (blocked) {
-      window.alert([t("protection.blocked"), summary].join("\n\n"));
+      void notify({ title: t("protection.blocked"), body: summary });
       return false;
     }
-    return !rows.length || window.confirm([t("protection.review"), summary].join("\n\n"));
+    return !rows.length || ask({ title: t("protection.review"), body: summary });
   };
 
   const reportError = (error: Error) => toast(error.message);
-
-  // групповая операция: сначала серверный пробный прогон (защита, отзыв, перезапуск Xray), затем запись
-  const groupChange = useMutation({
-    mutationFn: async ({ gid, change }: { gid: string; change: GroupChange }): Promise<GroupChangeResult | null> => {
-      if (!(await confirmGroupChange(gid, change, t))) return null;
-      if (change.action === "togglePool") return q.toggleGroupPool(gid, change.poolId);
-      if (change.action === "toggleServer") return q.toggleGroupServer(gid, change.serverId);
-      if (change.action === "toggleServerVpn") return q.toggleGroupServerVpn(gid, change.serverId, change.vpn);
-      return null;
-    },
-    onSuccess: (result) => {
-      if (!result) return;
-      invalidateGroups();
-      reportRevokeFailed(result.revokeFailed, t);
-    },
-    onError: (error: Error) => {
-      invalidateGroups();
-      reportError(error);
-    },
-  });
-  const change = (c: GroupChange) => accGid && !groupChange.isPending && groupChange.mutate({ gid: accGid, change: c });
 
   // Изменение и удаление пула отзывают конфиги, как групповые операции: тот же порядок (прогон, затем запись).
   const savePool = useMutation({
     onError: reportError,
     mutationFn: async ({ id, name, serverIds }: PoolFormState): Promise<GroupChangeResult<Pool> | null> => {
-      if (!id) return preview(serverIds) ? q.createPool({ name, serverIds }) : null;
+      if (!id) return (await preview(serverIds)) ? q.createPool({ name, serverIds }) : null;
       return (await confirmPoolChange(id, { action: "update", serverIds }, t))
         ? q.updatePool(id, { name, serverIds })
         : null;
@@ -265,9 +301,7 @@ export function AccessScreen() {
             >
               {t("access.serverPools")}
             </div>
-            <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 6, maxWidth: 360 }}>
-              {t("access.serverPoolsHint")}
-            </div>
+            <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 6 }}>{t("access.serverPoolsHint")}</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 9, marginTop: 14 }}>
               {(pools || []).length === 0 ? (
                 <div style={{ fontSize: 13, color: "var(--text-3)" }}>{t("access.noPools")}</div>
@@ -310,7 +344,12 @@ export function AccessScreen() {
                       <Btn sm onClick={() => openPoolForm(pl.id)}>
                         {t("access.composition")}
                       </Btn>
-                      <Switch on={on} onClick={() => change({ action: "togglePool", poolId: pl.id })} />
+                      <Switch
+                        on={on}
+                        label={pl.name}
+                        busy={busy.has(`pool:${pl.id}`)}
+                        onClick={() => change({ action: "togglePool", poolId: pl.id })}
+                      />
                     </div>
                   );
                 })
@@ -351,7 +390,6 @@ export function AccessScreen() {
                         padding: 14,
                         border: "1px solid var(--border)",
                         borderRadius: 13,
-                        background: byPool ? "var(--accent-soft)" : "var(--surface)",
                       }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -386,11 +424,8 @@ export function AccessScreen() {
                           </div>
                           <div
                             style={{
-                              fontSize: 12,
+                              fontSize: 12.5,
                               color: "var(--text-3)",
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
                             }}
                           >
                             {s.provider} · {s.location}
@@ -400,18 +435,8 @@ export function AccessScreen() {
                             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                               {byPool && (
                                 <span
-                                  style={{
-                                    fontSize: 11,
-                                    fontWeight: 600,
-                                    padding: "4px 9px",
-                                    borderRadius: 999,
-                                    background: "var(--accent-soft)",
-                                    color: "var(--text-2)",
-                                    maxWidth: "100%",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
+                                  className="badge neutral ellipsis"
+                                  style={{ display: "inline-block", maxWidth: "100%" }}
                                 >
                                   {t("access.viaPoolBadge", { name: byPoolNames![0] })}
                                 </span>
@@ -424,10 +449,15 @@ export function AccessScreen() {
                         </div>
                         <Switch
                           on={grantedAny}
+                          label={s.name}
+                          busy={busy.has(`server:${s.id}`)}
+                          locked={byPool || (!explicit && installed.length === 0)}
                           onClick={() =>
                             byPool
                               ? toast(t("access.accessViaPoolToast", { name: byPoolNames![0] }))
-                              : change({ action: "toggleServer", serverId: s.id })
+                              : !explicit && installed.length === 0
+                                ? toast(t("access.noVpn"))
+                                : change({ action: "toggleServer", serverId: s.id })
                           }
                         />
                       </div>
@@ -448,6 +478,8 @@ export function AccessScreen() {
                               <button
                                 key={v.type}
                                 type="button"
+                                aria-pressed={allowed}
+                                disabled={busy.has(`server:${s.id}`)}
                                 onClick={() =>
                                   byPool
                                     ? toast(t("access.managedByPoolToast", { name: byPoolNames![0] }))
@@ -461,13 +493,16 @@ export function AccessScreen() {
                                   padding: "0 13px",
                                   borderRadius: 9,
                                   cursor: byPool ? "default" : "pointer",
-                                  font: "600 12.5px/1 var(--font)",
-                                  border: `1px solid ${allowed ? VPN_DOT[v.type] : "var(--border)"}`,
-                                  background: allowed ? VPN_DOT[v.type] : "var(--surface-2)",
-                                  color: allowed ? "#fff" : "var(--text-3)",
+                                  opacity: byPool ? 0.65 : 1,
+                                  font: "600 13px/1 var(--font)",
+                                  border: `1px solid ${allowed ? VPN_DOT[v.type] : "var(--border-strong)"}`,
+                                  background: allowed
+                                    ? `color-mix(in srgb, ${VPN_DOT[v.type]} 14%, transparent)`
+                                    : "transparent",
+                                  color: allowed ? "var(--text)" : "var(--text-3)",
                                 }}
                               >
-                                {allowed && <Icon name="check" size={14} />}
+                                <Icon name={allowed ? "check" : "plus"} size={14} />
                                 {VPN_LABEL[v.type]}
                               </button>
                             );

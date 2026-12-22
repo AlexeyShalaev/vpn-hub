@@ -20,23 +20,23 @@ import { useT } from "../lib/i18n";
 import { listServers } from "../lib/queries";
 import type { Observation, Server } from "../lib/types";
 import { useStore } from "../store";
-import { Btn } from "./ui";
+import { Btn, Icon, Spinner } from "./ui";
 
 const sources = ["panel", "docker", "home", "mobile", "client"] as const;
 const durations = [15, 60, 240, 1440] as const;
 type Network = Observation["source"] | "all";
 const shortDate = (at: number, lang: string) =>
   new Date(at * 1000).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { dateStyle: "short", timeStyle: "short" });
-const controls = { display: "flex", flexWrap: "wrap", alignItems: "end", gap: 10 } as const;
 
 function NetworkEditor({ id, notes, onSaved }: { id: string; notes: Notes; onSaved: () => void }) {
   const t = useT();
   const save = useMutation({ mutationFn: (notes: Notes) => saveNotes(id, notes), onSuccess: onSaved });
   return (
     <details>
-      <summary style={{ cursor: "pointer" }}>{t("history.details")}</summary>
+      <summary>{t("history.details")}</summary>
       <form
-        style={{ ...controls, marginTop: 10 }}
+        className="controls"
+        style={{ marginTop: 6 }}
         onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
@@ -71,7 +71,7 @@ function NetworkEditor({ id, notes, onSaved }: { id: string; notes: Notes; onSav
           {t("history.date")}
           <input className="input" type="date" name="sourceDate" defaultValue={notes.sourceDate} />
         </label>
-        <Btn sm type="submit" disabled={save.isPending}>
+        <Btn type="submit" disabled={save.isPending}>
           {t("common.save")}
         </Btn>
         <span role="status">{save.isError ? t("history.failed") : save.isSuccess && t("diag.saved")}</span>
@@ -155,7 +155,7 @@ function Summary({ row, history, compare }: { row: Series; history: History; com
         <span className="badge neutral">{t("history.sparse")}</span>
       )}
       <details style={{ marginTop: 8 }} onToggle={(event) => setShow(event.currentTarget.open)}>
-        <summary style={{ cursor: "pointer" }}>{t("history.hourly")}</summary>
+        <summary>{t("history.hourly")}</summary>
         {show && (
           <div style={{ overflowY: "auto", maxHeight: 180 }} tabIndex={0}>
             {[...row.hourly].reverse().map(([at, n, ok, failed]) => (
@@ -194,7 +194,7 @@ export function HistoryView({
       (!transport || transport === row.transport),
   );
   return (
-    <>
+    <div className="stack small" style={{ gap: 10 }}>
       {ids.map((sid) => {
         const info = history.servers[sid];
         const { price, network: notes } = info;
@@ -226,8 +226,8 @@ export function HistoryView({
           compare={ids.length > 1 && row.serverId === id}
         />
       ))}
-      <details open>
-        <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("history.timeline")}</summary>
+      <details open={history.timeline.length > 0}>
+        <summary>{t("history.timeline")}</summary>
         <div className="muted">{t("history.coincidence")}</div>
         <ol style={{ maxHeight: 310, overflowY: "auto", paddingInlineStart: 20 }}>
           {history.timeline.map((event) => (
@@ -262,7 +262,7 @@ export function HistoryView({
         </ol>
         {!history.timeline.length && t("diag.unknown")}
       </details>
-    </>
+    </div>
   );
 }
 
@@ -297,8 +297,13 @@ export function HistoryCard({ server }: { server: Server }) {
   const writable = server.archivedAt == null && server.protectionMode === "normal";
   return (
     <section className="card stack" style={{ overflowWrap: "anywhere" }}>
-      <h3 style={{ margin: 0 }}>{t("history.title")}</h3>
-      <div style={controls}>
+      <div className="rowflex" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
+        <h3 className="title">{t("history.title")}</h3>
+        <Btn variant="ghost" icon title={t("history.refresh")} onClick={refresh} disabled={reports.isFetching}>
+          {reports.isFetching ? <Spinner /> : <Icon name="refresh" size={16} />}
+        </Btn>
+      </div>
+      <div className="controls">
         <label>
           {t("history.period")}
           <select className="input" value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
@@ -320,7 +325,7 @@ export function HistoryCard({ server }: { server: Server }) {
             ))}
           </select>
         </label>
-        <label style={{ maxWidth: "100%" }}>
+        <label>
           {t("diag.protocol")}
           <select className="input" value={protocol} onChange={(event) => setProtocol(event.target.value)}>
             <option value="">—</option>
@@ -331,7 +336,7 @@ export function HistoryCard({ server }: { server: Server }) {
             ))}
           </select>
         </label>
-        <label style={{ maxWidth: "100%" }}>
+        <label>
           {t("history.transport")}
           <select className="input" value={transport} onChange={(event) => setTransport(event.target.value)}>
             <option value="">—</option>
@@ -342,7 +347,7 @@ export function HistoryCard({ server }: { server: Server }) {
             ))}
           </select>
         </label>
-        <label style={{ maxWidth: "100%" }}>
+        <label>
           {t("history.compare")}
           <select className="input" value={compare} onChange={(event) => setCompare(event.target.value)}>
             <option value="">—</option>
@@ -355,45 +360,9 @@ export function HistoryCard({ server }: { server: Server }) {
               ))}
           </select>
         </label>
-        <Btn sm onClick={refresh} disabled={reports.isFetching}>
-          {t("history.refresh")}
-        </Btn>
       </div>
       {reports.isPending && <div role="status">{t("common.loading")}</div>}
       {(reports.isError || servers.isError) && <div role="alert">{t("history.error")}</div>}
-      {info && writable && (
-        <>
-          <NetworkEditor id={id} notes={info.network} onSaved={refresh} />
-          <div style={controls}>
-            {info.maintenanceUntil && (
-              <span role="status">{t("history.muted", { at: shortDate(info.maintenanceUntil, lang) })}</span>
-            )}
-            <label>
-              {t("history.duration")}
-              <select
-                className="input"
-                value={minutes}
-                onChange={(event) => setMinutes(Number(event.target.value) as (typeof durations)[number])}
-              >
-                {durations.map((item) => (
-                  <option key={item} value={item}>
-                    {t(`history.duration${item}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Btn sm disabled={mute.isPending} onClick={() => mute.mutate()}>
-              {t("history.maintenance")}
-            </Btn>
-            {info.maintenanceUntil && (
-              <Btn sm disabled={unmute.isPending} onClick={() => unmute.mutate()}>
-                {t("history.endNow")}
-              </Btn>
-            )}
-          </div>
-          {(mute.isError || unmute.isError) && <span role="alert">{t("history.failed")}</span>}
-        </>
-      )}
       {reports.data && (
         <HistoryView history={reports.data} id={id} network={network} protocol={protocol} transport={transport} />
       )}
@@ -404,7 +373,47 @@ export function HistoryCard({ server }: { server: Server }) {
           })}
         </div>
       )}
-      <BackupPanel server={server} period={period} writable={writable} />
+      <div className="folds small">
+        <BackupPanel server={server} period={period} writable={writable} />
+        {info && writable && (
+          <>
+            <NetworkEditor id={id} notes={info.network} onSaved={refresh} />
+            <details open={!!info.maintenanceUntil}>
+              <summary>{t("history.maintenance")}</summary>
+              <div className="controls" style={{ marginTop: 6 }}>
+                {info.maintenanceUntil && (
+                  <span role="status" className="small">
+                    {t("history.muted", { at: shortDate(info.maintenanceUntil, lang) })}
+                  </span>
+                )}
+                <label>
+                  {t("history.duration")}
+                  <select
+                    className="input"
+                    value={minutes}
+                    onChange={(event) => setMinutes(Number(event.target.value) as (typeof durations)[number])}
+                  >
+                    {durations.map((item) => (
+                      <option key={item} value={item}>
+                        {t(`history.duration${item}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Btn disabled={mute.isPending} onClick={() => mute.mutate()}>
+                  {t("history.maintenance")}
+                </Btn>
+                {info.maintenanceUntil && (
+                  <Btn disabled={unmute.isPending} onClick={() => unmute.mutate()}>
+                    {t("history.endNow")}
+                  </Btn>
+                )}
+              </div>
+              {(mute.isError || unmute.isError) && <span role="alert">{t("history.failed")}</span>}
+            </details>
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -427,7 +436,6 @@ export function BackupView({
   const networkName = (source?: string) => (source ? t(`diag.${source as Observation["source"]}`) : "");
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <strong>{t("history.backups")}</strong>
       <div className="muted">{t("history.backupsHint")}</div>
       {chosen && (
         <div>
@@ -507,7 +515,7 @@ function BackupPanel({ server, period, writable }: { server: Server; period: Per
   });
   return (
     <details>
-      <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("history.backups")}</summary>
+      <summary>{t("history.backups")}</summary>
       {backups.isPending && <div role="status">{t("common.loading")}</div>}
       {backups.isError && <div role="alert">{t("history.error")}</div>}
       {choose.isError && <div role="alert">{t("history.failed")}</div>}

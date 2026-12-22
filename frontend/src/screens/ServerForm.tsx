@@ -57,6 +57,7 @@ interface BillingState {
 // сколько провайдеров каталога показывать чипами целиком и сколько результатов поиска
 const PROVIDER_CHIPS_LIMIT = 16;
 const PROVIDER_SEARCH_LIMIT = 12;
+const PROVIDER_SHORT_LIST = 10;
 
 const EMPTY: FormState = {
   name: "",
@@ -218,6 +219,7 @@ export function ServerFormScreen() {
   // Небольшой каталог — все провайдеры чипами. Большой (сотни записей) — чипами только провайдеры с живыми
   // тарифами и выбранный, остальные находятся поиском по каталогу (имя, описание, страны).
   const [providerQuery, setProviderQuery] = useState("");
+  const [allProviders, setAllProviders] = useState(false);
   const searchableProviders = providers.length > PROVIDER_CHIPS_LIMIT;
   const providerMatches = useMemo(
     () =>
@@ -306,6 +308,13 @@ export function ServerFormScreen() {
     const live = providers.filter(hasLivePlans);
     return chosen && !live.includes(chosen) ? [chosen, ...live] : live;
   }, [providers, providerQuery, providerMatches, searchableProviders, form.provider, form.providerCustom]);
+  // десятки кнопок занимали весь экран: сначала короткий ряд, остальное — по кнопке или через поиск
+  const shownChips = useMemo(() => {
+    if (allProviders || providerQuery.trim() || providerChips.length <= PROVIDER_SHORT_LIST + 2) return providerChips;
+    const short = providerChips.slice(0, PROVIDER_SHORT_LIST);
+    const chosen = form.providerCustom ? undefined : providerChips.find((p) => p.name === form.provider);
+    return chosen && !short.includes(chosen) ? [chosen, ...short.slice(0, -1)] : short;
+  }, [allProviders, providerQuery, providerChips, form.provider, form.providerCustom]);
   const selProvider = useMemo(() => {
     if (form.providerCustom) return findDynamicPlanProvider(providers, form.provider);
     return providers.find((p) => p.name === form.provider) ?? null;
@@ -593,7 +602,7 @@ export function ServerFormScreen() {
             </div>
           )}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {providerChips.map((p) => {
+            {shownChips.map((p) => {
               const on = !form.providerCustom && form.provider === p.name;
               return (
                 <button
@@ -624,6 +633,11 @@ export function ServerFormScreen() {
             >
               {t("srvForm.providerOther")}
             </button>
+            {shownChips.length < providerChips.length && (
+              <Btn variant="ghost" onClick={() => setAllProviders(true)} style={{ minHeight: 38 }}>
+                {t("srvForm.allProviders", { n: providerChips.length })}
+              </Btn>
+            )}
           </div>
 
           {form.providerCustom && (
@@ -923,7 +937,7 @@ export function ServerFormScreen() {
           >
             {t("srvForm.sectionCostAndTraffic")}
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))", gap: 12 }}>
             <Field label={t("srvForm.labelCost")}>
               <input
                 className="input"
@@ -956,7 +970,7 @@ export function ServerFormScreen() {
                 max={31}
                 value={billing.priceAnchorDay}
                 disabled={billing.pricePeriod !== "month"}
-                placeholder={billing.pricePeriod === "month" ? t("common.optional") : t("srvForm.placeholderMonthOnly")}
+                placeholder={billing.pricePeriod === "month" ? "1–31" : t("srvForm.placeholderMonthOnly")}
                 onChange={(e) => setBilling((b) => ({ ...b, priceAnchorDay: e.target.value }))}
               />
             </Field>

@@ -1,3 +1,4 @@
+import { ask, notify } from "./dialog";
 import type { TFunc } from "./i18n";
 import * as q from "./queries";
 import type { GroupChange, GroupChangePreview, PoolChange, RevokeFailure, Server } from "./types";
@@ -9,6 +10,12 @@ export function accessPreview(ids: string[], servers: Pick<Server, "id" | "name"
   const missing = rows.length !== affected.size;
   return { rows, missing, blocked: missing || rows.some((s) => !!s.protectionMode && s.protectionMode !== "normal") };
 }
+
+// Сообщения собираются абзацами: первый — заголовок окна, остальные — его текст.
+const split = (message: string) => {
+  const [title, ...rest] = message.split("\n\n");
+  return { title, body: rest.join("\n\n") };
+};
 
 // Текст подтверждения по серверному пробному прогону: защита, отзыв конфигов и перезапуск Xray по каждому узлу.
 export function previewMessage(preview: GroupChangePreview, t: TFunc): string {
@@ -51,16 +58,14 @@ async function confirmImpact(request: Promise<GroupChangePreview>, t: TFunc): Pr
   try {
     preview = await request;
   } catch (error) {
-    window.alert(
-      [t("protection.previewFailed"), error instanceof Error ? error.message : ""].filter(Boolean).join("\n\n"),
-    );
+    await notify({ title: t("protection.previewFailed"), body: error instanceof Error ? error.message : undefined });
     return false;
   }
   if (!preview.allowed) {
-    window.alert(previewMessage(preview, t));
+    await notify(split(previewMessage(preview, t)));
     return false;
   }
-  return preview.configs === 0 || window.confirm(previewMessage(preview, t));
+  return preview.configs === 0 || ask({ ...split(previewMessage(preview, t)), danger: true });
 }
 
 export const confirmGroupChange = (groupId: string, change: GroupChange, t: TFunc) =>
@@ -71,5 +76,5 @@ export const confirmPoolChange = (poolId: string, change: PoolChange, t: TFunc) 
 
 export function reportRevokeFailed(rows: RevokeFailure[] | undefined, t: TFunc): void {
   const message = revokeFailedMessage(rows, t);
-  if (message) window.alert(message);
+  if (message) void notify(split(message));
 }

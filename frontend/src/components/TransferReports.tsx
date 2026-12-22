@@ -36,14 +36,16 @@ export function ReportDetails({ report }: { report: Report }) {
       : "unknown";
   return (
     <details>
-      <summary style={{ cursor: "pointer" }}>
-        {t("transfer.client")} · {t(`diag.${report.network}`)} · {t(`transfer.${report.mode}`)} · {report.protocol} ·{" "}
-        {new Date(report.at * 1000).toLocaleString()}
-        <br />
-        {t("diag.transfer")} · {t(valid ? "diag.success" : "diag.failure")} · {last.receivedBytes} /{" "}
-        {last.expectedBytes} {t("transfer.bytes")} · {t(`transfer.${route}`)}{" "}
-        {report.mode === "tunnel" && route !== "matched" && <> · {t("transfer.unconfirmed")}</>}
-        {Date.now() / 1000 - report.at >= 900 && <> · {t("diag.stale")}</>}
+      <summary>
+        <span>
+          {t("transfer.client")} · {t(`diag.${report.network}`)} · {t(`transfer.${report.mode}`)} · {report.protocol} ·{" "}
+          {new Date(report.at * 1000).toLocaleString()}
+          <br />
+          {t("diag.transfer")} · {t(valid ? "diag.success" : "diag.failure")} · {last.receivedBytes} /{" "}
+          {last.expectedBytes} {t("transfer.bytes")} · {t(`transfer.${route}`)}{" "}
+          {report.mode === "tunnel" && route !== "matched" && <> · {t("transfer.unconfirmed")}</>}
+          {Date.now() / 1000 - report.at >= 900 && <> · {t("diag.stale")}</>}
+        </span>
       </summary>
       {report.dns && (
         <p>
@@ -113,7 +115,7 @@ export function TransferReports({ server }: { server: Server }) {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("transfer.title")}</summary>
+      <summary>{t("transfer.title")}</summary>
       {open && <TransferPanel server={server} />}
     </details>
   );
@@ -154,12 +156,12 @@ export function TransferPanel({ server }: { server: Server }) {
     },
   });
   return (
-    <div className="stack" style={{ marginTop: 12, overflowWrap: "anywhere" }}>
+    <div className="stack small" style={{ marginTop: 8, overflowWrap: "anywhere" }}>
       <p>{t("transfer.notice")}</p>
       {enabled && protocols.length > 0 && (
         <>
           <p>{t("transfer.hint")}</p>
-          <code>
+          <code className="codebox" style={{ display: "block" }}>
             python tools/diagnostics/check.py --hub {window.location.origin} --server {server.id} --network home --mode
             tunnel --protocol {protocols[0].proto} --output home.json
           </code>
@@ -191,7 +193,9 @@ export function TransferPanel({ server }: { server: Server }) {
       {!archived && (
         <>
           <label>
-            {t("transfer.choose")}{" "}
+            <span className="small" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
+              {t("transfer.choose")}
+            </span>
             <input
               ref={input}
               style={{ maxWidth: "100%" }}
