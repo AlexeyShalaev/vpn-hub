@@ -166,6 +166,7 @@ a {
   border-radius: 11px;
   font: 600 15px / 1 var(--font);
   text-align: left;
+  text-decoration: none;
   background: transparent;
   color: var(--text-2);
 }
@@ -206,6 +207,7 @@ a {
 }
 .role-switch button:focus-visible,
 .nav-btn:focus-visible,
+.bottom-nav a:focus-visible,
 .bottom-nav button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -305,6 +307,7 @@ a {
   gap: 9px;
   padding: 16px;
   text-align: left;
+  text-decoration: none;
   border: 1px solid var(--border);
   border-radius: var(--r);
   background: var(--surface);
@@ -884,18 +887,21 @@ a {
     overflow-x: auto;
     overscroll-behavior-x: contain;
   }
+  .bottom-nav a,
   .bottom-nav button {
     flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 4px;
+    text-decoration: none;
     border: none;
     background: none;
     color: var(--text-3);
     font: 600 11px / 1.1 var(--font);
     padding: 6px 2px;
   }
+  .bottom-nav a.active,
   .bottom-nav button.active {
     color: var(--text);
   }

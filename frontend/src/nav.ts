@@ -39,7 +39,7 @@ export type Screen =
   | "profile"
   | "join";
 
-type Params = Record<string, string | undefined>;
+export type Params = Record<string, string | undefined>;
 
 // Режим работы меняет только набор разделов в навигации; права проверяет backend.
 export type ViewRole = "owner" | "member";
@@ -87,7 +87,7 @@ interface NavState {
 
 // --- экран <-> URL ------------------------------------------------------------
 
-function screenToPath(screen: Screen, params: Params): string {
+export function screenToPath(screen: Screen, params: Params): string {
   switch (screen) {
     case "home":
       return "/home";
@@ -178,6 +178,19 @@ function pathToState(pathname: string, search: string): { screen: Screen; params
     default:
       return { screen: "available", params: {} };
   }
+}
+
+// Клик, который приложение обрабатывает само. С модификатором, средней кнопкой или из контекстного
+// меню ссылку открывает браузер (новая вкладка, окно, загрузка).
+export function isPlainClick(e: {
+  button: number;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  defaultPrevented: boolean;
+}): boolean {
+  return !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }
 
 const initial =
