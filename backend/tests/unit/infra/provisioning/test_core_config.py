@@ -175,6 +175,18 @@ def test__subscription__server_groups_and_direct_sites():
     assert config["dns"]["direct-nameserver"] == ["system"]
 
 
+def test__subscription__blocked_protocol_is_left_quickly():
+    ss = {"type": "ss", "server": "192.0.2.1", "port": 1}
+    config = yaml.safe_load(core_config.subscription([("Server", [("Xray", ss), ("Hysteria2", ss)])], []))
+    groups = [g for g in config["proxy-groups"] if g["type"] == "fallback"]
+    assert len(groups) == 2
+    for group in groups:
+        # one attempt through a silent server takes the core five seconds, so the second failure
+        # must still fall into this window; otherwise people wait for the periodic check
+        assert group["timeout"] > 5500
+        assert group["max-failed-times"] == 2
+
+
 def test__subscription__no_servers__traffic_is_rejected_not_leaked():
     config = yaml.safe_load(core_config.subscription([], []))
     assert config["proxy-groups"] == [{"name": "VPN", "type": "select", "proxies": ["REJECT"]}]

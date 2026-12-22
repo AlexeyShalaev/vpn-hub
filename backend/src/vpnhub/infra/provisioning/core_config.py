@@ -20,7 +20,12 @@ TUNNEL_MTU = 1280
 TUNNEL_DNS = [c.CLIENT_PRIMARY_DNS, c.CLIENT_SECONDARY_DNS]
 
 CHECK_URL = "https://www.gstatic.com/generate_204"
-CHECK_INTERVAL = 300
+CHECK_INTERVAL = 120
+# When a protocol gets blocked, the core leaves it only after a health check. By default an early check needs
+# five failures within five seconds, but one blocked attempt alone takes five: people would wait for the
+# periodic check. Two failures within CHECK_TIMEOUT (also the limit of the check itself) are enough here.
+CHECK_TIMEOUT_MS = 6000
+CHECK_MAX_FAILED = 2
 GROUP_ALL = "VPN"  # no spaces: the name also goes into the DNS server addresses
 GROUP_AUTO = "Авто"
 _PRIVATE_NETWORKS = (
@@ -189,7 +194,13 @@ def subscription(servers: Iterable[tuple[str, list[tuple[str, dict[str, Any]]]]]
     taken = {GROUP_ALL, GROUP_AUTO, "DIRECT", "REJECT"}
     proxies: list[dict[str, Any]] = []
     groups: list[dict[str, Any]] = []
-    check = {"type": "fallback", "url": CHECK_URL, "interval": CHECK_INTERVAL}
+    check = {
+        "type": "fallback",
+        "url": CHECK_URL,
+        "interval": CHECK_INTERVAL,
+        "timeout": CHECK_TIMEOUT_MS,
+        "max-failed-times": CHECK_MAX_FAILED,
+    }
     for title, connections in servers:
         if not connections:
             continue
