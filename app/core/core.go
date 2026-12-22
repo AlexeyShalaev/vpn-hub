@@ -22,6 +22,7 @@ import (
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
+	"golang.org/x/sys/unix"
 	"gopkg.in/yaml.v3"
 )
 
@@ -55,8 +56,8 @@ func Check(home, profileJSON, settingsJSON string) error {
 	return err
 }
 
-// Start runs the profile on the VPN interface tunFd, which the core then owns and closes. Calling it again
-// replaces the previous run.
+// Start runs the profile on the VPN interface tunFd. The core works with its own copy, so the caller closes
+// tunFd in any case. Calling it again replaces the previous run.
 func Start(home, profileJSON, settingsJSON string, tunFd int32, host Host) error {
 	mu.Lock()
 	defer mu.Unlock()
@@ -67,6 +68,10 @@ func Start(home, profileJSON, settingsJSON string, tunFd int32, host Host) error
 	if err != nil {
 		return err
 	}
+	own, err := unix.FcntlInt(uintptr(tunFd), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
 	protect(host)
 	cfg.General.Tun = LC.Tun{
 		Enable:         true,
@@ -74,7 +79,7 @@ func Start(home, profileJSON, settingsJSON string, tunFd int32, host Host) error
 		DNSHijack:      []string{"0.0.0.0:53"},
 		Inet4Address:   []netip.Prefix{netip.PrefixFrom(netip.MustParseAddr(TunAddress), TunAddressPrefix)},
 		MTU:            TunMTU,
-		FileDescriptor: int(tunFd),
+		FileDescriptor: own,
 	}
 	statistic.DefaultManager.ResetStatistic()
 	forgetInterface() // also when the new one happens to have the same number
@@ -187,7 +192,7 @@ func Status() string {
 	}
 	out["chain"] = chain
 	// last measured delay of each connection, 0 when the last check failed
-	delays, health := map[string]uint16{}, "checking"
+	delays := map[string]uint16{}
 	for name, proxy := range proxies {
 		if strings.Contains(name, "/") {
 			if delay := proxy.LastDelayForTestUrl(checkURL); delay != 0xffff {
@@ -197,11 +202,12 @@ func Status() string {
 			}
 		}
 	}
-	for _, delay := range delays {
-		if delay > 0 {
-			health = "ok"
-			break
-		}
+	// only the connection in use tells whether the internet works: another server may be fine, but the core
+	// does not go there when the person has chosen this one
+	health := "checking"
+	if delay, known := delays[chain[len(chain)-1]]; known && delay > 0 {
+		health = "ok"
+	} else if known {
 		health = "down"
 	}
 	out["delays"], out["health"] = delays, health

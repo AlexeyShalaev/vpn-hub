@@ -76,9 +76,9 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			if conn.State != "ready" || conn.Core == nil || (only != "" && only != conn.Proto) {
 				continue
 			}
-			proxy := map[string]any{}
-			for key, value := range conn.Core {
-				proxy[key] = value
+			proxy, ok := cleanConnection(conn.Core)
+			if !ok {
+				continue
 			}
 			proxy["name"] = server.ID + "/" + conn.Proto
 			names = append(names, server.ID+"/"+conn.Proto)

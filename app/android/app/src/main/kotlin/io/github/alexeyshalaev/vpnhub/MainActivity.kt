@@ -45,6 +45,16 @@ class MainActivity : FlutterActivity() {
         intent.pairingLink()?.let { channel?.invokeMethod("link", it) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        Vpn.watched = true
+    }
+
+    override fun onStop() {
+        Vpn.watched = false
+        super.onStop()
+    }
+
     override fun onDestroy() {
         background.shutdown()
         super.onDestroy()
@@ -70,15 +80,13 @@ class MainActivity : FlutterActivity() {
             "forget" -> inBackground(result) { store.delete(HubApi.file(text)) }
             "refresh" -> inBackground(result) {
                 val outcome = HubApi(applicationContext).refresh(text)
-                if (Vpn.state != Vpn.State.OFF && Vpn.hubId == text) {
-                    if (outcome == HubApi.Result.UPDATED) Vpn.start(applicationContext)
-                    if (outcome == HubApi.Result.REVOKED) Vpn.stop(applicationContext)
-                }
+                val changed = outcome == HubApi.Result.UPDATED || outcome == HubApi.Result.REVOKED
+                if (changed && Vpn.hubId == text) Vpn.restart(applicationContext)
                 outcome.name.lowercase()
             }
             "start" -> askAndStart(result)
             "restart" -> {
-                if (Vpn.state != Vpn.State.OFF) Vpn.start(this)
+                Vpn.restart(this)
                 result.success(null)
             }
             "stop" -> {

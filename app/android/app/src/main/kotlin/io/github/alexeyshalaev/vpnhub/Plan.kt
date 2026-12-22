@@ -5,7 +5,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Everything needed to switch the VPN on without the interface: after a reboot there is none. */
-class Plan(val hubId: String, val title: String, val profile: String, val settings: String, state: JSONObject) {
+class Plan(
+    val hubId: String, val title: String, val revision: String, val profile: String, val settings: String,
+    state: JSONObject,
+) {
     val onlyApps = state.optBoolean("onlyApps")
     val apps = state.optJSONArray(if (onlyApps) "vpnApps" else "apps").strings()
 
@@ -29,7 +32,9 @@ class Plan(val hubId: String, val title: String, val profile: String, val settin
                 .put("lists", state.optJSONArray("lists") ?: JSONArray())
                 .put("lan", state.optBoolean("lan", true))
                 .put("dns", state.optString("dns"))
-            return Plan(id, hub.optString("name"), profile.toString(), settings.toString(), state)
+            return Plan(
+                id, hub.optString("name"), profile.optString("revision"), profile.toString(), settings.toString(), state,
+            )
         }
 
         private fun JSONArray?.strings() = if (this == null) emptyList() else (0 until length()).map(::getString)

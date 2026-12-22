@@ -2,6 +2,11 @@
 <resources>
     <string name="app_name" translatable="false">VPN Hub</string>
     <string name="channel">VPN is on</string>
+    <string name="channel_off">VPN turned off by itself</string>
+    <string name="off_title">The VPN is off</string>
+    <string name="off_text">The internet works without it. Tap to see why</string>
+    <string name="blocked_no_hub">This phone was disconnected from the hub. No internet until you turn the VPN off</string>
+    <string name="blocked_no_server">The server is not available. No internet until it is back or you turn the VPN off</string>
     <string name="connecting">Connecting…</string>
     <string name="switch_off">Turn off</string>
 </resources>

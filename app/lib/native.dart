@@ -30,8 +30,14 @@ class Native {
       jsonDecode((await _channel.invokeMethod<String>('status'))!) as Map<String, dynamic>;
 
   /// Loads 64 KB through one connection: {"ms": 120} or {"error": "connect" | "frozen"}.
-  static Future<Map<String, dynamic>> probe(String hubId, String name) async =>
-      jsonDecode((await _channel.invokeMethod<String>('probe', {'hub': hubId, 'name': name}))!) as Map<String, dynamic>;
+  static Future<Map<String, dynamic>> probe(String hubId, String name) async {
+    try {
+      final text = await _channel.invokeMethod<String>('probe', {'hub': hubId, 'name': name});
+      return jsonDecode(text!) as Map<String, dynamic>;
+    } on PlatformException {
+      return const {'error': 'connect'};
+    }
+  }
 
   /// The clean form of what was typed, or null when it is not a site.
   static Future<String?> site(String text) => _channel.invokeMethod('site', text);

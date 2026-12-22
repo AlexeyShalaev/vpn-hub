@@ -2,6 +2,7 @@ package io.github.alexeyshalaev.vpnhub
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import core.Core
 import org.json.JSONObject
 import java.io.IOException
@@ -15,7 +16,14 @@ class HubApi(private val context: Context) {
     /** `updated` means that the connections changed and a running VPN has to be restarted. */
     enum class Result { UPDATED, SAME, REVOKED, OFFLINE }
 
-    fun refresh(hubId: String): Result {
+    fun refresh(hubId: String): Result = try {
+        load(hubId)
+    } catch (e: Exception) { // the storage, or an answer that makes no sense
+        Log.w("VpnHub", "refresh: ${e.message}")
+        Result.OFFLINE
+    }
+
+    private fun load(hubId: String): Result {
         val hub = hub(hubId) ?: return Result.REVOKED
         val saved = store.read(file(hubId))?.let(::JSONObject)
         val (code, body, etag) = try {
@@ -29,7 +37,9 @@ class HubApi(private val context: Context) {
                 return Result.SAME
             }
             code == 200 -> {
-                val profile = parse(body)?.takeIf { it.has("servers") && it.has("revision") } ?: return Result.OFFLINE
+                val profile = parse(body)?.takeIf {
+                    it.optJSONArray("servers") != null && it.has("revision")
+                } ?: return Result.OFFLINE
                 val same = saved?.optJSONObject("profile")?.optString("revision") == profile.getString("revision")
                 save(
                     hubId,

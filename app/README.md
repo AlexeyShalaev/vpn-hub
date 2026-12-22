@@ -32,7 +32,7 @@ Without `android/key.properties` a release build is signed with the debug key. A
 key stays the same, so such a build cannot replace the published one.
 
 ```sh
-(cd core && go vet . && go test .)
+(cd core && go vet . && go test -tags cmfa,with_gvisor,no_easytier,no_tailscale,no_zerotier .)
 flutter analyze && flutter test
 ```
 

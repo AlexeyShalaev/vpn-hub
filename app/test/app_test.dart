@@ -241,6 +241,71 @@ void main() {
     expect(find.textContaining('отключён от хаба'), findsOneWidget);
   });
 
+  testWidgets('connections taken away by the hub are not shown as a working VPN', (tester) async {
+    final phone =
+        Phone(
+            {
+              'hubs': [hub('a', 'Дом')],
+              'active': 'a',
+            },
+            {
+              'a': profile([server('s1', 'Амстердам')]),
+            },
+          )
+          ..status = {
+            'state': 'on', 'hub': 'a', 'error': 'no_hub', //
+            'core': {
+              'health': 'ok',
+              'chain': ['VPN', 'auto', 's1', 's1/xray'],
+            },
+          };
+    await open(tester, phone);
+    expect(find.text('Телефон отключён от хаба'), findsOneWidget);
+    phone.status = {'state': 'on', 'hub': 'a', 'error': 'no_server', 'core': <String, dynamic>{}};
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.textContaining('нет готовых серверов'), findsOneWidget);
+  });
+
+  testWidgets('a hub with a broken answer does not stop the app from opening', (tester) async {
+    final model = await open(
+      tester,
+      Phone(
+        {
+          'hubs': [hub('a', 'Дом'), hub('b', 'Дача')],
+          'active': 'a',
+        },
+        {
+          'a': profile([
+            server('s1', 'Амстердам'),
+            {'id': 's2', 'name': null},
+          ]),
+          'b': {'fetchedAt': 'yesterday'},
+        },
+      ),
+    );
+    expect(model.profile(model.hubs.first)!.servers.single.name, 'Амстердам');
+    expect(model.profile(model.hubs.last), isNull);
+  });
+
+  testWidgets('switching off right after a change does not turn the VPN on again', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    )..status = {'state': 'on', 'hub': 'a', 'core': <String, dynamic>{}};
+    final model = await open(tester, phone);
+    model.change(() => model.lan = false);
+    await model.toggle();
+    await tester.pump(const Duration(seconds: 2));
+    expect(phone.calls, contains('stop'));
+    expect(phone.calls, isNot(contains('restart')));
+  });
+
   testWidgets('connecting again replaces the old connection, a running VPN stays with its hub', (tester) async {
     final phone = Phone(
       {

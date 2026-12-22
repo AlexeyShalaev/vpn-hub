@@ -3,12 +3,13 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'i18n.dart';
 import 'native.dart';
 
-/// One connected hub. The same address with two accounts makes two hubs.
+/// One connected hub.
 class Hub {
   Hub({
     required this.url,
@@ -40,7 +41,8 @@ class Hub {
   String server; // empty: chosen automatically
   final Map<String, String> protocols; // server id → protocol id, absent: chosen automatically
 
-  void takeSettings(Hub other) {
+  void takeSettings(Hub other, {bool sites = false}) {
+    if (sites) hubSites = other.hubSites;
     name = other.name;
     server = other.server;
     protocols.addAll(other.protocols);
@@ -92,9 +94,17 @@ class Profile {
       fetchedAt = DateTime.fromMillisecondsSinceEpoch(j['fetchedAt'] as int? ?? 0),
       device = ((j['profile'] as Map?)?['device'] as Map?)?['name'] as String? ?? '',
       sites = ((j['profile'] as Map?)?['directSites'] as List?)?.cast<String>() ?? const [],
-      servers = [
-        for (final s in ((j['profile'] as Map?)?['servers'] as List?) ?? const []) Server(s as Map<String, dynamic>),
-      ];
+      servers = [for (final s in ((j['profile'] as Map?)?['servers'] as List?) ?? const []) ?_server(s)];
+
+  // a newer hub may describe a server in a way that this version does not know
+  static Server? _server(Object? j) {
+    try {
+      return Server(j as Map<String, dynamic>);
+    } on TypeError {
+      return null;
+    }
+  }
+
   final bool revoked;
   final DateTime fetchedAt;
   final String device;
@@ -150,13 +160,25 @@ class AppModel extends ChangeNotifier {
 
   Future<void> load() async {
     device = await Native.device();
-    final text = await Native.read('state');
+    final text = await _readState();
     if (text != null) restore(jsonDecode(text) as Map<String, dynamic>);
     for (final hub in hubs) {
       await _readProfile(hub);
     }
     await poll();
     notifyListeners();
+  }
+
+  // The encrypted storage of the phone can fail for a moment. Starting empty then would lose all hubs.
+  Future<String?> _readState() async {
+    for (var left = 5; ; left--) {
+      try {
+        return await Native.read('state');
+      } on PlatformException {
+        if (left == 0) return null; // the key is gone for good, only connecting again helps
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      }
+    }
   }
 
   @visibleForTesting
@@ -207,9 +229,9 @@ class AppModel extends ChangeNotifier {
 
   /// A phone is one device of a hub, so connecting to the same hub again replaces the older connection.
   /// A VPN that is on stays with its hub: the new one has no keys yet.
-  Future<void> add(Hub hub) async {
+  Future<void> add(Hub hub, {bool keepSites = false}) async {
     final older = hubs.where((h) => h.url == hub.url).toList();
-    if (older.firstOrNull case final same?) hub.takeSettings(same);
+    if (older.firstOrNull case final same?) hub.takeSettings(same, sites: keepSites);
     final busy = !status.off && !older.any((h) => h.id == status.hub);
     await change(() {
       hubs.add(hub);
@@ -227,11 +249,14 @@ class AppModel extends ChangeNotifier {
     if (profile(hub)?.revoked != true) {
       try {
         await Api.disconnect(hub);
-      } on ApiError {
-        told = false;
+      } catch (_) {
+        told = false; // whatever happened there, here the hub goes away
       }
     }
-    if (!status.off && status.hub == hub.id) await Native.stop();
+    if (!status.off && status.hub == hub.id) {
+      _restart?.cancel();
+      await Native.stop();
+    }
     await change(() {
       hubs.remove(hub);
       profiles.remove(hub.id);
@@ -243,9 +268,13 @@ class AppModel extends ChangeNotifier {
   }
 
   Future<void> _readProfile(Hub hub) async {
-    final text = await Native.read('profile-${hub.id}');
-    if (text == null || !hubs.contains(hub)) return;
-    profiles[hub.id] = Profile.fromJson(jsonDecode(text) as Map<String, dynamic>);
+    try {
+      final text = await Native.read('profile-${hub.id}');
+      if (text == null || !hubs.contains(hub)) return;
+      profiles[hub.id] = Profile.fromJson(jsonDecode(text) as Map<String, dynamic>);
+    } catch (e) {
+      debugPrint('profile of ${hub.id}: $e'); // one bad hub must not stop the app from opening
+    }
   }
 
   Future<void> refresh(Hub hub) async {
@@ -271,6 +300,7 @@ class AppModel extends ChangeNotifier {
 
   /// False when the person did not allow the VPN.
   Future<bool> toggle() async {
+    _restart?.cancel(); // a change made a moment ago must not turn the VPN on again
     if (!status.off) {
       await Native.stop();
       await poll();

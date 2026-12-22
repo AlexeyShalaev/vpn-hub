@@ -61,6 +61,17 @@ class _CheckScreenState extends State<CheckScreen> {
     final model = context.model;
     final servers = model.profile(model.active)?.servers ?? const <Server>[];
     final worked = _results.values.where((r) => r['ms'] != null).length;
+    final hub = model.active;
+    // what the VPN may use with the server and the protocol that the person has chosen
+    final usable = servers.any(
+      (s) =>
+          (hub!.server.isEmpty || hub.server == s.id) &&
+          s.connections.any(
+            (c) =>
+                (hub.protocols[s.id] ?? c.proto) == c.proto &&
+                _results['${s.id}/${c.proto}']?.containsKey('ms') == true,
+          ),
+    );
     final frozen = _results.values.any((r) => r['error'] == 'frozen');
     return Page2(
       title: tr('Проверка связи', 'Connection check'),
@@ -73,6 +84,13 @@ class _CheckScreenState extends State<CheckScreen> {
           ? tr('Готовых серверов пока нет, проверять нечего.', 'No server is ready yet, there is nothing to check.')
           : worked == _results.length
           ? tr('Всё работает.', 'Everything works.')
+          : worked > 0 && !usable
+          ? tr(
+              'То, что вы выбрали, не отвечает, а другое работает. Выберите в «Сервере» и в способе подключения «Авто».',
+              'What you chose does not answer, but something else works. Choose "Automatic" for the server and the protocol.',
+            )
+          : usable && (hub!.server.isNotEmpty || hub.protocols.isNotEmpty)
+          ? tr('Выбранный сервер работает.', 'The chosen server works.')
           : worked > 0
           ? tr('VPN работает: «Авто» сам выберет рабочий способ.', 'The VPN works: "Automatic" picks a way that works.')
           : frozen

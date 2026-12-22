@@ -70,7 +70,9 @@ class Api {
         'osVersion': device['os'],
       },
     );
-    return Hub(url: url, name: hostOf(url), user: user, token: r['token'] as String);
+    final token = r['token'];
+    if (token is! String) throw _NotAHub();
+    return Hub(url: url, name: hostOf(url), user: user, token: token);
   }
 
   static Future<void> disconnect(Hub hub) => _send('DELETE', '${hub.url}/api/v1/client/device', token: hub.token);
@@ -105,7 +107,10 @@ class Api {
         request.write(jsonEncode(body));
       }
       final response = await request.close().timeout(const Duration(seconds: 30));
-      final text = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
+      final text = await response
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .join()
+          .timeout(const Duration(seconds: 30));
       Object? json;
       try {
         json = jsonDecode(text);

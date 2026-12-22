@@ -3,8 +3,8 @@ package io.github.alexeyshalaev.vpnhub
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Log
 import java.io.File
+import java.io.IOException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -20,17 +20,17 @@ import javax.crypto.spec.GCMParameterSpec
 class Store(context: Context) {
     private val dir = File(context.noBackupFilesDir, "store").apply { mkdirs() }
 
+    /** Null only when there is no such file. A Keystore that fails for a moment must not look like "no hubs". */
     fun read(name: String): String? = synchronized(lock) {
         val file = file(name)
         if (!file.exists()) return null
+        val bytes = file.readBytes()
         try {
-            val bytes = file.readBytes()
             val cipher = Cipher.getInstance(CIPHER)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV))
             String(cipher.doFinal(bytes, IV, bytes.size - IV))
         } catch (e: Exception) {
-            Log.w("VpnHub", "cannot read $name: ${e.javaClass.simpleName}")
-            null
+            throw IOException("cannot read $name: ${e.javaClass.simpleName}", e)
         }
     }
 
@@ -39,7 +39,7 @@ class Store(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val part = File(dir, "$name.part")
         part.writeBytes(cipher.iv + cipher.doFinal(text.toByteArray()))
-        if (!part.renameTo(file(name))) throw java.io.IOException("cannot save $name")
+        if (!part.renameTo(file(name))) throw IOException("cannot save $name")
     }
 
     fun delete(name: String): Unit = synchronized(lock) { file(name).delete() }

@@ -161,10 +161,7 @@ class _View {
         );
       }
       return _View(_Look.off, off, switch (status.error) {
-        'no_server' => tr(
-          'Выбранный сервер сейчас недоступен. Выберите другой или «Авто»',
-          'The chosen server is not available now. Choose another one or "Automatic"',
-        ),
+        'no_server' => _noServer(model),
         'permission' => tr(
           'Телефон не разрешил включить VPN. Возможно, включён другой VPN',
           'The phone did not allow the VPN. Another VPN may be on',
@@ -172,6 +169,16 @@ class _View {
         'failed' => tr('Включить не получилось. Попробуйте ещё раз', 'It did not turn on. Try again'),
         _ => tr('Нажмите, чтобы включить', 'Tap to turn it on'),
       });
+    }
+    if (status.state == 'on' && status.error == 'no_hub') {
+      return _View(
+        _Look.trouble,
+        tr('Телефон отключён от хаба', 'Disconnected from the hub'),
+        tr(
+          'Интернета нет, пока VPN включён. Подключите хаб заново в настройках или выключите VPN',
+          'No internet while the VPN is on. Connect the hub again in the settings or turn the VPN off',
+        ),
+      );
     }
     if (status.state == 'on' && status.health == 'ok') {
       final id = status.connection.split('/').first;
@@ -185,6 +192,9 @@ class _View {
             ? tr('Через «$name» идёт только выбранное', 'Only what you chose goes through $name')
             : tr('Интернет идёт через «$name»', 'Your internet goes through $name'),
       );
+    }
+    if (status.state == 'on' && status.error == 'no_server') {
+      return _View(_Look.trouble, tr('Интернета нет', 'No internet'), _noServer(model));
     }
     if (status.state == 'on' && status.health == 'down') {
       return _View(
@@ -203,6 +213,13 @@ class _View {
     );
   }
 }
+
+String _noServer(AppModel model) => model.active?.server.isEmpty ?? true
+    ? tr('На хабе сейчас нет готовых серверов. Попробуйте позже', 'The hub has no server ready now. Try again later')
+    : tr(
+        'Выбранный сервер сейчас недоступен. Выберите другой или «Авто»',
+        'The chosen server is not available now. Choose another one or "Automatic"',
+      );
 
 /// The main switch, large enough for any finger.
 class BigSwitch extends StatelessWidget {

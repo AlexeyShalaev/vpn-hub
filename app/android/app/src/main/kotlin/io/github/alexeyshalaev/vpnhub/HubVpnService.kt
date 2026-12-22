@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.util.Log
@@ -36,7 +37,11 @@ object Vpn {
     @Volatile var state = State.OFF
         private set
 
-    /** Why the VPN is off although nobody switched it off: `no_hub`, `no_server`, `permission`, `failed`. */
+    /**
+     * Why the VPN is off although nobody switched it off: `no_hub`, `no_server`, `permission`, `failed`.
+     * With the VPN on, the first two mean that the hub took the connections away: the interface stays, so
+     * that nothing goes past the VPN until the person decides.
+     */
     @Volatile var error = ""
         private set
 
@@ -45,12 +50,23 @@ object Vpn {
 
     @Volatile var hubId = ""
 
+    /** The app is on the screen and tells everything itself. */
+    @Volatile var watched = false
+
     fun set(context: Context, value: State, why: String = "") {
         if (value == State.ON && state != State.ON) since = System.currentTimeMillis()
         state = value
         error = why
         if (value != State.CONNECTING) remember(context, value == State.ON)
-        TileService.requestListeningState(context, ComponentName(context, HubTile::class.java))
+        // throws in a work profile on Android 13
+        runCatching { TileService.requestListeningState(context, ComponentName(context, HubTile::class.java)) }
+    }
+
+    @Volatile private var stopping = false
+
+    /** Applies new choices or a new profile, but never turns on what the person has just turned off. */
+    fun restart(context: Context) {
+        if (state != State.OFF && !stopping) start(context)
     }
 
     /** Whether the VPN was on when the process ended. A reboot forgets it: that is what "Always-on VPN" is for. */
@@ -64,11 +80,13 @@ object Vpn {
     private fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
     fun start(context: Context) {
+        stopping = false
         context.startForegroundService(Intent(context, HubVpnService::class.java))
     }
 
     fun stop(context: Context) {
         if (state != State.OFF) {
+            stopping = true
             context.startService(Intent(context, HubVpnService::class.java).setAction(HubVpnService.STOP))
         }
     }
@@ -77,7 +95,11 @@ object Vpn {
 class HubVpnService : VpnService(), Host {
     // everything that touches the core runs here, one after another
     private val worker = Executors.newSingleThreadScheduledExecutor()
+    // the hub may take long to answer, and switching off must not wait for it
+    private val network = Executors.newSingleThreadScheduledExecutor()
     private var refreshing = false
+    private var refreshedAt = 0L
+    private var revision = "" // of the profile that the core runs
     @Volatile private var command = 0 // the last one received
     private lateinit var watcher: NetworkWatcher
 
@@ -106,31 +128,44 @@ class HubVpnService : VpnService(), Host {
     }
 
     private fun connect(by: Int = command) {
-        val plan = Plan.load(this) ?: return shutDown("no_hub", by)
+        val plan = try {
+            Plan.load(this)
+        } catch (e: Exception) { // the storage failed for a moment, a working connection is worth more
+            Log.w(TAG, "cannot read the choices: ${e.message}")
+            return if (Vpn.state == Vpn.State.ON) Unit else shutDown("failed", by)
+        } ?: return unusable("no_hub", by)
         val home = filesDir.resolve("core").path
         try {
             Core.check(home, plan.profile, plan.settings) // before the working connection is replaced
         } catch (e: Exception) {
             Log.w(TAG, "the profile cannot be used: ${e.message}")
-            return shutDown("no_server", by)
+            return unusable("no_server", by)
         }
         watcher.start()
-        val fd = try {
-            open(plan)?.detachFd()
+        val tun = try {
+            open(plan)
         } catch (e: Exception) {
             Log.w(TAG, "cannot create the interface", e)
             null
         } ?: return shutDown("permission", by)
         try {
-            Core.start(home, plan.profile, plan.settings, fd, this)
+            tun.use { Core.start(home, plan.profile, plan.settings, it.fd, this) }
         } catch (e: Exception) {
             Log.w(TAG, "cannot start: ${e.message}")
-            runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
             return shutDown("failed", by)
         }
+        revision = plan.revision
         Vpn.hubId = plan.hubId
         Vpn.set(this, Vpn.State.ON)
         showNotification(plan.title)
+        getSystemService(NotificationManager::class.java).cancel(OFF_NOTE)
+    }
+
+    /** The hub has nothing to connect to. A running VPN stays closed and waits, see [Vpn.error]. */
+    private fun unusable(why: String, by: Int) {
+        if (Vpn.state != Vpn.State.ON) return shutDown(why, by)
+        Vpn.set(this, Vpn.State.ON, why)
+        showNotification(getString(if (why == "no_hub") R.string.blocked_no_hub else R.string.blocked_no_server))
     }
 
     private fun open(plan: Plan): ParcelFileDescriptor? {
@@ -166,21 +201,29 @@ class HubVpnService : VpnService(), Host {
     private fun keepFresh() {
         if (refreshing) return
         refreshing = true
-        worker.scheduleWithFixedDelay({
+        network.scheduleWithFixedDelay({
             try {
                 refresh()
             } catch (e: Throwable) {
                 Log.w(TAG, "refresh failed", e) // an exception would cancel all later runs
             }
-        }, 5, 3600, TimeUnit.SECONDS)
+        }, 5, 300, TimeUnit.SECONDS)
     }
 
+    /** Once an hour, and every five minutes while the hub has nothing to connect to. */
     private fun refresh() {
         if (Vpn.state != Vpn.State.ON) return
-        when (HubApi(this).refresh(Vpn.hubId)) {
-            HubApi.Result.UPDATED -> connect()
-            HubApi.Result.REVOKED -> shutDown("no_hub")
-            else -> Unit
+        val now = SystemClock.elapsedRealtime()
+        if (Vpn.error.isEmpty() && refreshedAt != 0L && now - refreshedAt < 3_500_000) return
+        val hubId = Vpn.hubId
+        val result = HubApi(this).refresh(hubId)
+        if (result == HubApi.Result.OFFLINE) return
+        refreshedAt = now
+        worker.submitSafely {
+            if (Vpn.state != Vpn.State.ON || Vpn.hubId != hubId) return@submitSafely
+            // the interface may have saved a newer profile a moment before this VPN was started
+            val changed = result == HubApi.Result.REVOKED || Plan.load(this)?.revision != revision
+            if (changed || Vpn.error.isNotEmpty()) connect()
         }
     }
 
@@ -190,6 +233,7 @@ class HubVpnService : VpnService(), Host {
         Core.stop()
         Vpn.set(this, Vpn.State.OFF, why)
         stopForeground(STOP_FOREGROUND_REMOVE)
+        if (why.isNotEmpty() && !Vpn.watched) sayOff()
         stopSelf(by)
     }
 
@@ -205,6 +249,7 @@ class HubVpnService : VpnService(), Host {
                 Vpn.set(this, Vpn.State.OFF)
             }
         }
+        network.shutdown()
         worker.shutdown()
         super.onDestroy()
     }
@@ -222,6 +267,24 @@ class HubVpnService : VpnService(), Host {
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             // the service is already being destroyed
         }
+    }
+
+    /** The VPN went off by itself. Without this the person would learn it only by opening the app. */
+    private fun sayOff() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("off", getString(R.string.channel_off), NotificationManager.IMPORTANCE_HIGH),
+        )
+        manager.notify(
+            OFF_NOTE,
+            Notification.Builder(this, "off")
+                .setSmallIcon(R.drawable.ic_vpn)
+                .setContentTitle(getString(R.string.off_title))
+                .setContentText(getString(R.string.off_text))
+                .setContentIntent(openApp(this))
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     private fun showNotification(text: String) {
@@ -254,6 +317,7 @@ class HubVpnService : VpnService(), Host {
     companion object {
         const val STOP = "io.github.alexeyshalaev.vpnhub.STOP"
         private const val TAG = "VpnHub"
+        private const val OFF_NOTE = 2
 
         fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,

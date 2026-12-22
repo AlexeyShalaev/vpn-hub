@@ -186,7 +186,7 @@ class _AddressScreenState extends State<AddressScreen> {
         final hub = _byCode
             ? await Api.pair((url: _url!, code: _code.text.trim()), model.device)
             : await Api.login(_url!, _phone.text.trim(), _password.text, model.device);
-        await model.add(hub);
+        await model.add(hub, keepSites: true);
         if (mounted) openPreparing(context, hub);
       }
     } on ApiError catch (e) {

@@ -1,12 +1,14 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/metacubex/mihomo/tunnel"
 )
@@ -219,5 +221,65 @@ func TestFetchKeepsTheTokenAtOneAddress(t *testing.T) {
 func TestFetchNeedsTheVPN(t *testing.T) {
 	if _, err := Fetch("https://hub.example.com", "{}"); err == nil {
 		t.Error("loaded with the VPN off")
+	}
+}
+
+func TestHubCannotUseOtherTypesOrOptions(t *testing.T) {
+	bad := []string{
+		`{"type": "easytier", "listeners": ["tcp://0.0.0.0:11010"], "proxy-networks": ["192.168.1.0/24"]}`,
+		`{"type": "direct"}`,
+		`{"type": "vless", "server": "192.0.2.1", "port": 1, "uuid": "x", "tls": false}`,
+		`{"server": "192.0.2.1"}`,
+	}
+	for _, text := range bad {
+		var received map[string]any
+		if err := json.Unmarshal([]byte(text), &received); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := cleanConnection(received); ok {
+			t.Errorf("accepted: %v", got)
+		}
+	}
+	got, ok := cleanConnection(map[string]any{
+		"type": "vless", "server": "192.0.2.1", "tls": true, "interface-name": "wlan0", "dialer-proxy": "DIRECT",
+		"reality-opts": map[string]any{"public-key": "k", "other": 1}, "xhttp-opts": "junk",
+	})
+	want := map[string]any{
+		"type": "vless", "server": "192.0.2.1", "tls": true, "reality-opts": map[string]any{"public-key": "k"},
+	}
+	if !ok || !reflect.DeepEqual(got, want) {
+		t.Error(got)
+	}
+}
+
+func TestDeadChoiceIsNotHiddenByAnotherServer(t *testing.T) {
+	health := func(settings string) string {
+		text, err := Build(strings.Replace(hubProfile, `"id": "VPN"`, `"id": "s2"`, 1), settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := parse(t.TempDir(), text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// s1 never answers; the DIRECT connection stands in for a living s2
+		cfg.Proxies["s2/xray"] = cfg.Proxies["DIRECT"]
+		tunnel.UpdateProxies(cfg.Proxies, cfg.Providers)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		for _, name := range []string{"s1/xray", "s2/xray"} {
+			_, _ = cfg.Proxies[name].URLTest(ctx, checkURL, nil)
+		}
+		var out struct {
+			Health string
+			Delays map[string]int
+		}
+		if err := json.Unmarshal([]byte(Status()), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Health
+	}
+	if got := health(`{"server": "s1", "protocols": {"s1": "xray"}}`); got != "down" {
+		t.Error(got)
 	}
 }

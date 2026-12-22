@@ -124,7 +124,7 @@ jobs:
         run: |
           test -z "$(gofmt -l .)"
           go vet .
-          go test .
+          go test -tags cmfa,with_gvisor,no_easytier,no_tailscale,no_zerotier .
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
