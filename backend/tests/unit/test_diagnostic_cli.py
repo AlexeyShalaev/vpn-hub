@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import ssl
+import time
 import uuid
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -229,7 +230,45 @@ def test_dns_timeout_stops_before_permission(cli, monkeypatch, capsys) -> None:
         }
     ]
     assert ClientReport.model_validate(report).permission == "unconfirmed"
+    assert report["dns"]["result"] == "timeout" and report["dns"]["ms"] >= 0
     assert "sensitive" not in json.dumps(report)
+
+
+def test_unknown_name_is_told_apart_from_a_timeout(cli, monkeypatch) -> None:
+    def missing(*args, **kwargs):
+        raise cli.socket.gaierror(8, "sensitive.example")
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", missing)
+    assert cli.main(ARGS) == 2
+    text = Path("home.json").read_text()
+    assert ClientReport.model_validate_json(text).dns.result == "failed"
+    assert "sensitive" not in text
+
+
+@pytest.mark.parametrize("reached", [True, False])
+def test_lookup_time_reaches_the_report(cli, monkeypatch, reached) -> None:
+    """The measured lookup is saved whether or not the Hub answered later; no name or address leaks."""
+
+    def slow(*args, **kwargs):
+        time.sleep(0.05)
+        return [(None, None, None, None, ("8.8.8.8", 443))]
+
+    def refused(path, response):
+        raise ConnectionRefusedError
+
+    hub = Hub()  # not the fixture: it replaces resolve(), which is under test
+    monkeypatch.setattr(cli, "_Connection", lambda target: hub)
+    monkeypatch.setattr(cli.getpass, "getpass", lambda prompt: TOKEN)
+    monkeypatch.setattr(cli.socket, "getaddrinfo", slow)
+    if not reached:
+        hub.change = refused
+    args = cli._arguments(ARGS)
+    assert cli.resolve(args.hub, args.family).dns["ms"] >= 50
+    assert cli.main(ARGS) == (0 if reached else 2)
+    text = Path("home.json").read_text()
+    report = ClientReport.model_validate_json(text)
+    assert report.dns.result == "ok" and 50 <= report.dns.ms < 4000
+    assert "8.8.8.8" not in text and "hub.example.org" not in text
 
 
 @pytest.mark.parametrize(
@@ -265,7 +304,7 @@ def test_deadline_preserves_received_bytes(cli, hub, monkeypatch) -> None:
         raise TimeoutError
 
     monkeypatch.setattr(cli, "_bounded", bounded)
-    report = cli.run(cli._arguments(ARGS), SimpleNamespace(family="ipv4"), TOKEN)
+    report = cli.run(cli._arguments(ARGS), SimpleNamespace(family="ipv4", dns=None), TOKEN)
     (sample,) = report["measurements"]
     assert sample["receivedBytes"] == 1024 and sample["reason"] == "timeout"
     assert sample["integrity"] is False

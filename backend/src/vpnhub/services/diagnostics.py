@@ -37,6 +37,14 @@ class Measurement(BaseModel):
     reason: Literal["ok", "timeout", "interrupted", "corrupt", "http", "invalid_response", "connection", "tls", "dns"]
 
 
+class DnsLookup(BaseModel):
+    """How the client resolved the Hub name, before any request. A cached answer takes about 0 ms."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, alias_generator=to_camel)
+    result: Literal["ok", "timeout", "failed"]
+    ms: int = Field(ge=0, le=30000)
+
+
 class ClientReport(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, alias_generator=to_camel)
     version: int = Field(ge=1, le=1)
@@ -48,6 +56,7 @@ class ClientReport(BaseModel):
     protocol: str = Field(min_length=1, max_length=24)
     # "unconfirmed": the Hub was never reached before a permission answer. View-only, never imported.
     permission: Literal["confirmed", "unconfirmed"] = "confirmed"
+    dns: DnsLookup | None = None  # absent in reports of older clients
     measurements: list[Measurement] = Field(min_length=1, max_length=3)
 
     @model_validator(mode="after")
@@ -55,6 +64,8 @@ class ClientReport(BaseModel):
         if self.protocol not in PROTOCOLS:
             raise ValueError("protocol")
         unreached = self.permission == "unconfirmed"
+        if self.dns and (self.dns.result == "ok") == (self.measurements[0].reason == "dns"):
+            raise ValueError("dns")
         for index, row in enumerate(self.measurements):
             # DNS is resolved once, before any request, so it can only fail an unconfirmed run.
             if row.reason == "dns" and not unreached:
@@ -168,6 +179,8 @@ class DiagnosticService:
                 raise BadRequest(key="server.archived")
             o = m.ServerObservation
             data = report.model_dump(by_alias=True)
+            if report.dns is None:
+                del data["dns"]  # same shape as reports stored before the field existed: duplicates compare equal
             previous = await tx.session.scalar(
                 select(o.client_report).where(o.server_id == sid, o.owner_user_id == owner, o.run_id == report.run_id)
             )

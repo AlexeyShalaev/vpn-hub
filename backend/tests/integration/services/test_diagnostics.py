@@ -77,6 +77,9 @@ def sample(sid: str) -> dict:
         {"network": "x"},
         {"mode": "x"},
         {"protocol": "x"},
+        {"dns": {"result": "ok", "ms": -1}},
+        {"dns": {"result": "ok", "ms": 5, "address": "192.0.2.1"}},
+        {"dns": {"result": "failed", "ms": 5}},  # the Hub answered, so its name did resolve
         {"measurements": []},
     ],
 )
@@ -135,13 +138,22 @@ async def test_two_networks_and_duplicate_import(sid: str, uow) -> None:
         await svc.ingest("owner", sid, ClientReport.model_validate(home | {"network": "mobile"}))
     mobile = sample(sid) | {"network": "mobile"}
     await svc.ingest("owner", sid, ClientReport.model_validate(mobile))
-    assert len(await svc.recent("owner", sid)) == 2
+    stored = await svc.recent("owner", sid)
+    assert len(stored) == 2 and all("dns" not in row for row in stored)  # same shape as before the field existed
     with pytest.raises(NotFound):
         await svc.recent("other", sid)
     async with uow.query() as tx:
         rows = (await tx.session.scalars(select(m.ServerObservation))).all()
         assert {r.source: r.reason for r in rows} == {"home": "interrupted", "mobile": "route_unconfirmed"}
         assert (await tx.servers.get(sid)).status == "unknown"
+
+
+async def test_report_with_dns_time_is_imported_once(sid: str, uow) -> None:
+    svc = DiagnosticService(uow, EventBus())
+    data = sample(sid) | {"dns": {"result": "ok", "ms": 12}}
+    assert await svc.ingest("owner", sid, ClientReport.model_validate(data)) == {"duplicate": False}
+    assert await svc.ingest("owner", sid, ClientReport.model_validate(data)) == {"duplicate": True}
+    assert [row["dns"] for row in await svc.recent("owner", sid)] == [{"result": "ok", "ms": 12}]
 
 
 async def test_bad_time_size_and_units(sid: str, uow) -> None:
@@ -195,6 +207,8 @@ async def test_unconfirmed_report_is_view_only(sid: str, uow, reason: str) -> No
         unreached("test", reason="interrupted"),
         unreached("test") | {"measurements": sample("test")["measurements"]},
         unreached("test") | {"permission": "maybe"},
+        unreached("test") | {"dns": {"result": "ok", "ms": 5}},
+        unreached("test", reason="tls") | {"dns": {"result": "timeout", "ms": 4000}},
     ],
 )
 def test_unconfirmed_report_shape(data: dict) -> None:

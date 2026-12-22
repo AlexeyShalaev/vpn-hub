@@ -54,6 +54,15 @@ it("labels imported reports as client reports and explains DNS failures", () => 
   expect(html).toContain(t("transfer.dns"));
 });
 
+it("shows how long the Hub name lookup took and stays silent for older reports", () => {
+  const measurements = [...report.measurements];
+  const html = renderToStaticMarkup(
+    <ReportDetails report={{ ...report, measurements, dns: { result: "ok", ms: 37 } }} />,
+  );
+  expect(html).toContain(`${t("diag.resolved")} · 37 ms`);
+  expect(renderToStaticMarkup(<ReportDetails report={{ ...report, measurements }} />)).not.toContain(t("diag.dns"));
+});
+
 function panel(server: Partial<Server>) {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>

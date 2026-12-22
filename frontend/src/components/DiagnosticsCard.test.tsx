@@ -100,6 +100,17 @@ describe("diagnostic evidence", () => {
     expect(html).toContain(t("transfer.client"));
     expect(html).toContain(t("diag.interrupted"));
   });
+  it("shows DNS time from client reports with and without the tunnel", () => {
+    const dns = { ...tcp, stage: "dns", source: "home", transport: null, reason: "resolved" } as const;
+    const html = render([
+      tcp,
+      { ...dns, protocol: "awg", latencyMs: 140 },
+      { ...dns, protocol: "baseline", latencyMs: 12 },
+    ]);
+    expect(html).toContain(`${t("diag.resolved")} · 140 ms`);
+    expect(html).toContain(`${t("diag.resolved")} · 12 ms`);
+    expect(html).toContain(t("transfer.baseline"));
+  });
   it("shows stale evidence and hides entry on archived servers", () => {
     expect(render([{ ...tcp, state: "stale" }])).toContain(t("diag.stale"));
     expect(render([{ ...tcp, state: "disabled" }], 123)).not.toContain("<select");

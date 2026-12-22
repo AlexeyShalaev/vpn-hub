@@ -12,6 +12,7 @@ type Report = {
   at: number;
   protocol: string;
   permission?: "confirmed" | "unconfirmed";
+  dns?: { result: "ok" | "timeout" | "failed"; ms: number }; // absent in reports of older clients
   measurements: {
     expectedBytes: number;
     receivedBytes: number;
@@ -44,6 +45,19 @@ export function ReportDetails({ report }: { report: Report }) {
         {report.mode === "tunnel" && route !== "matched" && <> · {t("transfer.unconfirmed")}</>}
         {Date.now() / 1000 - report.at >= 900 && <> · {t("diag.stale")}</>}
       </summary>
+      {report.dns && (
+        <p>
+          {t("diag.dns")} ·{" "}
+          {t(
+            report.dns.result === "ok"
+              ? "diag.resolved"
+              : report.dns.result === "timeout"
+                ? "diag.timeout"
+                : "transfer.dns",
+          )}{" "}
+          · {report.dns.ms} ms
+        </p>
+      )}
       {report.measurements.map((row) => (
         <p key={row.expectedBytes}>
           {row.family} · {row.receivedBytes} / {row.expectedBytes} {t("transfer.bytes")} · HTTP {row.status ?? "—"} ·

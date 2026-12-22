@@ -78,6 +78,7 @@ class ClientRun:
     reason: str
     last_success_at: float | None
     measurements: Sequence[dict[str, Any]]
+    dns_ms: int | None = None  # time to resolve the Hub name; None in reports of older clients
 
 
 async def client_runs(session: AsyncSession, owner_id: str, sids: Collection[str]) -> dict[str, list[ClientRun]]:
@@ -120,6 +121,7 @@ async def client_runs(session: AsyncSession, owner_id: str, sids: Collection[str
                 reason=row.reason,
                 last_success_at=row.last_success,
                 measurements=report.get("measurements") or [],
+                dns_ms=(report.get("dns") or {}).get("ms"),
             )
         )
     return runs
@@ -143,6 +145,7 @@ _RESULTS = {
     "connected": "success",
     "banner": "success",
     "running": "success",
+    "resolved": "success",
     "session_established": "success",
     "no_banner": "degraded",
     "session_interrupted": "degraded",
@@ -174,6 +177,7 @@ def observations(
         enabled: bool = True,
         result: str | None = None,
         measured: dict[str, Any] | None = None,
+        latency_ms: int | None = None,
     ) -> None:
         data = sample or {}
         at = data.get("at")
@@ -202,7 +206,7 @@ def observations(
                 "state": state,
                 "result": result,
                 "reason": reason,
-                "latencyMs": server.latency_ms if stage == "tcp" and result == "success" else None,
+                "latencyMs": server.latency_ms if stage == "tcp" and result == "success" else latency_ms,
                 "receivedBytes": (measured or {}).get("receivedBytes"),
                 "expectedBytes": (measured or {}).get("expectedBytes"),
             }
@@ -248,14 +252,20 @@ def observations(
             if spec is not None:
                 transport = spec.xray_network if spec.kind == "xray" else spec.transport
             add("vpn", network, row, protocol=pid, transport=transport)
-    # Client reports carry no DNS check of their own: DNS is resolved before the first request.
-    add("dns", "client")
     for network in ("home", "mobile"):
         runs = sorted(
             (run for run in client or () if run.network == network),
             key=lambda run: (run.protocol == BASELINE, run.protocol),
         )
         tunnel = [run for run in runs if run.protocol != BASELINE]
+        # Only the Hub name is resolved. A failed lookup ends the run before permission, and such a
+        # report is not imported: a DNS row is either a measured success or missing.
+        resolved = [run for run in runs if run.dns_ms is not None]
+        for run in resolved:
+            sample = {"at": run.at, "reason": "resolved", "lastSuccessAt": run.at}
+            add("dns", network, sample, protocol=run.protocol, ttl=CLIENT_TTL, latency_ms=run.dns_ms)
+        if not resolved:
+            add("dns", network)
         for run in runs:
             sample = {"at": run.at, "reason": run.reason, "lastSuccessAt": run.last_success_at}
             last = run.measurements[-1] if run.measurements else None
