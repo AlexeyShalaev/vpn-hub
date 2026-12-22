@@ -1,0 +1,223 @@
+package core
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/metacubex/mihomo/tunnel"
+)
+
+const profile = `
+mixed-port: 7890
+allow-lan: true
+external-controller: 0.0.0.0:9090
+listeners: [{name: a, type: mixed, port: 7891}]
+tun: {enable: true}
+script: {code: x}
+dns: {enable: true, listen: "0.0.0.0:53", enhanced-mode: fake-ip, nameserver: ["https://1.1.1.1/dns-query#VPN"], direct-nameserver: [system]}
+proxies:
+  - {name: "Дом · Shadowsocks", type: ss, server: 192.0.2.1, port: 1, cipher: chacha20-ietf-poly1305, password: x}
+proxy-groups:
+  - {name: VPN, type: select, proxies: [Авто, Дом]}
+  - {name: Авто, type: fallback, url: "http://192.0.2.9/", interval: 120, proxies: [Дом]}
+  - {name: Дом, type: fallback, url: "http://192.0.2.9/", interval: 120, proxies: ["Дом · Shadowsocks"]}
+rules: ["DOMAIN-SUFFIX,bank.example,DIRECT", "MATCH,VPN"]
+`
+
+func TestReceivedConfigCannotOpenPortsOrTheTunnel(t *testing.T) {
+	cfg, err := parse(t.TempDir(), profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := cfg.General.Inbound
+	if in.MixedPort != 0 || in.Port != 0 || in.SocksPort != 0 || in.AllowLan || in.Tun.Enable {
+		t.Errorf("inbound is open: %+v", in)
+	}
+	if len(cfg.Listeners) != 0 || cfg.Controller.ExternalController != "" || cfg.DNS.Listen != "" {
+		t.Errorf("listeners %v, controller %q, dns %q", cfg.Listeners, cfg.Controller.ExternalController, cfg.DNS.Listen)
+	}
+	if len(cfg.Rules) != 2 || cfg.Proxies["Дом · Shadowsocks"] == nil {
+		t.Errorf("rules or connections are lost: %v", cfg.Rules)
+	}
+}
+
+const hubProfile = `{"directSites": ["bank.example", "203.0.113.0/24"], "servers": [
+ {"id": "s1", "connections": [
+  {"proto": "xray", "state": "ready", "core": {"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "x"}},
+  {"proto": "awg", "state": "paused", "core": null},
+  {"proto": "outline", "state": "ready", "core": {"type": "ss", "server": "192.0.2.1", "port": 2, "cipher": "chacha20-ietf-poly1305", "password": "x"}}]},
+ {"id": "VPN", "connections": [{"proto": "xray", "state": "ready", "core": {"type": "ss", "server": "192.0.2.2", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "x"}}]},
+ {"id": "s3", "connections": [{"proto": "xray", "state": "preparing", "core": null}]}]}`
+
+func built(t *testing.T, settings string) (groups map[string][]string, rules []string) {
+	t.Helper()
+	text, err := Build(strings.Replace(hubProfile, `"id": "VPN"`, `"id": "s2"`, 1), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parse(t.TempDir(), text); err != nil {
+		t.Fatalf("the core refuses the config: %v", err)
+	}
+	var out struct {
+		Groups []struct {
+			Name    string
+			Proxies []string
+		} `json:"proxy-groups"`
+		Rules []string
+	}
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		t.Fatal(err)
+	}
+	groups = map[string][]string{}
+	for _, g := range out.Groups {
+		groups[g.Name] = g.Proxies
+	}
+	if out.Rules[0] != "IP-CIDR,172.19.0.0/30,REJECT,no-resolve" {
+		t.Error(out.Rules)
+	}
+	return groups, out.Rules[1:]
+}
+
+func TestAutomaticChoiceUsesEverythingReady(t *testing.T) {
+	groups, rules := built(t, `{"sites": ["Мой-Банк.рф"], "hubSites": true, "lan": true}`)
+	want := map[string][]string{"VPN": {"auto", "s1", "s2"}, "auto": {"s1", "s2"}, "s1": {"s1/xray", "s1/outline"}, "s2": {"s2/xray"}}
+	if !reflect.DeepEqual(groups, want) {
+		t.Error(groups)
+	}
+	if !strings.HasPrefix(rules[0], "DOMAIN-SUFFIX,xn--") || !strings.HasSuffix(rules[0], ".xn--p1ai,DIRECT") {
+		t.Error(rules[0])
+	}
+	if rules[1] != "DOMAIN-SUFFIX,bank.example,DIRECT" || rules[2] != "IP-CIDR,203.0.113.0/24,DIRECT,no-resolve" {
+		t.Error(rules)
+	}
+	if rules[len(rules)-1] != "MATCH,VPN" || len(rules) != 3+len(privateNetworks)+1 {
+		t.Error(rules)
+	}
+}
+
+func TestChosenServerAndProtocolAreNeverReplaced(t *testing.T) {
+	groups, _ := built(t, `{"server": "s1", "protocols": {"s1": "outline"}}`)
+	if !reflect.DeepEqual(groups["VPN"], []string{"s1"}) || !reflect.DeepEqual(groups["s1"], []string{"s1/outline"}) {
+		t.Error(groups)
+	}
+	for _, set := range []string{`{"server": "s3"}`, `{"server": "gone"}`, `{"server": "s1", "protocols": {"s1": "awg"}}`} {
+		if _, err := Build(hubProfile, set); err == nil {
+			t.Errorf("another server was used for %s", set)
+		}
+	}
+}
+
+func TestOnlyListedSitesUseTheVPN(t *testing.T) {
+	_, rules := built(t, `{"onlySites": true, "sites": ["example.com", "garbage"], "hubSites": true}`)
+	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,example.com,VPN", "MATCH,DIRECT"}) {
+		t.Error(rules)
+	}
+}
+
+func TestReadyListsAndOwnDNS(t *testing.T) {
+	_, rules := built(t, `{"lists": ["banks", "gov", "ru", "unknown"], "dns": "tls://dns.example"}`)
+	if !reflect.DeepEqual(rules, []string{"RULE-SET,banks,DIRECT", "RULE-SET,gov,DIRECT", "RULE-SET,ru,DIRECT", "MATCH,VPN"}) {
+		t.Error(rules)
+	}
+	for _, dns := range []string{"dns.example", "http://dns.example", "https://", "https://a/b#DIRECT", "::1"} {
+		if _, err := Build(hubProfile, `{"dns": "`+dns+`"}`); err == nil {
+			t.Errorf("%q accepted", dns)
+		}
+	}
+}
+
+func TestProbeOfADeadServer(t *testing.T) {
+	dead := `{"servers": [{"id": "s", "connections": [{"proto": "p", "state": "ready", "core":
+		{"type": "ss", "server": "127.0.0.1", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "x"}}]}]}`
+	if got := Probe(t.TempDir(), dead, "s/p"); got != `{"error":"connect"}` {
+		t.Error(got)
+	}
+}
+
+func TestNormalizeSite(t *testing.T) {
+	good := map[string]string{
+		" https://User@Bank.ru:8443/login?x=1 ": "bank.ru", "*.bank.ru": "bank.ru", "bank.ru.": "bank.ru",
+		"рф": "xn--p1ai", "203.0.113.7": "203.0.113.7/32", "203.0.113.7/24": "203.0.113.0/24",
+		"http://203.0.113.7:80/a": "203.0.113.7/32", "a_b.example.com": "a_b.example.com",
+	}
+	for in, want := range good {
+		if got, err := NormalizeSite(in); got != want || err != nil {
+			t.Errorf("%q: %q, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"", "ru", "a b.ru", "1.2.3", "0.0.0.0/0", "::/0", "2001:db8::1", "a..ru", "-a.ru", "x,DIRECT", "a.ru,VPN"} {
+		if got, err := NormalizeSite(in); err == nil {
+			t.Errorf("%q accepted as %q", in, got)
+		}
+	}
+}
+
+func TestBrokenConfigIsRefused(t *testing.T) {
+	for _, text := range []string{"", ": :", "proxies: []", strings.Replace(profile, "type: ss", "type: nope", 1)} {
+		if _, err := parse(t.TempDir(), text); err == nil {
+			t.Errorf("accepted: %.40q", text)
+		}
+	}
+}
+
+func TestStatusFollowsTheChoiceDownToTheConnection(t *testing.T) {
+	cfg, err := parse(t.TempDir(), profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tunnel.UpdateProxies(cfg.Proxies, cfg.Providers)
+	chain := func() string {
+		var out struct{ Chain []string }
+		if err := json.Unmarshal([]byte(Status()), &out); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(out.Chain, " > ")
+	}
+	if got := chain(); got != "VPN > Авто > Дом > Дом · Shadowsocks" {
+		t.Error(got)
+	}
+}
+
+func TestDNSServersOfThePhone(t *testing.T) {
+	want := []string{"10.0.2.3:53", "[2001:db8::1]:53"}
+	if got := dnsServers("10.0.2.3, 2001:db8::1,,junk"); !reflect.DeepEqual(got, want) {
+		t.Error(got)
+	}
+	if got := dnsServers(""); len(got) != 0 {
+		t.Error(got)
+	}
+}
+
+func TestFetchKeepsTheTokenAtOneAddress(t *testing.T) {
+	hits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.Header.Get("Authorization") != "Bearer secret" {
+			t.Error("no token")
+		}
+		w.Header().Set("ETag", `"r1"`)
+		http.Redirect(w, r, "/other", http.StatusFound)
+	}))
+	defer server.Close()
+	cfg, err := parse(t.TempDir(), profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := fetch(cfg.Proxies["DIRECT"].DialContext, server.URL, `{"Authorization":"Bearer secret"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answer.Code != http.StatusFound || answer.Etag != `"r1"` || hits != 1 {
+		t.Error(answer, hits)
+	}
+}
+
+func TestFetchNeedsTheVPN(t *testing.T) {
+	if _, err := Fetch("https://hub.example.com", "{}"); err == nil {
+		t.Error("loaded with the VPN off")
+	}
+}
