@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n";
+import { APP_DOWNLOAD, pairAppUrl, pairPageUrl, spaced } from "../lib/pairing";
 import { toDataUrl } from "../lib/qr";
 import * as q from "../lib/queries";
 import { installUrl, linkApps } from "../lib/subscription";
@@ -10,7 +11,7 @@ import { copyText, useStore } from "../store";
 import { Btn, Field, Icon, Modal } from "./ui";
 
 type Platform = Device["platform"];
-type Method = "link" | "manual";
+type Method = "app" | "link" | "manual";
 
 const PLATFORMS: Platform[] = ["ios", "android", "mac", "windows", "linux", "router"];
 
@@ -61,6 +62,60 @@ function MethodCard({
         <span style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--text-2)" }}>{sub}</span>
       </span>
     </button>
+  );
+}
+
+/** Одноразовый код для нашего приложения: QR для другого телефона, кнопка для этого. */
+export function CodeReady({ code, platform, owner }: { code: string; platform: Platform; owner?: string }) {
+  const t = useT();
+  const toast = useStore((s) => s.toast);
+  const [qr, setQr] = useState("");
+  const { origin, host, protocol } = window.location;
+  const page = pairPageUrl(origin, code);
+  useEffect(() => {
+    toDataUrl(page, 420).then(setQr, () => setQr(""));
+  }, [page]);
+  if (protocol !== "https:") return <p style={{ margin: 0, lineHeight: 1.5 }}>{t("newDevice.codeNeedsHttps")}</p>;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
+        <li>
+          {t("newDevice.codeStepInstall")}{" "}
+          <a href={APP_DOWNLOAD[platform]} style={{ fontWeight: 600 }}>
+            {t("newDevice.codeDownload")}
+          </a>
+        </li>
+        <li>{t("newDevice.codeStepScan")}</li>
+      </ol>
+      {qr && (
+        <img
+          src={qr}
+          alt={t("newDevice.codeQrAlt")}
+          style={{ width: 210, height: 210, alignSelf: "center", borderRadius: 12, border: "1px solid var(--border)" }}
+        />
+      )}
+      <div style={{ textAlign: "center" }}>
+        <div className="mono" style={{ fontSize: 24, fontWeight: 600, letterSpacing: "0.06em" }}>
+          {spaced(code)}
+        </div>
+        <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
+          {t("newDevice.codeManual", { host })}
+        </div>
+      </div>
+      <Btn onClick={() => copyText(page, toast, t("newDevice.copied"))}>
+        <Icon name="copy" size={16} />
+        {t("newDevice.codeCopy")}
+      </Btn>
+      <p style={{ fontSize: 14, margin: 0, textAlign: "center" }}>
+        {t("newDevice.codeOnThis")}{" "}
+        <a href={pairAppUrl(origin, code)} style={{ fontWeight: 600 }}>
+          {t("newDevice.open")}
+        </a>
+      </p>
+      <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, margin: 0 }}>
+        {owner ? t("newDevice.codeExpiresFor", { name: owner }) : t("newDevice.codeExpires")}
+      </p>
+    </div>
   );
 }
 
@@ -131,49 +186,62 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
   const isAdmin = me?.kind === "admin";
   const [name, setName] = useState("");
   const [platform, setPlatform] = useState<Platform>("ios");
-  const [wanted, setMethod] = useState<Method>("link");
+  const [wanted, setMethod] = useState<Method | null>(null); // null — лучший для выбранной платформы
   const [userId, setUserId] = useState("");
   const [link, setLink] = useState("");
+  const [code, setCode] = useState("");
 
   const usersQ = useQuery({ queryKey: ["adminUsers"], queryFn: q.adminUsers, enabled: isAdmin });
   const people = (usersQ.data ?? []).filter((u) => u.id !== me?.id && (u.status === "active" || u.isAdmin));
   const other = people.find((u) => u.id === userId);
 
   const canLink = linkApps(platform).length > 0;
-  const method: Method = canLink ? wanted : "manual";
+  const canApp = !!APP_DOWNLOAD[platform];
+  const best: Method = canApp ? "app" : canLink ? "link" : "manual";
+  const method: Method = !wanted || (wanted === "app" && !canApp) || (wanted === "link" && !canLink) ? best : wanted;
   const blocked = method === "manual" && !!other; // чужие конфиги вручную не ставим
 
+  function refresh() {
+    qc.invalidateQueries({ queryKey: ["devices"] });
+    qc.invalidateQueries({ queryKey: ["deviceLimit"] });
+  }
   const save = useMutation({
     mutationFn: async () => {
       if (method === "manual") {
         await q.addDevice({ name: name.trim(), platform });
-        return "";
+        toast(t("devices.deviceAdded"));
+        return onClose();
+      }
+      if (method === "app") {
+        return setCode((await q.createPairing({ name: name.trim(), userId: other?.id })).code);
       }
       const res = await q.createDeviceLink({ name: name.trim(), platform, userId: other?.id });
-      return window.location.origin + res.path;
+      setLink(window.location.origin + res.path);
     },
-    onSuccess: (url) => {
-      qc.invalidateQueries({ queryKey: ["devices"] });
-      qc.invalidateQueries({ queryKey: ["deviceLimit"] });
-      if (url) return setLink(url);
-      toast(t("devices.deviceAdded"));
-      onClose();
-    },
+    onSuccess: refresh,
     onError: (e) => toast(e instanceof Error ? e.message : t("devices.addDeviceFailed")),
   });
 
-  if (link) {
+  if (link || code) {
+    const close = () => {
+      refresh(); // устройство по коду появляется, пока окно открыто
+      onClose();
+    };
     return (
       <Modal
-        title={t("newDevice.readyTitle", { name: name.trim() })}
-        onClose={onClose}
+        title={t(code ? "newDevice.codeTitle" : "newDevice.readyTitle", { name: name.trim() })}
+        onClose={close}
         footer={
-          <Btn variant="primary" block onClick={onClose}>
+          <Btn variant="primary" block onClick={close}>
             {t("common.done")}
           </Btn>
         }
       >
-        <LinkReady link={link} platform={platform} owner={other?.name} />
+        {code ? (
+          <CodeReady code={code} platform={platform} owner={other?.name} />
+        ) : (
+          <LinkReady link={link} platform={platform} owner={other?.name} />
+        )}
       </Modal>
     );
   }
@@ -193,7 +261,7 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
             onClick={() => (name.trim() ? save.mutate() : toast(t("devices.enterName")))}
             disabled={save.isPending || blocked}
           >
-            {method === "link" ? t("newDevice.getLink") : t("common.add")}
+            {t(method === "app" ? "newDevice.getCode" : method === "link" ? "newDevice.getLink" : "common.add")}
           </Btn>
         </>
       }
@@ -239,6 +307,14 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
       </Field>
       {canLink ? (
         <div role="radiogroup" aria-label={t("newDevice.method")} style={{ display: "grid", gap: 8 }}>
+          {canApp && (
+            <MethodCard
+              selected={method === "app"}
+              title={t("newDevice.appTitle")}
+              sub={t("newDevice.appSub")}
+              onSelect={() => setMethod("app")}
+            />
+          )}
           <MethodCard
             selected={method === "link"}
             title={t("newDevice.linkTitle")}

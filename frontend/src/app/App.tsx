@@ -24,6 +24,7 @@ import { GroupDetailScreen } from "../screens/GroupDetail";
 import { GroupsScreen } from "../screens/Groups";
 import { HomeScreen } from "../screens/Home";
 import { MonitoringScreen } from "../screens/Monitoring";
+import { PairScreen } from "../screens/Pair";
 import { ProfileScreen } from "../screens/Profile";
 import { ServerDetailScreen } from "../screens/ServerDetail";
 import { ServerFormScreen } from "../screens/ServerForm";
@@ -732,6 +733,8 @@ export function App() {
   }
 
   const current = me ?? meQuery.data ?? null;
+
+  if (nav.screen === "pair") return <PairScreen />;
 
   // Присоединение по инвайт-ссылке /join/<token> — работает и до, и после входа.
   if (nav.screen === "join") {
