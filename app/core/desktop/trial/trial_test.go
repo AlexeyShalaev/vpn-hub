@@ -159,6 +159,7 @@ func (s *vpnServer) count(host string) int {
 // window talks to the service like the real window does.
 type window struct {
 	t       *testing.T
+	helper  *exec.Cmd
 	in      io.Writer
 	answers *bufio.Scanner
 	id      int
@@ -175,7 +176,7 @@ func openWindow(t *testing.T) *window {
 	t.Cleanup(func() { in.Close(); _ = helper.Wait() })
 	answers := bufio.NewScanner(out)
 	answers.Buffer(nil, 32<<20)
-	return &window{t: t, in: in, answers: answers}
+	return &window{t: t, helper: helper, in: in, answers: answers}
 }
 
 func (w *window) try(method string, args any) (json.RawMessage, string) {
@@ -183,6 +184,8 @@ func (w *window) try(method string, args any) (json.RawMessage, string) {
 	w.id++
 	text, _ := json.Marshal(map[string]any{"id": w.id, "method": method, "args": args})
 	_, _ = w.in.Write(append(text, '\n'))
+	late := time.AfterFunc(45*time.Second, func() { _ = w.helper.Process.Kill() })
+	defer late.Stop()
 	if !w.answers.Scan() {
 		w.t.Fatal(method, ": the helper has ended")
 	}
@@ -327,6 +330,12 @@ func TestInstalledApp(t *testing.T) {
 	startWindow(t)
 	shot(t, "1-first-start")
 	closeWindow(t)
+	if windows := run(t, "tasklist", "/FI", "IMAGENAME eq vpnhub.exe"); !strings.Contains(windows, "vpnhub.exe") {
+		t.Error("the cross must leave the icon next to the clock")
+	}
+	startWindow(t)
+	shot(t, "1-opened-again")
+	run(t, "taskkill", "/F", "/IM", "vpnhub.exe")
 	save("active", "hub-trial")
 	if got := string(w.ask("refresh", "hub-trial")); got != `"updated"` {
 		t.Fatal(got)

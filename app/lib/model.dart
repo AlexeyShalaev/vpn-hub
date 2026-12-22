@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'i18n.dart';
 import 'native.dart';
+import 'update.dart';
 
 /// One connected hub.
 class Hub {
@@ -156,6 +157,22 @@ class AppModel extends ChangeNotifier {
   Hub? get active => hubs.where((h) => h.id == activeId).firstOrNull;
   Profile? profile(Hub? hub) => profiles[hub?.id];
   Server? server(Hub? hub, String id) => profile(hub)?.servers.where((s) => s.id == id).firstOrNull;
+
+  /// A newer version of the app, empty when there is none.
+  String update = '';
+  DateTime _askedForUpdate = DateTime(0);
+
+  Future<void> checkUpdate([Future<String?> Function() ask = latestVersion]) async {
+    if (DateTime.now().difference(_askedForUpdate).inHours < 12) return;
+    _askedForUpdate = DateTime.now();
+    final offered = await ask();
+    if (offered == null) {
+      _askedForUpdate = _askedForUpdate.subtract(const Duration(hours: 11)); // try again in an hour
+    } else if (isNewer(offered, device['version'] ?? '')) {
+      update = offered;
+      notifyListeners();
+    }
+  }
 
   // --- saved state ---
 

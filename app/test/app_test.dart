@@ -7,6 +7,7 @@ import 'package:vpnhub/i18n.dart';
 import 'package:vpnhub/main.dart';
 import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
+import 'package:vpnhub/update.dart';
 
 Map<String, dynamic> server(String id, String name, {String state = 'ready', String? reason}) => {
   'id': id, 'name': name, 'location': '', 'state': state, 'reason': reason, //
@@ -389,5 +390,34 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       }
     }
+  });
+
+  test('only a higher version is an update', () {
+    for (final (offered, newer) in [
+      ('0.1.1', true), ('0.10.0', true), ('1.0.0', true), //
+      ('0.1.0', false), ('0.0.9', false), (null, false), ('', false), ('0.2', false), ('0.2.0-beta', false),
+    ]) {
+      expect(isNewer(offered, '0.1.0'), newer, reason: '$offered');
+    }
+  });
+
+  testWidgets('a new version is offered on the main screen and in the settings', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    expect(find.text('Обновить'), findsNothing);
+    await model.checkUpdate(() async => '0.2.0');
+    await tester.pump();
+    await tap(tester, find.text('Обновить'));
+    expect(find.text('Версия 0.2.0'), findsOneWidget);
+    await tap(tester, find.text('Скачать'));
+    expect(phone.calls, contains('url'));
   });
 }

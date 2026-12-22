@@ -13,6 +13,11 @@ namespace {
 
 constexpr const wchar_t kTitle[] = L"VPN Hub";
 
+bool Has(const std::vector<std::string>& arguments, const char* wanted) {
+  return std::find(arguments.begin(), arguments.end(), wanted) !=
+         arguments.end();
+}
+
 // Shows the window that is already open and hands over the link that the browser gave to this copy.
 bool PassToOpenWindow(const std::vector<std::string>& arguments) {
   HWND open = ::FindWindow(L"FLUTTER_RUNNER_WIN32_WINDOW", kTitle);
@@ -28,10 +33,12 @@ bool PassToOpenWindow(const std::vector<std::string>& arguments) {
       ::SendMessage(open, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data));
     }
   }
-  if (::IsIconic(open)) {
-    ::ShowWindow(open, SW_RESTORE);
+  if (!Has(arguments, "--tray")) {
+    ::AllowSetForegroundWindow(ASFW_ANY);  // only the copy just started may
+    COPYDATASTRUCT data = {};
+    data.dwData = kOpenMessage;
+    ::SendMessage(open, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data));
   }
-  ::SetForegroundWindow(open);
   return true;
 }
 
@@ -59,9 +66,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
+  const bool hidden = Has(command_line_arguments, "--tray");
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project);
+  FlutterWindow window(project, hidden);
   // the size of a large phone, in the middle of the screen; both are scaled by the window itself
   RECT area = {};
   ::SystemParametersInfo(SPI_GETWORKAREA, 0, &area, 0);

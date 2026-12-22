@@ -6,6 +6,7 @@ import '../model.dart';
 import '../native.dart';
 import '../pairing.dart';
 import '../ui.dart';
+import '../update.dart';
 import '../words.dart';
 import 'check.dart';
 import 'connect.dart';
@@ -107,6 +108,11 @@ class SettingsScreen extends StatelessWidget {
         ]),
         Rows(title: tr('О приложении', 'About'), [
           RowTile(tr('Версия', 'Version'), value: model.device['version']),
+          if (model.update.isNotEmpty)
+            RowTile(
+              tr('Обновить до ${model.update}', 'Update to ${model.update}'),
+              onTap: () => offerUpdate(context, model.update),
+            ),
           RowTile(tr('Исходный код, GPL-3.0', 'Source code, GPL-3.0'), onTap: () => Native.openUrl(_source)),
           RowTile(
             tr('Лицензии', 'Licences'),
@@ -148,6 +154,20 @@ class SettingsScreen extends StatelessWidget {
       ),
     ),
   );
+}
+
+Future<void> offerUpdate(BuildContext context, String version) async {
+  final sure = await confirm(
+    context,
+    title: tr('Версия $version', 'Version $version'),
+    text: tr(
+      'Скачается файл. Откройте его, и приложение обновится. Хабы и настройки останутся.',
+      'A file will be downloaded. Open it to update the app. Hubs and settings stay.',
+    ),
+    action: tr('Скачать', 'Download'),
+    danger: false,
+  );
+  if (sure) await Native.openUrl(downloadPage);
 }
 
 class HubsScreen extends StatelessWidget {

@@ -5,6 +5,7 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter/services.dart';
 
 import 'bridge.dart';
+import 'i18n.dart';
 
 /// A computer has a service for the VPN, a phone has it inside the app.
 bool onComputer = Platform.isWindows;
@@ -18,11 +19,24 @@ class Native {
   static Future<T?> _call<T>(String method, [Object? args]) async =>
       onComputer ? await _bridge.call(method, args) as T? : await _channel.invokeMethod<T>(method, args);
 
-  static void onLink(void Function(String link) handler) {
+  static void listen({required void Function(String link) onLink, required void Function() onToggle}) {
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'link') handler(call.arguments as String);
+      if (call.method == 'link') onLink(call.arguments as String);
+      if (call.method == 'toggle') onToggle(); // from the icon next to the clock
     });
   }
+
+  /// The icon next to the clock of a computer. [look] is 'on', 'off' or 'trouble', an empty [toggle] leaves
+  /// the line out of the menu.
+  static Future<void> tray({required String look, required String tip, required String toggle}) =>
+      _channel.invokeMethod('tray', {
+        'look': look, 'tip': tip, 'toggle': toggle, //
+        'open': tr('Открыть', 'Open'), 'exit': tr('Закрыть приложение', 'Close the app'),
+      });
+
+  /// A message next to the clock, unless the window is in front.
+  static Future<void> notify(String title, String text) =>
+      _channel.invokeMethod('notify', {'title': title, 'text': text});
 
   /// The link that opened the app. A computer passes it in the command line, see main().
   static String? startLink;

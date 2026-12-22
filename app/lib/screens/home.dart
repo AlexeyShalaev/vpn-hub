@@ -18,7 +18,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = context.model;
     final status = model.status, hub = model.active;
-    final view = _View.of(model);
+    final view = SwitchView.of(model);
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
     return Scaffold(
@@ -32,7 +32,17 @@ class HomeScreen extends StatelessWidget {
                   const Logo(),
                   const SizedBox(width: 10),
                   const Text('VPN Hub', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                  const Spacer(),
+                  Expanded(
+                    child: model.update.isEmpty
+                        ? const SizedBox()
+                        : Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () => offerUpdate(context, model.update),
+                              child: Text(tr('Обновить', 'Update'), maxLines: 1),
+                            ),
+                          ),
+                  ),
                   IconButton(
                     tooltip: tr('Настройки', 'Settings'),
                     onPressed: () => open(const SettingsScreen()),
@@ -75,10 +85,10 @@ class HomeScreen extends StatelessWidget {
                           BigSwitch(
                             on: !status.off,
                             color: switch (view.look) {
-                              _Look.off => context.c.track,
-                              _Look.wait => context.c.text2,
-                              _Look.on => context.c.ok,
-                              _Look.trouble => context.c.warn,
+                              Look.off => context.c.track,
+                              Look.wait => context.c.text2,
+                              Look.on => context.c.ok,
+                              Look.trouble => context.c.warn,
                             },
                             onTap: () async {
                               HapticFeedback.mediumImpact();
@@ -96,12 +106,12 @@ class HomeScreen extends StatelessWidget {
                           const SizedBox(height: 28),
                           SizedBox(
                             height: 48,
-                            child: view.look == _Look.trouble || (status.off && status.error.isNotEmpty)
+                            child: view.look == Look.trouble || (status.off && status.error.isNotEmpty)
                                 ? TextButton(
                                     onPressed: () => open(const CheckScreen()),
                                     child: Text(tr('Проверить соединение', 'Check the connection')),
                                   )
-                                : view.look == _Look.on
+                                : view.look == Look.on
                                 ? ExcludeSemantics(
                                     child: Text(
                                       '↓ ${bytes(status.down)}/${tr('с', 's')}   ↑ ${bytes(status.up)}/${tr('с', 's')}\n'
@@ -139,20 +149,21 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-enum _Look { off, wait, on, trouble }
+/// What the main screen and the icon next to the clock say about the VPN.
+enum Look { off, wait, on, trouble }
 
-class _View {
-  const _View(this.look, this.title, this.text);
-  final _Look look;
+class SwitchView {
+  const SwitchView(this.look, this.title, this.text);
+  final Look look;
   final String title, text;
 
-  static _View of(AppModel model) {
+  static SwitchView of(AppModel model) {
     final status = model.status, profile = model.profile(model.active);
     if (status.off) {
       final off = tr('VPN выключен', 'VPN is off');
       if (profile?.revoked == true || status.error == 'no_hub') {
-        return _View(
-          _Look.off,
+        return SwitchView(
+          Look.off,
           off,
           trDevice(
             'Этот телефон отключён от хаба. Подключите его заново в настройках',
@@ -160,7 +171,7 @@ class _View {
           ),
         );
       }
-      return _View(_Look.off, off, switch (status.error) {
+      return SwitchView(Look.off, off, switch (status.error) {
         'no_server' => _noServer(model),
         'no_service' => tr(
           'Служба VPN Hub не отвечает. Перезагрузите компьютер или установите приложение заново',
@@ -175,8 +186,8 @@ class _View {
       });
     }
     if (status.state == 'on' && status.error == 'no_hub') {
-      return _View(
-        _Look.trouble,
+      return SwitchView(
+        Look.trouble,
         trDevice('Телефон отключён от хаба', 'Disconnected from the hub'),
         tr(
           'Интернета нет, пока VPN включён. Подключите хаб заново в настройках или выключите VPN',
@@ -188,9 +199,9 @@ class _View {
       final id = status.connection.split('/').first;
       final name = model.server(model.hubs.where((h) => h.id == status.hub).firstOrNull, id)?.name;
       final on = tr('VPN включён', 'VPN is on');
-      if (name == null) return _View(_Look.on, on, '');
-      return _View(
-        _Look.on,
+      if (name == null) return SwitchView(Look.on, on, '');
+      return SwitchView(
+        Look.on,
         on,
         model.onlySites || (model.onlyApps && model.vpnApps.isNotEmpty)
             ? tr('Через «$name» идёт только выбранное', 'Only what you chose goes through $name')
@@ -198,11 +209,11 @@ class _View {
       );
     }
     if (status.state == 'on' && status.error == 'no_server') {
-      return _View(_Look.trouble, tr('Интернета нет', 'No internet'), _noServer(model));
+      return SwitchView(Look.trouble, tr('Интернета нет', 'No internet'), _noServer(model));
     }
     if (status.state == 'on' && status.health == 'down') {
-      return _View(
-        _Look.trouble,
+      return SwitchView(
+        Look.trouble,
         tr('Серверы не отвечают', 'No answer from the servers'),
         tr(
           'Продолжаем пробовать. Интернет откроется, когда появится связь или вы выключите VPN',
@@ -210,8 +221,8 @@ class _View {
         ),
       );
     }
-    return _View(
-      _Look.wait,
+    return SwitchView(
+      Look.wait,
       tr('Подключаемся', 'Connecting'),
       tr('Подбираем рабочий способ подключения', 'Looking for a way that works'),
     );

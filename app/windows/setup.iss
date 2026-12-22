@@ -47,6 +47,8 @@ Root: HKLM; Subkey: "Software\Classes\vpnhub"; ValueType: string; ValueData: "UR
 Root: HKLM; Subkey: "Software\Classes\vpnhub"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKLM; Subkey: "Software\Classes\vpnhub\DefaultIcon"; ValueType: string; ValueData: "{app}\vpnhub.exe,0"
 Root: HKLM; Subkey: "Software\Classes\vpnhub\shell\open\command"; ValueType: string; ValueData: """{app}\vpnhub.exe"" ""%1"""
+; the icon next to the clock; can be switched off in the Task Manager
+Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VPN Hub"; ValueData: """{app}\vpnhub.exe"" --tray"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\vpnhub.exe"; Description: "{cm:LaunchProgram,VPN Hub}"; Flags: postinstall nowait skipifsilent runasoriginaluser

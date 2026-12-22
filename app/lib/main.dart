@@ -96,7 +96,11 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Native.onLink(_openLink);
+    Native.listen(onLink: _openLink, onToggle: model.toggle);
+    if (onComputer) {
+      model.addListener(_updateTray);
+      _updateTray();
+    }
     Native.firstLink().then((link) => link == null ? null : _openLink(link));
     _wake();
   }
@@ -104,6 +108,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    model.removeListener(_updateTray);
     _timer?.cancel();
     super.dispose();
   }
@@ -122,11 +127,35 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     model.poll();
     model.refreshAll();
+    if (kReleaseMode) model.checkUpdate();
+  }
+
+  String _tray = '', _trouble = '';
+
+  void _updateTray() {
+    final view = SwitchView.of(model), on = !model.status.off;
+    final look = switch (view.look) {
+      Look.on || Look.wait => 'on',
+      Look.off => 'off',
+      Look.trouble => 'trouble',
+    };
+    final toggle = model.hubs.isEmpty
+        ? ''
+        : (on ? tr('Выключить VPN', 'Turn the VPN off') : tr('Включить VPN', 'Turn the VPN on'));
+    final now = '$look ${view.title} $toggle';
+    if (now == _tray) return;
+    _tray = now;
+    Native.tray(look: look, tip: 'VPN Hub: ${view.title}', toggle: toggle);
+
+    final trouble = look == 'trouble' || model.status.error.isNotEmpty ? view.title : '';
+    if (trouble.isNotEmpty && trouble != _trouble) Native.notify(view.title, view.text);
+    _trouble = trouble;
   }
 
   void _tick() {
     model.poll();
     _ticks++;
+    if (kReleaseMode && _ticks % 3600 == 0) model.checkUpdate();
     for (final hub in [...model.hubs]) {
       final preparing = model.profile(hub)?.servers.any((s) => s.state == 'preparing') ?? false;
       // new keys take seconds on the server, everything else can wait
