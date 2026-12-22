@@ -395,6 +395,8 @@ export interface Device {
   id: string;
   name: string;
   platform: "ios" | "android" | "mac" | "windows" | "linux" | "router";
+  // устройство само забирает настройки: приложение или ссылка; null — конфиги ставят вручную
+  app: { kind: "app" | "link"; version: string; os: string; seen: string | null } | null;
   configs: DeviceConfig[];
 }
 

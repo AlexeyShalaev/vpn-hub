@@ -143,10 +143,12 @@ function GetConfigModal({
   const toast = useStore((s) => s.toast);
   const t = useT();
 
-  const { data: devices, isLoading: devicesLoading } = useQuery({
+  const { data: allDevices, isLoading: devicesLoading } = useQuery({
     queryKey: ["devices"],
     queryFn: q.listDevices,
   });
+  // Устройство со ссылкой уже пользуется своими ключами: тот же ключ во втором приложении рвал бы связь обоим.
+  const devices = allDevices?.filter((d) => !d.app);
 
   const [step, setStep] = useState<"pick" | "config">("pick");
   const [deviceId, setDeviceId] = useState<string | undefined>(undefined);

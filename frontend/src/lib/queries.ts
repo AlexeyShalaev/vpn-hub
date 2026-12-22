@@ -281,6 +281,9 @@ export const listDevices = () => http.get<Device[]>("/me/devices");
 export const deviceLimit = () => http.get<DeviceLimit>("/me/devices/limit");
 export const myUsage = () => http.get<MyUsage[]>("/me/usage");
 export const addDevice = (b: { name: string; platform: string }) => http.post<Device>("/me/devices", b);
+/** Устройство со ссылкой-подпиской. Ссылку хаб отдаёт один раз. userId — для другого человека (админ). */
+export const createDeviceLink = (b: { name: string; platform: string; userId?: string }) =>
+  http.post<{ deviceId: string; path: string }>("/client/links", b);
 export const removeDevice = (id: string) => http.del(`/me/devices/${id}`);
 // peek=true: только список протоколов/приложений для выбора, БЕЗ провижининга конфига на сервере
 export const genConfig = (b: {
@@ -314,6 +317,9 @@ export const listEvents = (params?: { type?: string; since?: number; until?: num
 };
 
 // admin
+export const directSites = () => http.get<{ items: string[]; max: number }>("/client/direct-sites");
+export const saveDirectSites = (items: string[]) =>
+  http.put<{ items: string[]; max: number }>("/client/direct-sites", { items });
 export const adminUsers = () => http.get<AdminUser[]>("/admin/users");
 export const adminUpdateUser = (id: string, b: Record<string, unknown>) =>
   http.patch<AdminUser>(`/admin/users/${id}`, b);
