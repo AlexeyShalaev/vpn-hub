@@ -27,6 +27,16 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.17.0",
+        "date": "2026-12-22",
+        "notes": [
+            {
+                "ru": "Пункты бокового меню, нижней панели и плитки на «Главной» стали обычными ссылками: раздел можно открыть в новой вкладке через правый клик, Ctrl/Cmd+клик или среднюю кнопку мыши, а адрес — скопировать",  # noqa: E501
+                "en": "Sidebar, bottom bar and Home tile items are now regular links: open a section in a new tab with right-click, Ctrl/Cmd+click or the middle mouse button, or copy its address",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.16.1",
         "date": "2026-12-21",
         "notes": [
