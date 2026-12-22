@@ -110,11 +110,39 @@ jobs:
           VPNHUB_TEST_PG_URL: postgresql+asyncpg://ci:ci@localhost:5432/vpnhub
         run: uv run pytest tests/integration -q -rs
 
+  app:
+    name: App core & screens
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - name: Core
+        working-directory: app/core
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet .
+          go test .
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.1"
+          cache: true
+      - name: Screens
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test
+
   # Sentinel — единственный required-статус в branch protection.
   all-checks-passed:
     name: All checks passed
     if: always()
-    needs: [lint, test-unit, frontend, migrations]
+    needs: [lint, test-unit, frontend, migrations, app]
     runs-on: ubuntu-latest
     steps:
       - name: Verify
