@@ -176,6 +176,17 @@ REMEDIATIONS: tuple[Remediation, ...] = (
         ),
     ),
     Remediation(
+        code="docker_failed",
+        kind="manual",
+        title="Docker не смог собрать или запустить контейнер",
+        explanation="Чаще всего серверу не удалось скачать образ. Точная причина указана в тексте ошибки.",
+        manual_steps=(
+            "Проверьте, что с сервера открывается Docker Hub: curl -I https://registry-1.docker.io/v2/",
+            "Проверьте свободное место на диске: df -h",
+            "Повторите установку этого протокола.",
+        ),
+    ),
+    Remediation(
         code="docker_pull_rate_limit",
         kind="manual",
         title="Docker Hub: превышен лимит загрузок образа",

@@ -160,8 +160,16 @@ async def _build_container(ssh: SshClient, spec: ProtoSpec, script_vars: dict[st
         flag = ""
     build_vars = {**script_vars, "$DOCKER_PLATFORM_FLAG": flag}
     build_sh = templates.replace_vars(templates.load_shared("build_container.sh"), build_vars)
-    out = (await ssh.run_script(build_sh)).output
-    _check_docker_run_output(out)
+    res = await ssh.run_script(build_sh)
+    _check_docker_run_output(res.output)
+    # Without this the next step reports the missing image as "container not found" and the cause is lost.
+    if res.exit_status != 0:
+        raise errors.make("docker_failed", _last_line(res.output))
+
+
+def _last_line(out: str) -> str:
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    return lines[-1][:300] if lines else ""
 
 
 async def _run_container(ssh: SshClient, spec: ProtoSpec, script_vars: dict[str, str]) -> None:
