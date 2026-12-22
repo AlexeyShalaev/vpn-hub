@@ -5,6 +5,18 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.18.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.17.0...v0.18.0) - 2026-12-22
+
+- One link for all servers: create it in New device. It works in Clash Mi, FlClash and Clash Verge Rev. New servers and keys appear in the app by themselves, and when a protocol is blocked, traffic moves to the next one. An administrator can create the link for another person
+- System has a shared list of sites that open without the VPN. It applies to devices connected with the link
+- Fixed: the Fix button reinstalled every protocol of that VPN on the server, so keys already issued for the working protocols stopped working. Now only the broken protocol is reinstalled
+- Fixed: with a large database the panel ran out of memory while making an automatic backup. No copy was made and the panel restarted every hour. After updating, check the date of the latest copy in System. Copies made by earlier versions can still be restored if the database schema version matches
+- The panel is easier to use on a phone: finance, monitoring and client tables became cards, text is no longer cut off and is easier to read. Access switches respond at once and flip back on an error. Stopping a VPN now asks for confirmation
+- Removing a server from a pool or deleting the pool now revokes the configs of members who no longer have access to that server. The panel first shows how many configs will be revoked on each server
+- Updating the AmneziaWG build waits for keys that are being issued, revoked or paused and no longer loses those changes
+- When the container of a protocol fails to build, the panel shows the real cause instead of “container not found”
+- netcup and Aeza prices refresh automatically. The diagnostic report shows how long the DNS lookup of the panel address took
+
 ## [0.17.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.16.1...v0.17.0) - 2026-12-22
 
 - Sidebar, bottom bar and Home tile items are now regular links: open a section in a new tab with right-click, Ctrl/Cmd+click or the middle mouse button, or copy its address
