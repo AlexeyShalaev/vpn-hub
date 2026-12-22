@@ -12,6 +12,7 @@ import '../words.dart';
 import 'check.dart';
 import 'connect.dart';
 import 'sites.dart';
+import 'traffic.dart';
 
 const _source = 'https://github.com/AlexeyShalaev/vpn-hub/tree/master/app';
 
@@ -91,6 +92,11 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           RowTile(tr('Проверить соединение', 'Check the connection'), onTap: () => open(const CheckScreen())),
+          RowTile(
+            tr('Что идёт через VPN', 'What uses the VPN'),
+            subtitle: tr('Открытые сейчас сайты и их путь', 'The sites open now and the way they go'),
+            onTap: () => open(const TrafficScreen()),
+          ),
         ]),
         Rows(title: tr('Вид', 'Look'), [
           RowTile(

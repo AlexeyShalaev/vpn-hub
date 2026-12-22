@@ -59,6 +59,12 @@ class Native {
   static Future<Map<String, dynamic>> status() async =>
       jsonDecode((await _call<String>('status'))!) as Map<String, dynamic>;
 
+  /// What is open right now: "way" is DIRECT, REJECT or "server id/protocol id".
+  static Future<List<({String id, String site, String way, num bytes})>> connections() async => [
+    for (final c in (jsonDecode(await _call<String>('connections') ?? '[]') as List).cast<Map<String, dynamic>>())
+      (id: c['id'] as String, site: c['site'] as String, way: c['way'] as String, bytes: c['bytes'] as num),
+  ];
+
   /// Loads 64 KB through one connection: {"ms": 120} or {"error": "connect" | "frozen"}.
   static Future<Map<String, dynamic>> probe(String hubId, String name) async {
     try {

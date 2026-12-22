@@ -1,0 +1,163 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../i18n.dart';
+import '../main.dart';
+import '../model.dart';
+import '../native.dart';
+import '../ui.dart';
+import '../words.dart';
+
+/// A site and the way it goes, with the connections to it that are open now.
+class _Visit {
+  _Visit(this.site, this.way);
+  final String site, way;
+  Map<String, num> live = {};
+  num _closed = 0;
+
+  num get bytes => live.values.fold(_closed, (sum, n) => sum + n);
+
+  void update(Map<String, num> now) {
+    live.forEach((id, n) => _closed += now.containsKey(id) ? 0 : n);
+    live = now;
+  }
+}
+
+/// Which way the open sites go, and a quick way to change it. Nothing here outlives the screen.
+class TrafficScreen extends StatefulWidget {
+  const TrafficScreen({super.key});
+
+  @override
+  State<TrafficScreen> createState() => _TrafficScreenState();
+}
+
+class _TrafficScreenState extends State<TrafficScreen> {
+  static const _most = 200;
+  final _visits = <_Visit>[]; // the newest first
+  late final Timer _timer;
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _ask());
+    _ask();
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  Future<void> _ask() async {
+    if (_asking || WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) return;
+    _asking = true;
+    try {
+      final now = <(String, String), Map<String, num>>{};
+      for (final c in await Native.connections()) {
+        (now[(c.site, c.way)] ??= {})[c.id] = c.bytes;
+      }
+      if (!mounted) return;
+      setState(() {
+        for (final v in _visits) {
+          v.update(now.remove((v.site, v.way)) ?? const {});
+        }
+        now.forEach((key, live) => _visits.insert(0, _Visit(key.$1, key.$2)..live = live));
+        if (_visits.length > _most) _visits.removeRange(_most, _visits.length);
+      });
+    } on PlatformException {
+      // the service is starting again
+    } finally {
+      _asking = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    return Page2(
+      title: tr('Что идёт через VPN', 'What uses the VPN'),
+      intro: model.status.off
+          ? tr('Включите VPN, и здесь появятся открытые сайты.', 'Turn the VPN on to see the open sites here.')
+          : _visits.isEmpty
+          ? tr('Откройте сайт или приложение, и оно появится здесь.', 'Open a site or an app and it appears here.')
+          : tr(
+              'Нажмите на сайт, чтобы изменить его путь. Список виден только сейчас и нигде не сохраняется.',
+              'Tap a site to change its way. The list is visible only now and is not saved anywhere.',
+            ),
+      children: [
+        if (_visits.isNotEmpty)
+          Rows([
+            for (final v in _visits)
+              RowTile(
+                v.site,
+                leading: Icon(switch (v.way) {
+                  'DIRECT' => Icons.public_rounded,
+                  'REJECT' => Icons.block_rounded,
+                  _ => Icons.shield_outlined,
+                }, color: v.live.isEmpty ? context.c.text2 : null),
+                subtitle: _way(model, v.way),
+                value: bytes(v.bytes),
+                color: v.live.isEmpty ? context.c.text2 : null,
+                onTap: () => _change(context, model, v),
+              ),
+          ]),
+      ],
+    );
+  }
+
+  static String _way(AppModel model, String way) => switch (way) {
+    'DIRECT' => tr('Мимо VPN', 'Past the VPN'),
+    'REJECT' => tr('Заблокировано', 'Blocked'),
+    _ =>
+      tr('Через VPN', 'In the VPN') +
+          switch (way.split('/')) {
+            [final id, final proto] when model.server(model.active, id) != null =>
+              ': ${model.server(model.active, id)!.name}, ${protocolName(proto)}',
+            _ => '',
+          },
+  };
+
+  Future<void> _change(BuildContext context, AppModel model, _Visit v) async {
+    final site = await Native.site(v.site);
+    if (site == null || !context.mounted) return;
+    final list = model.onlySites ? model.vpnSites : model.sites;
+    final listed = list.contains(site), past = v.way == 'DIRECT';
+    final toVpn = model.onlySites != listed; // where the change leads
+    if (!listed && (v.way == 'REJECT' || past != toVpn)) {
+      return say(
+        context,
+        past
+            ? tr(
+                'Мимо VPN из-за другой настройки: готовый список, приложение или домашняя сеть',
+                'Past the VPN because of another setting: a ready-made list, an app or the home network',
+              )
+            : v.way == 'REJECT'
+            ? tr(
+                'Это рекламная сеть. Её можно вернуть в настройках',
+                'An advertising network. The settings can allow it',
+              )
+            : tr('Уже идёт через VPN', 'Already uses the VPN'),
+      );
+    }
+    final sure = await confirm(
+      context,
+      title: v.site,
+      text: toVpn
+          ? tr(
+              'Открывать этот сайт через VPN? VPN переподключится, это займёт пару секунд.',
+              'Open this site through the VPN? The VPN reconnects, it takes a couple of seconds.',
+            )
+          : tr(
+              'Открывать этот сайт мимо VPN? VPN переподключится, это займёт пару секунд.',
+              'Open this site past the VPN? The VPN reconnects, it takes a couple of seconds.',
+            ),
+      action: toVpn ? tr('Через VPN', 'In the VPN') : tr('Мимо VPN', 'Past the VPN'),
+      danger: false,
+    );
+    if (sure) await model.change(() => listed ? list.remove(site) : list.insert(0, site));
+  }
+}

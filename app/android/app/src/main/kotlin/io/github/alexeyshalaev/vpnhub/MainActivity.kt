@@ -100,6 +100,7 @@ class MainActivity : FlutterActivity() {
                     .toString()
             }
             "journal" -> result.success(Core.journal())
+            "connections" -> inBackground(result) { if (Vpn.state == Vpn.State.ON) Core.connections() else "[]" }
             "probe" -> inBackground(result) {
                 val profile = store.read(HubApi.file(call.argument<String>("hub")!!))
                     ?.let(::JSONObject)?.optJSONObject("profile")

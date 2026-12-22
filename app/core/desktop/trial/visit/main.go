@@ -1,0 +1,41 @@
+// Opens a page like curl does: Android has none. It prints the code of the answer and the address it came from.
+package main
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptrace"
+	"os"
+	"time"
+)
+
+func main() {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Resolver: &net.Resolver{PreferGo: true,
+		Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var any net.Dialer
+			return any.DialContext(ctx, "udp4", "8.8.8.8:53") // the VPN answers instead when it is on
+		}}}
+	client := http.Client{Timeout: 12 * time.Second, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "tcp4", address)
+		}}}
+	address := ""
+	trace := &httptrace.ClientTrace{GotConn: func(got httptrace.GotConnInfo) {
+		address, _, _ = net.SplitHostPort(got.Conn.RemoteAddr().String())
+	}}
+	request, err := http.NewRequestWithContext(httptrace.WithClientTrace(context.Background(), trace), http.MethodGet, os.Args[1], nil)
+	if err != nil {
+		panic(err)
+	}
+	answer, err := client.Do(request)
+	if err != nil {
+		fmt.Println("000", address, err)
+		return
+	}
+	fmt.Println(answer.StatusCode, address)
+	if len(os.Args) > 2 { // stay connected for a while
+		time.Sleep(5 * time.Second)
+	}
+}

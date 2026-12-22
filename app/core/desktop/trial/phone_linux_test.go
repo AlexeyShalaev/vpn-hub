@@ -4,7 +4,6 @@ package trial
 
 import (
 	"encoding/xml"
-
 	"net"
 	"net/url"
 	"os"
@@ -111,8 +110,10 @@ func photo(t *testing.T, name string) {
 	must(t, os.WriteFile(filepath.Join(os.Getenv("SHOTS"), name+".png"), picture, 0o644))
 }
 
-func phoneCurl(site string) (code, address string) {
-	out := output("adb", "shell", "curl -4 -s -m 12 -o /dev/null -w '%{http_code} %{remote_ip}' "+site)
+const visitor = "/data/local/tmp/visit"
+
+func visit(site string) (code, address string) {
+	out := output("adb", "shell", "SSL_CERT_DIR=/system/etc/security/cacerts "+visitor+" "+site)
 	code, address, _ = strings.Cut(strings.TrimSpace(out), " ")
 	return code, address
 }
@@ -134,7 +135,7 @@ func TestPhone(t *testing.T) {
 		started := time.Now()
 		for {
 			before := server.count("example.com")
-			code, ip := phoneCurl("https://example.com")
+			code, ip := visit("https://example.com")
 			if code == "200" && strings.HasPrefix(ip, "198.18.") && server.count("example.com") > before {
 				t.Logf("through the VPN after %.1f s", time.Since(started).Seconds())
 				return
@@ -152,7 +153,14 @@ func TestPhone(t *testing.T) {
 		}
 	}()
 
-	if code, ip := phoneCurl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
+	program := filepath.Join(t.TempDir(), "visit")
+	build := exec.Command("go", "build", "-o", program, "./visit")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0") // the emulated phone has the processor of this computer
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	adb(t, "push", program, visitor)
+	if code, ip := visit("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
 		t.Fatal("the internet of the phone does not work before the test:", code, ip)
 	}
 	adb(t, "install", "-r", os.Getenv("APK"))
@@ -190,9 +198,30 @@ func TestPhone(t *testing.T) {
 		look(t, "VPN is on")
 		time.Sleep(3 * time.Second)
 		before := server.count("www.python.org")
-		if code, _ := phoneCurl("https://www.python.org"); code != "200" || server.count("www.python.org") != before {
+		if code, _ := visit("https://www.python.org"); code != "200" || server.count("www.python.org") != before {
 			t.Error("the site must go past the VPN:", code)
 		}
+	})
+
+	t.Run("the list of open sites", func(t *testing.T) {
+		tap(t, "Settings")
+		tap(t, "What uses the VPN")
+		done := make(chan bool)
+		go func() {
+			visit("https://example.com stay")
+			visit("https://www.python.org stay")
+			close(done)
+		}()
+		look(t, "python.org")
+		photo(t, "5-open")
+		tap(t, "example.com")
+		look(t, "Open this site past the VPN?")
+		photo(t, "5-change")
+		tap(t, "Cancel")
+		<-done
+		adb(t, "shell", "input", "keyevent", "BACK")
+		adb(t, "shell", "input", "keyevent", "BACK")
+		look(t, "VPN is on")
 	})
 
 	t.Run("the network goes away and comes back", func(t *testing.T) {
@@ -206,7 +235,7 @@ func TestPhone(t *testing.T) {
 	t.Run("nothing leaks when the server is silent", func(t *testing.T) {
 		server.close()
 		for _, site := range []string{"https://example.com", "https://1.1.1.1"} {
-			if code, _ := phoneCurl(site); code != "000" {
+			if code, _ := visit(site); code != "000" {
 				t.Error("open:", site, code)
 			}
 		}
@@ -255,7 +284,7 @@ func TestPhone(t *testing.T) {
 		openApp(t) // it asks the hub every time it is opened
 		look(t, "Disconnected from the hub")
 		photo(t, "8-revoked")
-		if code, _ := phoneCurl("https://example.com"); code != "000" {
+		if code, _ := visit("https://example.com"); code != "000" {
 			t.Error("open:", code)
 		}
 	})
@@ -263,9 +292,8 @@ func TestPhone(t *testing.T) {
 	tap(t, "VPN")
 	look(t, "VPN is off")
 	time.Sleep(2 * time.Second)
-	if code, ip := phoneCurl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
+	if code, ip := visit("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
 		t.Error("the internet is not back:", code, ip)
 	}
 	photo(t, "9-off")
-
 }

@@ -53,6 +53,8 @@ class Phone {
             return jsonEncode(status);
           case 'journal':
             return '23.12 01:00:00 s1/xray: down';
+          case 'connections':
+            return jsonEncode(connections);
           case 'exportFile':
             saved = (call.arguments as Map)['text'] as String;
             return true;
@@ -71,6 +73,7 @@ class Phone {
   final Map<String, Map<String, dynamic>> profiles;
   Map<String, dynamic> status = {'state': 'off'};
   String refresh = 'same';
+  List<Map<String, Object>> connections = [];
   String? saved;
   final calls = <String>[];
 }
@@ -87,7 +90,10 @@ Map<String, dynamic> profile(List<Map<String, dynamic>> servers, {List<String> s
 
 void main() {
   WidgetController.hitTestWarningShouldBeFatal = true;
-  setUp(() => chosenLanguage = 'ru');
+  setUp(() {
+    chosenLanguage = 'ru';
+    onComputer = false; // also when the tests run on a Mac
+  });
 
   Future<AppModel> open(WidgetTester tester, Phone phone) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -215,6 +221,51 @@ void main() {
     expect(find.text('news.com'), findsOneWidget);
     expect(find.text('bank.ru'), findsNothing);
     expect(phone.state!['sites'], ['shop.ru', 'bank.ru']);
+  });
+
+  testWidgets('the open sites show their way, and a tap changes it', (tester) async {
+    final phone =
+        Phone(
+            {
+              'hubs': [hub('a', 'Дом')],
+              'active': 'a',
+            },
+            {
+              'a': profile([server('s1', 'Амстердам')]),
+            },
+          )
+          ..status = {'state': 'on', 'hub': 'a', 'core': <String, dynamic>{}}
+          ..connections = [
+            {'id': '1', 'site': 'video.com', 'way': 's1/xray', 'bytes': 1024},
+            {'id': '2', 'site': 'video.com', 'way': 's1/xray', 'bytes': 1024},
+            {'id': '3', 'site': 'bank.ru', 'way': 'DIRECT', 'bytes': 10},
+          ];
+    final model = await open(tester, phone);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Что идёт через VPN'));
+    expect(find.text('Через VPN: Амстердам, Xray Reality'), findsOneWidget);
+    expect(find.text('2,0 КБ'), findsOneWidget);
+
+    phone.connections = [
+      {'id': '2', 'site': 'video.com', 'way': 's1/xray', 'bytes': 3072},
+    ];
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('4,0 КБ'), findsOneWidget, reason: 'the closed connection still counts');
+
+    await tap(tester, find.text('bank.ru')); // by the ready-made list, there is nothing to change here
+    expect(find.byType(AlertDialog), findsNothing);
+    await tap(tester, find.text('video.com'));
+    await tap(tester, find.widgetWithText(TextButton, 'Мимо VPN'));
+    expect(model.sites, ['video.com']);
+    await tester.pump(const Duration(seconds: 2));
+    expect(phone.calls, contains('restart'));
+    await tap(tester, find.text('video.com')); // and back
+    await tap(tester, find.widgetWithText(TextButton, 'Через VPN'));
+    expect(model.sites, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+    navigator.currentState!.popUntil((r) => r.isFirst);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('changes reach a running VPN once', (tester) async {
@@ -375,6 +426,9 @@ void main() {
               'a': profile([server('s1', 'Франкфурт-на-Майне, запасной'), server('s2', 'Варшава', state: 'preparing')]),
             },
           )
+          ..connections = [
+            {'id': '1', 'site': 'a-very-long-name-of-a-site.example.com', 'way': 's1/xray', 'bytes': 123456789},
+          ]
           ..status = {
             'state': 'on',
             'hub': 'a',
@@ -398,6 +452,10 @@ void main() {
         navigator.currentState!.popUntil((r) => r.isFirst);
         await tester.pump(const Duration(seconds: 1));
       }
+      await tap(tester, find.byIcon(Icons.tune_rounded));
+      await tap(tester, find.text(tr('Что идёт через VPN', 'What uses the VPN')));
+      navigator.currentState!.popUntil((r) => r.isFirst);
+      await tester.pump(const Duration(seconds: 1));
     }
   });
 
