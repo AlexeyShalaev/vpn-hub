@@ -30,7 +30,8 @@ type fakeHub struct {
 	revoked atomic.Bool
 }
 
-func openHub(t *testing.T, vpnPort string) *fakeHub {
+// openHub starts a hub whose only server is vpnHost:vpnPort.
+func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 	t.Helper()
 	hub := &fakeHub{}
 	routes := http.NewServeMux()
@@ -48,8 +49,8 @@ func openHub(t *testing.T, vpnPort string) *fakeHub {
 		}
 		_, _ = fmt.Fprintf(w, `{"schema": 1, "revision": "r1", "device": {"id": "d1", "name": "Ноутбук мамы"}, "directSites": [], "servers": [
 			{"id": "s1", "name": "Амстердам", "location": "Нидерланды", "state": "ready", "usage": {"used": 0, "limit": null}, "connections": [
-			{"proto": "outline", "state": "ready", "core": {"type": "ss", "server": "127.0.0.1", "port": %s,
-			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}]}`, vpnPort, password)
+			{"proto": "outline", "state": "ready", "core": {"type": "ss", "server": %q, "port": %s,
+			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}]}`, vpnHost, vpnPort, password)
 	})
 
 	authority, authorityKey := certificate(t, "VPN Hub trial", nil, nil)

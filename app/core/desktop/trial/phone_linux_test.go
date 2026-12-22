@@ -1,0 +1,271 @@
+//go:build trial
+
+package trial
+
+import (
+	"encoding/xml"
+
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The app on an emulated phone, driven like a person does it. The computer of the test is 10.0.2.2 for the phone.
+const (
+	appID    = "io.github.alexeyshalaev.vpnhub"
+	computer = "10.0.2.2"
+)
+
+func bindTo(uintptr, int) error { return nil } // the VPN is in the phone, not here
+
+func trust(*testing.T, string) bool { return false } // the build for the trial takes http
+
+func adb(t *testing.T, args ...string) string {
+	t.Helper()
+	return run(t, "adb", args...)
+}
+
+type node struct {
+	Text    string `xml:"text,attr"`
+	About   string `xml:"content-desc,attr"`
+	Bounds  string `xml:"bounds,attr"`
+	Enabled string `xml:"enabled,attr"`
+	Inside  []node `xml:"node"`
+}
+
+func (n node) all() []node {
+	out := []node{n}
+	for _, inner := range n.Inside {
+		out = append(out, inner.all()...)
+	}
+	return out
+}
+
+func screen() []node {
+	text := output("adb", "exec-out", "uiautomator", "dump", "/dev/tty")
+	start, end := strings.Index(text, "<?xml"), strings.LastIndex(text, "</hierarchy>")
+	if start < 0 || end < 0 {
+		return nil // it was moving
+	}
+	var root struct {
+		Inside []node `xml:"node"`
+	}
+	_ = xml.Unmarshal([]byte(text[start:end+len("</hierarchy>")]), &root)
+	return node{Inside: root.Inside}.all()
+}
+
+// look waits for something that can be read on the screen: exactly this text, or a longer one that begins with it.
+func look(t *testing.T, texts ...string) node {
+	t.Helper()
+	var nodes []node
+	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
+		nodes = screen()
+		for _, same := range []func(a, b string) bool{strings.EqualFold, strings.HasPrefix} {
+			for _, text := range texts {
+				for _, n := range nodes {
+					if n.Enabled == "true" && (same(n.Text, text) || same(n.About, text)) {
+						return n
+					}
+				}
+			}
+		}
+	}
+	seen := []string{}
+	for _, n := range nodes {
+		if n.Text+n.About != "" {
+			seen = append(seen, n.Text+n.About)
+		}
+	}
+	photo(t, "missing")
+	t.Fatalf("not on the screen: %q, but: %q", texts, seen)
+	return node{}
+}
+
+var number = regexp.MustCompile(`\d+`)
+
+func tap(t *testing.T, texts ...string) {
+	t.Helper()
+	at := number.FindAllString(look(t, texts...).Bounds, 4)
+	middle := func(a, b string) string {
+		from, _ := strconv.Atoi(a)
+		to, _ := strconv.Atoi(b)
+		return strconv.Itoa((from + to) / 2)
+	}
+	adb(t, "shell", "input", "tap", middle(at[0], at[2]), middle(at[1], at[3]))
+	time.Sleep(time.Second)
+}
+
+func photo(t *testing.T, name string) {
+	t.Helper()
+	picture, err := exec.Command("adb", "exec-out", "screencap", "-p").Output()
+	if err != nil {
+		t.Error(name, err)
+	}
+	must(t, os.WriteFile(filepath.Join(os.Getenv("SHOTS"), name+".png"), picture, 0o644))
+}
+
+func phoneCurl(site string) (code, address string) {
+	out := output("adb", "shell", "curl -4 -s -m 12 -o /dev/null -w '%{http_code} %{remote_ip}' "+site)
+	code, address, _ = strings.Cut(strings.TrimSpace(out), " ")
+	return code, address
+}
+
+func TestPhone(t *testing.T) {
+	server := &vpnServer{}
+	address, err := server.open("127.0.0.1:0")
+	must(t, err)
+	_, port, _ := net.SplitHostPort(address)
+	hub := openHub(t, computer, port)
+	home := strings.Replace(hub.URL, "127.0.0.1", computer, 1)
+
+	openApp := func(t *testing.T) {
+		t.Helper()
+		adb(t, "shell", "am", "start", "-n", appID+"/.MainActivity")
+	}
+	throughTheVPN := func(t *testing.T, limit time.Duration) {
+		t.Helper()
+		started := time.Now()
+		for {
+			before := server.count("example.com")
+			code, ip := phoneCurl("https://example.com")
+			if code == "200" && strings.HasPrefix(ip, "198.18.") && server.count("example.com") > before {
+				t.Logf("through the VPN after %.1f s", time.Since(started).Seconds())
+				return
+			}
+			if time.Since(started) > limit {
+				photo(t, "no-vpn")
+				t.Fatalf("not through the VPN: %s %s", code, ip)
+			}
+			time.Sleep(time.Second)
+		}
+	}
+	defer func() {
+		if t.Failed() {
+			t.Logf("log of the phone:\n%s", output("adb", "logcat", "-d", "-s", "VpnHub:*", "AndroidRuntime:E", "flutter:*", "GoLog:*"))
+		}
+	}()
+
+	if code, ip := phoneCurl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
+		t.Fatal("the internet of the phone does not work before the test:", code, ip)
+	}
+	adb(t, "install", "-r", os.Getenv("APK"))
+	openApp(t)
+	look(t, "Connect a hub")
+	photo(t, "1-first-start")
+
+	link := "vpnhub://pair?url=" + url.QueryEscape(home) + "&code=ABCD2345"
+	adb(t, "shell", "am start -a android.intent.action.VIEW -d '"+link+"'")
+	look(t, "Connect this hub?")
+	photo(t, "2-link")
+	tap(t, "Connect")
+	look(t, "The servers are ready")
+	tap(t, "Continue")
+	look(t, "VPN is off")
+	tap(t, "VPN")
+	look(t, "OK") // the question of Android itself
+	photo(t, "3-permission")
+	tap(t, "OK")
+	tap(t, "Allow") // notifications
+	look(t, "VPN is on")
+	photo(t, "4-on")
+	throughTheVPN(t, 10*time.Second)
+
+	t.Run("sites past the VPN", func(t *testing.T) {
+		tap(t, "Past the VPN")
+		photo(t, "5-past")
+		tap(t, "Add")
+		time.Sleep(time.Second)
+		adb(t, "shell", "input", "text", "python.org")
+		photo(t, "5-site")
+		tap(t, "Add")
+		look(t, "python.org")
+		adb(t, "shell", "input", "keyevent", "BACK")
+		look(t, "VPN is on")
+		time.Sleep(3 * time.Second)
+		before := server.count("www.python.org")
+		if code, _ := phoneCurl("https://www.python.org"); code != "200" || server.count("www.python.org") != before {
+			t.Error("the site must go past the VPN:", code)
+		}
+	})
+
+	t.Run("the network goes away and comes back", func(t *testing.T) {
+		adb(t, "shell", "cmd", "connectivity", "airplane-mode", "enable")
+		time.Sleep(8 * time.Second)
+		photo(t, "6-airplane")
+		adb(t, "shell", "cmd", "connectivity", "airplane-mode", "disable")
+		throughTheVPN(t, time.Minute)
+	})
+
+	t.Run("nothing leaks when the server is silent", func(t *testing.T) {
+		server.close()
+		for _, site := range []string{"https://example.com", "https://1.1.1.1"} {
+			if code, _ := phoneCurl(site); code != "000" {
+				t.Error("open:", site, code)
+			}
+		}
+		_, err := server.open(address)
+		must(t, err)
+		throughTheVPN(t, 45*time.Second)
+	})
+
+	t.Run("an update with the VPN on", func(t *testing.T) {
+		adb(t, "install", "-r", os.Getenv("APK"))
+		throughTheVPN(t, 45*time.Second)
+	})
+
+	t.Run("the report", func(t *testing.T) {
+		openApp(t)
+		tap(t, "Settings")
+		photo(t, "7-settings")
+		tap(t, "Check the connection")
+		look(t, "Everything works")
+		photo(t, "7-check")
+		tap(t, "Save a report")
+		tap(t, "Save") // the question of the app
+		photo(t, "7-file")
+		tap(t, "Save") // the choice of the folder
+		look(t, "Everything works")
+		text := adb(t, "shell", "cat /sdcard/Download/vpn-hub-report.txt || cat /sdcard/Documents/vpn-hub-report.txt")
+		t.Log(text)
+		for _, part := range []string{"Амстердам, Outline: ok", "works, ", "1 past the VPN"} {
+			if !strings.Contains(text, part) {
+				t.Error("not in the report:", part)
+			}
+		}
+		for _, secret := range []string{"python", "token-of", computer} {
+			if strings.Contains(text, secret) {
+				t.Error("in the report:", secret)
+			}
+		}
+		adb(t, "shell", "input", "keyevent", "BACK")
+		adb(t, "shell", "input", "keyevent", "BACK")
+	})
+
+	t.Run("the hub takes the keys away", func(t *testing.T) {
+		hub.revoked.Store(true)
+		adb(t, "shell", "input", "keyevent", "HOME")
+		time.Sleep(time.Second)
+		openApp(t) // it asks the hub every time it is opened
+		look(t, "Disconnected from the hub")
+		photo(t, "8-revoked")
+		if code, _ := phoneCurl("https://example.com"); code != "000" {
+			t.Error("open:", code)
+		}
+	})
+
+	tap(t, "VPN")
+	look(t, "VPN is off")
+	time.Sleep(2 * time.Second)
+	if code, ip := phoneCurl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
+		t.Error("the internet is not back:", code, ip)
+	}
+	photo(t, "9-off")
+
+}
