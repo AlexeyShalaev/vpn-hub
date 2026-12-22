@@ -82,6 +82,10 @@ class Native {
     _ => null,
   };
 
+  /// Only on a computer, see lib/web.dart.
+  static Future<Map<String, dynamic>> web(Map<String, Object> request) async =>
+      (await _call<Map<String, dynamic>>('web', request))!;
+
   static Future<void> openVpnSettings() => _call('alwaysOn');
   static Future<void> openUrl(String url) => _call('url', url);
 

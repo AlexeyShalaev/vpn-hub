@@ -1,12 +1,12 @@
 # VPN Hub app
 
 One switch for all servers of your hubs. The person connects the app to a hub once, by a QR code, a link or an
-address, and servers and keys then appear by themselves. Android is ready first; computers and iOS come later.
+address, and servers and keys then appear by themselves. It runs on Android and Windows; other systems come later.
 
 - **Several hubs** in one app, each with its own token, keys and settings.
 - **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one.
 - **Past the VPN**: sites, apps, ready-made lists of Russian banks and government sites, and the list of the hub.
-- **Works without the hub**: the last profile is stored on the phone, encrypted with a key from the Android Keystore.
+- **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
 - **No leaks**: DNS goes through the VPN, IPv6 is refused, and the core opens no local ports.
 
 ## Parts
@@ -15,6 +15,8 @@ address, and servers and keys then appear by themselves. Android is ready first;
 |---|---|
 | `core/` | Go library around [mihomo](https://github.com/MetaCubeX/mihomo). Turns the profile of a hub and the settings of a person into a config, and runs it |
 | `android/` | Kotlin: the VPN service, the tile, encrypted storage, refreshing the profile |
+| `core/desktop/` | Go: the same for a computer, as a system service (`core/cmd/vpnhub-service`). The window talks to it through a named pipe |
+| `windows/` | C++: the window and the icon next to the clock; `setup.iss` is the installer |
 | `lib/` | Flutter: the screens |
 
 The API of the hub is in `backend/src/vpnhub/api/routers/client.py`.
@@ -32,9 +34,15 @@ Without `android/key.properties` a release build is signed with the debug key. A
 key stays the same, so such a build cannot replace the published one.
 
 ```sh
-(cd core && go vet . && go test -tags cmfa,with_gvisor,no_easytier,no_tailscale,no_zerotier .)
+(cd core && go vet ./... && go test -tags with_gvisor,no_easytier,no_tailscale,no_zerotier ./...)
 flutter analyze && flutter test
 ```
+
+The installer for Windows is built on Windows, in Git Bash, with Visual Studio and Inno Setup 6:
+`./tool/build_windows.sh`. `.github/workflows/app-windows.yml` does the same for every change, installs the result and
+tries it: the VPN itself, splitting by programs and sites, a silent server, a crash, an update, removal.
+
+`./tool/publish.sh` replaces the files that people download.
 
 Debug and profile builds also accept `http://` addresses, so a hub on your computer is reachable from the emulator as
 `http://10.0.2.2:8000`.

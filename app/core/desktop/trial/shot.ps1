@@ -19,8 +19,11 @@ if ($window -eq [IntPtr]::Zero) { throw 'no window' }
 $r = New-Object W+Rect
 [void][W]::GetWindowRect($window, [ref]$r)
 foreach ($step in $Steps) {
-  if ($step -like 'wheel:*') { [W]::mouse_event(0x800, 0, 0, [int]$step.Substring(6), [UIntPtr]::Zero) }
-  else {
+  if ($step -like 'wheel:*') {
+    [void][W]::SetCursorPos($r.Left + 220, $r.Top + 500)
+    Start-Sleep -Milliseconds 300
+    [W]::mouse_event(0x800, 0, 0, [int]$step.Substring(6), [UIntPtr]::Zero)
+  } else {
     $x, $y = $step.Split(',')
     [void][W]::SetCursorPos($r.Left + [int]$x, $r.Top + [int]$y)
     [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)

@@ -15,6 +15,9 @@ import (
 func Bridge(in io.Reader, out io.Writer) {
 	var line link
 	answer(in, out, func(method string, args json.RawMessage) (any, error) {
+		if method == "web" {
+			return web(args)
+		}
 		if result, done, err := asPerson(method, args); done {
 			return result, err
 		}

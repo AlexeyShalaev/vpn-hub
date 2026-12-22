@@ -1,8 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+
+import 'web.dart';
 
 const _files = 'https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest';
 
@@ -13,19 +14,14 @@ final downloadPage = Platform.isWindows ? '$_files/vpn-hub-setup.exe' : '$_files
 /// The version offered for download, such as "0.2.0", or null when it cannot be learned. Nothing about the
 /// person or the hub is sent.
 Future<String?> latestVersion() async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
   try {
-    final request = await client.getUrl(Uri.parse('$_files/app.json'));
-    final response = await request.close().timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200) return null;
-    final text = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 20));
+    final (:code, :text) = await web('GET', '$_files/app.json', follow: true);
+    if (code != 200) return null;
     final version = (jsonDecode(text) as Map<String, dynamic>)[Platform.operatingSystem];
     return version is String ? version : null;
   } catch (e) {
     debugPrint('update: $e');
     return null;
-  } finally {
-    client.close(force: true);
   }
 }
 

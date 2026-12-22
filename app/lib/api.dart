@@ -5,6 +5,7 @@ import 'dart:io';
 import 'i18n.dart';
 import 'model.dart';
 import 'pairing.dart';
+import 'web.dart';
 
 /// Has a text for the person.
 class ApiError implements Exception {
@@ -93,24 +94,19 @@ class Api {
     Map<String, Object?>? body,
     String? token,
   }) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
-      final request = await client.openUrl(method, Uri.parse(url));
-      request.followRedirects = false; // a password must not travel to another address
-      request.headers
-        ..set('Accept', 'application/json')
-        ..set('Accept-Language', language)
-        ..set('X-Requested-With', 'vpnhub');
-      if (token != null) request.headers.set('Authorization', 'Bearer $token');
-      if (body != null) {
-        request.headers.contentType = ContentType.json;
-        request.write(jsonEncode(body));
-      }
-      final response = await request.close().timeout(const Duration(seconds: 30));
-      final text = await response
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .join()
-          .timeout(const Duration(seconds: 30));
+      final (:code, :text) = await web(
+        method,
+        url,
+        headers: {
+          'Accept': 'application/json',
+          'Accept-Language': language,
+          'X-Requested-With': 'vpnhub',
+          if (token != null) 'Authorization': 'Bearer $token',
+          if (body != null) 'Content-Type': 'application/json',
+        },
+        body: body == null ? '' : jsonEncode(body),
+      );
       Object? json;
       try {
         json = jsonDecode(text);
@@ -118,7 +114,7 @@ class Api {
         throw _NotAHub();
       }
       if (json is! Map<String, dynamic>) throw _NotAHub();
-      if (response.statusCode >= 200 && response.statusCode < 300) return json;
+      if (code >= 200 && code < 300) return json;
       final message = json['message'];
       if (message is String && message.isNotEmpty) throw ApiError(message);
       throw _NotAHub();
@@ -138,8 +134,6 @@ class Api {
       );
     } on TimeoutException {
       throw ApiError(tr('Хаб отвечает слишком долго', 'The hub takes too long to answer'));
-    } finally {
-      client.close(force: true);
     }
   }
 }

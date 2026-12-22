@@ -54,7 +54,10 @@ Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\vpnhub.exe"; Description: "{cm:LaunchProgram,VPN Hub}"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallRun]
+; the icon next to the clock and its helper hold the files of the app
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM vpnhub.exe"; Flags: runhidden waituntilterminated; RunOnceId: "window"
 Filename: "{app}\vpnhub-service.exe"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "service"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM vpnhub-service.exe"; Flags: runhidden waituntilterminated; RunOnceId: "helper"
 
 [UninstallDelete]
 ; keys and the addresses of hubs

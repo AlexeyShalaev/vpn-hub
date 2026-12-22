@@ -1,0 +1,90 @@
+//go:build trial
+
+package trial
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// fakeHub answers like a hub with one server and one invitation. Its certificate comes from an authority that
+// the computer is told to trust.
+type fakeHub struct {
+	*httptest.Server
+	revoked atomic.Bool
+}
+
+func openHub(t *testing.T, vpnPort string) *fakeHub {
+	t.Helper()
+	hub := &fakeHub{}
+	routes := http.NewServeMux()
+	say := func(pattern, text string) {
+		routes.HandleFunc(pattern, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, text) })
+	}
+	say("GET /api/v1/client/info", `{"app": "vpn-hub", "api": 1, "login": ["code", "password"]}`)
+	say("POST /api/v1/client/pair/preview", `{"userName": "Мама", "deviceName": "Ноутбук мамы"}`)
+	say("POST /api/v1/client/pair", `{"token": "token-of-the-invitation"}`)
+	routes.HandleFunc("GET /api/v1/client/profile", func(w http.ResponseWriter, _ *http.Request) {
+		if hub.revoked.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"code": "UNAUTHORIZED"}`)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"schema": 1, "revision": "r1", "device": {"id": "d1", "name": "Ноутбук мамы"}, "directSites": [], "servers": [
+			{"id": "s1", "name": "Амстердам", "location": "Нидерланды", "state": "ready", "usage": {"used": 0, "limit": null}, "connections": [
+			{"proto": "outline", "state": "ready", "core": {"type": "ss", "server": "127.0.0.1", "port": %s,
+			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}]}`, vpnPort, password)
+	})
+
+	authority, authorityKey := certificate(t, "VPN Hub trial", nil, nil)
+	leaf, leafKey := certificate(t, "127.0.0.1", authority, authorityKey)
+	file := filepath.Join(t.TempDir(), "authority.crt")
+	must(t, os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: authority.Raw}), 0o644))
+	trust(t, file)
+
+	hub.Server = httptest.NewUnstartedServer(routes)
+	hub.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{leaf.Raw, authority.Raw}, PrivateKey: leafKey}}}
+	hub.StartTLS()
+	t.Cleanup(hub.Close)
+	return hub
+}
+
+func certificate(t *testing.T, name string, parent *x509.Certificate, parentKey *ecdsa.PrivateKey) (*x509.Certificate, *ecdsa.PrivateKey) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	must(t, err)
+	serial, err := rand.Int(rand.Reader, big.NewInt(1<<62))
+	must(t, err)
+	draft := &x509.Certificate{
+		SerialNumber: serial, Subject: pkix.Name{CommonName: name},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(48 * time.Hour), BasicConstraintsValid: true,
+	}
+	if parent == nil {
+		draft.IsCA, draft.KeyUsage = true, x509.KeyUsageCertSign
+		parent, parentKey = draft, key
+	} else {
+		draft.IPAddresses, draft.KeyUsage = []net.IP{net.ParseIP(name)}, x509.KeyUsageDigitalSignature
+		draft.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	}
+	text, err := x509.CreateCertificate(rand.Reader, draft, parent, &key.PublicKey, parentKey)
+	must(t, err)
+	made, err := x509.ParseCertificate(text)
+	must(t, err)
+	return made, key
+}

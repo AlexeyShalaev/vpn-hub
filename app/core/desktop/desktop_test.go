@@ -157,3 +157,37 @@ func TestWindowTalksToTheService(t *testing.T) {
 	}
 	listener.Close()
 }
+
+func TestRequestsOfTheWindow(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/moved" {
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusTeapot)
+		_, _ = io.WriteString(w, r.Method+r.Header.Get("X-A")+string(body))
+	})
+	open, secret := httptest.NewServer(handler), httptest.NewTLSServer(handler)
+	defer open.Close()
+	defer secret.Close()
+	ask := func(url string, follow bool) (any, error) {
+		text, _ := json.Marshal(webRequest{Method: "POST", URL: url, Headers: map[string]string{"X-A": "1"}, Body: "тело", Follow: follow})
+		return web(text)
+	}
+	if got, err := ask(open.URL, false); err != nil || fmt.Sprint(got) != "map[body:POST1тело code:418]" {
+		t.Error(got, err)
+	}
+	if got, err := ask(open.URL+"/moved", false); err != nil || got.(map[string]any)["code"] != 302 {
+		t.Error("followed a redirect:", got, err)
+	}
+	if got, err := ask(open.URL+"/moved", true); err != nil || got.(map[string]any)["code"] != 418 {
+		t.Error(got, err)
+	}
+	if _, err := ask(secret.URL, false); err == nil || err.Error() != "certificate" {
+		t.Error("trusted an unknown certificate:", err)
+	}
+	if _, err := ask("http://127.0.0.1:1", false); err == nil || err.Error() != "offline" {
+		t.Error(err)
+	}
+}

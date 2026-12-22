@@ -12,7 +12,7 @@ import (
 	"math/bits"
 	"net"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -243,16 +243,16 @@ func (w *window) until(what string, ok func(status) bool) {
 func working(s status) bool { return s.State == "on" && s.Error == "" && s.Core.Health == "ok" }
 
 // curl is another program of this computer. It gives the code of the answer and the address it saw.
-func curl(url string) (code, address string) {
-	out, _ := exec.Command("curl.exe", "-4", "-s", "-m", "12", "-o", "NUL", "-w", "%{http_code} %{remote_ip}", url).Output()
+func curl(site string) (code, address string) {
+	out, _ := exec.Command("curl.exe", "-4", "-s", "-m", "12", "-o", "NUL", "-w", "%{http_code} %{remote_ip}", site).Output()
 	code, address, _ = strings.Cut(strings.TrimSpace(string(out)), " ")
 	return code, address
 }
 
 // own is the same from this program, always over a new connection.
-func own(url string) string {
+func own(site string) string {
 	client := http.Client{Timeout: 12 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
-	answer, err := client.Get(url)
+	answer, err := client.Get(site)
 	if err != nil {
 		return err.Error()
 	}
@@ -269,7 +269,13 @@ func must(t *testing.T, err error) {
 
 func run(t *testing.T, name string, args ...string) string {
 	t.Helper()
-	out, err := exec.Command(name, args...).CombinedOutput()
+	command := exec.Command(name, args...)
+	for _, value := range os.Environ() { // PowerShell 5 fails with the modules of PowerShell 7
+		if !strings.HasPrefix(strings.ToUpper(value), "PSMODULEPATH=") {
+			command.Env = append(command.Env, value)
+		}
+	}
+	out, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
 	}
@@ -292,19 +298,7 @@ func TestInstalledApp(t *testing.T) {
 	must(t, err)
 	_, port, _ := net.SplitHostPort(address)
 
-	revokedKeys := false
-	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if revokedKeys {
-			w.WriteHeader(401)
-			_, _ = io.WriteString(w, `{"code": "UNAUTHORIZED"}`)
-			return
-		}
-		_, _ = fmt.Fprintf(w, `{"schema": 1, "revision": "r1", "hub": {"name": "Дом"}, "device": {"name": "ПК"}, "directSites": [], "servers": [
-			{"id": "s1", "name": "Амстердам", "country": "NL", "state": "ready", "connections": [
-			{"proto": "outline", "name": "Outline", "state": "ready", "core": {"type": "ss", "server": "127.0.0.1", "port": %s,
-			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}]}`, port, password)
-	}))
-	defer hub.Close()
+	hub := openHub(t, port)
 
 	w := openWindow(t)
 	choices := map[string]any{
@@ -336,7 +330,19 @@ func TestInstalledApp(t *testing.T) {
 	}
 	startWindow(t)
 	shot(t, "1-opened-again")
+
+	// the whole way of a person: the link of the panel, the confirmation, the switch
+	openLink(t, "vpnhub://pair?url="+url.QueryEscape(hub.URL)+"&code=ABCD2345")
+	shot(t, "1-link")
+	shot(t, "1-connected", confirm)
+	if got := string(w.ask("read", "state")); !strings.Contains(got, "token-of-the-invitation") {
+		t.Error("not connected by the link:", got)
+	}
+	shot(t, "1-home", proceed, bigSwitch)
+	w.until("on", working)
+	w.ask("stop", nil)
 	run(t, "taskkill", "/F", "/IM", "vpnhub.exe")
+
 	save("active", "hub-trial")
 	if got := string(w.ask("refresh", "hub-trial")); got != `"updated"` {
 		t.Fatal(got)
@@ -405,9 +411,9 @@ func TestInstalledApp(t *testing.T) {
 
 	part("nothing leaks when the server is silent", func(t *testing.T) {
 		server.close()
-		for _, url := range []string{"https://example.com", "https://1.1.1.1", "http://93.184.215.14"} {
-			if code, _ := curl(url); code != "000" {
-				t.Error("open:", url, code)
+		for _, site := range []string{"https://example.com", "https://1.1.1.1", "http://93.184.215.14"} {
+			if code, _ := curl(site); code != "000" {
+				t.Error("open:", site, code)
 			}
 		}
 		_, err := server.open(address)
@@ -432,10 +438,10 @@ func TestInstalledApp(t *testing.T) {
 		w.until("on again", working)
 		startWindow(t)
 		shot(t, "4-after-update")
-		shot(t, "4-past-the-vpn", "220,761")
+		shot(t, "4-past-the-vpn", pastTheVPN)
 		run(t, "taskkill", "/F", "/IM", "vpnhub.exe")
 		startWindow(t)
-		shot(t, "4-settings", "392,59")
+		shot(t, "4-settings", settings)
 		shot(t, "4-settings-end", "wheel:-3000")
 	})
 
@@ -447,13 +453,13 @@ func TestInstalledApp(t *testing.T) {
 	})
 
 	part("the hub takes the keys away", func(t *testing.T) {
-		revokedKeys = true
+		hub.revoked.Store(true)
 		if got := string(w.ask("refresh", "hub-trial")); got != `"revoked"` {
 			t.Error(got)
 		}
 		w.until("closed", func(s status) bool { return s.State == "on" && s.Error == "no_hub" })
-		shot(t, "5-revoked")
-		revokedKeys = false
+		shot(t, "5-revoked", back)
+		hub.revoked.Store(false)
 		w.ask("refresh", "hub-trial")
 		w.until("on again", working)
 	})
@@ -475,6 +481,7 @@ func TestInstalledApp(t *testing.T) {
 	part("removal with the VPN on", func(t *testing.T) {
 		w.ask("start", nil)
 		w.until("on", working)
+		startWindow(t)
 		run(t, filepath.Join(program, "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
 		for range 30 {
 			if _, err := os.Stat(program); err != nil {
@@ -494,6 +501,23 @@ func TestInstalledApp(t *testing.T) {
 			t.Error("the internet is not back:", code, ip)
 		}
 	})
+}
+
+// places in the window
+const (
+	pastTheVPN, settings, bigSwitch = "220,761", "392,59", "220,385"
+	confirm, proceed, back          = "220,717", "220,773", "36,57"
+)
+
+func openLink(t *testing.T, link string) {
+	t.Helper()
+	run(t, "rundll32", "url.dll,FileProtocolHandler", link)
+	time.Sleep(3 * time.Second)
+}
+
+func trust(t *testing.T, authority string) {
+	t.Helper()
+	run(t, "certutil", "-f", "-addstore", "Root", authority)
 }
 
 func startWindow(t *testing.T) {
