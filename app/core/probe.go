@@ -29,7 +29,11 @@ func Probe(home, profileJSON, name string) string {
 		return probeAnswer(0, err)
 	}
 	defer done()
-	return probeAnswer(load(proxy.DialContext))
+	ms, err := load(proxy.DialContext)
+	if err != nil {
+		note("check of %s: %v", name, err)
+	}
+	return probeAnswer(ms, err)
 }
 
 func probed(home, profileJSON, name string) (C.Proxy, func(), error) {

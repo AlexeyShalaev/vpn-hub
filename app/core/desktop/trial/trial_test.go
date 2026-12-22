@@ -318,6 +318,14 @@ func TestInstalledApp(t *testing.T) {
 		w.until("on", working)
 	}
 
+	part := func(name string, run func(t *testing.T)) {
+		t.Run(name, func(sub *testing.T) {
+			w.t = sub
+			defer func() { w.t = t }()
+			run(sub)
+		})
+	}
+
 	t.Logf("device: %s", w.ask("device", nil))
 	if got := w.status(); got.State != "off" || got.Error != "" {
 		t.Errorf("a fresh installation: %+v", got)
@@ -332,15 +340,17 @@ func TestInstalledApp(t *testing.T) {
 	shot(t, "1-opened-again")
 
 	// the whole way of a person: the link of the panel, the confirmation, the switch
-	openLink(t, "vpnhub://pair?url="+url.QueryEscape(hub.URL)+"&code=ABCD2345")
-	shot(t, "1-link")
-	shot(t, "1-connected", confirm)
-	if got := string(w.ask("read", "state")); !strings.Contains(got, "token-of-the-invitation") {
-		t.Error("not connected by the link:", got)
-	}
-	shot(t, "1-home", proceed, bigSwitch)
-	w.until("on", working)
-	w.ask("stop", nil)
+	part("a link of the panel", func(t *testing.T) {
+		openLink(t, "vpnhub://pair?url="+url.QueryEscape(hub.URL)+"&code=ABCD2345")
+		shot(t, "1-link")
+		shot(t, "1-connected", confirm)
+		if got := string(w.ask("read", "state")); !strings.Contains(got, "token-of-the-invitation") {
+			t.Error("not connected by the link:", got)
+		}
+		shot(t, "1-home", proceed, bigSwitch)
+		w.until("on", working)
+		w.ask("stop", nil)
+	})
 	run(t, "taskkill", "/F", "/IM", "vpnhub.exe")
 
 	save("active", "hub-trial")
@@ -364,14 +374,6 @@ func TestInstalledApp(t *testing.T) {
 	}
 	if got := string(w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s1/outline"})); !strings.Contains(got, "ms") {
 		t.Error("probe:", got)
-	}
-
-	part := func(name string, run func(t *testing.T)) {
-		t.Run(name, func(sub *testing.T) {
-			w.t = sub
-			defer func() { w.t = t }()
-			run(sub)
-		})
 	}
 
 	part("programs", func(t *testing.T) {
@@ -473,7 +475,13 @@ func TestInstalledApp(t *testing.T) {
 		t.Error("the way to the internet is not the same as before")
 	}
 
+	events := ""
+	must(t, json.Unmarshal(w.ask("journal", nil), &events))
+	if !strings.Contains(events, "started") || !strings.Contains(events, "s1/outline: ok") {
+		t.Error("the journal is empty:", events)
+	}
 	if t.Failed() { // the removal deletes it
+		t.Logf("journal:\n%s", events)
 		text, _ := os.ReadFile(filepath.Join(os.Getenv("ProgramData"), "VPN Hub", "service.log"))
 		t.Logf("log of the service:\n%s", text)
 	}

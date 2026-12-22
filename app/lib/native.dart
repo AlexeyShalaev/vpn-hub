@@ -31,7 +31,8 @@ class Native {
   static Future<void> tray({required String look, required String tip, required String toggle}) =>
       _channel.invokeMethod('tray', {
         'look': look, 'tip': tip, 'toggle': toggle, //
-        'open': tr('Открыть', 'Open'), 'exit': tr('Закрыть приложение', 'Close the app'),
+        'open': tr('Открыть', 'Open'),
+        'exit': tr('Закрыть приложение', 'Close the app'),
       });
 
   /// A message next to the clock, unless the window is in front.
@@ -89,11 +90,12 @@ class Native {
   static Future<void> openVpnSettings() => _call('alwaysOn');
   static Future<void> openUrl(String url) => _call('url', url);
 
-  static Future<bool> exportFile(String text) async {
-    if (!onComputer) return await _call<bool>('exportFile', text) ?? false;
-    final place = await FileSelectorPlatform.instance.getSaveLocation(
-      options: const SaveDialogOptions(suggestedName: 'vpn-hub-sites.txt'),
-    );
+  /// The last events of the VPN, without sites and addresses.
+  static Future<String> journal() async => await _call<String>('journal') ?? '';
+
+  static Future<bool> exportFile(String name, String text) async {
+    if (!onComputer) return await _call<bool>('exportFile', {'name': name, 'text': text}) ?? false;
+    final place = await FileSelectorPlatform.instance.getSaveLocation(options: SaveDialogOptions(suggestedName: name));
     if (place == null) return false;
     await File(place.path).writeAsString(text);
     return true;

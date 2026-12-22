@@ -166,9 +166,11 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   void _openLink(String link) {
     final invitation = parseInvitation(link);
     if (invitation == null) return;
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => navigator.currentState?.push(MaterialPageRoute(builder: (_) => ConfirmScreen(invitation))),
-    );
+    WidgetsBinding.instance
+      ..addPostFrameCallback(
+        (_) => navigator.currentState?.push(MaterialPageRoute(builder: (_) => ConfirmScreen(invitation))),
+      )
+      ..ensureVisualUpdate(); // an idle window draws nothing by itself
   }
 
   @override

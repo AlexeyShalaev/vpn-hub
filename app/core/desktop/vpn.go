@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -302,6 +303,10 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		return nil, nil
 	case "status":
 		return v.status(), nil
+	case "journal":
+		text, _ := os.ReadFile(filepath.Join(filepath.Dir(v.home), "service.log"))
+		text = text[max(0, len(text)-16<<10):]
+		return core.Hide(strings.ToValidUTF8(string(text), "")) + "\n" + core.Journal(), nil
 	case "probe":
 		var ask struct{ Hub, Name string }
 		if err := json.Unmarshal(args, &ask); err != nil {

@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../report.dart';
 import '../ui.dart';
 import '../words.dart';
 
@@ -56,6 +57,22 @@ class _CheckScreenState extends State<CheckScreen> {
     if (!gone()) setState(() => _running = false);
   }
 
+  Future<void> _save() async {
+    final sure = await confirm(
+      context,
+      title: tr('Отчёт для владельца хаба', 'A report for the owner of the hub'),
+      text: tr(
+        'Сохранится файл: версии, серверы, итог проверки и последние события. Паролей, ключей и посещённых сайтов в нём нет. Отправьте его тому, кто дал вам VPN.',
+        'A file will be saved: versions, servers, results of this check and the last events. It has no passwords, keys or visited sites. Send it to the person who gave you the VPN.',
+      ),
+      action: tr('Сохранить', 'Save'),
+      danger: false,
+    );
+    if (!sure || !mounted) return;
+    final text = await report(context.model, _results, hubAnswers: _hub);
+    if (await Native.exportFile('vpn-hub-report.txt', text) && mounted) say(context, tr('Сохранено', 'Saved'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final model = context.model;
@@ -102,7 +119,14 @@ class _CheckScreenState extends State<CheckScreen> {
               'Ни один способ не сработал. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
               'Nothing worked. Try another network: mobile data instead of Wi-Fi, or the other way round.',
             ),
-      bottom: BigButton(tr('Проверить ещё раз', 'Check again'), onPressed: _check, busy: _running),
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BigButton(tr('Проверить ещё раз', 'Check again'), onPressed: _check, busy: _running),
+          const SizedBox(height: 10),
+          BigButton(tr('Сохранить отчёт', 'Save a report'), quiet: true, onPressed: _running ? null : _save),
+        ],
+      ),
       children: [
         Rows([
           RowTile(

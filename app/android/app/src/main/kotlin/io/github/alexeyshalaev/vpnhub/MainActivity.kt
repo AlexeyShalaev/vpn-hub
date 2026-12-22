@@ -99,6 +99,7 @@ class MainActivity : FlutterActivity() {
                     .put("core", if (Vpn.state == Vpn.State.ON) JSONObject(Core.status()) else JSONObject())
                     .toString()
             }
+            "journal" -> result.success(Core.journal())
             "probe" -> inBackground(result) {
                 val profile = store.read(HubApi.file(call.argument<String>("hub")!!))
                     ?.let(::JSONObject)?.optJSONObject("profile")
@@ -111,11 +112,11 @@ class MainActivity : FlutterActivity() {
             "alwaysOn" -> result.success(open(Intent(Settings.ACTION_VPN_SETTINGS)))
             "url" -> result.success(open(Intent(Intent.ACTION_VIEW, Uri.parse(text))))
             "exportFile" -> {
-                fileText = text
+                fileText = call.argument<String>("text")!!
                 forAnswer(
                     result, EXPORT,
                     Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
-                        .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "vpn-hub-sites.txt"),
+                        .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")),
                 )
             }
             "importFile" -> forAnswer(

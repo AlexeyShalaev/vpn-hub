@@ -49,6 +49,9 @@ func Check(home, profileJSON, settingsJSON string) error {
 	mu.Lock()
 	defer mu.Unlock()
 	_, err := prepare(home, profileJSON, settingsJSON)
+	if err != nil {
+		note("cannot use the profile: %v", err)
+	}
 	return err
 }
 
@@ -66,8 +69,10 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	running = true
 	if !listener.LastTunConf.Enable {
 		stop()
+		note("the VPN interface could not be opened")
 		return errors.New("the VPN interface could not be opened")
 	}
+	note("started")
 	if watched != nil {
 		watched()
 	}
@@ -80,7 +85,10 @@ func run(cfg *config.Config, tun LC.Tun) error {
 // watch looks for a server that is back. The core itself does it every two minutes, too long for a person
 // without the internet.
 func watch(ctx context.Context) {
-	wait := firstWait
+	wait, last := firstWait, ""
+	reasons := map[string]string{}
+	var all sync.WaitGroup
+	var lock sync.Mutex
 	for {
 		select {
 		case <-ctx.Done():
@@ -88,16 +96,29 @@ func watch(ctx context.Context) {
 		case <-time.After(wait):
 		}
 		proxies := tunnel.Proxies()
-		if _, _, health := state(proxies); health != "down" {
+		chain, _, health := state(proxies)
+		if now := chain[len(chain)-1] + ": " + health; now != last {
+			note("%s", now)
+			last = now
+		}
+		if health != "down" {
+			clear(reasons)
 			wait = firstWait
 			continue
 		}
 		wait = min(2*wait, 30*time.Second) // spares the battery
 		test, cancel := context.WithTimeout(ctx, checkTimeout*time.Millisecond)
-		var all sync.WaitGroup
 		for name, proxy := range proxies {
 			if strings.Contains(name, "/") {
-				all.Go(func() { _, _ = proxy.URLTest(test, checkURL, nil) })
+				all.Go(func() {
+					_, err := proxy.URLTest(test, checkURL, nil)
+					lock.Lock()
+					defer lock.Unlock()
+					if reason := fmt.Sprint(err); err != nil && reasons[name] != reason {
+						note("%s: %v", name, err)
+						reasons[name] = reason
+					}
+				})
 			}
 		}
 		all.Wait()
@@ -126,6 +147,7 @@ func stop() {
 		watched()
 		watched = nil
 	}
+	note("stopped")
 	closeConnections()
 	executor.Shutdown()
 	forgetInterface()
@@ -146,6 +168,7 @@ func NetworkChanged(servers string) {
 	defer mu.Unlock()
 	setSystemDNS(dnsServers(servers))
 	if running {
+		note("another network")
 		closeConnections()
 	}
 }

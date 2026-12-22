@@ -7,6 +7,7 @@ import 'package:vpnhub/i18n.dart';
 import 'package:vpnhub/main.dart';
 import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
+import 'package:vpnhub/screens/connect.dart';
 import 'package:vpnhub/update.dart';
 
 Map<String, dynamic> server(String id, String name, {String state = 'ready', String? reason}) => {
@@ -50,6 +51,13 @@ class Phone {
             status = {'state': 'off'};
           case 'status':
             return jsonEncode(status);
+          case 'journal':
+            return '23.12 01:00:00 s1/xray: down';
+          case 'exportFile':
+            saved = (call.arguments as Map)['text'] as String;
+            return true;
+          case 'probe':
+            return '{"error": "connect"}';
           case 'site':
             final text = call.arguments as String;
             return text.contains('.') ? text.toLowerCase() : null;
@@ -63,6 +71,7 @@ class Phone {
   final Map<String, Map<String, dynamic>> profiles;
   Map<String, dynamic> status = {'state': 'off'};
   String refresh = 'same';
+  String? saved;
   final calls = <String>[];
 }
 
@@ -419,5 +428,50 @@ void main() {
     expect(find.text('Версия 0.2.0'), findsOneWidget);
     await tap(tester, find.text('Скачать'));
     expect(phone.calls, contains('url'));
+  });
+
+  testWidgets('the report explains the trouble and keeps secrets', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+        'sites': ['secret-site.example'],
+        'apps': ['secret.app'],
+        'dns': 'https://secret-dns.example/dns-query',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    await open(tester, phone);
+    await tester.tap(find.byIcon(Icons.tune_rounded));
+    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, find.text('Проверить соединение'));
+    await tap(tester, find.text('Сохранить отчёт'));
+    await tap(tester, find.text('Сохранить'));
+    final text = phone.saved!;
+    expect(text, contains('Амстердам, Xray: down')); // the name instead of the id
+    expect(text, contains('does not work: connect'));
+    expect(text, contains('1 past the VPN'));
+    for (final secret in ['secret', 't-a', 'a.example']) {
+      expect(text, isNot(contains(secret)));
+    }
+  });
+
+  testWidgets('a link reaches an app that is already open', (tester) async {
+    await open(tester, Phone(null, {}));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'vpnhub',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('link', 'vpnhub://pair?url=https%3A%2F%2Fhub.example&code=ABCD2345'),
+      ),
+      (_) {},
+    );
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ConfirmScreen), findsOneWidget);
   });
 }

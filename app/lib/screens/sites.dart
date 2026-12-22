@@ -168,7 +168,8 @@ class SitesScreen extends StatelessWidget {
                 onPressed: own.isEmpty
                     ? null
                     : () async {
-                        if (await Native.exportFile('${own.map(_shown).join('\n')}\n') && context.mounted) {
+                        if (await Native.exportFile('vpn-hub-sites.txt', '${own.map(_shown).join('\n')}\n') &&
+                            context.mounted) {
                           say(context, tr('Сохранено', 'Saved'));
                         }
                       },

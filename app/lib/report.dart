@@ -1,0 +1,52 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+import 'model.dart';
+import 'native.dart';
+import 'words.dart';
+
+/// Explains to the owner of a hub why the VPN does not work here. Without keys, addresses and names of sites and apps.
+Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, {bool? hubAnswers}) async {
+  final hub = model.active, profile = model.profile(hub), status = model.status;
+  final servers = profile?.servers ?? const <Server>[];
+  String events;
+  try {
+    events = await Native.journal();
+  } on PlatformException catch (e) {
+    events = 'no journal: ${e.message}';
+  }
+  final names = {
+    for (final s in servers) ...{
+      for (final c in s.connections) '${s.id}/${c.proto}': '${s.name}, ${protocolName(c.proto)}',
+    },
+  };
+  names.forEach((id, name) => events = events.replaceAll(id, name));
+  final now = DateTime.now();
+  return [
+    'VPN Hub ${model.device['version']}, ${Platform.operatingSystem}, ${model.device['os']}',
+    '$now, UTC${now.timeZoneOffset.isNegative ? '-' : '+'}${now.timeZoneOffset.abs().toString().substring(0, 4)}',
+    'VPN: ${status.state}, ${status.health}, ${names[status.connection] ?? 'no connection'}, error: ${status.error}',
+    'Hub answers: ${hubAnswers ?? 'unknown'}, profile of ${profile?.fetchedAt}, revoked: ${profile?.revoked}, hubs: ${model.hubs.length}',
+    'Server: ${model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, chosen protocols: ${hub?.protocols.length ?? 0}',
+    'Sites: ${model.onlySites ? 'only ${model.vpnSites.length} in the VPN' : '${model.sites.length} past the VPN'}, '
+        'lists: ${model.lists.join(' ')}, list of the hub: ${hub?.hubSites}',
+    'Apps: ${model.onlyApps ? 'only ${model.vpnApps.length} in the VPN' : '${model.apps.length} past the VPN'}',
+    'DNS: ${model.dns.isEmpty ? 'default' : 'own'}, home network: ${model.lan}, starts with the computer: ${model.autoStart}',
+    for (final s in servers) ...[
+      '',
+      '${s.name}: ${s.state}${s.reason == null ? '' : ', ${s.reason}'}',
+      for (final c in s.connections)
+        '  ${protocolName(c.proto)}: ${c.state}${c.reason == null ? '' : ', ${c.reason}'}'
+            '${switch (checks['${s.id}/${c.proto}']) {
+              null => '',
+              {'ms': final Object ms} => ', works, $ms ms',
+              final failed => ', does not work: ${failed['error']}',
+            }}',
+    ],
+    '',
+    'Events:',
+    events,
+    '',
+  ].join('\n');
+}
