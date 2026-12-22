@@ -6,6 +6,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
@@ -97,6 +98,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.warning("providers_sync_failed", exc_info=True)
 
     scheduler = AsyncIOScheduler()
+    # The interval counts from the start of the process: a panel restarted more often than once a day would
+    # never clean up. So the first run comes soon after every start.
+    first_daily_run = datetime.now(UTC) + timedelta(minutes=10)
     backups = await container.get(BackupService)
     scheduler.add_job(mx.instrument_job("backup-tick", backups.run_tick), "interval", hours=1, id="backup-tick")
 
@@ -105,6 +109,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         mx.instrument_job("audit-retention", audit.purge_old),
         "interval",
         hours=24,
+        next_run_time=first_daily_run,
         id="audit-retention",
         max_instances=1,
         coalesce=True,
@@ -143,6 +148,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         mx.instrument_job("metrics-retention", metrics_svc.purge_old),
         "interval",
         hours=24,
+        next_run_time=first_daily_run,
         id="metrics-retention",
         max_instances=1,
         coalesce=True,
