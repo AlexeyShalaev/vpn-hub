@@ -248,9 +248,9 @@ class ConfigService:
             creds = prov.creds(s)
             prov_obj = prov.loaded_provisioner(sp)
             user = await tx.users.get(user_id)
-            client_name = self._client_name(user, device)
-            existing = self._find_config(device, server_id, spec)
-            client = self._client_from_config(existing) if existing else None
+            client_name = self.client_name(user, device)
+            existing = self.find_config(device, server_id, spec)
+            client = self.client_from_config(existing) if existing else None
             # лимит конфигов на протоколе (soft-cap владельца): проверяем только на НОВУЮ выдачу
             if existing is None and sp.max_clients is not None:
                 used = await used_clients(tx.session, sp)
@@ -318,7 +318,7 @@ class ConfigService:
                         client = await prov_obj.add_client(ssh, server_ip, port, client_name)
                 except (SshError, ProvisioningError) as e:
                     raise BadRequest(key="config.create_failed", params={"error": str(e)}) from e
-                await self._persist_client(device_id, server_id, spec, client, client_name)
+                await self.persist_client(device_id, server_id, spec, client, client_name)
 
         # Имя, которое увидит клиент (description в vpn://). Для amnezia, когда выдаётся ОДИН протокол
         # (не объединённый бандл awg/awg_legacy/xray), добавляем метку протокола — иначе конфиги разных
@@ -392,7 +392,7 @@ class ConfigService:
             if not device or device.user_id != user_id:
                 return None
             user = await tx.users.get(user_id)
-            client_name = self._client_name(user, device)
+            client_name = self.client_name(user, device)
             server_ip, server_name = s.ip, s.name
             creds = prov.creds(s)
             plan: list[tuple[pc.ProtoSpec, str, Any, ClientMaterial | None]] = []
@@ -402,8 +402,8 @@ class ConfigService:
                 if sp.error_code == "awg_unsupported" or sp.state == "installing":
                     continue
                 spec = pc.spec_by_id(sp.proto)
-                existing = self._find_config(device, server_id, spec)
-                client = self._client_from_config(existing) if existing else None
+                existing = self.find_config(device, server_id, spec)
+                client = self.client_from_config(existing) if existing else None
                 plan.append((spec, sp.port, prov.loaded_provisioner(sp), client))
         if not plan:
             return None
@@ -425,7 +425,7 @@ class ConfigService:
                 # their keys stay on the server with nobody in the Hub owning them
                 for spec, _port, _prov in missing:
                     if spec.id in created:
-                        await self._persist_client(device_id, server_id, spec, created[spec.id], client_name)
+                        await self.persist_client(device_id, server_id, spec, created[spec.id], client_name)
             if error is not None:
                 raise BadRequest(key="config.create_failed", params={"error": str(error)}) from error
 
@@ -497,6 +497,8 @@ class ConfigService:
             )
             if target is None:
                 return {"ok": True}
+            if d.app is not None:
+                raise BadRequest(key="device.app_managed")
             await require_changes(tx, [server_id])
             await ProvisioningService.require_not_busy(tx, server_id, [proto or ""])
             cfg_id, client_id = target.id, target.client_id or ""
@@ -518,7 +520,7 @@ class ConfigService:
     # --------------------------------------------------------------- helpers ---
 
     @staticmethod
-    def _client_name(user: m.User | None, device: m.Device) -> str:
+    def client_name(user: m.User | None, device: m.Device) -> str:
         uname = (user.name if user and user.name else "").strip()
         dname = (device.name or "").strip() or "устройство"
         return f"{uname} · {dname}" if uname else dname
@@ -530,7 +532,7 @@ class ConfigService:
         return s
 
     @staticmethod
-    def _find_config(device: m.Device, server_id: str, spec: pc.ProtoSpec) -> m.DeviceConfig | None:
+    def find_config(device: m.Device, server_id: str, spec: pc.ProtoSpec) -> m.DeviceConfig | None:
         for c in device.configs:
             if (
                 c.server_id == server_id
@@ -545,7 +547,7 @@ class ConfigService:
                 return c
         return None
 
-    def _client_from_config(self, c: m.DeviceConfig) -> ClientMaterial:
+    def client_from_config(self, c: m.DeviceConfig) -> ClientMaterial:
         priv = ""
         if c.client_secret_encrypted:
             priv = decrypt_secret(self.settings.secret_key, c.client_secret_encrypted)
@@ -580,12 +582,14 @@ class ConfigService:
                 meta_json=json.dumps({"vpn": vpn_type, "proto": spec.label, "deviceId": device_id}, ensure_ascii=False),
             )
 
-    async def _persist_client(
+    async def persist_client(
         self, device_id: str, server_id: str, spec: pc.ProtoSpec, client: ClientMaterial, client_name: str
     ) -> None:
         async with self.uow.transaction() as tx:
             d = await tx.devices.get(device_id)
             if not d:
+                # the device was deleted while the server was adding its key: sync revokes the key
+                await record_pending_revoke(tx, [(server_id, spec.label, client.client_id)])
                 return
             replaced: list[tuple[str, str, str]] = []
             for c in list(d.configs):

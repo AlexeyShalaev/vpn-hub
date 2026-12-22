@@ -20,11 +20,12 @@ import contextlib
 import json
 import re
 import shlex
+from typing import Any
 from urllib.parse import urlparse, urlunparse
 
 from vpnhub.common.net import is_valid_host
 from vpnhub.infra.provisioning import constants as c
-from vpnhub.infra.provisioning import errors, templates, vpn_uri
+from vpnhub.infra.provisioning import core_config, errors, templates, vpn_uri
 from vpnhub.infra.provisioning.provisioners.base import ClientMaterial, ConfigArtifact, ServerMaterial
 from vpnhub.infra.provisioning.ssh import SshClient
 
@@ -225,6 +226,15 @@ class OutlineProvisioner:
         return "true" in res.stdout.lower()
 
     # ---- сборка артефакта (чистая, без SSH) ----
+
+    def build_core(self, *, server_ip: str, port: str, client: ClientMaterial) -> dict[str, Any]:
+        blob = json.loads(client.client_private_key) if client.client_private_key else {}
+        return core_config.shadowsocks(
+            server=server_ip,
+            port=str(blob.get("port") or port or self.spec.default_port),
+            method=blob.get("method", ""),
+            password=blob.get("password", ""),
+        )
 
     def build_artifact(self, *, server_ip: str, port: str, server_name: str, client: ClientMaterial) -> ConfigArtifact:
         blob = json.loads(client.client_private_key) if client.client_private_key else {}

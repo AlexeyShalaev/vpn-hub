@@ -6,7 +6,7 @@ from vpnhub.api.config import Settings
 from vpnhub.common.serializers import device_to_dict
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
-from vpnhub.infra.uow import Uow
+from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services.limits import effective_device_limit, used_devices
 from vpnhub.services.protection import require_changes
 from vpnhub.services.provisioning import (
@@ -15,6 +15,21 @@ from vpnhub.services.provisioning import (
     record_pending_revoke,
     settle_pending_revoke,
 )
+
+
+async def add_device(tx: UowTransaction, user_id: str, name: str, platform: str) -> m.Device:
+    """Завести устройство в текущей транзакции с проверкой лимита пользователя."""
+    if not name:
+        raise BadRequest(key="device.name_required")
+    used = await used_devices(tx.session, user_id)
+    limit = await effective_device_limit(tx.session, user_id)
+    if used >= limit:
+        raise BadRequest(key="device.limit_reached", params={"used": used, "limit": limit})
+    d = m.Device(user_id=user_id, name=name, platform=platform or "ios")
+    tx.devices.add(d)
+    await tx.session.flush()
+    await tx.session.refresh(d)
+    return d
 
 
 class DeviceService:
@@ -36,21 +51,8 @@ class DeviceService:
             }
 
     async def create(self, user_id: str, name: str, platform: str) -> dict:
-        if not name:
-            raise BadRequest(key="device.name_required")
         async with self.uow.transaction() as tx:
-            used = await used_devices(tx.session, user_id)
-            limit = await effective_device_limit(tx.session, user_id)
-            if used >= limit:
-                raise BadRequest(
-                    key="device.limit_reached",
-                    params={"used": used, "limit": limit},
-                )
-            d = m.Device(user_id=user_id, name=name, platform=platform or "ios")
-            tx.devices.add(d)
-            await tx.session.flush()
-            await tx.session.refresh(d)
-            return device_to_dict(d)
+            return device_to_dict(await add_device(tx, user_id, name, platform))
 
     async def delete(self, user_id: str, did: str) -> None:
         prov = ProvisioningService(self.uow, self.settings)

@@ -177,6 +177,15 @@ def device_to_dict(d: m.Device, archived_server_ids: set[str] | frozenset[str] =
         "id": d.id,
         "name": d.name,
         "platform": d.platform,
+        # устройство само забирает настройки (приложение или ссылка-подписка); None — конфиги ставят вручную
+        "app": {
+            "kind": d.app.kind,
+            "version": d.app.app_version,
+            "os": d.app.os_version,
+            "seen": rel_time(d.app.last_seen_at) if d.app.last_seen_at else None,
+        }
+        if d.app
+        else None,
         "configs": [
             {
                 "serverId": c.server_id,

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Btn, Empty, Field, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
+import { NewDeviceModal } from "../components/NewDevice";
+import { Btn, Empty, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
 import { type TFunc, useT } from "../lib/i18n";
 import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
@@ -8,10 +9,6 @@ import type { Device, DeviceConfig } from "../lib/types";
 import { PLATFORM_LABEL, VPN_LABEL } from "../lib/types";
 import { useStore } from "../store";
 import { fmtBytes } from "./Monitoring";
-
-type Platform = Device["platform"];
-
-const PLATFORMS: Platform[] = ["ios", "android", "mac", "windows", "linux", "router"];
 
 // «Мой трафик за период по серверам»: израсходовано / лимит + пометка приостановки.
 function TrafficUsageCard({ rows }: { rows: import("../lib/types").MyUsage[] }) {
@@ -148,16 +145,23 @@ function DeviceCard({
           >
             {d.name}
           </div>
-          <div style={{ fontSize: 12, color: "var(--text-3)" }}>{PLATFORM_LABEL[d.platform]}</div>
+          <div style={{ fontSize: 12, color: "var(--text-3)" }}>
+            {PLATFORM_LABEL[d.platform]}
+            {d.app && ` · ${d.app.seen ? t("devices.appSeen", { ago: d.app.seen }) : t("devices.appNeverSeen")}`}
+          </div>
         </div>
         <Btn variant="ghost" sm onClick={onRemove} aria-label={t("common.delete")}>
           <Icon name="trash" size={16} />
         </Btn>
       </div>
       <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-        <div style={{ fontSize: 11.5, color: "var(--text-3)", marginBottom: 10 }}>{t("devices.issuedConfigs")}</div>
+        <div style={{ fontSize: 11.5, color: "var(--text-3)", marginBottom: 10 }}>
+          {d.app ? t("devices.appManaged") : t("devices.issuedConfigs")}
+        </div>
         {configs.length === 0 ? (
-          <span style={{ fontSize: 13, color: "var(--text-3)" }}>{t("devices.noConfigsYet")}</span>
+          <span style={{ fontSize: 13, color: "var(--text-3)" }}>
+            {d.app ? t("devices.appPreparing") : t("devices.noConfigsYet")}
+          </span>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 13 }}>
             {groups.map((g) => (
@@ -217,15 +221,17 @@ function DeviceCard({
                           )}
                         </span>
                       </span>
-                      <Btn
-                        variant="ghost"
-                        sm
-                        aria-label={t("devices.revokeConfig")}
-                        style={{ flex: "none" }}
-                        onClick={() => onRevokeConfig(c)}
-                      >
-                        <Icon name="trash" size={14} />
-                      </Btn>
+                      {!d.app && (
+                        <Btn
+                          variant="ghost"
+                          sm
+                          aria-label={t("devices.revokeConfig")}
+                          style={{ flex: "none" }}
+                          onClick={() => onRevokeConfig(c)}
+                        >
+                          <Icon name="trash" size={14} />
+                        </Btn>
+                      )}
                     </div>
                   );
                 })}
@@ -268,24 +274,11 @@ export function DevicesScreen() {
   }, [servers]);
 
   const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [platform, setPlatform] = useState<Platform>("ios");
   const [removing, setRemoving] = useState<Device | null>(null);
   // отзыв одного своего конфига (снимет клиента на сервере + удалит запись)
   const [revokingCfg, setRevokingCfg] = useState<{ deviceId: string; config: DeviceConfig; serverName: string } | null>(
     null,
   );
-
-  const addMut = useMutation({
-    mutationFn: () => q.addDevice({ name: name.trim(), platform }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["devices"] });
-      qc.invalidateQueries({ queryKey: ["deviceLimit"] });
-      setAdding(false);
-      toast(t("devices.deviceAdded"));
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : t("devices.addDeviceFailed")),
-  });
 
   const removeMut = useMutation({
     mutationFn: (id: string) => q.removeDevice(id),
@@ -307,20 +300,6 @@ export function DevicesScreen() {
     },
     onError: (e) => toast(e instanceof Error ? e.message : t("devices.revokeConfigFailed")),
   });
-
-  function openAdd() {
-    setName("");
-    setPlatform("ios");
-    setAdding(true);
-  }
-
-  function save() {
-    if (!name.trim()) {
-      toast(t("devices.enterName"));
-      return;
-    }
-    addMut.mutate();
-  }
 
   const list = devices ?? [];
   const cap = limit?.limit ?? null;
@@ -345,7 +324,7 @@ export function DevicesScreen() {
           )
         }
         action={
-          <Btn variant="primary" onClick={openAdd} disabled={atLimit} title={limitHint}>
+          <Btn variant="primary" onClick={() => setAdding(true)} disabled={atLimit} title={limitHint}>
             {t("devices.addDevice")}
           </Btn>
         }
@@ -362,7 +341,7 @@ export function DevicesScreen() {
           title={t("devices.emptyTitle")}
           sub={t("devices.emptySub")}
           action={
-            <Btn variant="primary" onClick={openAdd}>
+            <Btn variant="primary" onClick={() => setAdding(true)}>
               {t("devices.addDevice")}
             </Btn>
           }
@@ -383,48 +362,7 @@ export function DevicesScreen() {
         </div>
       )}
 
-      {adding && (
-        <Modal
-          title={t("devices.newDevice")}
-          onClose={() => setAdding(false)}
-          footer={
-            <>
-              <Btn block onClick={() => setAdding(false)}>
-                {t("common.cancel")}
-              </Btn>
-              <Btn variant="primary" block onClick={save} disabled={addMut.isPending}>
-                {t("common.add")}
-              </Btn>
-            </>
-          }
-        >
-          <Field label={t("devices.nameLabel")}>
-            <input
-              className="input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t("devices.namePlaceholder")}
-              autoFocus
-            />
-          </Field>
-          <Field label={t("devices.platformLabel")}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {PLATFORMS.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  className={`chip ${platform === p ? "selected" : ""}`}
-                  style={{ cursor: "pointer", padding: "8px 14px", gap: 7 }}
-                  onClick={() => setPlatform(p)}
-                >
-                  <Icon name={p} size={15} />
-                  {PLATFORM_LABEL[p]}
-                </button>
-              ))}
-            </div>
-          </Field>
-        </Modal>
-      )}
+      {adding && <NewDeviceModal onClose={() => setAdding(false)} />}
 
       {removing && (
         <Modal

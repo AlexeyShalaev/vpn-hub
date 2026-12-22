@@ -11,9 +11,10 @@ import contextlib
 import posixpath
 import re
 import shlex
+from typing import Any
 from weakref import WeakValueDictionary
 
-from vpnhub.infra.provisioning import awg_builds, errors, ipalloc, keys, script_runner, templates, vpn_uri
+from vpnhub.infra.provisioning import awg_builds, core_config, errors, ipalloc, keys, script_runner, templates, vpn_uri
 from vpnhub.infra.provisioning import constants as c
 from vpnhub.infra.provisioning.awg_builds import AwgBuild
 from vpnhub.infra.provisioning.awg_params import AwgParams, rewrite_interface_params
@@ -433,6 +434,17 @@ class AwgProvisioner:
             client_pub_key=client.client_public_key,
             server_pub_key=self.material.server_public_key,
             psk=self.material.psk,
+        )
+
+    def build_core(self, *, server_ip: str, port: str, client: ClientMaterial) -> dict[str, Any]:
+        return core_config.wireguard(
+            server=server_ip,
+            port=port or self.spec.default_port,
+            client_ip=client.client_ip,
+            private_key=client.client_private_key,
+            public_key=self.material.server_public_key,
+            psk=self.material.psk,
+            params=self.params.config_json(self.spec.is_awg2),
         )
 
     def build_artifact(self, *, server_ip: str, port: str, server_name: str, client: ClientMaterial) -> ConfigArtifact:

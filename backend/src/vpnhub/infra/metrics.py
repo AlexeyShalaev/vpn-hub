@@ -83,6 +83,8 @@ def path_group(path: str) -> str:
 
     Сегменты, похожие на идентификатор (hex длиной >=8 или число), заменяются на `{id}`.
     """
+    if path.startswith("/sub/"):  # the rest is a secret subscription token
+        return "/sub/{token}"
     parts = path.split("/")
     out = ["{id}" if (_HEX_ID.match(p) or _NUM_ID.match(p)) else p for p in parts]
     return "/".join(out) or "/"

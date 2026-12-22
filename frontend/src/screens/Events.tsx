@@ -20,6 +20,9 @@ function typeOptions(t: TFunc): { value: string; label: string }[] {
     { value: "passkey.remove", label: t("events.typePasskeyRemove") },
     { value: "server.archive", label: t("events.typeServerArchive") },
     { value: "server.unarchive", label: t("events.typeServerUnarchive") },
+    { value: "device.connect", label: t("events.typeDeviceConnect") },
+    { value: "device.disconnect", label: t("events.typeDeviceDisconnect") },
+    { value: "hub.direct_sites", label: t("events.typeDirectSites") },
   ];
 }
 

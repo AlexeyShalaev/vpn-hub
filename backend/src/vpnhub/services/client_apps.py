@@ -1,0 +1,270 @@
+"""Devices that configure themselves: connecting the VPN Hub app, its profile, and subscription links."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import delete, select
+
+from vpnhub.api.config import Settings
+from vpnhub.core import audit_types
+from vpnhub.core.errors import BadRequest, Forbidden, NotFound, Unauthorized
+from vpnhub.infra.db.orm import models as m
+from vpnhub.infra.provisioning import core_config
+from vpnhub.infra.security import hash_token, new_session_token
+from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services.app_profile import AppProfile, ServerState, is_active
+from vpnhub.services.app_provisioning import AppProvisioner, failure_reason
+from vpnhub.services.audit import AuditService
+from vpnhub.services.auth import AuthService, Identity
+from vpnhub.services.devices import DeviceService, add_device
+from vpnhub.services.direct_sites import direct_sites
+
+SCHEMA = 1
+PAIRING_TTL = 30 * 60
+CODE_LENGTH = 8
+# no 0/O, 1/I/L, and nothing that sounds alike when read over the phone
+CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+PLATFORMS = ("ios", "android", "mac", "windows", "linux")
+KIND_APP = "app"
+KIND_LINK = "link"
+_SEEN_THROTTLE = 60
+
+
+@dataclass(frozen=True)
+class AppInfo:
+    """What the app says about itself when it connects."""
+
+    platform: str
+    name: str = ""
+    version: str = ""
+    os: str = ""
+
+
+@dataclass(frozen=True)
+class AppIdentity:
+    device_id: str
+    user_id: str
+
+
+def clean_code(raw: str) -> str:
+    return "".join(ch for ch in raw.upper() if ch.isalnum())
+
+
+class ClientAppService:
+    def __init__(self, uow: Uow, settings: Settings) -> None:
+        self.uow = uow
+        self.settings = settings
+        self.profiles = AppProfile(uow, settings)
+        self.provisioner = AppProvisioner(uow, settings)
+
+    # ------------------------------------------------------------- pairing ---
+
+    async def create_pairing(self, actor: Identity, *, user_id: str | None, name: str) -> dict:
+        """One-time code for the app. Only an administrator may create one for somebody else."""
+        now = time.time()
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+        async with self.uow.transaction() as tx:
+            user = await self._target(tx, actor, user_id)
+            await tx.session.execute(delete(m.DevicePairing).where(m.DevicePairing.expires_at < now))
+            tx.session.add(
+                m.DevicePairing(
+                    code_hash=hash_token(code),
+                    user_id=user.id,
+                    device_name=name.strip()[:120],
+                    created_by=actor.id,
+                    expires_at=now + PAIRING_TTL,
+                )
+            )
+            return {"code": code, "expiresAt": now + PAIRING_TTL, "userName": user.name}
+
+    async def preview(self, raw_code: str) -> dict:
+        """Whose account the code opens. Does not spend the code."""
+        async with self.uow.query() as tx:
+            pairing = await tx.session.get(m.DevicePairing, hash_token(clean_code(raw_code)))
+            user = await tx.users.get(pairing.user_id) if pairing else None
+            if pairing is None or user is None or pairing.expires_at < time.time():
+                raise Unauthorized(key="client.code_invalid")
+            return {"userName": user.name, "deviceName": pairing.device_name, "expiresAt": pairing.expires_at}
+
+    async def pair(self, raw_code: str, app: AppInfo) -> dict:
+        self._check_platform(app.platform)
+        async with self.uow.transaction() as tx:
+            # spent in the same transaction: if the device cannot be added (limit), the code stays valid
+            row = (
+                await tx.session.execute(
+                    delete(m.DevicePairing)
+                    .where(m.DevicePairing.code_hash == hash_token(clean_code(raw_code)))
+                    .returning(m.DevicePairing.user_id, m.DevicePairing.device_name, m.DevicePairing.expires_at)
+                )
+            ).first()
+            if row is None or row[2] < time.time():
+                raise Unauthorized(key="client.code_invalid")
+            user = await tx.users.get(row[0])
+            if user is None or not await is_active(tx, user):
+                raise Unauthorized(key="client.user_unavailable")
+            result = await self._connect(tx, user, row[1] or app.name, app, KIND_APP, method="code")
+        self.provisioner.schedule(result["deviceId"])
+        return result
+
+    async def login(self, phone: str, password: str, app: AppInfo) -> dict:
+        self._check_platform(app.platform)
+        async with self.uow.transaction() as tx:
+            user = await AuthService.user_by_password(tx, phone, password)
+            await AuthService.admit(tx, user)
+            result = await self._connect(tx, user, app.name, app, KIND_APP, method="password")
+        self.provisioner.schedule(result["deviceId"])
+        return result
+
+    async def create_link(self, actor: Identity, *, user_id: str | None, name: str, platform: str) -> dict:
+        """Subscription link for a third-party client. The token is shown once and never stored."""
+        self._check_platform(platform)
+        async with self.uow.transaction() as tx:
+            user = await self._target(tx, actor, user_id)
+            result = await self._connect(tx, user, name, AppInfo(platform), KIND_LINK, method="link")
+        self.provisioner.schedule(result["deviceId"])
+        return {"deviceId": result["deviceId"], "path": f"/sub/{result['token']}"}
+
+    async def _target(self, tx: UowTransaction, actor: Identity, user_id: str | None) -> m.User:
+        if user_id and user_id != actor.id and actor.kind != "admin":
+            raise Forbidden(key="client.for_others_admin_only")
+        user: m.User | None = await tx.users.get(user_id or actor.id)
+        if user is None or not await is_active(tx, user):
+            raise BadRequest(key="client.user_unavailable")
+        return user
+
+    @staticmethod
+    def _check_platform(platform: str) -> None:
+        if platform not in PLATFORMS:
+            raise BadRequest(key="client.platform_unknown")
+
+    async def _connect(
+        self, tx: UowTransaction, user: m.User, name: str, app: AppInfo, kind: str, *, method: str
+    ) -> dict:
+        device = await add_device(tx, user.id, name.strip()[:120], app.platform)
+        token = new_session_token()
+        tx.session.add(
+            m.DeviceApp(
+                device_id=device.id,
+                kind=kind,
+                token_hash=hash_token(token),
+                app_version=app.version[:32],
+                os_version=app.os[:64],
+                connected_at=time.time(),
+            )
+        )
+        self._audit(tx, user, device, audit_types.DEVICE_CONNECT, method=method)
+        return {"token": token, "deviceId": device.id}
+
+    @staticmethod
+    def _audit(tx: UowTransaction, user: m.User, device: m.Device, type_: str, **meta: str) -> None:
+        AuditService.record_tx(
+            tx,
+            actor=Identity("user", user.id, user.name, user.phone, "member"),
+            type=type_,
+            target_kind="device",
+            target_id=device.id,
+            meta={"device": device.name, "platform": device.platform, **meta},
+        )
+
+    # -------------------------------------------------------- device token ---
+
+    async def resolve(self, token: str, kind: str, *, version: str = "", os: str = "") -> AppIdentity:
+        """Device behind the token. Blocked users and deleted devices lose access at once."""
+        now = time.time()
+        async with self.uow.transaction() as tx:
+            app = (
+                (
+                    await tx.session.scalars(
+                        select(m.DeviceApp).where(m.DeviceApp.token_hash == hash_token(token), m.DeviceApp.kind == kind)
+                    )
+                ).one_or_none()
+                if token
+                else None
+            )
+            device = await tx.devices.get(app.device_id) if app else None
+            if app is None or device is None or not await is_active(tx, await tx.users.get(device.user_id)):
+                raise Unauthorized(key="client.device_disconnected")
+            if app.last_seen_at is None or now - app.last_seen_at > _SEEN_THROTTLE:
+                app.last_seen_at = now
+            if version and version[:32] != app.app_version:
+                app.app_version = version[:32]
+            if os and os[:64] != app.os_version:
+                app.os_version = os[:64]
+            return AppIdentity(device.id, device.user_id)
+
+    async def disconnect(self, ident: AppIdentity) -> None:
+        """The app leaves this Hub: the device goes away together with its keys on the servers."""
+        await DeviceService(self.uow, self.settings).delete(ident.user_id, ident.device_id)
+        async with self.uow.transaction() as tx:
+            user = await tx.users.get(ident.user_id)
+            if user is not None:
+                AuditService.record_tx(
+                    tx,
+                    actor=Identity("user", user.id, user.name, user.phone, "member"),
+                    type=audit_types.DEVICE_DISCONNECT,
+                    target_kind="device",
+                    target_id=ident.device_id,
+                )
+
+    # ------------------------------------------------------------- profile ---
+
+    async def _views(self, tx: UowTransaction, device_id: str) -> tuple[m.Device, list[ServerState], list[str]]:
+        device = await tx.devices.get(device_id)
+        if device is None:
+            raise NotFound(key="device.not_found")
+        views = await self.profiles.inspect(tx, device, failure_reason(device_id))
+        return device, views, await direct_sites(tx)
+
+    async def profile(self, ident: AppIdentity) -> tuple[dict[str, Any], str]:
+        """(profile, etag). Reads only the database: servers are never contacted from here.
+
+        `revision` covers what the VPN core depends on, so the app reconnects only when it changes. The
+        ETag covers everything, traffic counters included.
+        """
+        async with self.uow.query() as tx:
+            device, views, sites = await self._views(tx, ident.device_id)
+            servers = [
+                {
+                    "id": view.server.id,
+                    "name": view.server.name,
+                    "location": view.server.location,
+                    "state": view.state,
+                    "reason": view.reason,
+                    "connections": [
+                        {"proto": conn.spec.id, "state": conn.state, "reason": conn.reason, "core": conn.core}
+                        for conn in view.connections
+                    ],
+                }
+                for view in views
+            ]
+            stable = {"servers": servers, "directSites": sites}
+            profile = {
+                "schema": SCHEMA,
+                "revision": _digest(stable),
+                "device": {"id": device.id, "name": device.name},
+                "directSites": sites,
+                "servers": [
+                    {**server, "usage": {"used": view.used, "limit": view.limit}}
+                    for server, view in zip(servers, views, strict=True)
+                ],
+            }
+        return profile, _digest(profile)
+
+    async def subscription(self, ident: AppIdentity) -> str:
+        async with self.uow.query() as tx:
+            _device, views, sites = await self._views(tx, ident.device_id)
+            servers = [
+                (view.server.name, [(c.spec.label, c.core) for c in view.connections if c.core is not None])
+                for view in views
+            ]
+            return core_config.subscription(servers, sites)
+
+
+def _digest(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]

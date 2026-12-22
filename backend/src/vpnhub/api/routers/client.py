@@ -1,0 +1,149 @@
+"""API of the VPN Hub app, and subscription links for third-party clients.
+
+The device token goes in `Authorization: Bearer` and is accepted only here: the rest of the API knows
+only the panel's cookie session, and the panel session does not open a profile.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from pydantic import BaseModel, Field
+
+from vpnhub.api.deps import rate_limit, require_admin, require_user, service
+from vpnhub.services.auth import Identity
+from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppIdentity, AppInfo, ClientAppService
+from vpnhub.services.direct_sites import DirectSiteService
+
+router = APIRouter(prefix="/api/v1/client", tags=["client"])
+links_router = APIRouter(tags=["client"])
+
+API_LEVEL = 1
+_PRIVATE = {"Cache-Control": "private, no-store"}
+Apps = Depends(service(ClientAppService))
+
+
+class PairingIn(BaseModel):
+    userId: str | None = None  # noqa: N815 — JSON field name
+    name: str = Field("", max_length=120)
+
+
+class LinkIn(PairingIn):
+    platform: str = "ios"
+
+
+class CodeIn(BaseModel):
+    code: str = Field("", max_length=64)
+
+
+class AppIn(BaseModel):
+    platform: str = ""
+    name: str = Field("", max_length=120)
+    appVersion: str = Field("", max_length=32)  # noqa: N815
+    osVersion: str = Field("", max_length=64)  # noqa: N815
+
+    def info(self) -> AppInfo:
+        return AppInfo(self.platform, self.name, self.appVersion, self.osVersion)
+
+
+class PairIn(AppIn):
+    code: str = Field("", max_length=64)
+
+
+class LoginIn(AppIn):
+    phone: str = Field("", max_length=64)
+    password: str = Field("", max_length=1024)
+
+
+class SitesIn(BaseModel):
+    items: list[str] = Field(default_factory=list, max_length=2000)
+
+
+async def require_app(request: Request, svc: ClientAppService = Apps) -> AppIdentity:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    return await svc.resolve(
+        token.strip() if scheme.lower() == "bearer" else "",
+        KIND_APP,
+        version=request.headers.get("x-app-version", ""),
+        os=request.headers.get("x-os-version", ""),
+    )
+
+
+@router.get("/info")
+async def info() -> dict:
+    """Lets the app tell a VPN Hub address from any other site before asking for a password."""
+    return {"app": "vpn-hub", "api": API_LEVEL, "login": ["code", "password"]}
+
+
+@router.post("/pairings")
+async def create_pairing(
+    body: PairingIn, ident: Identity = Depends(require_user), svc: ClientAppService = Apps
+) -> dict:
+    return await svc.create_pairing(ident, user_id=body.userId, name=body.name)
+
+
+@router.post("/links")
+async def create_link(body: LinkIn, ident: Identity = Depends(require_user), svc: ClientAppService = Apps) -> dict:
+    return await svc.create_link(ident, user_id=body.userId, name=body.name, platform=body.platform)
+
+
+@router.post("/pair/preview", dependencies=[Depends(rate_limit("client-pair", 20, 300))])
+async def preview(body: CodeIn, svc: ClientAppService = Apps) -> dict:
+    return await svc.preview(body.code)
+
+
+@router.post("/pair", dependencies=[Depends(rate_limit("client-pair", 20, 300))])
+async def pair(body: PairIn, svc: ClientAppService = Apps) -> JSONResponse:
+    return JSONResponse(await svc.pair(body.code, body.info()), headers=_PRIVATE)
+
+
+@router.post("/login", dependencies=[Depends(rate_limit("login", 10, 300))])
+async def login(body: LoginIn, svc: ClientAppService = Apps) -> JSONResponse:
+    return JSONResponse(await svc.login(body.phone, body.password, body.info()), headers=_PRIVATE)
+
+
+@router.get("/profile")
+async def profile(
+    request: Request, ident: AppIdentity = Depends(require_app), svc: ClientAppService = Apps
+) -> Response:
+    body, digest = await svc.profile(ident)
+    headers = {"ETag": f'"{digest}"', **_PRIVATE}
+    if digest in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    return JSONResponse(body, headers=headers)
+
+
+@router.delete("/device")
+async def disconnect(ident: AppIdentity = Depends(require_app), svc: ClientAppService = Apps) -> dict:
+    await svc.disconnect(ident)
+    return {"ok": True}
+
+
+@router.get("/direct-sites")
+async def get_sites(
+    _: Identity = Depends(require_user), svc: DirectSiteService = Depends(service(DirectSiteService))
+) -> dict:
+    return await svc.current()
+
+
+@router.put("/direct-sites")
+async def put_sites(
+    body: SitesIn,
+    ident: Identity = Depends(require_admin),
+    svc: DirectSiteService = Depends(service(DirectSiteService)),
+) -> dict:
+    return await svc.replace(ident, body.items)
+
+
+@links_router.get("/sub/{token}", include_in_schema=False, dependencies=[Depends(rate_limit("client-link", 60, 300))])
+async def subscription(token: str, svc: ClientAppService = Apps) -> PlainTextResponse:
+    ident = await svc.resolve(token, KIND_LINK)
+    return PlainTextResponse(
+        await svc.subscription(ident),
+        media_type="text/yaml",
+        headers={
+            **_PRIVATE,
+            "Content-Disposition": 'attachment; filename="VPN Hub"',
+            "Profile-Update-Interval": "1",  # hours
+        },
+    )
