@@ -2,11 +2,32 @@
 
 from __future__ import annotations
 
-import pytest
+import json
+from contextlib import nullcontext
+from dataclasses import dataclass
 
-from tests.factories.orm import make_pool, make_server, make_user, seed
-from vpnhub.core.errors import BadRequest, NotFound
-from vpnhub.services.pools import PoolService
+import pytest
+from sqlalchemy import select
+
+import vpnhub.services.provisioning as prov_mod
+from tests.factories.orm import (
+    add_member,
+    grant_group_pool,
+    grant_group_server,
+    make_device,
+    make_device_config,
+    make_group,
+    make_pool,
+    make_server,
+    make_server_protocol,
+    make_user,
+    seed,
+)
+from vpnhub.core.errors import BadRequest, DomainError, NotFound
+from vpnhub.infra.db.orm import models as m
+from vpnhub.infra.provisioning.errors import ProvisioningError
+from vpnhub.infra.security import encrypt_secret
+from vpnhub.services.pools import PoolChange, PoolService
 
 pytestmark = pytest.mark.integration
 
@@ -201,5 +222,171 @@ async def test__delete__own_pool__removes_it(uow, settings, session_maker):
     # Act
     result = await svc.delete(owner.id, pool.id)
     # Assert
-    assert result is None
+    assert result == {"ok": True, "revokeFailed": []}
     assert await svc.list(owner.id) == []
+
+
+# ---- a change of the pool takes away the configs it gave access to ----
+
+
+@pytest.fixture
+def node(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Fake SSH: collects revoked client ids; a client named "stuck" cannot be revoked."""
+    revoked: list[str] = []
+
+    async def revoke(self, ssh, client_id) -> None:
+        if client_id == "stuck":
+            raise ProvisioningError("awg_apply", "simulated failure")
+        revoked.append(client_id)
+
+    monkeypatch.setattr(prov_mod, "SshClient", lambda creds: nullcontext())
+    monkeypatch.setattr(prov_mod.AwgProvisioner, "revoke_client", revoke)
+    return revoked
+
+
+@dataclass
+class _Shared:
+    owner: str
+    member: str
+    pool: str
+    group: str
+    a: str
+    b: str
+
+
+async def _shared(session_maker, settings, *, clients: tuple[str, str] = ("key-a", "key-b")) -> _Shared:
+    """Pool of servers a and b granted to a group; its member has one config on each server."""
+    async with seed(session_maker) as s:
+        owner = await make_user(s, phone="+79001110200")
+        member = await make_user(s, phone="+79001110201")
+        servers = [
+            await make_server(s, owner_id=owner.id, name=name, ip=f"203.0.113.{40 + i}", installed_vpns=("amnezia",))
+            for i, name in enumerate("ab")
+        ]
+        pool = await make_pool(s, owner_id=owner.id, server_ids=tuple(srv.id for srv in servers))
+        group = await make_group(s, owner_id=owner.id, token="grp-pool")
+        await add_member(s, group_id=group.id, user_id=member.id)
+        await grant_group_pool(s, group_id=group.id, pool_id=pool.id)
+        device = await make_device(s, user_id=member.id)
+        for srv, client in zip(servers, clients, strict=True):
+            await make_server_protocol(
+                s,
+                server_id=srv.id,
+                proto="awg",
+                installed=True,
+                running=True,
+                state="installed",
+                material_encrypted=encrypt_secret(settings.secret_key, "{}"),
+            )
+            await make_device_config(
+                s, device_id=device.id, server_id=srv.id, vpn_type="amnezia", proto="AmneziaWG", client_id=client
+            )
+        return _Shared(owner.id, member.id, pool.id, group.id, servers[0].id, servers[1].id)
+
+
+async def _clients(session_maker) -> set[str | None]:
+    async with session_maker() as s:
+        return set((await s.scalars(select(m.DeviceConfig.client_id))).all())
+
+
+async def test__update__removed_server__revokes_configs_and_records_it(uow, settings, session_maker, node):
+    """Сервер убран из пула: конфиг участника снят с узла и удалён, на оставшемся сервере не тронут."""
+    x = await _shared(session_maker, settings)
+    result = await PoolService(uow, settings).update(x.owner, x.pool, "", [x.a])
+    assert (result["serverIds"], result["revokeFailed"]) == ([x.a], [])
+    assert node == ["key-b"]
+    assert await _clients(session_maker) == {"key-a"}
+    async with session_maker() as s:
+        events = (await s.scalars(select(m.AuditEvent).where(m.AuditEvent.target_id == x.b))).all()
+    assert len(events) == 1
+    meta = json.loads(events[0].meta_json)
+    assert (meta["pool"], meta["granted"]) == ("Пул", False)
+
+
+async def test__delete__revokes_everything_the_pool_gave(uow, settings, session_maker, node):
+    x = await _shared(session_maker, settings)
+    result = await PoolService(uow, settings).delete(x.owner, x.pool)
+    assert result == {"ok": True, "revokeFailed": []}
+    assert sorted(node) == ["key-a", "key-b"]
+    assert await _clients(session_maker) == set()
+    async with session_maker() as s:
+        assert not (await s.scalars(select(m.GroupPoolAccess))).all()
+        assert not (await s.scalars(select(m.PoolServer))).all()
+
+
+@pytest.mark.parametrize("other", ["pool", "group", "direct"])
+async def test__delete__access_from_elsewhere__keeps_the_config(uow, settings, session_maker, node, other):
+    """Конфиг остаётся, если сервер доступен через другой пул, другую группу или напрямую."""
+    x = await _shared(session_maker, settings)
+    async with seed(session_maker) as s:
+        if other == "pool":
+            second = await make_pool(s, owner_id=x.owner, name="Второй", server_ids=(x.a,))
+            await grant_group_pool(s, group_id=x.group, pool_id=second.id)
+        elif other == "group":
+            group = await make_group(s, owner_id=x.owner, name="Вторая", token="grp-second")
+            await add_member(s, group_id=group.id, user_id=x.member)
+            await grant_group_server(s, group_id=group.id, server_id=x.a, vpn_type="amnezia")
+        else:
+            await grant_group_server(s, group_id=x.group, server_id=x.a, vpn_type="amnezia")
+    await PoolService(uow, settings).delete(x.owner, x.pool)
+    assert node == ["key-b"]
+    assert await _clients(session_maker) == {"key-a"}
+
+
+async def test__update__rename_or_growth__does_not_touch_servers(uow, settings, session_maker, node):
+    """Переименование без состава и расширение пула ничего не отзывают."""
+    x = await _shared(session_maker, settings)
+    svc = PoolService(uow, settings)
+    renamed = await svc.update(x.owner, x.pool, "Новое имя", None)
+    assert (renamed["name"], sorted(renamed["serverIds"])) == ("Новое имя", sorted([x.a, x.b]))
+    async with seed(session_maker) as s:
+        extra = await make_server(s, owner_id=x.owner, name="c", ip="203.0.113.50")
+    grown = await svc.update(x.owner, x.pool, "", [x.a, x.b, extra.id, extra.id])  # повтор id не ломает запись
+    assert grown["serverIds"] == [x.a, x.b, extra.id]
+    assert node == []
+    assert await _clients(session_maker) == {"key-a", "key-b"}
+
+
+async def test__update__unconfirmed_revoke__is_reported_and_kept(uow, settings, session_maker, node):
+    x = await _shared(session_maker, settings, clients=("key-a", "stuck"))
+    result = await PoolService(uow, settings).update(x.owner, x.pool, "", [x.a])
+    assert result["revokeFailed"] == [
+        {"serverId": x.b, "serverName": "b", "proto": "AmneziaWG", "configs": 1, "reason": "unconfirmed"}
+    ]
+    assert await _clients(session_maker) == {"key-a", "stuck"}  # повторит следующая сверка
+
+
+async def test__preview__counts_impact_and_writes_nothing(uow, settings, session_maker, node):
+    x = await _shared(session_maker, settings)
+    svc = PoolService(uow, settings)
+    shrink = await svc.preview(x.owner, x.pool, PoolChange("update", server_ids=(x.a,)))
+    assert (shrink["allowed"], shrink["configs"]) == (True, 1)
+    assert [(r["name"], r["configs"]) for r in shrink["servers"] if r["configs"]] == [("b", 1)]
+    drop = await svc.preview(x.owner, x.pool, PoolChange("delete"))
+    assert drop["configs"] == 2
+    assert node == []
+    assert await _clients(session_maker) == {"key-a", "key-b"}
+    assert sorted((await svc.list(x.owner))[0]["serverIds"]) == sorted([x.a, x.b])
+    async with session_maker() as s:
+        assert not (await s.scalars(select(m.AuditEvent))).all()
+        stranger = await make_user(s, phone="+79001110209")
+        foreign = await make_server(s, owner_id=stranger.id, name="foreign", ip="203.0.113.60")
+        await s.commit()
+    with pytest.raises(NotFound):
+        await svc.preview(stranger.id, x.pool, PoolChange("delete"))
+    with pytest.raises(NotFound):
+        await svc.preview(x.owner, x.pool, PoolChange("update", server_ids=(foreign.id,)))
+
+
+async def test__protected_server__blocks_the_change_and_preview_says_so(uow, settings, session_maker, node):
+    x = await _shared(session_maker, settings)
+    async with seed(session_maker) as s:
+        (await s.get(m.Server, x.b)).protection_mode = "maintenance"
+    svc = PoolService(uow, settings)
+    preview = await svc.preview(x.owner, x.pool, PoolChange("delete"))
+    assert preview["allowed"] is False
+    assert [r["name"] for r in preview["servers"] if r["blocked"]] == ["b"]
+    with pytest.raises(DomainError):
+        await svc.delete(x.owner, x.pool)
+    assert node == []
+    assert len(await svc.list(x.owner)) == 1

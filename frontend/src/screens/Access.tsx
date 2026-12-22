@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Btn, Icon, Modal, ScreenHeader, Spinner, Switch } from "../components/ui";
 import { useT } from "../lib/i18n";
-import { accessPreview, confirmGroupChange, reportRevokeFailed } from "../lib/protection";
+import { accessPreview, confirmGroupChange, confirmPoolChange, reportRevokeFailed } from "../lib/protection";
 import * as q from "../lib/queries";
 import { isArchived } from "../lib/serverArchive";
-import type { GroupChange, GroupChangeResult, Server, VpnType } from "../lib/types";
+import type { GroupChange, GroupChangeResult, Pool, Server, VpnType } from "../lib/types";
 import { VPN_LABEL } from "../lib/types";
 import { useNav } from "../nav";
 import { useStore } from "../store";
@@ -58,7 +58,7 @@ export function AccessScreen() {
 
   const invalidateGroups = () => qc.invalidateQueries({ queryKey: ["groups"] });
 
-  // состав пулов: защиту проверяем по списку серверов (серверный пробный прогон — у групповых операций)
+  // новый пул ещё никому не выдан: достаточно проверить защиту по списку серверов
   const preview = (ids: string[]) => {
     const { rows, missing, blocked } = accessPreview(ids, servers ?? []);
     if (missing) {
@@ -109,27 +109,36 @@ export function AccessScreen() {
   });
   const change = (c: GroupChange) => accGid && !groupChange.isPending && groupChange.mutate({ gid: accGid, change: c });
 
+  // Изменение и удаление пула отзывают конфиги, как групповые операции: тот же порядок (прогон, затем запись).
   const savePool = useMutation({
     onError: reportError,
-    mutationFn: (f: PoolFormState) =>
-      f.id
-        ? q.updatePool(f.id, { name: f.name, serverIds: f.serverIds })
-        : q.createPool({ name: f.name, serverIds: f.serverIds }),
-    onSuccess: () => {
+    mutationFn: async ({ id, name, serverIds }: PoolFormState): Promise<GroupChangeResult<Pool> | null> => {
+      if (!id) return preview(serverIds) ? q.createPool({ name, serverIds }) : null;
+      return (await confirmPoolChange(id, { action: "update", serverIds }, t))
+        ? q.updatePool(id, { name, serverIds })
+        : null;
+    },
+    onSuccess: (result) => {
+      if (!result) return;
       qc.invalidateQueries({ queryKey: ["pools"] });
       invalidateGroups();
       setPoolForm(null);
       toast(t("access.poolSaved"));
+      reportRevokeFailed(result.revokeFailed, t);
     },
   });
   const deletePool = useMutation({
     onError: reportError,
-    mutationFn: (id: string) => q.deletePool(id),
-    onSuccess: () => {
+    mutationFn: async (id: string) =>
+      (await confirmPoolChange(id, { action: "delete" }, t)) ? q.deletePool(id) : null,
+    onSuccess: (result) => {
+      if (!result) return;
       qc.invalidateQueries({ queryKey: ["pools"] });
       invalidateGroups();
       setDelPool(null);
+      setPoolForm(null);
       toast(t("access.poolDeleted"));
+      reportRevokeFailed(result.revokeFailed, t);
     },
   });
 
@@ -503,8 +512,6 @@ export function AccessScreen() {
                     toast(t("access.enterName"));
                     return;
                   }
-                  if (!preview([...poolForm.serverIds, ...(pools?.find((p) => p.id === poolForm.id)?.serverIds ?? [])]))
-                    return;
                   savePool.mutate({
                     id: poolForm.id,
                     name: poolForm.name.trim(),
@@ -594,13 +601,7 @@ export function AccessScreen() {
           footer={
             <>
               <Btn onClick={() => setDelPool(null)}>{t("common.cancel")}</Btn>
-              <Btn
-                variant="danger"
-                disabled={deletePool.isPending}
-                onClick={() =>
-                  preview(pools?.find((p) => p.id === delPool.id)?.serverIds ?? []) && deletePool.mutate(delPool.id)
-                }
-              >
+              <Btn variant="danger" disabled={deletePool.isPending} onClick={() => deletePool.mutate(delPool.id)}>
                 {t("common.delete")}
               </Btn>
             </>

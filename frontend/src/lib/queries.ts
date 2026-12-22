@@ -29,6 +29,7 @@ import type {
   Passkey,
   PasskeyConfig,
   Pool,
+  PoolChange,
   Provider,
   ProviderPlan,
   Server,
@@ -239,8 +240,11 @@ export const vpnExternal = (sid: string, vtype: string) =>
 // pools
 export const listPools = () => http.get<Pool[]>("/pools");
 export const createPool = (b: { name: string; serverIds: string[] }) => http.post<Pool>("/pools", b);
-export const updatePool = (id: string, b: { name: string; serverIds: string[] }) => http.patch<Pool>(`/pools/${id}`, b);
-export const deletePool = (id: string) => http.del(`/pools/${id}`);
+export const updatePool = (id: string, b: { name: string; serverIds: string[] }) =>
+  http.patch<GroupChangeResult<Pool>>(`/pools/${id}`, b);
+export const deletePool = (id: string) => http.del<GroupChangeResult<{ ok: boolean }>>(`/pools/${id}`);
+export const previewPoolChange = (id: string, change: PoolChange) =>
+  http.post<GroupChangePreview>(`/pools/${id}/preview`, change);
 
 // groups
 export const listGroups = () => http.get<Group[]>("/groups");

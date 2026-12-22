@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tFor } from "./i18n";
-import { accessPreview, previewMessage, revokeFailedMessage } from "./protection";
+import { accessPreview, confirmPoolChange, previewMessage, revokeFailedMessage } from "./protection";
+import * as q from "./queries";
 import type { GroupChangePreview } from "./types";
 
 const t = tFor("en");
@@ -71,4 +72,48 @@ it("lists unconfirmed revocations with the reason and the owner's next action", 
   expect(text).toContain(`Edge · Xray · 2 · ${t("protection.revokeUnconfirmed")}`);
   expect(text).toContain(`Vault · AmneziaWG · 1 · ${t("protection.revokeProtected")}`);
   expect(text).toContain(t("protection.revokeFailedHint"));
+});
+
+describe("pool changes ask the server for the impact first", () => {
+  const impact = (over: Partial<GroupChangePreview>): GroupChangePreview => ({
+    allowed: true,
+    configs: 0,
+    xrayRestart: false,
+    servers: [row({ configs: over.configs ?? 0, members: 1 })],
+    ...over,
+  });
+  const alert = vi.fn();
+  const confirm = vi.fn();
+  beforeEach(() => vi.stubGlobal("window", { alert, confirm }));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    alert.mockReset();
+    confirm.mockReset();
+  });
+
+  it("does not bother the owner when nobody loses a config", async () => {
+    const preview = vi.spyOn(q, "previewPoolChange").mockResolvedValue(impact({}));
+    expect(await confirmPoolChange("p", { action: "update", serverIds: ["a"] }, t)).toBe(true);
+    expect(preview).toHaveBeenCalledWith("p", { action: "update", serverIds: ["a"] });
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("follows the owner's answer when configs would be revoked", async () => {
+    vi.spyOn(q, "previewPoolChange").mockResolvedValue(impact({ configs: 2 }));
+    confirm.mockReturnValueOnce(false).mockReturnValueOnce(true);
+    expect(await confirmPoolChange("p", { action: "delete" }, t)).toBe(false);
+    expect(await confirmPoolChange("p", { action: "delete" }, t)).toBe(true);
+    expect(confirm.mock.calls[0][0]).toContain("revokes 2 configs");
+  });
+
+  it("stops on a protected server or a failed check", async () => {
+    vi.spyOn(q, "previewPoolChange")
+      .mockResolvedValueOnce(impact({ allowed: false }))
+      .mockRejectedValueOnce(new Error("offline"));
+    expect(await confirmPoolChange("p", { action: "delete" }, t)).toBe(false);
+    expect(await confirmPoolChange("p", { action: "delete" }, t)).toBe(false);
+    expect(alert.mock.calls[1][0]).toContain("offline");
+    expect(confirm).not.toHaveBeenCalled();
+  });
 });

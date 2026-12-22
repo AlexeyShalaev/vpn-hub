@@ -5,6 +5,7 @@ from __future__ import annotations
 import builtins
 import json
 import time
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -362,26 +363,6 @@ class GroupService:
     async def remove_member(self, owner_id: str, gid: str, mid: str) -> dict:
         return await self._change(owner_id, gid, AccessChange("removeMember", member_id=mid))
 
-    @staticmethod
-    async def _audit_access(
-        tx: UowTransaction, owner_id: str, g: m.Group, server_ids: builtins.list[str], change: dict
-    ) -> None:
-        """One event per affected server, so each server's history shows the group access change."""
-        owner = await tx.users.get(owner_id)
-        admin = bool(owner and await tx.admins.is_admin(owner_id))
-        for server_id in server_ids:
-            tx.audit.add_event(
-                at=time.time(),
-                actor_kind="admin" if admin else "user",
-                actor_id=owner_id,
-                actor_name=owner.name if owner else "",
-                type_=audit_types.GROUP_ACCESS,
-                target_kind="server",
-                target_id=server_id,
-                owner_user_id=owner_id,
-                meta_json=json.dumps({"group": g.name, "groupId": g.id, **change}, ensure_ascii=False),
-            )
-
     # ---- access ----
     # После сужения доступа reconcile снимает конфиги, к которым юзер потерял доступ.
     # Вызов идемпотентен (при расширении доступа reconcile — no-op), поэтому зовём всегда.
@@ -412,10 +393,10 @@ class GroupService:
             if change.action == "togglePool":
                 pool = await tx.pools.get(change.pool_id)
                 note = {"pool": pool.name if pool else "", "granted": granted}
-                await self._audit_access(tx, owner_id, g, targets, note)
+                await audit_group_access(tx, owner_id, g, targets, note)
             elif change.action in ("toggleServer", "toggleServerVpn"):
                 vpns = (await tx.groups.server_access(gid)).get(change.server_id, [])
-                await self._audit_access(tx, owner_id, g, targets, {"vpns": sorted(vpns)})
+                await audit_group_access(tx, owner_id, g, targets, {"vpns": sorted(vpns)})
             await tx.session.flush()
             result: dict = {"ok": True}
             if change.action != "delete":
@@ -494,34 +475,62 @@ class GroupService:
         user_ids = await self._apply(tx, g, change)
         await tx.session.flush()
         plan = await ProvisioningService.revoke_plan(tx, user_ids or [], owner_id=owner_id, server_ids=checked)
-        servers = (
-            await tx.session.scalars(
-                select(m.Server).where(m.Server.id.in_(checked), m.Server.owner_user_id == owner_id)
-            )
-        ).all()
-        rows = []
-        for s in sorted(servers, key=lambda x: (x.name, x.id)):
-            drops = [(uid, proto) for _cfg, uid, sid, proto, _cid in plan if sid == s.id]
-            protocols = sorted({proto for _uid, proto in drops})
-            normal = s.protection_mode == "normal"
-            rows.append(
-                {
-                    "serverId": s.id,
-                    "name": s.name,
-                    "protectionMode": s.protection_mode,
-                    "blocked": not normal and s.id in checked,
-                    "configs": len(drops),
-                    "members": len({uid for uid, _proto in drops}),
-                    "protocols": protocols,
-                    "xrayRestart": normal and any(_is_xray(proto) for proto in protocols),
-                }
-            )
-        return {
-            "allowed": not any(r["blocked"] for r in rows),
-            "configs": sum(r["configs"] for r in rows),
-            "xrayRestart": any(r["xrayRestart"] for r in rows),
-            "servers": rows,
-        }
+        return await access_impact(tx, owner_id, checked, plan)
+
+
+async def audit_group_access(
+    tx: UowTransaction, owner_id: str, g: m.Group, server_ids: Iterable[str], change: dict
+) -> None:
+    """One event per affected server, so each server's history shows the group access change."""
+    owner = await tx.users.get(owner_id)
+    admin = bool(owner and await tx.admins.is_admin(owner_id))
+    for server_id in server_ids:
+        tx.audit.add_event(
+            at=time.time(),
+            actor_kind="admin" if admin else "user",
+            actor_id=owner_id,
+            actor_name=owner.name if owner else "",
+            type_=audit_types.GROUP_ACCESS,
+            target_kind="server",
+            target_id=server_id,
+            owner_user_id=owner_id,
+            meta_json=json.dumps({"group": g.name, "groupId": g.id, **change}, ensure_ascii=False),
+        )
+
+
+async def access_impact(
+    tx: UowTransaction, owner_id: str, checked: Collection[str], plan: list[tuple[str, str, str, str, str]]
+) -> dict:
+    """Preview payload for an access change: per server, who loses access and whether protection refuses it.
+
+    `plan` comes from ProvisioningService.revoke_plan computed after the change was applied and flushed.
+    """
+    servers = (
+        await tx.session.scalars(select(m.Server).where(m.Server.id.in_(checked), m.Server.owner_user_id == owner_id))
+    ).all()
+    rows = []
+    for s in sorted(servers, key=lambda x: (x.name, x.id)):
+        drops = [(uid, proto) for _cfg, uid, sid, proto, _cid in plan if sid == s.id]
+        protocols = sorted({proto for _uid, proto in drops})
+        normal = s.protection_mode == "normal"
+        rows.append(
+            {
+                "serverId": s.id,
+                "name": s.name,
+                "protectionMode": s.protection_mode,
+                "blocked": not normal and s.id in checked,
+                "configs": len(drops),
+                "members": len({uid for uid, _proto in drops}),
+                "protocols": protocols,
+                "xrayRestart": normal and any(_is_xray(proto) for proto in protocols),
+            }
+        )
+    return {
+        "allowed": not any(r["blocked"] for r in rows),
+        "configs": sum(r["configs"] for r in rows),
+        "xrayRestart": any(r["xrayRestart"] for r in rows),
+        "servers": rows,
+    }
 
 
 def _is_xray(proto_label: str) -> bool:

@@ -1,8 +1,8 @@
 import type { TFunc } from "./i18n";
 import * as q from "./queries";
-import type { GroupChange, GroupChangePreview, RevokeFailure, Server } from "./types";
+import type { GroupChange, GroupChangePreview, PoolChange, RevokeFailure, Server } from "./types";
 
-// Клиентская сводка для операций с составом пулов (серверный пробный прогон есть только у групп).
+// Клиентская сводка для создания пула: доступ он ещё никому не даёт, проверяется только защита серверов.
 export function accessPreview(ids: string[], servers: Pick<Server, "id" | "name" | "protectionMode">[]) {
   const affected = new Set(ids);
   const rows = servers.filter((s) => affected.has(s.id));
@@ -34,7 +34,7 @@ export function previewMessage(preview: GroupChangePreview, t: TFunc): string {
     .join("\n\n");
 }
 
-// Что Hub не смог отозвать после групповой операции; null — всё подтверждено.
+// Что Hub не смог отозвать после операции с группой или пулом; null — всё подтверждено.
 export function revokeFailedMessage(rows: RevokeFailure[] | undefined, t: TFunc): string | null {
   if (!rows?.length) return null;
   const lines = rows.map(
@@ -44,12 +44,12 @@ export function revokeFailedMessage(rows: RevokeFailure[] | undefined, t: TFunc)
   return [t("protection.revokeFailed"), lines.join("\n"), t("protection.revokeFailedHint")].join("\n\n");
 }
 
-// Перед групповой операцией: спросить сервер о последствиях. Защита отклоняет операцию до записи.
+// Перед операцией с доступом: спросить сервер о последствиях. Защита отклоняет операцию до записи.
 // Подтверждение нужно, только если кто-то теряет конфиги.
-export async function confirmGroupChange(groupId: string, change: GroupChange, t: TFunc): Promise<boolean> {
+async function confirmImpact(request: Promise<GroupChangePreview>, t: TFunc): Promise<boolean> {
   let preview: GroupChangePreview;
   try {
-    preview = await q.previewGroupChange(groupId, change);
+    preview = await request;
   } catch (error) {
     window.alert(
       [t("protection.previewFailed"), error instanceof Error ? error.message : ""].filter(Boolean).join("\n\n"),
@@ -62,6 +62,12 @@ export async function confirmGroupChange(groupId: string, change: GroupChange, t
   }
   return preview.configs === 0 || window.confirm(previewMessage(preview, t));
 }
+
+export const confirmGroupChange = (groupId: string, change: GroupChange, t: TFunc) =>
+  confirmImpact(q.previewGroupChange(groupId, change), t);
+
+export const confirmPoolChange = (poolId: string, change: PoolChange, t: TFunc) =>
+  confirmImpact(q.previewPoolChange(poolId, change), t);
 
 export function reportRevokeFailed(rows: RevokeFailure[] | undefined, t: TFunc): void {
   const message = revokeFailedMessage(rows, t);

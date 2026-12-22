@@ -515,7 +515,8 @@ const ru = {
   "access.composition": "Состав",
   "access.configuringFor": "Настраиваем доступы для группы:",
   "access.deletePoolTitle": "Удалить пул?",
-  "access.deletePoolWarning": "Группы потеряют доступ, выданный через пул «{name}».",
+  "access.deletePoolWarning":
+    "Группы потеряют доступ, выданный через пул «{name}». Конфиги участников, у которых нет другого доступа к этим серверам, будут отозваны.",
   "access.enterName": "Введите название",
   "access.individualServers": "Отдельные серверы",
   "access.individualServersHint": "Точечно выберите серверы и какие именно VPN на них доступны группе.",
@@ -2310,7 +2311,8 @@ const en = {
   "access.composition": "Members",
   "access.configuringFor": "Configuring access for the group:",
   "access.deletePoolTitle": "Delete pool?",
-  "access.deletePoolWarning": 'Groups will lose access granted through the pool "{name}".',
+  "access.deletePoolWarning":
+    'Groups will lose access granted through the pool "{name}". Configs of members with no other access to these servers will be revoked.',
   "access.enterName": "Enter a name",
   "access.individualServers": "Individual servers",
   "access.individualServersHint": "Pick specific servers and which VPNs on them are available to the group.",
