@@ -871,6 +871,7 @@ const ru = {
   "pair.macSub":
     "Mac не откроет файл с первого раза: зайдите в «Системные настройки» → «Конфиденциальность и безопасность» и нажмите «Всё равно открыть».",
   "pair.download": "Скачать для {system}",
+  "pair.fromHub": "Не скачивается? Взять файл с хаба",
   "pair.stepOpen": "Вернитесь сюда и откройте его",
   "pair.open": "Открыть в приложении",
   "pair.manual": "Или введите в приложении адрес {host} и код",
@@ -2758,6 +2759,7 @@ const en = {
   "pair.macSub":
     "The Mac refuses the file at first: go to System Settings → Privacy & Security and choose “Open Anyway”.",
   "pair.download": "Download for {system}",
+  "pair.fromHub": "Download does not start? Get the file from the hub",
   "pair.stepOpen": "Come back here and open it",
   "pair.open": "Open in the app",
   "pair.manual": "Or enter the address {host} and the code in the app",

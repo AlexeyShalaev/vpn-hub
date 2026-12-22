@@ -2,6 +2,8 @@ import type { Device } from "./types";
 
 /** Последняя сборка нашего приложения. Тег не меняется, меняется файл в нём. */
 const FILES = "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest";
+/** Тот же файл через сам хаб: до включения VPN GitHub открывается не везде. */
+export const fromHub = (url: string) => `/api/v1/client/files/${url.slice(FILES.length + 1)}`;
 export const APP_DOWNLOAD: Partial<Record<Device["platform"], string>> = {
   android: `${FILES}/vpn-hub.apk`,
   windows: `${FILES}/vpn-hub-setup.exe`,

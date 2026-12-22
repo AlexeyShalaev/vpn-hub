@@ -7,10 +7,12 @@ only the panel's cookie session, and the panel session does not open a profile.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from vpnhub.api.deps import rate_limit, require_admin, require_user, service
+from vpnhub.infra.app_files import APP_FILES, open_app_file
 from vpnhub.services.auth import Identity
 from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppIdentity, AppInfo, ClientAppService
 from vpnhub.services.direct_sites import DirectSiteService
@@ -73,6 +75,18 @@ async def require_app(request: Request, svc: ClientAppService = Apps) -> AppIden
 async def info() -> dict:
     """Lets the app tell a VPN Hub address from any other site before asking for a password."""
     return {"app": "vpn-hub", "api": API_LEVEL, "login": ["code", "password"]}
+
+
+@router.get("/files/{name}", dependencies=[Depends(rate_limit("client-files", 10, 3600))])
+async def app_file(name: str) -> StreamingResponse:
+    """The installer of the app for a network where GitHub does not open."""
+    file = await open_app_file(name)
+    headers = {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"}
+    if file.size:
+        headers["Content-Length"] = file.size
+    return StreamingResponse(
+        file.chunks(), media_type=APP_FILES[name], headers=headers, background=BackgroundTask(file.close)
+    )
 
 
 @router.post("/pairings")

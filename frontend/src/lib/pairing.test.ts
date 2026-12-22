@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeFromHash, pairAppUrl, pairPageUrl, spaced, visitorPlatform } from "./pairing";
+import { APP_DOWNLOAD, codeFromHash, fromHub, pairAppUrl, pairPageUrl, spaced, visitorPlatform } from "./pairing";
 
 describe("pairing", () => {
   it("keeps the code after # so servers never see it", () => {
@@ -17,6 +17,10 @@ describe("pairing", () => {
   it("survives a broken address", () => {
     expect(codeFromHash("")).toBe("");
     expect(codeFromHash("#%E0%A4%A")).toBe("");
+  });
+
+  it("offers the same file from the hub itself", () => {
+    expect(fromHub(APP_DOWNLOAD.windows ?? "")).toBe("/api/v1/client/files/vpn-hub-setup.exe");
   });
 
   it("splits the code for reading aloud", () => {

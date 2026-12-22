@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Icon } from "../components/ui";
 import { useT } from "../lib/i18n";
-import { APP_DOWNLOAD, codeFromHash, pairAppUrl, spaced, visitorPlatform } from "../lib/pairing";
+import { APP_DOWNLOAD, codeFromHash, fromHub, pairAppUrl, spaced, visitorPlatform } from "../lib/pairing";
 import * as q from "../lib/queries";
 
 const SYSTEMS = [
@@ -66,6 +66,14 @@ export function PairScreen() {
                       {t("pair.download", { system })}
                     </a>
                   ))}
+                  {platform && (
+                    <a
+                      href={fromHub(APP_DOWNLOAD[platform] ?? "")}
+                      style={{ fontSize: 13, fontWeight: 600, textAlign: "center" }}
+                    >
+                      {t("pair.fromHub")}
+                    </a>
+                  )}
                 </Step>
                 <Step n={2} title={t("pair.stepOpen")}>
                   <a

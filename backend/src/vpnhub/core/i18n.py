@@ -198,6 +198,11 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     },
     "config.unknown_vpn_type": {"ru": "Неизвестный тип VPN", "en": "Unknown VPN type"},
     "deps.admin_required": {"ru": "Требуются права администратора", "en": "Administrator privileges required"},
+    "client.app_file_unavailable": {
+        "ru": "Хаб не смог получить файл приложения. Попробуйте позже.",
+        "en": "The hub could not get the file of the app. Try again later.",
+    },
+    "client.app_file_unknown": {"ru": "Такого файла нет", "en": "There is no such file"},
     "client.code_invalid": {
         "ru": "Код не подошёл: он уже использован или истёк. Создайте новый в панели.",
         "en": "This code does not work: it was already used or has expired. Create a new one in the panel.",
