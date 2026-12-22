@@ -14,7 +14,10 @@ import (
 func socketPath() string { return filepath.Join(os.TempDir(), "vpnhub.sock") }
 
 // Listen opens the place where the window finds the service.
-func Listen() (net.Listener, error) { return net.Listen("unix", socketPath()) }
+func Listen() (net.Listener, error) {
+	_ = os.Remove(socketPath()) // left by a run that was interrupted
+	return net.Listen("unix", socketPath())
+}
 
 func dial() (net.Conn, error) { return net.Dial("unix", socketPath()) }
 

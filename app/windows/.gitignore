@@ -15,3 +15,6 @@ x86/
 *.[Cc]ache
 # but keep track of directories ending in .cache
 !*.[Cc]ache/
+
+# the manifest of the program itself; the .gitignore of the repository skips such names
+!runner/runner.exe.manifest

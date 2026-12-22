@@ -112,7 +112,6 @@ func TestNamesOfFilesStayInTheStore(t *testing.T) {
 
 // the window → the helper → the service and back
 func TestWindowTalksToTheService(t *testing.T) {
-	_ = os.Remove(socketPath())
 	listener, err := Listen()
 	if err != nil {
 		t.Fatal(err)
