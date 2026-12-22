@@ -5,6 +5,14 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.17.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.16.1...v0.17.0) (2026-12-22)
+
+
+### Features
+
+* make navigation items real links ([a6ba5ac](https://github.com/AlexeyShalaev/vpn-hub/commit/a6ba5ac5b760536b57578deec94ab65be94bbe31))
+* make navigation items real links ([43c17ea](https://github.com/AlexeyShalaev/vpn-hub/commit/43c17ea52f10b2836290f778ac1f628def5d9339))
+
 ## [0.16.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.16.0...v0.16.1) - 2026-12-21
 
 - Fixed: after an AmneziaWG key was revoked, the server config file could be written with two lines glued together, and no later change reached the running interface. Revoked keys kept working and new ones never connected. The file is now always written whole, and an already glued file is repaired on the next change
