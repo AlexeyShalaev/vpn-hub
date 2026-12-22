@@ -14,6 +14,6 @@ build=build/windows/x64/runner/Release
 runtime=$(ls -d "/c/Program Files/Microsoft Visual Studio/"*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | tail -1)
 cp "$runtime/msvcp140.dll" "$runtime/vcruntime140.dll" "$runtime/vcruntime140_1.dll" "$build/"
 
-MSYS2_ARG_CONV_EXCL='/D' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DVersion=$version" \
-  "/DBuild=$(cygpath -w "$PWD/$build")" windows/setup.iss
+MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DVersion=$version" \
+  "/DBuild=$(cygpath -w "$PWD/$build")" 'windows\setup.iss'
 ls -l build/windows-setup
