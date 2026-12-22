@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -86,9 +87,10 @@ func open() (*desktop.VPN, error) {
 	}
 	if file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
 		log.SetOutput(io.Writer(file))
-		// a crash of the runtime is written there too
+		// a crash of the runtime and the errors of the core are written there too
 		_ = windows.SetStdHandle(windows.STD_ERROR_HANDLE, windows.Handle(file.Fd()))
-		os.Stderr = file
+		os.Stdout, os.Stderr = file, file
+		core.LogTo(file)
 	}
 	log.Printf("version %s", version)
 	return desktop.Open(dir, version)

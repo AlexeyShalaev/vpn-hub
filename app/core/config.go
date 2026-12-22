@@ -152,7 +152,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	}
 
 	out, err := json.Marshal(map[string]any{
-		"mode": "rule", "ipv6": false, "log-level": "warning",
+		"mode": "rule", "ipv6": false, "log-level": "error",
 		"profile": map[string]any{"store-selected": false, "store-fake-ip": false},
 		"dns": map[string]any{
 			"enable": true, "ipv6": false, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",

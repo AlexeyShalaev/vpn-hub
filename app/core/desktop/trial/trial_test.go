@@ -285,6 +285,7 @@ func shot(t *testing.T, name string, clicks ...string) {
 }
 
 func TestInstalledApp(t *testing.T) {
+	whole := t
 	card := defaultCard(t)
 	server := &vpnServer{card: card}
 	address, err := server.open("127.0.0.1:0")
@@ -308,16 +309,16 @@ func TestInstalledApp(t *testing.T) {
 	w := openWindow(t)
 	choices := map[string]any{
 		"hubs":   []any{map[string]any{"id": "hub-trial", "url": hub.URL, "name": "Дом", "token": "x", "protocols": map[string]any{}}},
-		"active": "hub-trial", "lan": true,
+		"active": "hub-trial", "lan": true, "language": "ru",
 	}
 	save := func(name string, value any) {
-		t.Helper()
+		w.t.Helper()
 		choices[name] = value
 		text, _ := json.Marshal(choices)
 		w.ask("save", string(text))
 	}
 	again := func() {
-		t.Helper()
+		w.t.Helper()
 		w.ask("restart", nil)
 		time.Sleep(3 * time.Second)
 		w.until("on", working)
@@ -359,7 +360,15 @@ func TestInstalledApp(t *testing.T) {
 		t.Error("probe:", got)
 	}
 
-	t.Run("programs", func(t *testing.T) {
+	part := func(name string, run func(t *testing.T)) {
+		t.Run(name, func(sub *testing.T) {
+			w.t = sub
+			defer func() { w.t = t }()
+			run(sub)
+		})
+	}
+
+	part("programs", func(t *testing.T) {
 		save("apps", []string{"curl.exe"})
 		again()
 		before := server.count("www.python.org")
@@ -383,7 +392,7 @@ func TestInstalledApp(t *testing.T) {
 		save("apps", []string{})
 	})
 
-	t.Run("sites", func(t *testing.T) {
+	part("sites", func(t *testing.T) {
 		save("sites", []string{"python.org"})
 		again()
 		before := server.count("www.python.org")
@@ -394,7 +403,7 @@ func TestInstalledApp(t *testing.T) {
 		again()
 	})
 
-	t.Run("nothing leaks when the server is silent", func(t *testing.T) {
+	part("nothing leaks when the server is silent", func(t *testing.T) {
 		server.close()
 		for _, url := range []string{"https://example.com", "https://1.1.1.1", "http://93.184.215.14"} {
 			if code, _ := curl(url); code != "000" {
@@ -406,7 +415,7 @@ func TestInstalledApp(t *testing.T) {
 		w.until("on again", working)
 	})
 
-	t.Run("a crash of the service", func(t *testing.T) {
+	part("a crash of the service", func(t *testing.T) {
 		pid := regexp.MustCompile(`PID\s+: (\d+)`).FindStringSubmatch(run(t, "sc.exe", "queryex", "VPNHub"))
 		run(t, "taskkill", "/F", "/PID", pid[1])
 		time.Sleep(time.Second)
@@ -416,22 +425,28 @@ func TestInstalledApp(t *testing.T) {
 		}
 	})
 
-	t.Run("an update with the VPN on", func(t *testing.T) {
+	part("an update with the VPN on", func(t *testing.T) {
 		run(t, os.Getenv("SETUP"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
-		w = openWindow(t)
+		*w = *openWindow(whole) // the setup has closed the helper together with the window
+		w.t = t
 		w.until("on again", working)
 		startWindow(t)
 		shot(t, "4-after-update")
+		shot(t, "4-past-the-vpn", "220,761")
+		run(t, "taskkill", "/F", "/IM", "vpnhub.exe")
+		startWindow(t)
+		shot(t, "4-settings", "392,59")
+		shot(t, "4-settings-end", "wheel:-3000")
 	})
 
-	t.Run("a person without the rights of an administrator", func(t *testing.T) {
+	part("a person without the rights of an administrator", func(t *testing.T) {
 		out := run(t, "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "limited.ps1", program)
 		if !strings.Contains(out, `"version"`) || !strings.Contains(out, "STORE CLOSED") {
 			t.Error(out)
 		}
 	})
 
-	t.Run("the hub takes the keys away", func(t *testing.T) {
+	part("the hub takes the keys away", func(t *testing.T) {
 		revokedKeys = true
 		if got := string(w.ask("refresh", "hub-trial")); got != `"revoked"` {
 			t.Error(got)
@@ -457,7 +472,7 @@ func TestInstalledApp(t *testing.T) {
 		t.Logf("log of the service:\n%s", text)
 	}
 
-	t.Run("removal with the VPN on", func(t *testing.T) {
+	part("removal with the VPN on", func(t *testing.T) {
 		w.ask("start", nil)
 		w.until("on", working)
 		run(t, filepath.Join(program, "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")

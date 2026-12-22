@@ -5,6 +5,7 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/config"
@@ -39,6 +41,7 @@ var allowed = []string{"dns", "proxies", "proxy-groups", "rule-providers", "rule
 var (
 	mu      sync.Mutex
 	running bool
+	watched context.CancelFunc
 )
 
 // Check reports whether the core can run the profile with these settings, without starting anything.
@@ -65,8 +68,44 @@ func run(cfg *config.Config, tun LC.Tun) error {
 		stop()
 		return errors.New("the VPN interface could not be opened")
 	}
+	if watched != nil {
+		watched()
+	}
+	var ctx context.Context
+	ctx, watched = context.WithCancel(context.Background())
+	go watch(ctx)
 	return nil
 }
+
+// watch looks for a server that is back. The core itself does it every two minutes, too long for a person
+// without the internet.
+func watch(ctx context.Context) {
+	wait := firstWait
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		proxies := tunnel.Proxies()
+		if _, _, health := state(proxies); health != "down" {
+			wait = firstWait
+			continue
+		}
+		wait = min(2*wait, 30*time.Second) // spares the battery
+		test, cancel := context.WithTimeout(ctx, checkTimeout*time.Millisecond)
+		var all sync.WaitGroup
+		for name, proxy := range proxies {
+			if strings.Contains(name, "/") {
+				all.Go(func() { _, _ = proxy.URLTest(test, checkURL, nil) })
+			}
+		}
+		all.Wait()
+		cancel()
+	}
+}
+
+const firstWait = 5 * time.Second
 
 // The core skips an interface whose settings, its number included, did not change since the last run.
 func forgetInterface() {
@@ -83,6 +122,10 @@ func Stop() {
 }
 
 func stop() {
+	if watched != nil {
+		watched()
+		watched = nil
+	}
 	closeConnections()
 	executor.Shutdown()
 	forgetInterface()
@@ -134,7 +177,7 @@ func parse(home, text string) (*config.Config, error) {
 	kept := map[string]any{
 		"mode":      "rule",
 		"ipv6":      false,
-		"log-level": "warning",
+		"log-level": "error", // warnings name the sites that were visited
 		"profile":   map[string]any{"store-selected": false, "store-fake-ip": false},
 	}
 	for _, key := range allowed {
@@ -159,8 +202,16 @@ func parse(home, text string) (*config.Config, error) {
 func Status() string {
 	up, down := statistic.DefaultManager.Now()
 	upTotal, downTotal := statistic.DefaultManager.Total()
-	out := map[string]any{"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal}
-	chain, proxies := []string{}, tunnel.Proxies()
+	chain, delays, health := state(tunnel.Proxies())
+	text, _ := json.Marshal(map[string]any{
+		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
+		"chain": chain, "delays": delays, "health": health,
+	})
+	return string(text)
+}
+
+func state(proxies map[string]C.Proxy) (chain []string, delays map[string]uint16, health string) {
+	chain = []string{}
 	for name := groupTop; name != "" && len(chain) < 8; {
 		chain = append(chain, name)
 		proxy, ok := proxies[name]
@@ -173,9 +224,8 @@ func Status() string {
 		}
 		name = group.Now()
 	}
-	out["chain"] = chain
 	// last measured delay of each connection, 0 when the last check failed
-	delays := map[string]uint16{}
+	delays = map[string]uint16{}
 	for name, proxy := range proxies {
 		if strings.Contains(name, "/") {
 			if delay := proxy.LastDelayForTestUrl(checkURL); delay != 0xffff {
@@ -187,17 +237,15 @@ func Status() string {
 	}
 	// only the connection in use tells whether the internet works: another server may be fine, but the core
 	// does not go there when the person has chosen this one
-	health := "checking"
+	health = "checking"
 	if delay, known := delays[chain[len(chain)-1]]; known && delay > 0 {
 		health = "ok"
 	} else if known {
 		health = "down"
 	}
-	out["delays"], out["health"] = delays, health
-	text, _ := json.Marshal(out)
-	return string(text)
+	return chain, delays, health
 }
 
 func init() {
-	log.SetLevel(log.WARNING)
+	log.SetLevel(log.ERROR)
 }
