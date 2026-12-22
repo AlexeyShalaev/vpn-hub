@@ -5,32 +5,17 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.18.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.17.0...v0.18.0) (2026-12-22)
+## [0.18.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.17.0...v0.18.0) - 2026-12-22
 
-
-### Features
-
-* **client:** add an API for devices that configure themselves ([4b7b664](https://github.com/AlexeyShalaev/vpn-hub/commit/4b7b66418f3f376eb3cfa76c78f2f873a41aa9cb))
-* close known gaps in pools, AWG rebuilds, history, DNS reports and prices ([34c0d64](https://github.com/AlexeyShalaev/vpn-hub/commit/34c0d64ea5979361cbe4a23a3a59f53e2e498ae8))
-* connect a device to all servers with one link ([6006e27](https://github.com/AlexeyShalaev/vpn-hub/commit/6006e27d53b6b9f273415a50fad12786c8d43623))
-* **devices:** connect a device to all servers with one link ([be4f81c](https://github.com/AlexeyShalaev/vpn-hub/commit/be4f81c03fe53276e13deb4754046944bd5fc286))
-* measure DNS lookup of the Hub name in device reports ([8a0d7ba](https://github.com/AlexeyShalaev/vpn-hub/commit/8a0d7bab41ea2ea83a6fe543cf4ea676a0b7af38))
-* refresh netcup and Aeza prices automatically ([aa55b81](https://github.com/AlexeyShalaev/vpn-hub/commit/aa55b81990878bf20d79d7b6a680cba47eb854bd))
-* rework the panel UI for phones, instant switches and readable text ([6c8c72e](https://github.com/AlexeyShalaev/vpn-hub/commit/6c8c72e12d5f0ef585fcdcae22b986227e4e4c24))
-* rework the panel UI for phones, instant switches and readable text ([2ffa478](https://github.com/AlexeyShalaev/vpn-hub/commit/2ffa4787d8ccd83a17c35e04c991e7ad593d6023))
-
-
-### Bug Fixes
-
-* **backup:** keep empty JSON columns empty after a restore ([6ce072f](https://github.com/AlexeyShalaev/vpn-hub/commit/6ce072ffb9b3cecc3b02b53637a64efccd7b085b))
-* **backup:** make copies in batches so that a large database does not exhaust memory ([784df50](https://github.com/AlexeyShalaev/vpn-hub/commit/784df50449ab6732e5dd008775f4b6d92584fabe))
-* **backup:** make copies in batches so that a large database does not exhaust memory ([b4649f0](https://github.com/AlexeyShalaev/vpn-hub/commit/b4649f043c4e14c5aff635f5ab2822528a93c6a1))
-* **client:** leave a blocked protocol in seconds instead of minutes ([1035267](https://github.com/AlexeyShalaev/vpn-hub/commit/1035267385ca004e44fc9f6a9c033e5433968c34))
-* keep client changes that overlap an AmneziaWG rebuild ([9a22f8d](https://github.com/AlexeyShalaev/vpn-hub/commit/9a22f8df4cc03de16c7e5889e3cdd0a8f79552de))
-* lock history before the first hourly rollup ([52d38c4](https://github.com/AlexeyShalaev/vpn-hub/commit/52d38c4064bbe9964d0e8991ed9ee84baef6e63d))
-* **provisioning:** repair only the failed protocols and keep the cause of a failed build ([6f6f311](https://github.com/AlexeyShalaev/vpn-hub/commit/6f6f311451515287a1b273e192ff76d0ff886dc9))
-* **provisioning:** repair only the failed protocols and keep the cause of a failed build ([afd530a](https://github.com/AlexeyShalaev/vpn-hub/commit/afd530a7f2056ec9ffc37575818892fc93540336))
-* revoke configs when a pool loses a server or is deleted ([33898f7](https://github.com/AlexeyShalaev/vpn-hub/commit/33898f76615ddf7f3fc6f9881a304297d3dce93f))
+- One link for all servers: create it in New device. It works in Clash Mi, FlClash and Clash Verge Rev. New servers and keys appear in the app by themselves, and when a protocol is blocked, traffic moves to the next one. An administrator can create the link for another person
+- System has a shared list of sites that open without the VPN. It applies to devices connected with the link
+- Fixed: the Fix button reinstalled every protocol of that VPN on the server, so keys already issued for the working protocols stopped working. Now only the broken protocol is reinstalled
+- Fixed: with a large database the panel ran out of memory while making an automatic backup. No copy was made and the panel restarted every hour. After updating, check the date of the latest copy in System. Copies made by earlier versions can still be restored if the database schema version matches
+- The panel is easier to use on a phone: finance, monitoring and client tables became cards, text is no longer cut off and is easier to read. Access switches respond at once and flip back on an error. Stopping a VPN now asks for confirmation
+- Removing a server from a pool or deleting the pool now revokes the configs of members who no longer have access to that server. The panel first shows how many configs will be revoked on each server
+- Updating the AmneziaWG build waits for keys that are being issued, revoked or paused and no longer loses those changes
+- When the container of a protocol fails to build, the panel shows the real cause instead of “container not found”
+- netcup and Aeza prices refresh automatically. The diagnostic report shows how long the DNS lookup of the panel address took
 
 ## [0.17.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.16.1...v0.17.0) - 2026-12-22
 
