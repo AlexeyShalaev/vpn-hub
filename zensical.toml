@@ -1,6 +1,7 @@
 [project]
-site_name = "vpn-hub"
-site_description = "Self-hosted VPN infrastructure control panel (Amnezia / OpenVPN / Outline)"
+site_name = "VPN Hub"
+site_url = "https://alexeyshalaev.github.io/vpn-hub/"
+site_description = "Открытая панель и приложение для своего VPN"
 site_author = "Alexey Shalaev"
 repo_name = "AlexeyShalaev/vpn-hub"
 repo_url = "https://github.com/AlexeyShalaev/vpn-hub"
@@ -8,12 +9,21 @@ edit_uri = "edit/master/docs/"
 copyright = "Copyright &copy; 2026 Alexey Shalaev"
 docs_dir = "docs"
 site_dir = "site"
+extra_css = ["assets/site/site.css"]
+extra_javascript = ["assets/site/site.js"]
 
 nav = [
     { "Главная" = "index.md" },
+    { "Подключиться" = [
+        { "Меня пригласили" = "member/join.md" },
+        { "Приложение VPN Hub" = "member/app.md" },
+        { "Мой VPN и устройства" = "member/devices.md" },
+        { "Настроить вручную" = "member/get-config.md" },
+    ] },
     { "Установка" = [
-        "deploy/index.md",
+        { "С чего начать" = "deploy/index.md" },
         { "Требования" = "deploy/requirements.md" },
+        { "Первый вход" = "guide/first-run.md" },
         { "Способы установки" = [
             { "Docker Compose" = "deploy/compose.md" },
             { "Скрипт (одна команда)" = "deploy/scripts.md" },
@@ -27,43 +37,43 @@ nav = [
         ] },
         { "Обновление" = "deploy/updates.md" },
     ] },
-    { "Начало работы" = [
-        { "Первый запуск и вход" = "guide/first-run.md" },
-        { "Быстрый старт владельца" = "guide/quickstart.md" },
-        { "Как устроен VPN Hub" = "guide/overview.md" },
-    ] },
     { "Владельцу" = [
+        { "Быстрый старт" = "guide/quickstart.md" },
+        { "Как всё устроено" = "guide/overview.md" },
         { "Обзор" = "owner/overview.md" },
-        { "Серверы" = "owner/servers.md" },
-        { "Диагностика сбоя" = "owner/diagnostics.md" },
-        { "Установка VPN на сервер" = "owner/vpn.md" },
-        { "Группы и участники" = "owner/groups.md" },
-        { "Пулы и доступы" = "owner/access.md" },
-        { "Кто пользуется сервером" = "owner/clients.md" },
+        { "Серверы" = [
+            { "Добавить и настроить" = "owner/servers.md" },
+            { "Какой VPN поставить" = "owner/vpn.md" },
+            { "Если что-то сломалось" = "owner/diagnostics.md" },
+            { "Кто пользуется" = "owner/clients.md" },
+        ] },
+        { "Люди" = [
+            { "Группы и приглашения" = "owner/groups.md" },
+            { "Кому что доступно" = "owner/access.md" },
+        ] },
         { "Финансы" = "owner/finance.md" },
         { "События" = "owner/events.md" },
     ] },
-    { "Участнику" = [
-        { "Присоединение к группе" = "member/join.md" },
-        { "Приложение VPN Hub" = "member/app.md" },
-        { "Мой VPN и устройства" = "member/devices.md" },
-        { "Настроить вручную" = "member/get-config.md" },
-    ] },
-    { "Администрирование" = [
+    { "Администратору" = [
         { "Пользователи" = "admin/users.md" },
         { "Система и обновления" = "admin/system.md" },
-        { "Резервные копии и мастер-ключ" = "admin/backups.md" },
-        { "Каталог провайдеров" = "admin/catalog.md" },
+        { "Копии и мастер-ключ" = "admin/backups.md" },
+        { "Каталог хостеров" = "admin/catalog.md" },
     ] },
     { "Справка" = [
+        { "Вопросы и проблемы" = "help/faq.md" },
         { "Профиль и безопасность" = "help/profile.md" },
-        { "Вопросы и решение проблем" = "help/faq.md" },
         { "Глоссарий" = "help/glossary.md" },
     ] },
-    { "Changelog" = "changelog.md" },
+    { "Что нового" = "changelog.md" },
 ]
 
 [project.theme]
+language = "ru"
+custom_dir = "overrides"
+logo = "assets/site/logo.svg"
+favicon = "assets/site/logo.svg"
+font = false
 features = [
     "content.code.annotate",
     "content.code.copy",
@@ -71,7 +81,6 @@ features = [
     "content.tabs.link",
     "content.tooltips",
     "navigation.footer",
-    "navigation.indexes",
     "navigation.instant",
     "navigation.instant.prefetch",
     "navigation.path",
@@ -81,18 +90,22 @@ features = [
     "navigation.top",
     "navigation.tracking",
     "search.highlight",
-    "search.share",
-    "search.suggest",
     "toc.follow",
-    "toc.integrate",
 ]
 
 [[project.theme.palette]]
-scheme = "slate"
-toggle.icon = "lucide/moon"
-toggle.name = "Switch to light mode"
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Светлая тема"
 
 [[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
 scheme = "default"
 toggle.icon = "lucide/sun"
-toggle.name = "Switch to dark mode"
+toggle.name = "Тёмная тема"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Как в системе"
