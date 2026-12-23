@@ -20,9 +20,9 @@ const (
 	curlID     = "/usr/bin/curl"
 	names      = "vpnhub|vpn-hub"
 	// places in the window
-	pastTheVPN, settings, bigSwitch = "220,771", "400,28", "220,374"
-	confirm, proceed, back          = "220,728", "220,783", "28,26"
-	updateButton, updateConfirm     = "326,30", "330,498"
+	direct, settings, mainButton = "250,379", "306,30", "170,521"
+	confirm, proceed, back       = "170,465", "170,521", "28,26"
+	updateButton, updateConfirm  = "235,30", "239,372"
 )
 
 var everything = []string{

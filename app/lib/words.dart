@@ -39,6 +39,36 @@ String usageText(Server server) => server.limit == null
         '${bytes(server.used)} of ${bytes(server.limit!)} this month',
       );
 
+/// "Амстердам, Варшава и ещё 3".
+String namesOf(List<Server> servers) {
+  final names = servers.take(servers.length == 3 ? 3 : 2).map((s) => s.name).join(', ');
+  final more = servers.length > 3 ? servers.length - 2 : 0;
+  return more == 0 ? names : tr('$names и ещё\u00a0$more', '$names and $more more');
+}
+
+/// True when only the chosen sites or apps use the VPN.
+bool usesOnlyChosen(AppModel model) => model.onlySites || (model.onlyApps && model.vpnApps.isNotEmpty);
+
+/// What goes past the VPN, short enough for the main screen. Empty when nothing does.
+String directText(AppModel model) {
+  final hubList = model.active?.hubSites == true && model.profile(model.active)?.sites.isNotEmpty == true;
+  final apps = model.onlyApps ? 0 : model.apps.length;
+  final parts = [
+    if (model.lists.contains('banks')) tr('банки', 'banks'),
+    if (model.lists.contains('ru'))
+      tr('российские сайты', 'Russian sites')
+    else if (model.lists.contains('gov'))
+      tr('госуслуги', 'government sites'),
+    if (hubList) tr('список хаба', 'the list of the hub'),
+    if (model.sites.isNotEmpty) count(model.sites.length, ('сайт', 'сайта', 'сайтов'), ('site', 'sites')),
+    if (apps > 0) count(apps, ('приложение', 'приложения', 'приложений'), ('app', 'apps')),
+  ];
+  if (parts.isEmpty) return '';
+  final more = parts.length > 2 ? parts.length - 1 : 0;
+  final text = more > 0 ? tr('${parts.first} и ещё\u00a0$more', '${parts.first} and $more more') : parts.join(', ');
+  return tr('${text[0].toUpperCase()}${text.substring(1)} напрямую', 'Direct: $text');
+}
+
 String bypassText(AppModel model) {
   final apps = model.onlyApps ? model.vpnApps.length : model.apps.length;
   final appsText = count(apps, ('приложение', 'приложения', 'приложений'), ('app', 'apps'));

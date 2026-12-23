@@ -82,6 +82,7 @@ void FlutterWindow::Handle(
     open_ = Text(*args, "open");
     toggle_ = Text(*args, "toggle");
     exit_ = Text(*args, "exit");
+    home_ = !Text(*args, "home").empty();
     const std::wstring look = Text(*args, "look");
     const int id = look == L"on"        ? IDI_TRAY_ON
                    : look == L"trouble" ? IDI_TRAY_TROUBLE
@@ -152,8 +153,23 @@ void FlutterWindow::ShowMenu() {
   }
 }
 
+void FlutterWindow::Clicked() {
+  const HWND window = GetHandle();
+  if (::GetTickCount64() - put_away_ < 500) {
+    return;  // it was put away by this very click
+  }
+  if (::IsWindowVisible(window) && ::GetForegroundWindow() == window) {
+    ::ShowWindow(window, SW_HIDE);
+    return;
+  }
+  const bool seen = ::IsWindowVisible(window);
+  Open();
+  from_icon_ = !seen;
+}
+
 void FlutterWindow::Open() {
   hidden_ = false;
+  from_icon_ = false;
   ::ShowWindow(GetHandle(), ::IsIconic(GetHandle()) ? SW_RESTORE : SW_SHOW);
   ::SetForegroundWindow(GetHandle());
 }
@@ -198,13 +214,24 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   switch (message) {
     case kIconMessage:
-      if (LOWORD(lparam) == NIN_SELECT || LOWORD(lparam) == NIN_KEYSELECT ||
-          LOWORD(lparam) == NIN_BALLOONUSERCLICK) {
+      if (LOWORD(lparam) == NIN_SELECT) {
+        Clicked();
+      } else if (LOWORD(lparam) == NIN_KEYSELECT ||
+                 LOWORD(lparam) == NIN_BALLOONUSERCLICK) {
         Open();
       } else if (LOWORD(lparam) == WM_CONTEXTMENU) {
         ShowMenu();
       }
       return 0;
+    case WM_ACTIVATE:
+      // The other screens may wait for a file or a copied text.
+      if (LOWORD(wparam) == WA_INACTIVE && from_icon_ && home_ && added_ &&
+          ::IsWindowVisible(hwnd)) {
+        put_away_ = ::GetTickCount64();
+        ::ShowWindow(hwnd, SW_HIDE);
+        return 0;
+      }
+      break;
     case WM_ENDSESSION:
       if (wparam) {  // the end of the session, or an update of the program
         Destroy();
@@ -228,8 +255,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_GETMINMAXINFO: {
       const double scale = ::GetDpiForWindow(hwnd) / 96.0;
       auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
-      limits->ptMinTrackSize.x = static_cast<LONG>(360 * scale);
-      limits->ptMinTrackSize.y = static_cast<LONG>(560 * scale);
+      limits->ptMinTrackSize.x = static_cast<LONG>(336 * scale);
+      limits->ptMinTrackSize.y = static_cast<LONG>(480 * scale);
       return 0;
     }
     case WM_FONTCHANGE:

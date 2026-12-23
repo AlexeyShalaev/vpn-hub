@@ -28,9 +28,9 @@ var (
 const (
 	curlID = "curl.exe"
 	// places in the window
-	pastTheVPN, settings, bigSwitch = "220,761", "392,59", "220,385"
-	confirm, proceed, back          = "220,717", "220,773", "36,57"
-	updateButton, updateConfirm     = "318,61", "322,510"
+	direct, settings, mainButton = "258,411", "314,61", "178,553"
+	confirm, proceed, back       = "178,497", "178,553", "36,57"
+	updateButton, updateConfirm  = "243,61", "247,404"
 )
 
 func bindTo(fd uintptr, card int) error {

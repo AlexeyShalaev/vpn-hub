@@ -17,6 +17,8 @@ type hub struct {
 	HubSites  bool              `json:"hubSites"`
 	Server    string            `json:"server"`
 	Protocols map[string]string `json:"protocols"`
+	Order     []string          `json:"order"`
+	Skipped   []string          `json:"skipped"`
 }
 
 // state is what the window saves, see lib/model.dart.
@@ -120,8 +122,8 @@ func (s *store) plan() (plan, error) {
 		door = st.Proxy.Door
 	}
 	settings, err := json.Marshal(map[string]any{
-		"server": h.Server, "protocols": h.Protocols, "hubSites": h.HubSites, "onlySites": st.OnlySites,
-		"sites": sites, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
+		"server": h.Server, "protocols": h.Protocols, "order": h.Order, "skipped": h.Skipped,
+		"hubSites": h.HubSites, "onlySites": st.OnlySites, "sites": sites, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
 		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door,
 		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down,
 	})

@@ -20,7 +20,7 @@ $r = New-Object W+Rect
 [void][W]::GetWindowRect($window, [ref]$r)
 foreach ($step in $Steps) {
   if ($step -like 'wheel:*') {
-    [void][W]::SetCursorPos($r.Left + 220, $r.Top + 500)
+    [void][W]::SetCursorPos($r.Left + 178, $r.Top + 400)
     Start-Sleep -Milliseconds 300
     [W]::mouse_event(0x800, 0, 0, [int]$step.Substring(6), [UIntPtr]::Zero)
   } else {

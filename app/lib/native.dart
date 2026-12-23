@@ -27,10 +27,10 @@ class Native {
   }
 
   /// The icon next to the clock of a computer. [look] is 'on', 'off' or 'trouble', an empty [toggle] leaves
-  /// the line out of the menu.
-  static Future<void> tray({required String look, required String tip, required String toggle}) =>
+  /// the line out of the menu. A window that was opened by the icon closes with a click elsewhere while it is at [home].
+  static Future<void> tray({required String look, required String tip, required String toggle, required bool home}) =>
       _channel.invokeMethod('tray', {
-        'look': look, 'tip': tip, 'toggle': toggle, //
+        'look': look, 'tip': tip, 'toggle': toggle, 'home': home ? 'yes' : '', //
         'open': tr('Открыть', 'Open'),
         'exit': tr('Закрыть приложение', 'Close the app'),
       });

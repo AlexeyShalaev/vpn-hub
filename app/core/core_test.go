@@ -103,6 +103,29 @@ func TestAutomaticChoiceUsesEverythingReady(t *testing.T) {
 	}
 }
 
+func TestAutomaticChoiceInTheOrderOfThePerson(t *testing.T) {
+	for settings, want := range map[string][]string{
+		`{"order": ["s2", "s1"]}`:                        {"s2", "s1"},
+		`{"order": ["s2"]}`:                              {"s2", "s1"}, // the hub has added s1 since then
+		`{"order": ["gone", "s1", "s2"]}`:                {"s1", "s2"},
+		`{"order": ["s2", "s1"], "skipped": ["s2"]}`:     {"s1"},
+		`{"order": null, "skipped": null, "server": ""}`: {"s1", "s2"},
+	} {
+		groups, _ := built(t, settings)
+		if !reflect.DeepEqual(groups["auto"], want) || !reflect.DeepEqual(groups["VPN"], append([]string{"auto"}, want...)) {
+			t.Errorf("%s: %v", settings, groups)
+		}
+	}
+	// a server that the automatic choice leaves out can still be chosen by hand
+	if groups, _ := built(t, `{"server": "s2", "skipped": ["s2"]}`); !reflect.DeepEqual(groups["VPN"], []string{"s2"}) {
+		t.Error(groups)
+	}
+	// and another country never takes the place of the allowed ones
+	if _, err := Build(hubProfile, `{"skipped": ["s1", "VPN"]}`); err == nil {
+		t.Error("a server that was left out is used")
+	}
+}
+
 func TestChosenServerAndProtocolAreNeverReplaced(t *testing.T) {
 	groups, _ := built(t, `{"server": "s1", "protocols": {"s1": "outline"}}`)
 	if !reflect.DeepEqual(groups["VPN"], []string{"s1"}) || !reflect.DeepEqual(groups["s1"], []string{"s1/outline"}) {

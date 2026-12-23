@@ -20,9 +20,13 @@ class Hub {
     this.hubSites = true,
     this.server = '',
     Map<String, String>? protocols,
+    List<String>? order,
+    List<String>? skipped,
     String? id,
   }) : id = id ?? _newId(),
-       protocols = protocols ?? {};
+       protocols = protocols ?? {},
+       order = order ?? [],
+       skipped = {...?skipped};
 
   Hub.fromJson(Map<String, dynamic> j)
     : this(
@@ -34,6 +38,8 @@ class Hub {
         hubSites: j['hubSites'] as bool? ?? true,
         server: j['server'] as String? ?? '',
         protocols: (j['protocols'] as Map?)?.cast<String, String>().map(MapEntry.new),
+        order: (j['order'] as List?)?.cast<String>().toList(),
+        skipped: (j['skipped'] as List?)?.cast<String>(),
       );
 
   final String id, url, token, user;
@@ -41,17 +47,33 @@ class Hub {
   bool hubSites; // take the list of sites past the VPN that the owner of the hub suggests
   String server; // empty: chosen automatically
   final Map<String, String> protocols; // server id → protocol id, absent: chosen automatically
+  List<String> order; // servers the automatic choice tries first, one after another; the others follow
+  final Set<String> skipped; // servers the automatic choice never uses
+
+  /// The servers in the order of the automatic choice, with those it skips. The same as inOrder in core/config.go.
+  List<Server> inOrder(Iterable<Server> servers) => [
+    for (final id in order) ...servers.where((s) => s.id == id),
+    ...servers.where((s) => !order.contains(s.id)),
+  ];
+
+  /// The servers the automatic choice may use.
+  List<Server> automatic(Profile? profile) => [
+    ...inOrder(profile?.servers ?? const []).where((s) => !skipped.contains(s.id)),
+  ];
 
   void takeSettings(Hub other, {bool sites = false}) {
     if (sites) hubSites = other.hubSites;
     name = other.name;
     server = other.server;
     protocols.addAll(other.protocols);
+    order = other.order;
+    skipped.addAll(other.skipped);
   }
 
   Map<String, dynamic> toJson() => {
     'id': id, 'url': url, 'name': name, 'token': token, 'user': user, //
-    'hubSites': hubSites, 'server': server, 'protocols': protocols,
+    'hubSites': hubSites, 'server': server, 'protocols': protocols, //
+    'order': order, 'skipped': [...skipped],
   };
 
   static String _newId() {

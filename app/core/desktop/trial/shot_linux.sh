@@ -6,7 +6,7 @@ window=$(xdotool search --onlyvisible --name '^VPN Hub$' | tail -1)
 xdotool windowactivate --sync "$window"
 for step in "$@"; do
   case $step in
-    wheel:*) xdotool mousemove --window "$window" 220 400 click --repeat 20 --delay 40 5 ;;
+    wheel:*) xdotool mousemove --window "$window" 170 400 click --repeat 20 --delay 40 5 ;;
     *) xdotool mousemove --window "$window" "${step%,*}" "${step#*,}" sleep 0.1 click 1 ;;
   esac
   sleep 1.5

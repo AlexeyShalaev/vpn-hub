@@ -37,7 +37,7 @@ class SettingsScreen extends StatelessWidget {
       children: [
         Rows([
           RowTile(tr('Хабы', 'Hubs'), value: '${model.hubs.length}', onTap: () => open(const HubsScreen())),
-          RowTile(tr('Мимо VPN', 'Past the VPN'), subtitle: bypassText(model), onTap: () => open(const SitesScreen())),
+          RowTile(tr('Напрямую', 'Direct'), subtitle: bypassText(model), onTap: () => open(const SitesScreen())),
         ]),
         Rows(title: tr('Подключение', 'Connection'), [
           if (onComputer)

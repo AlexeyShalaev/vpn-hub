@@ -246,7 +246,7 @@ func TestInstalledApp(t *testing.T) {
 		if got := string(w.ask("read", "state")); !strings.Contains(got, "token-of-the-invitation") {
 			t.Error("not connected by the link:", got)
 		}
-		shot(t, "1-home", proceed, bigSwitch)
+		shot(t, "1-home", proceed, mainButton)
 		w.until("on", working)
 		w.ask("stop", nil)
 	})
@@ -486,7 +486,7 @@ func TestInstalledApp(t *testing.T) {
 		w.until("on again", working)
 		startWindow(t)
 		shot(t, "4-after-update")
-		shot(t, "4-past-the-vpn", pastTheVPN)
+		shot(t, "4-direct", direct)
 		killProgram(t)
 		startWindow(t)
 		shot(t, "4-settings", settings)

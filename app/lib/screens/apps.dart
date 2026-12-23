@@ -142,7 +142,7 @@ class _AppsScreenState extends State<AppsScreen> {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
               sliver: DecoratedSliver(
-                decoration: BoxDecoration(color: context.c.surface, borderRadius: BorderRadius.circular(18)),
+                decoration: BoxDecoration(color: context.c.surface, borderRadius: BorderRadius.circular(16)),
                 sliver: SliverList.builder(
                   itemCount: rows.length,
                   itemBuilder: (context, i) => SwitchTile(

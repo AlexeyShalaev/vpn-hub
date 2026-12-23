@@ -7,6 +7,7 @@ import '../main.dart';
 import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
+import '../words.dart';
 import 'apps.dart';
 
 /// Which sites go past the VPN, or which are the only ones in it. Each way has its own list.
@@ -85,7 +86,16 @@ class SitesScreen extends StatelessWidget {
     );
 
     return Page2(
-      title: tr('Мимо VPN', 'Past the VPN'),
+      title: tr('Напрямую', 'Direct'),
+      intro: usesOnlyChosen(model)
+          ? tr(
+              'Через VPN идёт только то, что вы выбрали. Всё остальное видит ваш обычный адрес.',
+              'Only what you have chosen uses the VPN. Everything else sees your own address.',
+            )
+          : tr(
+              'Эти сайты и приложения идут мимо VPN и видят ваш обычный адрес.',
+              'These sites and apps go past the VPN and see your own address.',
+            ),
       children: [
         Rows([
           RowTile(

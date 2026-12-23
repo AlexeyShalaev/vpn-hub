@@ -4,8 +4,9 @@ One switch for all servers of your hubs. The person connects the app to a hub on
 address, and servers and keys then appear by themselves. It runs on Android, Windows, macOS and Linux; iOS comes later.
 
 - **Several hubs** in one app, each with its own token, keys and settings.
-- **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one.
-- **Past the VPN**: sites, apps, ready-made lists of Russian banks and government sites, and the list of the hub.
+- **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one. The person decides
+  which cities it uses and in what order.
+- **Direct**, past the VPN: sites, apps, ready-made lists of Russian banks and government sites, and the list of the hub.
 - **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
 - **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
 - **No leaks**: DNS goes through the VPN, IPv6 is refused, and the core opens no local ports.
