@@ -18,7 +18,10 @@ const probeSize = 65536
 // Some networks let the connection start and then freeze it after about 16 KB, so a check that only opens a page
 // would call such a connection healthy. Tests replace both.
 var (
-	probeURL     = "https://speed.cloudflare.com/__down?bytes=65536"
+	probeURLs = []string{
+		"https://speed.cloudflare.com/__down?bytes=65536",
+		"https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.js", // 82 KB on the way
+	}
 	probeTimeout = 12 * time.Second
 )
 
@@ -64,11 +67,49 @@ func probed(home, profileJSON, settingsJSON, name string) (C.Proxy, func(), erro
 
 var errFrozen = errors.New("frozen")
 
+// load asks the next site when the one before is late or fails: a site that is down says nothing about the connection.
 func load(dial dialFunc) (int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
-	started, first := time.Now(), int64(0)
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, probeURL, nil)
+	type result struct {
+		ms  int64
+		err error
+	}
+	results := make(chan result, len(probeURLs))
+	ask := func(site string) {
+		ms, err := loadFrom(ctx, dial, site)
+		results <- result{ms, err}
+	}
+	var failed error
+	for asked, answered := 0, 0; answered < len(probeURLs); {
+		var late <-chan time.Time
+		if asked < len(probeURLs) {
+			if asked == answered { // nobody is on the way
+				go ask(probeURLs[asked])
+				asked++
+				continue
+			}
+			late = time.After(probeTimeout / 3)
+		}
+		select {
+		case <-late:
+			go ask(probeURLs[asked])
+			asked++
+		case got := <-results:
+			if got.err == nil {
+				return got.ms, nil
+			}
+			if answered++; failed == nil || errors.Is(got.err, errFrozen) {
+				failed = got.err
+			}
+		}
+	}
+	return 0, failed
+}
+
+func loadFrom(ctx context.Context, dial dialFunc, site string) (int64, error) {
+	started := time.Now()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, site, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -77,7 +118,7 @@ func load(dial dialFunc) (int64, error) {
 		return 0, err
 	}
 	defer answer.Body.Close()
-	first = time.Since(started).Milliseconds()
+	first := time.Since(started).Milliseconds()
 	if answer.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("status %d", answer.StatusCode)
 	}
