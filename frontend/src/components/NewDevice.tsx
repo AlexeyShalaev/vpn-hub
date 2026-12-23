@@ -183,6 +183,101 @@ export function LinkReady({ link, platform, owner }: { link: string; platform: P
   );
 }
 
+function Ready(props: {
+  code: string;
+  link: string;
+  name: string;
+  platform: Platform;
+  owner?: string;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const { code, link, name, platform, owner, onClose } = props;
+  return (
+    <Modal
+      title={t(code ? "newDevice.codeTitle" : "newDevice.readyTitle", { name })}
+      onClose={onClose}
+      footer={
+        <Btn variant="primary" block onClick={onClose}>
+          {t("common.done")}
+        </Btn>
+      }
+    >
+      {code ? (
+        <CodeReady code={code} platform={platform} owner={owner} />
+      ) : (
+        <LinkReady link={link} platform={platform} owner={owner} />
+      )}
+    </Modal>
+  );
+}
+
+/** Есть ли чем подключить уже добавленное устройство. У роутера только отдельные конфиги. */
+export const canConnect = (platform: Platform) => !!appFile(platform) || linkApps(platform).length > 0;
+
+/** Код или ссылка для устройства, которое уже есть: имя, ключи и место в лимите остаются прежними. */
+export function ConnectDeviceModal({ device, onClose }: { device: Device; onClose: () => void }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const toast = useStore((s) => s.toast);
+  const canApp = !!appFile(device.platform);
+  const [method, setMethod] = useState<"app" | "link">(canApp ? "app" : "link");
+  const [link, setLink] = useState("");
+  const [code, setCode] = useState("");
+  const { id: deviceId, name, platform } = device;
+  const get = useMutation({
+    mutationFn: async () => {
+      if (method === "app") return setCode((await q.createPairing({ name, deviceId })).code);
+      setLink(window.location.origin + (await q.createDeviceLink({ name, platform, deviceId })).path);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["devices"] }),
+    onError: (e) => toast(e instanceof Error ? e.message : t("devices.addDeviceFailed")),
+  });
+  if (link || code) {
+    const close = () => {
+      qc.invalidateQueries({ queryKey: ["devices"] });
+      onClose();
+    };
+    return <Ready code={code} link={link} name={name} platform={platform} onClose={close} />;
+  }
+  return (
+    <Modal
+      title={t("connectDevice.title", { name })}
+      onClose={onClose}
+      footer={
+        <>
+          <Btn block onClick={onClose}>
+            {t("common.cancel")}
+          </Btn>
+          <Btn variant="primary" block onClick={() => get.mutate()} disabled={get.isPending}>
+            {t(method === "app" ? "newDevice.getCode" : "newDevice.getLink")}
+          </Btn>
+        </>
+      }
+    >
+      <p style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.5 }}>
+        {t(device.app ? "connectDevice.again" : "connectDevice.keeps")}
+      </p>
+      <div role="radiogroup" aria-label={t("newDevice.method")} style={{ display: "grid", gap: 8 }}>
+        {canApp && (
+          <MethodCard
+            selected={method === "app"}
+            title={t("newDevice.appTitle")}
+            sub={t("newDevice.appSub")}
+            onSelect={() => setMethod("app")}
+          />
+        )}
+        <MethodCard
+          selected={method === "link"}
+          title={t("newDevice.linkTitle")}
+          sub={t("newDevice.linkSub")}
+          onSelect={() => setMethod("link")}
+        />
+      </div>
+    </Modal>
+  );
+}
+
 export function NewDeviceModal({ onClose }: { onClose: () => void }) {
   const t = useT();
   const qc = useQueryClient();
@@ -232,23 +327,7 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
       refresh(); // устройство по коду появляется, пока окно открыто
       onClose();
     };
-    return (
-      <Modal
-        title={t(code ? "newDevice.codeTitle" : "newDevice.readyTitle", { name: name.trim() })}
-        onClose={close}
-        footer={
-          <Btn variant="primary" block onClick={close}>
-            {t("common.done")}
-          </Btn>
-        }
-      >
-        {code ? (
-          <CodeReady code={code} platform={platform} owner={other?.name} />
-        ) : (
-          <LinkReady link={link} platform={platform} owner={other?.name} />
-        )}
-      </Modal>
-    );
+    return <Ready code={code} link={link} name={name.trim()} platform={platform} owner={other?.name} onClose={close} />;
   }
 
   return (

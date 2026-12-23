@@ -21,7 +21,7 @@ from tests.factories.orm import (
     make_user,
     seed,
 )
-from vpnhub.core.errors import BadRequest, DomainError, Forbidden, Unauthorized
+from vpnhub.core.errors import BadRequest, DomainError, Forbidden, NotFound, Unauthorized
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning.awg_params import generate as gen_awg_params
 from vpnhub.infra.provisioning.errors import ProvisioningError
@@ -182,6 +182,58 @@ async def test__pairing_for_another_person__admin_only(svc, settings, session_ma
     device_id = (await svc.pair(code, PHONE))["deviceId"]
     async with session_maker() as s:
         assert (await s.get(m.Device, device_id)).user_id == member.id
+
+
+async def test__code_for_an_existing_device__takes_over_its_name_and_keys(svc, settings, session_maker, ssh):
+    _owner, member, server = await _world(session_maker, settings)
+    async with seed(session_maker) as s:
+        device = await make_device(s, user_id=member.id, name="Мамин телефон", platform="android")
+        config = await make_device_config(
+            s, device_id=device.id, server_id=server.id, vpn_type="amnezia", proto="Xray", client_id="OLD"
+        )
+        for i in range(4):  # at the limit: nothing is added, so it does not matter
+            await make_device(s, user_id=member.id, name=f"d{i}")
+    pairing = await svc.create_pairing(_ident(member), user_id=None, name="", device_id=device.id)
+    assert (await svc.preview(pairing["code"]))["deviceName"] == "Мамин телефон"
+    with pytest.raises(BadRequest) as error:
+        await svc.pair(pairing["code"], AppInfo("mac"))
+    assert error.value.key == "client.other_platform"
+    result = await svc.pair(pairing["code"], PHONE)
+    assert result["deviceId"] == device.id
+    await svc.provisioner.provision(device.id)
+    assert ssh == ["awg"]  # only the key that was not there
+    async with session_maker() as s:
+        assert (await s.get(m.DeviceConfig, config.id)).client_id == "OLD"
+        assert (await s.get(m.Device, device.id)).name == "Мамин телефон"
+
+
+async def test__existing_device__a_new_connection_ends_the_old_one(svc, settings, session_maker):
+    _owner, member, _server = await _world(session_maker, settings)
+    first = await svc.login("+79000000002", "Passw0rd!", PHONE)
+    link = await svc.create_link(_ident(member), user_id=None, name="", platform="", device_id=first["deviceId"])
+    assert link["deviceId"] == first["deviceId"]
+    with pytest.raises(Unauthorized):
+        await svc.resolve(first["token"], KIND_APP)
+    ident = await svc.resolve(link["path"].removeprefix("/sub/"), KIND_LINK)
+    assert ident.device_id == first["deviceId"]
+
+
+async def test__existing_device__only_of_the_person_or_for_an_administrator(svc, settings, session_maker):
+    owner, member, _server = await _world(session_maker, settings)
+    async with seed(session_maker) as s:
+        theirs = await make_device(s, user_id=owner.id, name="d", platform="android")
+        mine = await make_device(s, user_id=member.id, name="d", platform="android")
+        router = await make_device(s, user_id=member.id, name="r", platform="router")
+    for device_id in (theirs.id, "no-such"):
+        with pytest.raises(NotFound):
+            await svc.create_pairing(_ident(member), user_id=None, name="", device_id=device_id)
+        with pytest.raises(NotFound):
+            await svc.create_link(_ident(member), user_id=None, name="", platform="ios", device_id=device_id)
+    with pytest.raises(BadRequest):
+        await svc.create_pairing(_ident(member), user_id=None, name="", device_id=router.id)
+    code = (await svc.create_pairing(_ident(owner, "admin"), user_id=None, name="", device_id=mine.id))["code"]
+    ident = await svc.resolve((await svc.pair(code, PHONE))["token"], KIND_APP)
+    assert (ident.device_id, ident.user_id) == (mine.id, member.id)
 
 
 async def test__login__password_and_account_state(svc, settings, session_maker):

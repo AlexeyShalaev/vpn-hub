@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { NewDeviceModal } from "../components/NewDevice";
+import { ConnectDeviceModal, canConnect, NewDeviceModal } from "../components/NewDevice";
 import { Btn, Empty, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
 import { type TFunc, useT } from "../lib/i18n";
 import { protoLabel } from "../lib/protoLabel";
@@ -81,11 +81,13 @@ function configLabel(t: TFunc, c: DeviceConfig, serverName: string) {
 function DeviceCard({
   d,
   serverNames,
+  onConnect,
   onRemove,
   onRevokeConfig,
 }: {
   d: Device;
   serverNames: Record<string, string>;
+  onConnect: () => void;
   onRemove: () => void;
   onRevokeConfig: (c: DeviceConfig) => void;
 }) {
@@ -241,6 +243,12 @@ function DeviceCard({
           </div>
         )}
       </div>
+      {canConnect(d.platform) && (
+        <Btn sm onClick={onConnect} style={{ alignSelf: "flex-start", marginTop: "auto" }}>
+          <Icon name="link" size={15} />
+          {t(d.app ? "connectDevice.openAgain" : "connectDevice.open")}
+        </Btn>
+      )}
     </div>
   );
 }
@@ -275,6 +283,7 @@ export function DevicesScreen() {
   }, [servers]);
 
   const [adding, setAdding] = useState(false);
+  const [connecting, setConnecting] = useState<Device | null>(null);
   const [removing, setRemoving] = useState<Device | null>(null);
   // отзыв одного своего конфига (снимет клиента на сервере + удалит запись)
   const [revokingCfg, setRevokingCfg] = useState<{ deviceId: string; config: DeviceConfig; serverName: string } | null>(
@@ -360,6 +369,7 @@ export function DevicesScreen() {
               key={d.id}
               d={d}
               serverNames={serverNames}
+              onConnect={() => setConnecting(d)}
               onRemove={() => setRemoving(d)}
               onRevokeConfig={(c) =>
                 setRevokingCfg({ deviceId: d.id, config: c, serverName: serverNames[c.serverId] ?? "—" })
@@ -370,6 +380,7 @@ export function DevicesScreen() {
       )}
 
       {adding && <NewDeviceModal onClose={() => setAdding(false)} />}
+      {connecting && <ConnectDeviceModal device={connecting} onClose={() => setConnecting(null)} />}
 
       {removing && (
         <Modal
