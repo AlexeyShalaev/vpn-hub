@@ -137,7 +137,7 @@ func TestReadyListsAndOwnDNS(t *testing.T) {
 func TestProbeOfADeadServer(t *testing.T) {
 	dead := `{"servers": [{"id": "s", "connections": [{"proto": "p", "state": "ready", "core":
 		{"type": "ss", "server": "127.0.0.1", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "x"}}]}]}`
-	if got := Probe(t.TempDir(), dead, "s/p"); got != `{"error":"connect"}` {
+	if got := Probe(t.TempDir(), dead, "{}", "s/p"); got != `{"error":"connect"}` {
 		t.Error(got)
 	}
 }

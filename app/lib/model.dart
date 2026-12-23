@@ -140,8 +140,67 @@ class Status {
   /// Last measured delay of "server id/protocol id": null when unknown, 0 when it does not answer.
   int? delay(String name) => (_core['delays'] as Map?)?[name] as int?;
 
+  /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
+  bool get proxyBusy => _core['proxy'] == 'busy';
+
   /// "server id/protocol id" of the connection in use.
   String get connection => ((_core['chain'] as List?)?.lastOrNull as String?) ?? '';
+}
+
+/// Changes to the connections for difficult networks; zero and empty mean "as the hub gave it", see
+/// core/tuning.go.
+class Tuning {
+  Tuning({this.mtu = 0, this.browser = '', this.up = 0, this.down = 0});
+
+  /// Values that make no sense are left out, because a file with settings may have any.
+  factory Tuning.fromJson(Map<String, dynamic> j) {
+    int within(String key, int low, int high) => switch (j[key]) {
+      final int n when n >= low && n <= high => n,
+      _ => 0,
+    };
+    return Tuning(
+      mtu: within('mtu', 1000, 1500),
+      browser: browsers.contains(j['browser']) ? j['browser'] as String : '',
+      up: within('up', 1, 10000),
+      down: within('down', 1, 10000),
+    );
+  }
+
+  static const browsers = ['chrome', 'firefox', 'safari', 'edge', 'random'];
+
+  int mtu, up, down;
+  String browser;
+
+  Map<String, dynamic> toJson() => {'mtu': mtu, 'browser': browser, 'up': up, 'down': down};
+}
+
+/// A proxy on this computer that leads into the VPN, see core/door.go.
+class LocalProxy {
+  LocalProxy({this.on = false, this.port = 11080, this.password = ''});
+
+  factory LocalProxy.fromJson(Object? json) => json is Map
+      ? LocalProxy(
+          on: json['on'] == true,
+          port: json['port'] is int ? json['port'] as int : 11080,
+          password: '${json['password'] ?? ''}',
+        )
+      : LocalProxy();
+
+  static const user = 'vpnhub';
+
+  bool on;
+  int port;
+  String password;
+
+  String get link => 'http://$user:$password@127.0.0.1:$port';
+
+  void newPassword() {
+    const signs = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final random = Random.secure();
+    password = [for (var i = 0; i < 20; i++) signs[random.nextInt(signs.length)]].join();
+  }
+
+  Map<String, dynamic> toJson() => {'on': on, 'port': port, 'password': password};
 }
 
 class AppModel extends ChangeNotifier {
@@ -158,6 +217,8 @@ class AppModel extends ChangeNotifier {
   List<String> lists = ['banks', 'gov'];
   List<String> apps = [], vpnApps = [];
   String dns = '', theme = 'system';
+  Tuning tuning = Tuning();
+  LocalProxy proxy = LocalProxy();
 
   Hub? get active => hubs.where((h) => h.id == activeId).firstOrNull;
   Profile? profile(Hub? hub) => profiles[hub?.id];
@@ -222,6 +283,8 @@ class AppModel extends ChangeNotifier {
     vpnApps = strings('vpnApps', []);
     dns = j['dns'] as String? ?? '';
     theme = j['theme'] as String? ?? 'system';
+    tuning = Tuning.fromJson(j);
+    proxy = LocalProxy.fromJson(j['proxy']);
     chosenLanguage = j['language'] as String? ?? 'system';
   }
 
@@ -230,6 +293,7 @@ class AppModel extends ChangeNotifier {
     'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'lists': lists,
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps,
     'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'dns': dns, 'theme': theme, 'language': chosenLanguage,
+    ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
   };
 
   Future<void> _saving = Future.value();

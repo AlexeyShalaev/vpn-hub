@@ -14,6 +14,7 @@ import 'check.dart';
 import 'connect.dart';
 import 'sites.dart';
 import 'traffic.dart';
+import 'tuning.dart';
 
 const _source = 'https://github.com/AlexeyShalaev/vpn-hub/tree/master/app';
 
@@ -92,6 +93,13 @@ class SettingsScreen extends StatelessWidget {
               if (text != null) await model.change(() => model.dns = text);
             },
           ),
+          RowTile(
+            tr('Тонкая настройка', 'Fine tuning'),
+            subtitle: onComputer
+                ? tr('Для плохих сетей и отдельных программ', 'For bad networks and single programs')
+                : tr('Для сетей, где VPN работает плохо', 'For networks where the VPN works badly'),
+            onTap: () => open(const TuningScreen()),
+          ),
           RowTile(tr('Проверить соединение', 'Check the connection'), onTap: () => open(const CheckScreen())),
           RowTile(
             tr('Что идёт через VPN', 'What uses the VPN'),
@@ -103,7 +111,7 @@ class SettingsScreen extends StatelessWidget {
           RowTile(
             tr('Тема', 'Theme'),
             value: themes[model.theme],
-            onTap: () => _choose(
+            onTap: () => chooseOne(
               context,
               tr('Тема', 'Theme'),
               themes,
@@ -114,7 +122,7 @@ class SettingsScreen extends StatelessWidget {
           RowTile(
             tr('Язык', 'Language'),
             value: languages[chosenLanguage],
-            onTap: () => _choose(
+            onTap: () => chooseOne(
               context,
               tr('Язык', 'Language'),
               languages,
@@ -216,38 +224,6 @@ class SettingsScreen extends StatelessWidget {
       if (context.mounted) say(context, tr('Приложение не удалено', 'The app was not removed'));
     }
   }
-
-  static void _choose(
-    BuildContext context,
-    String title,
-    Map<String, String> options,
-    String now,
-    ValueChanged<String> done,
-  ) => showModalBottomSheet<void>(
-    context: context,
-    builder: (context) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 14),
-          Rows([
-            for (final option in options.entries)
-              ChoiceTile(
-                option.value,
-                selected: option.key == now,
-                onTap: () {
-                  Navigator.pop(context);
-                  done(option.key);
-                },
-              ),
-          ]),
-        ],
-      ),
-    ),
-  );
 }
 
 Future<void> offerUpdate(BuildContext context, Offer offer) async {

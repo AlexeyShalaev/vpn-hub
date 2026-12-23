@@ -391,7 +391,12 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return core.Probe(filepath.Join(filepath.Dir(v.home), "probe"), string(last.Profile), ask.Name), nil
+		chosen, err := v.store.state()
+		if err != nil {
+			return nil, err
+		}
+		tuning, _ := json.Marshal(chosen.Tuning)
+		return core.Probe(filepath.Join(filepath.Dir(v.home), "probe"), string(last.Profile), string(tuning), ask.Name), nil
 	case "site":
 		if clean, err := core.NormalizeSite(text); err == nil {
 			return clean, nil

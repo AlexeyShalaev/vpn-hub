@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
@@ -44,6 +45,9 @@ var (
 	watched context.CancelFunc
 	// ends the watch over the routing, before the core changes it itself
 	leaveRoutes = func() {}
+	// the proxy for the programs of a computer, see door.go: "open", "busy" or empty
+	doorState atomic.Value
+	shutDoor  = func() {}
 )
 
 // Check reports whether the core can run the profile with these settings, without starting anything.
@@ -174,6 +178,7 @@ func stop() {
 		watched = nil
 	}
 	freeRoutes()
+	shutDoor()
 	note("stopped")
 	closeConnections()
 	executor.Shutdown()
@@ -266,7 +271,7 @@ func Status() string {
 	chain, delays, health := state(tunnel.Proxies())
 	text, _ := json.Marshal(map[string]any{
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
-		"chain": chain, "delays": delays, "health": health,
+		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(),
 	})
 	return string(text)
 }

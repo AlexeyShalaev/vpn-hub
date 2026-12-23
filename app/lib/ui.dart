@@ -436,6 +436,34 @@ Future<bool> confirm(
     ) ??
     false;
 
+void chooseOne<T>(BuildContext context, String title, Map<T, String> options, T now, ValueChanged<T> done) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 14),
+            Rows([
+              for (final option in options.entries)
+                ChoiceTile(
+                  option.value,
+                  selected: option.key == now,
+                  onTap: () {
+                    Navigator.pop(context);
+                    done(option.key);
+                  },
+                ),
+            ]),
+          ],
+        ),
+      ),
+    );
+
 /// Asks for one line of text; null when cancelled. [check] returns what is wrong, or null.
 Future<String?> askText(
   BuildContext context, {

@@ -3,6 +3,8 @@ package desktop
 import (
 	"encoding/json"
 	"errors"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core"
 )
 
 var errNoHub = errors.New("no hub")
@@ -32,6 +34,11 @@ type state struct {
 	NoAds     bool     `json:"noAds"`
 	DNS       string   `json:"dns"`
 	AutoStart *bool    `json:"autoStart"`
+	core.Tuning
+	Proxy struct {
+		core.Door
+		On bool `json:"on"`
+	} `json:"proxy"`
 }
 
 // saved is the last answer of a hub, kept so that the VPN works without the hub.
@@ -106,10 +113,15 @@ func (s *store) plan() (plan, error) {
 	if st.OnlyApps {
 		apps = st.VPNApps
 	}
+	var door core.Door
+	if st.Proxy.On {
+		door = st.Proxy.Door
+	}
 	settings, err := json.Marshal(map[string]any{
 		"server": h.Server, "protocols": h.Protocols, "hubSites": h.HubSites, "onlySites": st.OnlySites,
 		"sites": sites, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
-		"onlyApps": st.OnlyApps, "apps": apps,
+		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door,
+		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down,
 	})
 	return plan{h.ID, last.revision(), string(last.Profile), string(settings)}, err
 }

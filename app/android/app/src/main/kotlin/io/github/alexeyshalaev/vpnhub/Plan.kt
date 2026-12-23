@@ -37,6 +37,7 @@ class Plan(
                 .put("lan", state.optBoolean("lan", true))
                 .put("noAds", state.optBoolean("noAds"))
                 .put("dns", state.optString("dns"))
+                .tuned(state)
             return Plan(
                 id, hub.optString("name"), profile.optString("revision"), profile.toString(), settings.toString(), state,
             )
@@ -45,3 +46,8 @@ class Plan(
         private fun JSONArray?.strings() = if (this == null) emptyList() else (0 until length()).map(::getString)
     }
 }
+
+/** Adds what the person has set for difficult networks, see core/tuning.go. */
+fun JSONObject.tuned(state: JSONObject): JSONObject =
+    put("mtu", state.optInt("mtu")).put("browser", state.optString("browser"))
+        .put("up", state.optInt("up")).put("down", state.optInt("down"))

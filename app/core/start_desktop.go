@@ -41,7 +41,12 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	if runtime.GOOS != "windows" {
 		tun.DNSMode = "hijack"
 	}
-	return run(cfg, tun)
+	if err := run(cfg, tun); err != nil {
+		return err
+	}
+	shutDoor = closeDoor
+	moveDoor(doorOf(settingsJSON))
+	return nil
 }
 
 // hasIPv6 is false on a Linux where it is switched off: an interface with such an address would not open there.

@@ -110,8 +110,8 @@ func (w *window) until(what string, ok func(status) bool) {
 func working(s status) bool { return s.State == "on" && s.Error == "" && s.Core.Health == "ok" }
 
 // curl is another program of this computer. It gives the code of the answer and the address it saw.
-func curl(site string) (code, address string) {
-	out, _ := exec.Command("curl", "-4", "-s", "-m", "12", "-o", os.DevNull, "-w", "%{http_code} %{remote_ip}", site).Output()
+func curl(site string, more ...string) (code, address string) {
+	out, _ := exec.Command("curl", append(more, "-4", "-s", "-m", "12", "-o", os.DevNull, "-w", "%{http_code} %{remote_ip}", site)...).Output()
 	code, address, _ = strings.Cut(strings.TrimSpace(string(out)), " ")
 	return code, address
 }
@@ -273,6 +273,29 @@ func TestInstalledApp(t *testing.T) {
 		save("apps", []string{})
 	})
 
+	part("a proxy for programs", func(t *testing.T) {
+		save("apps", []string{curlID})
+		save("proxy", map[string]any{"on": true, "port": 11080, "password": "a long password"})
+		again()
+		for _, kind := range []string{"http", "socks5h"} {
+			before := server.count("www.python.org")
+			code, _ := curl("https://www.python.org", "-x", kind+"://127.0.0.1:11080", "-U", "vpnhub:a long password")
+			if code != "200" || server.count("www.python.org") == before {
+				t.Error("the proxy leads into the VPN, whoever uses it:", kind, code)
+			}
+			before = server.count("www.python.org")
+			if code, _ := curl("https://www.python.org", "-x", kind+"://127.0.0.1:11080", "-U", "vpnhub:another one"); code == "200" || server.count("www.python.org") != before {
+				t.Error("a wrong password:", kind, code)
+			}
+		}
+		save("proxy", map[string]any{"on": false})
+		save("apps", []string{})
+		again()
+		if code, _ := curl("https://www.python.org", "-x", "http://127.0.0.1:11080", "-U", "vpnhub:a long password"); code != "000" {
+			t.Error("the proxy is still there:", code)
+		}
+	})
+
 	part("sites", func(t *testing.T) {
 		save("sites", []string{"python.org"})
 		again()
@@ -290,8 +313,15 @@ func TestInstalledApp(t *testing.T) {
 		hub.more.Store(secondServer(t, connections))
 		w.ask("refresh", "hub-trial")
 		hubs := choices["hubs"].([]any)
+		save("mtu", 1100) // without the tuning they are tried in TestServersOfTheTrial
+		save("browser", "firefox")
+		save("up", 50)
+		save("down", 100)
 		defer func() { // the next parts need the first server, also when this one fails
 			hub.more.Store("")
+			for name, usual := range map[string]any{"mtu": 0, "browser": "", "up": 0, "down": 0} {
+				save(name, usual)
+			}
 			save("hubs", hubs)
 			w.ask("refresh", "hub-trial")
 			again()

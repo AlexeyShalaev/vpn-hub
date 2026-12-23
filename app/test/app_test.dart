@@ -9,6 +9,7 @@ import 'package:vpnhub/main.dart';
 import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
 import 'package:vpnhub/screens/connect.dart';
+import 'package:vpnhub/screens/tuning.dart';
 import 'package:vpnhub/transfer.dart';
 import 'package:vpnhub/update.dart';
 
@@ -396,6 +397,80 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('fine tuning is saved, moves with the settings and drops nonsense', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    )..status = {'state': 'on', 'hub': 'a', 'core': <String, dynamic>{}};
+    final model = await open(tester, phone);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Тонкая настройка'));
+    expect(find.text('Прокси для программ'), findsNothing); // only on a computer
+    await tap(tester, find.text('Размер пакета'));
+    await tap(tester, find.text('1100'));
+    await tap(tester, find.text('Похож на браузер'));
+    await tap(tester, find.text('Firefox'));
+    await tap(tester, find.text('Скачивание'));
+    await tester.enterText(find.byType(TextField), '10,5');
+    await tap(tester, find.text('Сохранить'));
+    expect(find.textContaining('Нужно целое число'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '80');
+    await tap(tester, find.text('Сохранить'));
+    expect(find.text('80 Мбит/с'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(phone.calls, contains('restart'));
+    final saved = phone.state!;
+    expect([saved['mtu'], saved['browser'], saved['down'], saved['up']], [1100, 'firefox', 80, 0]);
+
+    model.proxy
+      ..on = true
+      ..newPassword();
+    final file = settingsFile(model);
+    expect(file, isNot(contains(model.proxy.password)));
+    final strange = {...jsonDecode(file) as Map<String, dynamic>, 'mtu': 5, 'browser': 'lynx', 'up': 'x'};
+    strange['proxy'] = {'on': true, 'port': 1, 'password': 'known'};
+    expect(await takeSettings(model, jsonEncode(strange)), isTrue);
+    expect([model.tuning.mtu, model.tuning.browser, model.tuning.down, model.tuning.up], [0, '', 80, 0]);
+    expect([model.proxy.on, model.proxy.port, model.proxy.password.length], [true, 11080, 20]);
+    await resetSettings(model);
+    expect([model.tuning.down, model.proxy.on, model.proxy.password], [0, false, '']);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the proxy of a computer names its address and a busy port', (tester) async {
+    final phone =
+        Phone(
+            {
+              'hubs': [hub('a', 'Дом')],
+              'active': 'a',
+              'proxy': {'on': true, 'port': 11080, 'password': 'a password of 20 signs'},
+            },
+            {
+              'a': profile([server('s1', 'Амстердам')]),
+            },
+          )
+          ..status = {
+            'state': 'on',
+            'hub': 'a',
+            'core': {'proxy': 'busy'},
+          };
+    await open(tester, phone);
+    addTearDown(() => onComputer = false);
+    onComputer = true;
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const TuningScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.scrollUntilVisible(find.text('Сменить пароль'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('127.0.0.1:11080'), findsOneWidget);
+    expect(find.textContaining('Порт занят'), findsOneWidget);
+    expect(find.textContaining('a password'), findsNothing);
+  });
+
   testWidgets('a phone deleted in the panel says so', (tester) async {
     await open(
       tester,
@@ -630,6 +705,12 @@ void main() {
         navigator.currentState!.popUntil((r) => r.isFirst);
         await tester.pump(const Duration(seconds: 1));
       }
+      await tap(tester, find.byIcon(Icons.tune_rounded));
+      await tap(tester, find.text(tr('Тонкая настройка', 'Fine tuning')));
+      await tap(tester, find.text(tr('Похож на браузер', 'Looks like the browser')));
+      await tap(tester, find.text('Edge').last);
+      navigator.currentState!.popUntil((r) => r.isFirst);
+      await tester.pump(const Duration(seconds: 1));
       await tap(tester, find.byIcon(Icons.tune_rounded));
       await tap(tester, find.text(tr('Что идёт через VPN', 'What uses the VPN')));
       navigator.currentState!.popUntil((r) => r.isFirst);

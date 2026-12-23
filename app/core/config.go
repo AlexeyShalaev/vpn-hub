@@ -61,6 +61,7 @@ type Settings struct {
 	// (/usr/bin/telegram-desktop). Phones split apps with the system instead.
 	Apps     []string `json:"apps"`
 	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
+	Tuning
 }
 
 // Build makes the complete config of the core out of the profile and the settings, as JSON (which is YAML).
@@ -86,6 +87,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			if !ok {
 				continue
 			}
+			set.tune(proxy)
 			proxy["name"] = server.ID + "/" + conn.Proto
 			names = append(names, server.ID+"/"+conn.Proto)
 			proxies = append(proxies, proxy)

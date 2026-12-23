@@ -104,7 +104,10 @@ class MainActivity : FlutterActivity() {
             "probe" -> inBackground(result) {
                 val profile = store.read(HubApi.file(call.argument<String>("hub")!!))
                     ?.let(::JSONObject)?.optJSONObject("profile")
-                Core.probe(filesDir.resolve("probe").path, profile.toString(), call.argument<String>("name")!!)
+                val tuning = JSONObject().tuned(store.read("state")?.let(::JSONObject) ?: JSONObject())
+                Core.probe(
+                    filesDir.resolve("probe").path, profile.toString(), tuning.toString(), call.argument<String>("name")!!,
+                )
             }
             "site" -> inBackground(result) { runCatching { Core.normalizeSite(text) }.getOrNull() }
             "dns" -> inBackground(result) { runCatching { Core.normalizeDNS(text) }.getOrNull() }

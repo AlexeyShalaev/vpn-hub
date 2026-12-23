@@ -23,9 +23,9 @@ var (
 )
 
 // Probe tries one connection ("server id/protocol id") by loading 64 KB through it and answers with JSON:
-// {"ms": 120} or {"error": "connect" | "frozen"}. It works with the VPN on and off.
-func Probe(home, profileJSON, name string) string {
-	proxy, done, err := probed(home, profileJSON, name)
+// {"ms": 120} or {"error": "connect" | "frozen"}. It works with the VPN on and off. Of the settings only the tuning matters.
+func Probe(home, profileJSON, settingsJSON, name string) string {
+	proxy, done, err := probed(home, profileJSON, settingsJSON, name)
 	if err != nil {
 		return probeAnswer(0, err)
 	}
@@ -37,7 +37,7 @@ func Probe(home, profileJSON, name string) string {
 	return probeAnswer(ms, err)
 }
 
-func probed(home, profileJSON, name string) (C.Proxy, func(), error) {
+func probed(home, profileJSON, settingsJSON, name string) (C.Proxy, func(), error) {
 	mu.Lock()
 	defer mu.Unlock()
 	if running {
@@ -46,7 +46,7 @@ func probed(home, profileJSON, name string) (C.Proxy, func(), error) {
 			return proxy, func() {}, nil
 		}
 	}
-	cfg, err := prepare(home, profileJSON, "{}")
+	cfg, err := prepare(home, profileJSON, tuningOf(settingsJSON))
 	if err != nil {
 		return nil, nil, err
 	}

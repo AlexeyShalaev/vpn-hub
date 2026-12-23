@@ -327,11 +327,23 @@ func TestServersOfTheTrial(t *testing.T) {
 	}
 	connections := server.openOthers(t)
 	profile := `{"servers": [` + secondServer(t, connections)[1:] + `]}`
+	tunings := map[string][]string{
+		"awg": {`{}`, `{"mtu": 1240}`, `{"mtu": 1200}`, `{"mtu": 1100}`, `{"mtu": 1000}`}, "hysteria2": {`{}`, `{"up": 20, "down": 100}`},
+		"xray": {`{}`}, "xray_xhttp": {`{}`},
+	}
+	for _, browser := range []string{"firefox", "safari", "ios", "edge", "random"} {
+		for _, proto := range []string{"xray", "xray_xhttp"} {
+			tunings[proto] = append(tunings[proto], `{"browser": "`+browser+`"}`)
+		}
+	}
 	for proto := range connections {
-		if got := core.Probe(t.TempDir(), profile, "s2/"+proto); !strings.Contains(got, "ms") || server.countAll() == 0 {
-			t.Error(proto, got, core.Journal())
-		} else {
-			t.Log(proto, got)
+		for _, tuning := range tunings[proto] {
+			before := server.countAll()
+			if got := core.Probe(t.TempDir(), profile, tuning, "s2/"+proto); !strings.Contains(got, "ms") || server.countAll() == before {
+				t.Error(proto, tuning, got, core.Journal())
+			} else {
+				t.Log(proto, tuning, got)
+			}
 		}
 	}
 }

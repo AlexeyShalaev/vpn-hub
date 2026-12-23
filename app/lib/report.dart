@@ -33,6 +33,8 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
         'lists: ${model.lists.join(' ')}, list of the hub: ${hub?.hubSites}',
     'Apps: ${model.onlyApps ? 'only ${model.vpnApps.length} in the VPN' : '${model.apps.length} past the VPN'}',
     'DNS: ${model.dns.isEmpty ? 'default' : 'own'}, home network: ${model.lan}, ads blocked: ${model.noAds}, starts with the computer: ${model.autoStart}',
+    'Tuning: packet ${model.tuning.mtu}, browser ${model.tuning.browser}, speed ${model.tuning.down}/${model.tuning.up}, '
+        'proxy: ${model.proxy.on}${status.proxyBusy ? ', its port is busy' : ''}',
     for (final s in servers) ...[
       '',
       '${s.name}: ${s.state}${s.reason == null ? '' : ', ${s.reason}'}',

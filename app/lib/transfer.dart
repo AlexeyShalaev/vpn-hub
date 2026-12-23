@@ -10,6 +10,7 @@ const _lists = ['banks', 'gov', 'ru'];
 String settingsFile(AppModel model, {String? system}) {
   final all = model.toJson()
     ..remove('hubs')
+    ..remove('proxy') // it has a password
     ..remove('active');
   return const JsonEncoder.withIndent('  ').convert({
     'vpnHubSettings': 1,
@@ -52,6 +53,7 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
       'lan': file['lan'] != false,
       'noAds': file['noAds'] == true,
       'dns': dns ?? '',
+      ...Tuning.fromJson(file).toJson(),
       'theme': among('theme', ['system', 'light', 'dark']),
       'language': among('language', ['system', 'ru', 'en']),
     });
