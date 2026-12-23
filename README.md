@@ -59,8 +59,8 @@ curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy
 
 | Система | Скачать |
 |---|---|
-| Android 8 и новее, ARM64 | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) |
-| Windows 10 и 11, x64 | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) |
+| Android 8 и новее, ARM | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) |
+| Windows 10 и 11, x64; Windows 11 на ARM | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) |
 | macOS 12 и новее, Apple и Intel | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) |
 | Ubuntu 22.04, Debian 12 и новее, x64 | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) |
 

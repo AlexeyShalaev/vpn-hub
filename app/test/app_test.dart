@@ -955,6 +955,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byIcon(Icons.location_on_rounded));
     expect(find.text('На iPhone пока не работает'), findsOneWidget); // the server that has nothing else
+    expect(find.text('Только Амстердам'), findsOneWidget); // and the automatic choice does not promise it
     navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => PreparingScreen(model.hubs.first)));
     await tester.pumpAndSettle();
     expect(find.text('Серверы готовы'), findsOneWidget);

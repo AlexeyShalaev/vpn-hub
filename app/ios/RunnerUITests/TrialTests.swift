@@ -27,6 +27,21 @@ final class TrialTests: XCTestCase {
         sleep(1)
     }
 
+    /// A slow simulator sometimes loses all the synthetic keys, also with the keyboard on the screen.
+    private func enter(_ text: String, line: UInt = #line) {
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 30), "no keyboard", line: line)
+        let field = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "value CONTAINS[c] %@", text)).firstMatch
+        for turn in 1...3 {
+            sleep(1)
+            app.typeText(text)
+            if field.waitForExistence(timeout: 5) { return }
+            print("the keys were lost, turn \(turn)")
+        }
+        shot("missing")
+        XCTFail("the text is not in the field: \(text)", line: line)
+    }
+
     private func shot(_ name: String) {
         guard let folder = given["SHOTS"] else { return }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
@@ -96,7 +111,7 @@ final class TrialTests: XCTestCase {
         shot("7-past-the-vpn")
         XCTAssertFalse(find("Apps").exists)
         tap("Add")
-        app.typeText("Python.org")
+        enter("Python.org")
         tap("Add")
         look("python.org")
         back()
@@ -144,16 +159,19 @@ final class TrialTests: XCTestCase {
         tap("Сменить город")
         tap("Добавить хаб")
         tap("Ввести адрес хаба")
-        app.typeText(try XCTUnwrap(given["HUB"]))
+        enter(try XCTUnwrap(given["HUB"]))
         tap("Продолжить")
         tap("Войти через браузер")
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         let allow = safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Allow this phone")).firstMatch
         XCTAssertTrue(allow.waitForExistence(timeout: 60), "the page of the hub is not open")
         shot("10-safari")
-        allow.tap()
         let open = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "Открыть"])).firstMatch
-        if open.waitForExistence(timeout: 6) { open.tap() } else { answerTheSystem("Open", "Открыть") }
+        for _ in 0..<3 { // Safari drops a touch that comes before it has drawn the page
+            if allow.exists { allow.tap() } // gone when the app is still on its way to the screen
+            if open.waitForExistence(timeout: 6) { open.tap() } else { answerTheSystem("Open", "Открыть") }
+            if app.wait(for: .runningForeground, timeout: 30) { break }
+        }
         look("Серверы готовы", 60)
         shot("10-back-in-the-app")
     }
