@@ -18,3 +18,16 @@ func TestDNSListedByLinux(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkHas(t *testing.T) {
+	for answer, want := range map[string]bool{
+		"Link 5 (vpnhub): 172.19.0.2 fdfe:dcba:9876::2\n": true,
+		"Link 5 (vpnhub): 172.19.0.2\n":                   false,
+		"Link 5 (vpnhub):\n":                              false,
+		"":                                                false,
+	} {
+		if got := linkHas(answer, []string{"172.19.0.2", "fdfe:dcba:9876::2"}); got != want {
+			t.Errorf("%q: %v", answer, got)
+		}
+	}
+}

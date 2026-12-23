@@ -1,8 +1,11 @@
 package core
 
 import (
+	"context"
 	"os/exec"
 	"regexp"
+
+	LC "github.com/metacubex/mihomo/listener/config"
 )
 
 var defaultCard = regexp.MustCompile(`interface: (\S+)`)
@@ -18,3 +21,5 @@ func networkDNS() []string {
 	report, _ := exec.Command("/usr/sbin/scutil", "--dns").Output()
 	return scopedDNS(string(report), string(card[1]))
 }
+
+func keepDNS(context.Context, LC.Tun) {} // only Linux forgets it
