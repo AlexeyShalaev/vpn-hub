@@ -5,6 +5,41 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.19.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.18.0...v0.19.0) (2026-12-23)
+
+
+### Features
+
+* **app:** a computer updates the app in one click, version 0.6.0 ([b39b24f](https://github.com/AlexeyShalaev/vpn-hub/commit/b39b24f08dc5598174c9d6347f685cd8290a0232))
+* **app:** an icon next to the clock and a notice about a new version ([e23849c](https://github.com/AlexeyShalaev/vpn-hub/commit/e23849ca7a0af52a8b74da6cdaf0dbeff376efb3))
+* **app:** fine tuning of the connections and a proxy for programs, version 0.5.0 ([55dff84](https://github.com/AlexeyShalaev/vpn-hub/commit/55dff84ac7604cc6e0d283d1de37bb0e233f8fe2))
+* **app:** the Android app updates itself, version 0.7.0 ([57f7e4a](https://github.com/AlexeyShalaev/vpn-hub/commit/57f7e4ab8fcdcbd680176f0f77a425365bcc291f))
+* **app:** the app for macOS ([3728be5](https://github.com/AlexeyShalaev/vpn-hub/commit/3728be550d43b5449e16dc760fff934850c4d9ae))
+* **app:** the app for Windows ([54071d2](https://github.com/AlexeyShalaev/vpn-hub/commit/54071d26d79ff4ab11405bb03b0b00e901dd8033))
+* **app:** the hub hands out the installers when GitHub does not open ([117dedc](https://github.com/AlexeyShalaev/vpn-hub/commit/117dedcffb37006a3f1e2b7fb71640a7443744c4))
+* **app:** VPN Hub for Linux ([4562b8b](https://github.com/AlexeyShalaev/vpn-hub/commit/4562b8bd00360fed61e9c60326e30d509d8b9a20))
+* **client:** offer the app for Linux ([22b5f45](https://github.com/AlexeyShalaev/vpn-hub/commit/22b5f4544cbaf77a984a5dd0757d8ea18a7d9c48))
+* **devices:** connect a phone with the VPN Hub app by a code ([c9fc2a2](https://github.com/AlexeyShalaev/vpn-hub/commit/c9fc2a28d9d9e5397be58278b2946c61bf8962e8))
+* **panel:** a page to download the app for any system ([9376584](https://github.com/AlexeyShalaev/vpn-hub/commit/937658434fc7b9ce46d40ef7219cd7e1009b13e4))
+* **panel:** a page to download the app for any system ([840ea0b](https://github.com/AlexeyShalaev/vpn-hub/commit/840ea0b9b9ad53bd5519d8055a54d3fd0400191a))
+* **panel:** install the app on a Mac with one command ([ff5d379](https://github.com/AlexeyShalaev/vpn-hub/commit/ff5d379f7af2fe1c4ad7ffd542da0042df74c68a))
+* **panel:** offer the app for macOS ([ef4d491](https://github.com/AlexeyShalaev/vpn-hub/commit/ef4d49143d196e2a0242e86a45345e873ef1f3db))
+* **panel:** offer the app for Windows ([8dfa2ce](https://github.com/AlexeyShalaev/vpn-hub/commit/8dfa2ce28984bf4bfd476f9e7f76551d86ccd365))
+
+
+### Bug Fixes
+
+* **app:** a service that hangs starts again by itself ([50fa2e4](https://github.com/AlexeyShalaev/vpn-hub/commit/50fa2e47dc043cbf7885586c9bd2d4a397799ae0))
+* **app:** Android does not take the DNS code of Linux ([39ebcc5](https://github.com/AlexeyShalaev/vpn-hub/commit/39ebcc501bba921a843edd2e9dfd152820bbbb60))
+* **app:** keep the VPN honest and closed when the hub takes servers away ([1b056e0](https://github.com/AlexeyShalaev/vpn-hub/commit/1b056e0a2731d4688c1526418814e9edaeb8f7a6))
+* **app:** on Linux nobody can take the routing of the VPN away ([947c31e](https://github.com/AlexeyShalaev/vpn-hub/commit/947c31ec63a2aff83fe3e7f72be63adaeb48c5e1))
+* **app:** the findings of a review of the Linux version ([845b0f5](https://github.com/AlexeyShalaev/vpn-hub/commit/845b0f52099145bd6e9c3007c85b066b46940d1e))
+* **app:** the service starts on macOS 27.2 ([5d56c22](https://github.com/AlexeyShalaev/vpn-hub/commit/5d56c224b8a2f84b745fcd9836838e1f91c22998))
+* **awg:** pages no longer freeze on servers with unlucky packet sizes ([e4d6014](https://github.com/AlexeyShalaev/vpn-hub/commit/e4d60144d49284af20120549d7cbd5502947a6ca))
+* **awg:** pages no longer freeze on servers with unlucky packet sizes ([89e941f](https://github.com/AlexeyShalaev/vpn-hub/commit/89e941fac80c6d89a27e04652a77a2bc995bd3c4))
+* **client:** keep the hub responsive while it hands out installers ([8af96b6](https://github.com/AlexeyShalaev/vpn-hub/commit/8af96b68aebbce9e6361b0984a82ef4ea70d7518))
+* **panel:** say which button to press when a Mac refuses the installer ([21112de](https://github.com/AlexeyShalaev/vpn-hub/commit/21112de873c8bc29547d6ba21c7751c989b38b15))
+
 ## [0.18.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.17.0...v0.18.0) - 2026-12-22
 
 - One link for all servers: create it in New device. It works in Clash Mi, FlClash and Clash Verge Rev. New servers and keys appear in the app by themselves, and when a protocol is blocked, traffic moves to the next one. An administrator can create the link for another person
