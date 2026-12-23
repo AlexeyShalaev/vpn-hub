@@ -61,10 +61,14 @@ jobs:
           sleep 2
           systemctl status vpn-hub.service
           systemd-analyze verify vpn-hub.service
+      - name: The version that people have now
+        shell: bash
+        run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub.deb" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub.deb
       - name: Trial
         working-directory: app/core/desktop/trial
         env:
           SETUP: ${{ github.workspace }}/app/build/linux-setup/vpn-hub.deb
+          PUBLISHED: ${{ runner.temp }}/published/vpn-hub.deb
           SHOTS: ${{ github.workspace }}/shots
           DISPLAY: ":9"
           LANG: C.UTF-8

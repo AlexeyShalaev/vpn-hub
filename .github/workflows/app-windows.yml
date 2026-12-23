@@ -64,11 +64,15 @@ jobs:
           $setup = Start-Process build\windows-setup\vpn-hub-setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=setup.log' -Wait -PassThru
           if ($setup.ExitCode) { Get-Content setup.log -Tail 50; exit $setup.ExitCode }
           sc.exe query VPNHub
+      - name: The version that people have now
+        shell: bash
+        run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub-setup.exe" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub-setup.exe
       - name: Trial
         shell: pwsh
         working-directory: app/core/desktop/trial
         env:
           SETUP: ${{ github.workspace }}\app\build\windows-setup\vpn-hub-setup.exe
+          PUBLISHED: ${{ runner.temp }}\published\vpn-hub-setup.exe
           SHOTS: ${{ github.workspace }}\shots
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
