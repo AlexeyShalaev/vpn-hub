@@ -25,7 +25,6 @@ def _build_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     (static_dir / "sub" / "page.txt").write_text("SUBPAGE")
     (tmp_path / "secret.txt").write_text("SECRET-OUTSIDE")  # рядом с каталогом, вне него
     monkeypatch.setattr(static, "STATIC_DIR", static_dir)
-    monkeypatch.setattr(static, "_STATIC_ROOT", static_dir.resolve())
     app = FastAPI()
     static.add_static(app)
     return app

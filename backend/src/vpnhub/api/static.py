@@ -9,7 +9,6 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
-_STATIC_ROOT = STATIC_DIR.resolve()  # канонический корень для containment-проверки (anti-traversal)
 # Без этого браузер сам решает, сколько хранить страницу, и после обновления хаба показывает прежнюю панель.
 # Файлам в /assets это не нужно: у новой сборки другие имена.
 _ASK_AGAIN = {"Cache-Control": "no-cache"}
@@ -29,12 +28,9 @@ def add_static(app: FastAPI) -> None:
     if assets.exists():
         app.mount("/assets", StaticFiles(directory=assets), name="assets")
 
+    # Ищем в готовом списке, а не строим путь из адреса: так адрес вроде "../secret" ничего не откроет.
+    files = {path.relative_to(STATIC_DIR).as_posix(): path for path in STATIC_DIR.rglob("*") if path.is_file()}
+
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str) -> FileResponse:
-        if full_path:
-            # Защита от path traversal: %2e%2e/… декодируется в "../" уже ПОСЛЕ нормализации
-            # ASGI-сервера, поэтому проверяем, что итоговый путь не вышел за пределы STATIC_DIR.
-            candidate = (STATIC_DIR / full_path).resolve()
-            if candidate.is_file() and candidate.is_relative_to(_STATIC_ROOT):
-                return FileResponse(candidate, headers=_ASK_AGAIN)
-        return FileResponse(index, headers=_ASK_AGAIN)
+        return FileResponse(files.get(full_path, index), headers=_ASK_AGAIN)
