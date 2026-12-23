@@ -304,8 +304,14 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("an update with the VPN on", func(t *testing.T) {
-		adb(t, "install", "-r", os.Getenv("APK"))
-		throughTheVPN(t, 45*time.Second)
+		times := 1
+		if android == 30 { // it sometimes refused to tell a just updated app about the network
+			times = 6
+		}
+		for range times {
+			adb(t, "install", "-r", os.Getenv("APK"))
+			throughTheVPN(t, 45*time.Second)
+		}
 	})
 
 	t.Run("the report", func(t *testing.T) {
