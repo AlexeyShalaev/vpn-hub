@@ -41,9 +41,9 @@ final class TrialTests: XCTestCase {
     /// A question of iOS itself, such as the one about the camera.
     private func answerTheSystem(_ buttons: String...) {
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for name in buttons where system.buttons[name].waitForExistence(timeout: 4) {
-            system.buttons[name].tap()
-            return
+        for name in buttons {
+            let button = system.buttons[name].firstMatch // iOS 27 lists it twice
+            if button.waitForExistence(timeout: 4) { return button.tap() }
         }
     }
 
