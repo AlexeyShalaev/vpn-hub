@@ -7,6 +7,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import android.os.Handler
+import android.os.Looper
 
 /** Android closes the app and the VPN while it updates the app. Switches the VPN on again. */
 class Updated : BroadcastReceiver() {
@@ -14,7 +16,15 @@ class Updated : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (Vpn.wasOn(context) && VpnService.prepare(context) == null) Vpn.start(context)
         AutoUpdate.plan(context, again = true)
-        if (AppUpdate.wasAsked(context)) say(context)
+        val asked = AppUpdate.wasAsked(context)
+        if (asked) say(context)
+        // Android clears the notifications of the previous version, sometimes only after these ones have appeared
+        val end = goAsync()
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (asked) say(context)
+            HubVpnService.sayAgain(context)
+            end.finish()
+        }, 4_000)
     }
 
     // the window has disappeared under the finger of the person, and Android does not let it open by itself
@@ -33,6 +43,7 @@ class Updated : BroadcastReceiver() {
                 .setContentText(context.getString(R.string.updated))
                 .setContentIntent(HubVpnService.openApp(context))
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
                 .build(),
         )
     }

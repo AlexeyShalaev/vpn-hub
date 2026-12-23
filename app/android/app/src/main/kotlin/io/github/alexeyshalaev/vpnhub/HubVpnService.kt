@@ -315,6 +315,7 @@ class HubVpnService : VpnService(), Host {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(Notification.Action.Builder(null, getString(R.string.switch_off), stop).build())
             .build()
+        shown = notification
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         } else {
@@ -326,6 +327,13 @@ class HubVpnService : VpnService(), Host {
         const val STOP = "io.github.alexeyshalaev.vpnhub.STOP"
         private const val TAG = "VpnHub"
         private const val OFF_NOTE = 2
+        @Volatile private var shown: Notification? = null
+
+        /** Shows the notification of the VPN once more, see [Updated]. */
+        fun sayAgain(context: Context) {
+            if (Vpn.state == Vpn.State.OFF) return
+            shown?.let { context.getSystemService(NotificationManager::class.java).notify(1, it) }
+        }
 
         fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
