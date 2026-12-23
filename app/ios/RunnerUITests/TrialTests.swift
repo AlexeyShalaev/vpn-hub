@@ -27,11 +27,19 @@ final class TrialTests: XCTestCase {
         sleep(1)
     }
 
-    /// What is typed before the field is ready is lost.
-    private func enter(_ text: String) {
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 30), "no keyboard")
-        sleep(1)
-        app.typeText(text)
+    /// A slow simulator sometimes loses all the synthetic keys, also with the keyboard on the screen.
+    private func enter(_ text: String, line: UInt = #line) {
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 30), "no keyboard", line: line)
+        let field = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "value CONTAINS[c] %@", text)).firstMatch
+        for turn in 1...3 {
+            sleep(1)
+            app.typeText(text)
+            if field.waitForExistence(timeout: 5) { return }
+            print("the keys were lost, turn \(turn)")
+        }
+        shot("missing")
+        XCTFail("the text is not in the field: \(text)", line: line)
     }
 
     private func shot(_ name: String) {
