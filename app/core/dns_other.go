@@ -1,4 +1,4 @@
-//go:build !darwin && (!linux || android)
+//go:build !darwin && !windows && (!linux || android)
 
 package core
 
@@ -10,4 +10,4 @@ import (
 
 func networkDNS() []string { return nil } // the core finds them itself
 
-func keepDNS(context.Context, LC.Tun) {} // only Linux forgets it
+func keepDNS(context.Context, LC.Tun) {} // Linux and Windows forget it
