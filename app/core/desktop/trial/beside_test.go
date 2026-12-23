@@ -222,6 +222,13 @@ func TestBesideAnotherVPN(t *testing.T) {
 			return code == "200" && strings.HasPrefix(ip, "198.18.") && server.count("example.com") > before, code + " " + ip
 		})
 	}
+	asBefore := func(t *testing.T) {
+		t.Helper()
+		soon(t, "the internet is as before", func() (bool, string) {
+			code, ip := curl("https://example.com", "-I")
+			return code == "200" && !strings.HasPrefix(ip, "198.18."), code + " " + ip
+		})
+	}
 	sees := func(t *testing.T, want string) {
 		t.Helper()
 		soon(t, fmt.Sprintf("the app says %q", want), func() (bool, string) { got := w.status().Core.Beside; return got == want, got })
@@ -278,6 +285,14 @@ func TestBesideAnotherVPN(t *testing.T) {
 		opens(t, secretName)
 		throughUs(t)
 		keepsSecret(t, "www.debian.org")
+		w.ask("stop", nil)
+		w.until("off", func(s status) bool { return s.State == "off" })
+		opens(t, secretName)
+		asBefore(t)
+		w.ask("start", nil)
+		w.until("on", working)
+		opens(t, secretName)
+		throughUs(t)
 	})
 	t.Run("the other one goes and comes back", func(t *testing.T) {
 		companyOff(t)
@@ -304,10 +319,7 @@ func TestBesideAnotherVPN(t *testing.T) {
 		w.ask("stop", nil)
 		w.until("off", func(s status) bool { return s.State == "off" })
 		opens(t, companySite)
-		soon(t, "the internet is as before", func() (bool, string) {
-			code, ip := curl("https://example.com", "-I")
-			return code == "200" && !strings.HasPrefix(ip, "198.18."), code + " " + ip
-		})
+		asBefore(t)
 		w.ask("start", nil)
 		w.until("on", working)
 		opens(t, declaredName)
@@ -322,13 +334,21 @@ func TestBesideAnotherVPN(t *testing.T) {
 			t.Helper()
 			soon(t, "the app says it", func() (bool, string) { got := w.status().Core.Beside; return got == "both" || got == "theirs", got })
 			time.Sleep(3 * time.Second)
-			if w.status().Core.Beside == "both" {
+			for range 20 {
+				if w.status().Core.Health != "checking" {
+					break
+				}
+				time.Sleep(time.Second)
+			}
+			health := w.status().Core.Health
+			t.Log("health: ", health)
+			if w.status().Core.Beside == "both" && health == "ok" {
 				throughUs(t)
 				return
 			}
 			before := server.count("example.com")
 			code, ip := curl("https://example.com", "-I")
-			t.Logf("theirs: %s %s", code, ip)
+			t.Logf("not ours: %s %s", code, ip)
 			if code == "200" && server.count("example.com") > before {
 				t.Error("it goes through us")
 			}

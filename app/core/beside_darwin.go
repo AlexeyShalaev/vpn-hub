@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -100,6 +101,9 @@ func readDNS(report string, cards []neighbour) {
 		}
 		if found := dnsCard.FindStringSubmatch(part); found != nil {
 			card = found[1]
+		}
+		if !slices.ContainsFunc(cards, func(one neighbour) bool { return one.Card == card }) {
+			card = "" // wg-quick gives its server to the usual card
 		}
 		giveDNS(cards, card, addressesOf(servers), zones)
 	}

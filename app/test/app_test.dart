@@ -193,15 +193,16 @@ void main() {
       },
     );
     await open(tester, phone);
-    for (final (beside, words) in [
-      ('split', 'сети другого VPN — через него'),
-      ('both', 'Выключите один из двух'),
-      ('theirs', 'Интернет идёт через другой VPN'),
+    for (final (health, beside, words) in [
+      ('ok', 'split', 'сети другого VPN — через него'),
+      ('ok', 'both', 'Выключите один из двух'),
+      ('down', 'both', 'Мешает другой VPN'),
+      ('ok', 'theirs', 'Интернет идёт через другой VPN'),
     ]) {
       phone.status = {
         'state': 'on', 'hub': 'a', //
         'core': {
-          'health': 'ok',
+          'health': health,
           'chain': ['VPN', 'auto', 's1', 's1/xray'],
           'beside': beside,
         },

@@ -65,6 +65,7 @@ type surroundings struct {
 var (
 	around       atomic.Pointer[surroundings]
 	looking      sync.Mutex
+	watching     bool // between the start and the end of the VPN, under looking
 	leaveOthers  = func() {}
 	lookInterval = 2 * time.Second
 )
@@ -111,7 +112,9 @@ func (s *surroundings) same(other *surroundings) bool {
 }
 
 func tellAround(before, now *surroundings) {
-	letDNS(now.ruled)
+	if watching {
+		letDNS(now.ruled)
+	}
 	whose.forget()
 	for _, card := range now.cards {
 		if !slices.ContainsFunc(before.cards, func(old neighbour) bool { return old.Card == card.Card }) {
@@ -129,7 +132,10 @@ func tellAround(before, now *surroundings) {
 func watchOthers() (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	lookAround(false) // our routes are there only now, see theirs
+	looking.Lock()
+	watching = true
 	letDNS(around.Load().ruled)
+	looking.Unlock()
 	var ended sync.WaitGroup
 	ended.Go(func() {
 		for round, fresh := 1, 0; ; round, fresh = round+1, fresh-1 {
@@ -150,6 +156,9 @@ func watchOthers() (stop func()) {
 	return func() {
 		cancel()
 		ended.Wait()
+		looking.Lock()
+		defer looking.Unlock()
+		watching = false
 		letDNS(nil)
 	}
 }

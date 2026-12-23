@@ -157,12 +157,24 @@ func companyOn(t *testing.T, c *company, networks, zone string) {
 		wg(t, "route", "-q", "-n", "add", "-inet", network, "-interface", companyMac)
 	}
 	// what the VPNs of a Mac tell the system
-	names := "d.init\nd.add ServerAddresses * " + companyDNS + "\nd.add InterfaceName " + companyMac + "\n"
-	if zone != "" {
-		names += "d.add SupplementalMatchDomains * " + zone + "\n"
+	if zone == "" { // wg-quick gives its server to all the usual cards
+		for _, service := range services() {
+			wg(t, "networksetup", "-setdnsservers", service, companyDNS)
+		}
+		return
 	}
-	tell(t, names+"set State:/Network/Service/company/DNS\n"+
+	tell(t, "d.init\nd.add ServerAddresses * "+companyDNS+"\nd.add InterfaceName "+companyMac+
+		"\nd.add SupplementalMatchDomains * "+zone+"\nset State:/Network/Service/company/DNS\n"+
 		"d.init\nd.add Addresses * 10.77.0.2\nd.add InterfaceName "+companyMac+"\nset State:/Network/Service/company/IPv4\n")
+}
+
+func services() (list []string) {
+	for line := range strings.Lines(output("networksetup", "-listallnetworkservices")) {
+		if line = strings.TrimSpace(line); line != "" && !strings.Contains(line, "*") {
+			list = append(list, line)
+		}
+	}
+	return list
 }
 
 func tell(t *testing.T, commands string) {
@@ -177,6 +189,9 @@ func tell(t *testing.T, commands string) {
 func companyOff(t *testing.T) {
 	t.Helper()
 	tell(t, "remove State:/Network/Service/company/DNS\nremove State:/Network/Service/company/IPv4\n")
+	for _, service := range services() {
+		_ = output("sudo", "networksetup", "-setdnsservers", service, "empty")
+	}
 	_ = output("sudo", "rm", "-f", "/var/run/wireguard/"+companyMac+".sock") // the program ends without it
 	time.Sleep(time.Second)
 }

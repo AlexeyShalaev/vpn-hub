@@ -15,7 +15,7 @@ dump, so the cause is concluded from what makes the crash go away.
 
 **The second change:** `dns_windows.go`, and its two calls in `tun_windows.go`. The rules that block DNS past the VPN also
 blocked the DNS servers of another VPN on the same computer. `AllowDNS` opens port 53 of the servers named, and closes it
-when they are gone.
+when they are gone. With the port open Windows asks them about all names, so it needs `keepNames` of `core` as well.
 
 **The third change:** the routes for a Mac in `tun_rules.go`. WireGuard and others that want all traffic add 0.0.0.0/1 and
 128.0.0.0/1. A Mac does not take the same route twice, so ours did not turn on after them. Now 128.0.0.0/1 is two halves.

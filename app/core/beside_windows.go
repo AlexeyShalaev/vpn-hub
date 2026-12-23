@@ -131,10 +131,7 @@ func otherDNS(cards []neighbour) (ruled []netip.Addr) {
 // nameRules reads which names Windows leaves to which DNS servers (NRPT).
 func nameRules() map[string][]netip.Addr {
 	rules := map[string][]netip.Addr{}
-	for _, place := range []string{
-		`SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`,
-		`SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig`,
-	} {
+	for _, place := range nameRulePlaces {
 		all, err := registry.OpenKey(registry.LOCAL_MACHINE, place, registry.ENUMERATE_SUB_KEYS)
 		if err != nil {
 			continue
@@ -142,6 +139,9 @@ func nameRules() map[string][]netip.Addr {
 		names, _ := all.ReadSubKeyNames(-1)
 		all.Close()
 		for _, name := range names {
+			if isOurNameRule(name) {
+				continue
+			}
 			rule, err := registry.OpenKey(registry.LOCAL_MACHINE, place+`\`+name, registry.QUERY_VALUE)
 			if err != nil {
 				continue
@@ -157,7 +157,13 @@ func nameRules() map[string][]netip.Addr {
 	return rules
 }
 
+// letDNS opens these servers for Windows, and then keeps all other names away from them.
 func letDNS(servers []netip.Addr) {
+	if len(servers) > 0 {
+		keepNames()
+	} else {
+		FreeNames()
+	}
 	if err := tun.AllowDNS(servers); err != nil {
 		note("cannot open the DNS servers of the other VPN: %v", err)
 	}

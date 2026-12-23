@@ -40,10 +40,15 @@ resolver #2
   nameserver[0] : 10.99.0.1
   if_index : 26 (utun9)
   flags    : Scoped, Request A records
+
+resolver #3
+  nameserver[0] : 10.77.0.55
+  if_index : 15 (en0)
+  flags    : Scoped, Request A records
 `
 	cards := []neighbour{{Card: "utun9", Networks: []netip.Prefix{network("10.77.0.0/16")}}}
 	readDNS(report, cards)
-	if got := cards[0]; len(got.DNS) != 3 || !slices.Equal(got.Zones, []string{"corp.example", "lab.example"}) {
+	if got := cards[0]; len(got.DNS) != 4 || !slices.Equal(got.Zones, []string{"corp.example", "lab.example"}) {
 		t.Error(got)
 	}
 }

@@ -555,6 +555,16 @@ class SwitchView {
     if (status.state == 'on' && status.error == 'no_server') {
       return SwitchView(Look.trouble, tr('Интернета нет', 'No internet'), _noServer(model));
     }
+    if (status.state == 'on' && status.health == 'down' && status.beside == 'both') {
+      return SwitchView(
+        Look.trouble,
+        tr('Мешает другой VPN', 'Another VPN is in the way'),
+        tr(
+          'Он тоже забирает весь трафик. Выключите один из двух',
+          'It wants all the traffic too. Turn one of the two off',
+        ),
+      );
+    }
     if (status.state == 'on' && status.health == 'down') {
       return SwitchView(
         Look.trouble,

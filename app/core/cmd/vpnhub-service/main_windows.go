@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -86,6 +87,7 @@ func open() (*desktop.VPN, error) {
 		os.Stdout, os.Stderr = file, file
 	}
 	log.Printf("version %s", version)
+	core.FreeNames()
 	return desktop.Open(dir, version)
 }
 
@@ -118,6 +120,7 @@ func install() error {
 }
 
 func uninstall() error {
+	defer core.FreeNames()
 	manager, err := mgr.Connect()
 	if err != nil {
 		return err
