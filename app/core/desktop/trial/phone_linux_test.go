@@ -328,8 +328,7 @@ func TestPhone(t *testing.T) {
 			tap(t, "Settings") // Android does not know yet that this app may install
 			photo(t, "8-permission")
 			tap(t, "Allow from this source")
-			adb(t, "shell", "input", "keyevent", "BACK")
-			look(t, "Update")
+			look(t, "Update") // Android comes back to its question by itself
 			photo(t, "8-android-asks")
 			tap(t, "Update")
 		})
