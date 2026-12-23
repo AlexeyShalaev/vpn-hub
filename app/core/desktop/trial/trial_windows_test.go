@@ -161,3 +161,5 @@ func asOrdinaryPerson(t *testing.T) string {
 	}
 	return string(out)
 }
+
+func loseDNS(*testing.T) bool { return false }

@@ -237,7 +237,7 @@ func TestInstalledApp(t *testing.T) {
 	w.until("on", working)
 	shot(t, "3-on")
 	if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") || server.count("example.com") == 0 {
-		t.Error("past the VPN:", code, ip, server.count("example.com"))
+		t.Error("past the VPN:", code, ip, server.count("example.com"), network(), serviceLog())
 	}
 	if out := run(t, "nslookup", "www.wikipedia.org", "8.8.8.8"); !strings.Contains(out, "198.18.") {
 		t.Error("DNS went past the VPN:", out)
@@ -392,6 +392,27 @@ func TestInstalledApp(t *testing.T) {
 			time.Sleep(time.Second)
 		}
 		w.until("on again", working)
+	})
+
+	part("the DNS server of the VPN is lost", func(t *testing.T) {
+		if strings.Contains(serviceLog(), "DNS server of the VPN was lost") {
+			t.Log("it was lost by itself before:", serviceLog())
+		}
+		if !loseDNS(t) {
+			t.Skip("the core does not depend on it here")
+		}
+		if _, ip := curl("https://example.com"); strings.HasPrefix(ip, "198.18.") {
+			t.Error("it is not lost:", ip)
+		}
+		for started := time.Now(); ; time.Sleep(time.Second) {
+			if code, ip := curl("https://example.com"); code == "200" && strings.HasPrefix(ip, "198.18.") {
+				t.Logf("the DNS server is back after %.1f s", time.Since(started).Seconds())
+				return
+			}
+			if time.Since(started) > 45*time.Second {
+				t.Fatal("no DNS server of the VPN:", network(), serviceLog())
+			}
+		}
 	})
 
 	part("a crash of the service", func(t *testing.T) {

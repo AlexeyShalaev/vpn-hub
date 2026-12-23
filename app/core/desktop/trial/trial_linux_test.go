@@ -169,3 +169,9 @@ func TestIcon(t *testing.T) {
 		killProgram(t)
 	}
 }
+
+func loseDNS(t *testing.T) bool {
+	t.Helper()
+	run(t, "sudo", "resolvectl", "revert", "vpnhub")
+	return true
+}
