@@ -73,11 +73,13 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
           go test -c -o trial.exe -tags "$env:TAGS,trial" .
-          # the VPN server lives in the test: a VPN left on without it would cut this machine off
-          $guard = Start-Job { Start-Sleep 480; taskkill /F /IM trial.exe; sc.exe stop VPNHub; Start-Sleep 30; sc.exe failure VPNHub reset= 0 actions= none/0; taskkill /F /IM vpnhub-service.exe }
+          # the VPN server lives in the test: a VPN left on without it would cut this machine off, and so would
+          # the network card that the test switches off and on
+          $guard = Start-Job { Start-Sleep 480; taskkill /F /IM trial.exe; sc.exe stop VPNHub; Start-Sleep 30; sc.exe failure VPNHub reset= 0 actions= none/0; taskkill /F /IM vpnhub-service.exe; Get-NetAdapter | Enable-NetAdapter; Start-Sleep 5; ipconfig /renew }
           .\trial.exe "-test.v" "-test.timeout=7m"
           $code = $LASTEXITCODE
           Stop-Job $guard
+          Receive-Job $guard
           if ($code) {
             Get-Content "$env:ProgramData\VPN Hub\service.log*" -Tail 200 -ErrorAction Continue
             sc.exe stop VPNHub
