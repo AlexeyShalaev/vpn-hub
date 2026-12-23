@@ -27,6 +27,13 @@ final class TrialTests: XCTestCase {
         sleep(1)
     }
 
+    /// What is typed before the field is ready is lost.
+    private func enter(_ text: String) {
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 30), "no keyboard")
+        sleep(1)
+        app.typeText(text)
+    }
+
     private func shot(_ name: String) {
         guard let folder = given["SHOTS"] else { return }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
@@ -96,7 +103,7 @@ final class TrialTests: XCTestCase {
         shot("7-past-the-vpn")
         XCTAssertFalse(find("Apps").exists)
         tap("Add")
-        app.typeText("Python.org")
+        enter("Python.org")
         tap("Add")
         look("python.org")
         back()
@@ -144,7 +151,7 @@ final class TrialTests: XCTestCase {
         tap("Сменить город")
         tap("Добавить хаб")
         tap("Ввести адрес хаба")
-        app.typeText(try XCTUnwrap(given["HUB"]))
+        enter(try XCTUnwrap(given["HUB"]))
         tap("Продолжить")
         tap("Войти через браузер")
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -153,9 +160,9 @@ final class TrialTests: XCTestCase {
         shot("10-safari")
         let open = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "Открыть"])).firstMatch
         for _ in 0..<3 { // Safari drops a touch that comes before it has drawn the page
-            allow.tap()
+            if allow.exists { allow.tap() } // gone when the app is still on its way to the screen
             if open.waitForExistence(timeout: 6) { open.tap() } else { answerTheSystem("Open", "Открыть") }
-            if app.wait(for: .runningForeground, timeout: 10) { break }
+            if app.wait(for: .runningForeground, timeout: 30) { break }
         }
         look("Серверы готовы", 60)
         shot("10-back-in-the-app")
