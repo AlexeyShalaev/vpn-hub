@@ -18,6 +18,9 @@ func TestSignInWithTheBrowser(t *testing.T) {
 	adb(t, "shell", "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line")
 	adb(t, "shell", "am set-debug-app --persistent "+browser)
 
+	// the emulator of Android 8 has a second browser, and the phone would ask which one to open
+	adb(t, "shell", "pm disable-user org.chromium.webview_shell || true")
+
 	server := &vpnServer{}
 	address, err := server.open("127.0.0.1:0")
 	must(t, err)
