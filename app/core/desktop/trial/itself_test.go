@@ -1,0 +1,113 @@
+//go:build trial && !phone
+
+package trial
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
+)
+
+// updateByItself puts an old service in the place of the installed one. It trusts another key and looks for new
+// versions here, and finds the real installer. A person then clicks in the window, and everything else happens by
+// itself. At the end the installed app is the real one again.
+func updateByItself(t *testing.T) {
+	system := map[string]string{"windows": "windows", "darwin": "macos", "linux": "linux"}[runtime.GOOS]
+	var device struct{ Version string }
+	must(t, json.Unmarshal(openWindow(t).ask("device", nil), &device))
+
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	must(t, err)
+	installer, err := os.ReadFile(os.Getenv("SETUP"))
+	must(t, err)
+	hash := sha256.Sum256(installer)
+	build := desktop.Build{Version: device.Version, Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
+	build.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(private, build.Signed(system)))
+	damaged := atomic.Bool{}
+	damaged.Store(true)
+	files := http.NewServeMux()
+	files.HandleFunc("/app.json", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"builds": map[string]any{system: build}})
+	})
+	files.HandleFunc("/"+desktop.UpdateFiles[runtime.GOOS], func(w http.ResponseWriter, _ *http.Request) {
+		if damaged.Load() {
+			_, _ = w.Write(append([]byte("x"), installer[1:]...))
+			return
+		}
+		_, _ = w.Write(installer)
+	})
+	place := httptest.NewServer(files)
+	defer place.Close()
+
+	old := filepath.Join(t.TempDir(), "old-service")
+	const at = "github.com/AlexeyShalaev/vpn-hub/app/core/desktop."
+	command := exec.Command("go", "build", "-trimpath", "-tags", os.Getenv("TAGS"), "-o", old,
+		"-ldflags", "-s -w -X main.version=0.0.1 -X "+at+"updateFrom="+place.URL+" -X "+at+"updateKey="+base64.StdEncoding.EncodeToString(public),
+		"../../cmd/vpnhub-service")
+	command.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	killProgram(t)
+	replaceService(t, old)
+
+	w := openWindow(t)
+	w.until("on with the old service", working)
+	if got := string(w.ask("offer", nil)); got != `"`+device.Version+`"` {
+		t.Fatal("offered:", got)
+	}
+	if answer, trouble := w.try("update", nil); trouble == "" {
+		t.Error("a damaged file is taken:", string(answer))
+	}
+	if answer, trouble := w.try("install", nil); trouble == "" {
+		t.Fatal("installed without a good file:", string(answer))
+	}
+	damaged.Store(false)
+
+	startWindow(t)
+	shot(t, "8-new-version")
+	shot(t, "8-question", updateButton)
+	shot(t, "8-updating", updateConfirm)
+	started := time.Now()
+	wait := func(what string, limit time.Duration, done func() bool) {
+		t.Helper()
+		for !done() {
+			if time.Since(started) > limit {
+				t.Fatalf("%s: not in %s\n%s\nthe installer:\n%s", what, limit, serviceLog(), setupLog())
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		t.Logf("%s after %.0f s", what, time.Since(started).Seconds())
+	}
+	wait("the window is closed", time.Minute, func() bool { return !programRuns() })
+	wait("the window is open again", 3*time.Minute, programRuns)
+	time.Sleep(5 * time.Second)
+	shot(t, "8-updated")
+
+	w = openWindow(t)
+	var now struct{ Version string }
+	must(t, json.Unmarshal(w.ask("device", nil), &now))
+	if now.Version != device.Version {
+		t.Errorf("still %s\n%s\n%s", now.Version, serviceLog(), setupLog())
+	}
+	w.until("on again", working)
+	if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+		t.Error(code, ip)
+	}
+	killProgram(t)
+}

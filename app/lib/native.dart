@@ -14,10 +14,10 @@ bool onComputer = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 /// core/desktop on a computer.
 class Native {
   static const _channel = MethodChannel('vpnhub');
-  static final _bridge = Bridge();
+  static Future<Object?> Function(String method, Object? args) service = Bridge().call;
 
   static Future<T?> _call<T>(String method, [Object? args]) async =>
-      onComputer ? await _bridge.call(method, args) as T? : await _channel.invokeMethod<T>(method, args);
+      onComputer ? await service(method, args) as T? : await _channel.invokeMethod<T>(method, args);
 
   static void listen({required void Function(String link) onLink, required void Function() onToggle}) {
     _channel.setMethodCallHandler((call) async {
@@ -97,6 +97,15 @@ class Native {
   /// Asks for the password and removes the app. A Mac has no other place for this, Windows has its own.
   static final canUninstall = Platform.isMacOS;
   static Future<void> uninstall() => _call('uninstall');
+
+  /// A newer signed version, empty when there is none. Only on a computer: its service installs updates.
+  static Future<String?> offer() => _call('offer');
+
+  /// Loads the new version, see [Status.updating], and checks it.
+  static Future<void> update() => _call('update');
+
+  /// Installs what was loaded. It ends this window and the service.
+  static Future<void> install() => _call('install');
 
   static Future<void> openVpnSettings() => _call('alwaysOn');
   static Future<void> openUrl(String url) => _call('url', url);

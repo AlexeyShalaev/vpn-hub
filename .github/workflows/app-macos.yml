@@ -20,7 +20,7 @@ jobs:
   macos:
     name: Installer & trial
     runs-on: macos-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: app
@@ -57,10 +57,10 @@ jobs:
           mkdir -p "$SHOTS"
           go test -c -o trial.test -tags $TAGS,trial .
           # the VPN server lives in the test: a VPN left on without it would cut this machine off
-          (sleep 480; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
+          (sleep 720; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
           guard=$!
           code=0
-          ./trial.test -test.v -test.timeout=7m || code=$?
+          ./trial.test -test.v -test.timeout=11m || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 "/Library/Application Support/VPN Hub/service.log" || true

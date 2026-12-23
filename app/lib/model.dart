@@ -122,8 +122,12 @@ class Status {
       error = j['error'] as String? ?? '',
       hub = j['hub'] as String? ?? '',
       lockdown = j['lockdown'] == true,
+      loading = j['update'] as int?,
       _core = j['core'] as Map<String, dynamic>? ?? const {};
   final String state, error, hub;
+
+  /// How much of a new version is loaded, in percent. Null when nothing is loading.
+  final int? loading;
 
   /// The phone forbids the internet without the VPN, also to the apps that go past it.
   final bool lockdown;
@@ -238,6 +242,30 @@ class AppModel extends ChangeNotifier {
       update = offered;
       notifyListeners();
     }
+  }
+
+  /// A computer installs the new version itself. True from the click until the window ends.
+  bool updating = false;
+  Future<void> Function() openAgain = openAfterUpdate;
+
+  Future<void> install(Offer offer) async {
+    if (updating) return;
+    updating = true;
+    notifyListeners();
+    try {
+      await Native.update();
+      await openAgain();
+      await Native.install();
+      await Future<void>.delayed(const Duration(minutes: 2)); // the installer ends this program much earlier
+    } catch (e) {
+      debugPrint('update: $e');
+    }
+    updating = false;
+    notifyListeners();
+    onProblem?.call(
+      tr('Не получилось обновить. Скачайте файл и откройте его', 'The update failed. Download the file and open it'),
+    );
+    await Native.openUrl(offer.page);
   }
 
   // --- saved state ---

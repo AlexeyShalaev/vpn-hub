@@ -22,6 +22,7 @@ const (
 	// places in the window
 	pastTheVPN, settings, bigSwitch = "220,594", "400,60", "220,303"
 	confirm, proceed, back          = "220,551", "220,607", "28,58"
+	updateButton, updateConfirm     = "326,62", "330,429"
 )
 
 var everything = []string{
@@ -81,6 +82,16 @@ func killService(t *testing.T) {
 	t.Helper()
 	run(t, "sudo", "launchctl", "kill", "SIGKILL", "system/"+id+".service")
 }
+
+func replaceService(t *testing.T, file string) {
+	t.Helper()
+	run(t, "sudo", "cp", file, service+".new")
+	run(t, "sudo", "mv", service+".new", service)
+	run(t, "sudo", "launchctl", "kickstart", "-k", "system/"+id+".service")
+	time.Sleep(3 * time.Second)
+}
+
+func setupLog() string { return output("sudo", "cat", data+"/update/setup.log") }
 
 func serviceExists() bool {
 	return exec.Command("sudo", "launchctl", "print", "system/"+id+".service").Run() == nil

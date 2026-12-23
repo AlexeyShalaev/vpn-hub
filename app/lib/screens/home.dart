@@ -38,8 +38,8 @@ class HomeScreen extends StatelessWidget {
                         : Align(
                             alignment: Alignment.centerRight,
                             child: TextButton(
-                              onPressed: () => offerUpdate(context, model.update!),
-                              child: Text(tr('Обновить', 'Update'), maxLines: 1),
+                              onPressed: model.updating ? null : () => offerUpdate(context, model.update!),
+                              child: Text(model.updating ? updatingText(model) : tr('Обновить', 'Update'), maxLines: 1),
                             ),
                           ),
                   ),

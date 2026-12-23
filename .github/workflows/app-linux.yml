@@ -20,7 +20,7 @@ jobs:
   linux:
     name: Package & trial
     runs-on: ubuntu-22.04 # the package works on this version and newer ones
-    timeout-minutes: 35
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: app
@@ -75,10 +75,10 @@ jobs:
           sleep 2
           openbox &
           # the VPN server lives in the test: a VPN left on without it would cut this machine off
-          (sleep 540; sudo systemctl stop vpn-hub.service) &
+          (sleep 780; sudo systemctl stop vpn-hub.service) &
           guard=$!
           code=0
-          dbus-run-session -- bash -c 'python3 panel.py & sleep 1; ./trial.test -test.v -test.timeout=8m; code=$?; kill %1; exit $code' || code=$?
+          dbus-run-session -- bash -c 'python3 panel.py & sleep 1; ./trial.test -test.v -test.timeout=12m; code=$?; kill %1; exit $code' || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 /var/lib/vpnhub/service.log || true

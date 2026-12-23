@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,7 @@ const (
 	// places in the window
 	pastTheVPN, settings, bigSwitch = "220,761", "392,59", "220,385"
 	confirm, proceed, back          = "220,717", "220,773", "36,57"
+	updateButton, updateConfirm     = "318,61", "322,510"
 )
 
 func bindTo(fd uintptr, card int) error {
@@ -38,12 +40,15 @@ func bindTo(fd uintptr, card int) error {
 
 func powershell(script string, args ...string) ([]byte, error) {
 	command := exec.Command("powershell", append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script}, args...)...)
-	for _, value := range os.Environ() { // PowerShell 5 fails with the modules of PowerShell 7
-		if !strings.HasPrefix(strings.ToUpper(value), "PSMODULEPATH=") {
-			command.Env = append(command.Env, value)
-		}
-	}
+	command.Env = usualEnv()
 	return command.CombinedOutput()
+}
+
+// usualEnv is without the modules of PowerShell 7, which PowerShell 5 cannot use.
+func usualEnv() []string {
+	return slices.DeleteFunc(os.Environ(), func(value string) bool {
+		return strings.HasPrefix(strings.ToUpper(value), "PSMODULEPATH=")
+	})
 }
 
 func shot(t *testing.T, name string, clicks ...string) {
@@ -67,7 +72,9 @@ func trust(t *testing.T, authority string) bool {
 
 func startWindow(t *testing.T) {
 	t.Helper()
-	must(t, exec.Command(filepath.Join(program, "vpnhub.exe")).Start())
+	command := exec.Command(filepath.Join(program, "vpnhub.exe"))
+	command.Env = usualEnv()
+	must(t, command.Start())
 	time.Sleep(6 * time.Second)
 }
 
@@ -91,6 +98,28 @@ func killService(t *testing.T) {
 	t.Helper()
 	pid := regexp.MustCompile(`PID\s+: (\d+)`).FindStringSubmatch(run(t, "sc.exe", "queryex", "VPNHub"))
 	run(t, "taskkill", "/F", "/PID", pid[1])
+}
+
+func replaceService(t *testing.T, file string) {
+	t.Helper()
+	run(t, "sc.exe", "stop", "VPNHub")
+	for range 20 {
+		if strings.Contains(output("sc.exe", "query", "VPNHub"), "STOPPED") {
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	_ = output("taskkill", "/F", "/IM", "vpnhub-service.exe") // the helpers of windows
+	time.Sleep(time.Second)
+	text, err := os.ReadFile(file)
+	must(t, err)
+	must(t, os.WriteFile(helperPath, text, 0o755))
+	run(t, "sc.exe", "start", "VPNHub")
+}
+
+func setupLog() string {
+	text, _ := os.ReadFile(filepath.Join(data, "update", "setup.log"))
+	return string(text)
 }
 
 func serviceExists() bool { return exec.Command("sc.exe", "query", "VPNHub").Run() == nil }

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
@@ -45,6 +46,10 @@ type VPN struct {
 	wanted   bool   // what the person asked for last
 	revision string // of the profile that the core runs
 	broken   bool   // it was on and could not be connected again
+
+	updating sync.Mutex   // see update.go
+	ready    string       // the checked installer
+	loaded   atomic.Int64 // percent, -1 when nothing is loading
 }
 
 // Open prepares the service to keep its files in dir.
@@ -56,6 +61,8 @@ func Open(dir, version string) (*VPN, error) {
 	if err := os.MkdirAll(v.store.dir, 0o700); err != nil {
 		return nil, err
 	}
+	v.loaded.Store(-1)
+	time.AfterFunc(10*time.Minute, v.forgetInstaller)
 	go func() {
 		for job := range v.jobs {
 			late := time.AfterFunc(stuckAfter, startAgain)
@@ -329,6 +336,9 @@ func (v *VPN) status() string {
 	v.mu.Lock()
 	out := map[string]any{"state": v.state, "error": v.err, "since": v.since, "hub": v.hubID, "core": map[string]any{}}
 	v.mu.Unlock()
+	if percent := v.loaded.Load(); percent >= 0 {
+		out["update"] = percent
+	}
 	if out["state"] == on {
 		out["core"] = json.RawMessage(core.Status())
 	}
@@ -372,6 +382,16 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 	case "stop":
 		v.stop()
 		return nil, nil
+	case "offer":
+		build, _, err := v.offer()
+		if errors.Is(err, errOld) {
+			return "", nil
+		}
+		return build.Version, err
+	case "update":
+		return nil, v.update()
+	case "install":
+		return nil, v.install()
 	case "status":
 		return v.status(), nil
 	case "journal":

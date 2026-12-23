@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
+import 'native.dart';
 import 'web.dart';
 
 const _files = 'https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest';
@@ -19,6 +21,14 @@ typedef Offer = ({String version, String page});
 /// Asks GitHub, and where it does not open, the hub that the person uses: a hub since 0.19 hands out the same
 /// files. Null when nobody answers. Nothing about the person is sent.
 Future<Offer?> latestVersion(String? hub) async {
+  if (onComputer) {
+    try {
+      return (version: await Native.offer() ?? '', page: '$_files/$_file');
+    } on PlatformException catch (e) {
+      debugPrint('update: $e');
+      return null;
+    }
+  }
   for (final from in [_files, if (hub != null) '$hub/api/v1/client/files']) {
     try {
       final (:code, :text) = await web('GET', '$from/app.json', follow: from == _files);
@@ -30,6 +40,29 @@ Future<Offer?> latestVersion(String? hub) async {
     }
   }
   return null;
+}
+
+/// Opens the window again after the installer has replaced it. A small script of the system waits for that: this
+/// program ends, and the service does not see the desktop of the person.
+Future<void> openAfterUpdate() async {
+  final me = Platform.resolvedExecutable;
+  if (Platform.isWindows) {
+    const wait =
+        r"$seen = $false; for ($i = 0; $i -lt 240; $i++) { Start-Sleep 1; "
+        r"$now = [bool](Get-Process 'vpn-hub-setup*' -ErrorAction SilentlyContinue); "
+        r"if ($seen -and -not $now) { break }; if ($now) { $seen = $true } }; Start-Sleep 2; ";
+    await Process.start('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', //
+      "${wait}Start-Process '${me.replaceAll("'", "''")}'",
+    ], mode: ProcessStartMode.detached);
+    return;
+  }
+  // an installer never writes into the old file, it puts a new one in its place
+  const wait =
+      r'v() { ls -di "$0" 2>/dev/null; }; old=$(v); i=0; while [ $i -lt 240 ]; do sleep 1; i=$((i+1)); new=$(v); '
+      r'[ -n "$new" ] && [ "${new%% *}" != "${old%% *}" ] && break; done; sleep 5; ';
+  final open = Platform.isMacOS ? 'open "/Applications/VPN Hub.app"' : r'exec "$0"';
+  await Process.start('/bin/sh', ['-c', '$wait$open', me], mode: ProcessStartMode.detached);
 }
 
 bool isNewer(String? offered, String current) {

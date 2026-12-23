@@ -75,12 +75,22 @@ begin
   Result := Exec(ExpandConstant('{app}\vpnhub-service.exe'), Command, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
-{ the old service holds its own file }
+procedure EndProgram(Name: String);
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ' + Name, '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ the old service holds its own file; an update that the service itself has started cannot close the windows of
+  people the usual way }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  EndProgram('vpnhub.exe');
   if FileExists(ExpandConstant('{app}\vpnhub-service.exe')) and not Service('uninstall') then
     Result := CustomMessage('ServiceFailed');
+  EndProgram('vpnhub-service.exe');
 end;
 
 procedure CurStepChanged(Step: TSetupStep);

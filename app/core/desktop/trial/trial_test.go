@@ -417,6 +417,12 @@ func TestInstalledApp(t *testing.T) {
 		shot(t, "4-settings-end", "wheel:-3000")
 	})
 
+	part("an update by itself", func(t *testing.T) {
+		defer func() { *w = *openWindow(whole) }() // the service was another one
+		updateByItself(t)
+	})
+	w.until("on after the update", working)
+
 	part("a person without the rights of an administrator", func(t *testing.T) {
 		out := asOrdinaryPerson(t)
 		if !strings.Contains(out, `"version"`) || !strings.Contains(out, "STORE CLOSED") {

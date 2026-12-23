@@ -59,7 +59,9 @@ the extension AppIndicator. Without it the cross closes the window, and the VPN 
 `.github/workflows/app-android.yml` goes the way of a person on an emulated phone, with the same VPN server and hub inside
 the test (`core/desktop/trial`). The published APK is built by hand, because the signing key is not on GitHub.
 
-`./tool/publish.sh` replaces the files that people download.
+`./tool/publish.sh` replaces the files that people download, and signs the installers for computers. The service of the
+app installs a new version itself, but only with this signature (`core/desktop/update.go`). The key is not on GitHub
+either.
 
 Debug and profile builds also accept `http://` addresses, so a hub on your computer is reachable from the emulator as
 `http://10.0.2.2:8000`.

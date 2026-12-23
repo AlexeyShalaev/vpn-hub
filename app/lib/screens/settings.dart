@@ -148,7 +148,8 @@ class SettingsScreen extends StatelessWidget {
           if (model.update case final offer?)
             RowTile(
               tr('Обновить до ${offer.version}', 'Update to ${offer.version}'),
-              onTap: () => offerUpdate(context, offer),
+              value: model.updating ? updatingText(model) : null,
+              onTap: model.updating ? null : () => offerUpdate(context, offer),
             ),
           RowTile(tr('Исходный код, GPL-3.0', 'Source code, GPL-3.0'), onTap: () => Native.openUrl(_source)),
           RowTile(
@@ -227,18 +228,29 @@ class SettingsScreen extends StatelessWidget {
 }
 
 Future<void> offerUpdate(BuildContext context, Offer offer) async {
+  final model = context.model;
   final sure = await confirm(
     context,
     title: tr('Версия ${offer.version}', 'Version ${offer.version}'),
-    text: tr(
-      'Скачается файл. Откройте его, и приложение обновится. Хабы и настройки останутся.',
-      'A file will be downloaded. Open it to update the app. Hubs and settings stay.',
-    ),
-    action: tr('Скачать', 'Download'),
+    text: onComputer
+        ? tr(
+            'Приложение само скачает и установит новую версию, потом откроется снова. VPN прервётся меньше чем на минуту. Хабы и настройки останутся.',
+            'The app downloads and installs the new version itself and then opens again. The VPN is off for less than a minute. Hubs and settings stay.',
+          )
+        : tr(
+            'Скачается файл. Откройте его, и приложение обновится. Хабы и настройки останутся.',
+            'A file will be downloaded. Open it to update the app. Hubs and settings stay.',
+          ),
+    action: onComputer ? tr('Обновить', 'Update') : tr('Скачать', 'Download'),
     danger: false,
   );
-  if (sure) await Native.openUrl(offer.page);
+  if (sure) await (onComputer ? model.install(offer) : Native.openUrl(offer.page));
 }
+
+String updatingText(AppModel model) => switch (model.status.loading) {
+  final int percent => tr('Скачиваем… $percent%', 'Downloading… $percent%'),
+  null => tr('Устанавливаем…', 'Installing…'),
+};
 
 class HubsScreen extends StatelessWidget {
   const HubsScreen({super.key});

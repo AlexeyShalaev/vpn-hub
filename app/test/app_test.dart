@@ -66,6 +66,8 @@ class Phone {
             return file;
           case 'probe':
             return '{"error": "connect"}';
+          case 'update':
+            if (damaged) throw PlatformException(code: 'the file is not the one that was signed');
           case 'site':
             final text = call.arguments as String;
             return text.contains('.') ? text.toLowerCase() : null;
@@ -81,7 +83,7 @@ class Phone {
   String refresh = 'same';
   List<Map<String, Object>> connections = [];
   String? saved, file;
-  bool full = false;
+  bool full = false, damaged = false;
   final calls = <String>[];
 }
 
@@ -745,6 +747,45 @@ void main() {
     expect(find.text('Версия 0.2.0'), findsOneWidget);
     await tap(tester, find.text('Скачать'));
     expect(phone.calls, contains('url'));
+  });
+
+  testWidgets('a computer installs the new version itself, a phone downloads it', (tester) async {
+    addTearDown(() => onComputer = false);
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    final usual = Native.service;
+    addTearDown(() => Native.service = usual);
+    Native.service = const MethodChannel('vpnhub').invokeMethod;
+    onComputer = true;
+    var waits = false;
+    model.openAgain = () async => waits = phone.calls.contains('update') && !phone.calls.contains('install');
+    await model.checkUpdate((_) async => (version: '0.2.0', page: 'https://a.example/f'));
+    await tester.pump();
+
+    phone.damaged = true;
+    await tap(tester, find.text('Обновить'));
+    await tap(tester, find.widgetWithText(TextButton, 'Обновить').last);
+    expect(phone.calls, isNot(contains('install')));
+    expect(phone.calls, contains('url'), reason: 'the usual way stays');
+    expect(find.textContaining('Не получилось обновить'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+
+    phone.damaged = false;
+    phone.calls.clear();
+    await tap(tester, find.text('Обновить'));
+    await tap(tester, find.widgetWithText(TextButton, 'Обновить').last);
+    expect(phone.calls, contains('install'));
+    expect(waits, isTrue, reason: 'something must open the window again, and only for a good file');
+    expect(find.text('Устанавливаем…'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 3)); // here nobody ends the program
   });
 
   testWidgets('the report explains the trouble and keeps secrets', (tester) async {
