@@ -1,20 +1,28 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { screenAfterRoleSwitch, screenRole } from "../nav";
+import {
+  canSwitchRole,
+  NAV_META,
+  openedScreen,
+  roleForScreen,
+  screenAfterRoleSwitch,
+  screenRole,
+  sectionOf,
+  sections,
+} from "../nav";
+import { useStore } from "../store";
 import { RoleSwitch, RoleToggle } from "./RoleSwitch";
 
 describe("screenAfterRoleSwitch", () => {
-  it("keeps shared screens open", () => {
-    for (const screen of ["home", "profile", "users", "system"] as const) {
-      expect(screenAfterRoleSwitch(screen, "member")).toBeNull();
-      expect(screenAfterRoleSwitch(screen, "owner")).toBeNull();
-    }
+  it("keeps the profile open", () => {
+    expect(screenAfterRoleSwitch("profile", "member")).toBeNull();
+    expect(screenAfterRoleSwitch("profile", "owner")).toBeNull();
   });
 
   it("leaves a screen of the other mode for the main section of the chosen one", () => {
-    expect(screenAfterRoleSwitch("server", "member")).toBe("available");
-    expect(screenAfterRoleSwitch("finance", "member")).toBe("available");
-    expect(screenAfterRoleSwitch("devices", "owner")).toBe("servers");
+    expect(screenAfterRoleSwitch("server", "member")).toBe("devices");
+    expect(screenAfterRoleSwitch("system", "member")).toBe("devices");
+    expect(screenAfterRoleSwitch("devices", "owner")).toBe("home");
   });
 
   it("stays when the screen already belongs to the chosen mode", () => {
@@ -26,6 +34,68 @@ describe("screenAfterRoleSwitch", () => {
     expect(screenRole("serverForm")).toBe("owner");
     expect(screenRole("catalog")).toBe("owner");
     expect(screenRole("join")).toBeNull();
+  });
+});
+
+describe("sections of the menu", () => {
+  it("shows a member only their own VPN and help", () => {
+    expect(sections({ isAdmin: true }, "member")).toEqual(["devices", "setup"]);
+  });
+
+  it("gives the system section to administrators only", () => {
+    expect(sections({ isAdmin: true }, "owner")).toContain("system");
+    expect(sections({ isAdmin: false }, "owner")).not.toContain("system");
+  });
+
+  it("belongs to the mode it is listed in and has a name", () => {
+    for (const role of ["owner", "member"] as const)
+      for (const id of sections({ isAdmin: true }, role)) {
+        expect(screenRole(id)).toBe(role);
+        expect(sectionOf(id)).toBe(id);
+        expect(NAV_META[id]).toBeDefined();
+      }
+  });
+});
+
+describe("who chooses the mode", () => {
+  const guest = { role: "member", isAdmin: false } as const;
+  const owner = { role: "owner", isAdmin: false } as const;
+  const admin = { role: "owner", isAdmin: true } as const;
+
+  it("offers the choice to owners and administrators only", () => {
+    expect(canSwitchRole(guest)).toBe(false);
+    expect(canSwitchRole(owner)).toBe(true);
+    expect(canSwitchRole(admin)).toBe(true);
+  });
+
+  it("opens the bare address of the panel in the person's own mode", () => {
+    expect(openedScreen("start", owner)).toBe("home");
+    expect(openedScreen("start", guest)).toBe("devices");
+    expect(openedScreen("home", guest)).toBe("devices"); // an old link
+    expect(openedScreen("devices", owner)).toBe("devices");
+    expect(roleForScreen(openedScreen("start", owner), owner)).toBe("owner");
+  });
+
+  it("returns a person without servers to the member mode after a section of the owner", () => {
+    expect(roleForScreen("servers", guest)).toBe("owner"); // adding the first server
+    expect(roleForScreen("profile", guest)).toBe("member");
+    expect(roleForScreen("profile", owner)).toBeNull();
+  });
+
+  it("starts in the mode of the account and keeps the chosen one when the account is read again", () => {
+    const me = { id: "u1", kind: "user", name: "Мама", phone: "+7", ...guest } as const;
+    useStore.getState().setMe(me);
+    expect(useStore.getState().viewRole).toBe("member");
+    useStore.getState().setViewRole("owner");
+    useStore.getState().refreshMe({ ...me, role: "owner" });
+    expect(useStore.getState()).toMatchObject({ viewRole: "owner", me: { role: "owner" } });
+    useStore.getState().refreshMe({ ...me, id: "u2", role: "member" });
+    expect(useStore.getState().me?.id).toBe("u1");
+    useStore.getState().setMe(null);
+  });
+
+  it("keeps the switch out of the menu until it is asked for", () => {
+    expect(useStore.getState().roleSwitchInMenu).toBe(false);
   });
 });
 

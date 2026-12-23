@@ -14,6 +14,7 @@ export type ThemePref = "system" | "light" | "dark";
 interface State {
   me: Me | null;
   setMe: (me: Me | null) => void;
+  refreshMe: (me: Me) => void; // те же данные заново: выбранный режим остаётся
   themePref: ThemePref; // что выбрал пользователь
   theme: "light" | "dark"; // эффективная тема (для компонентов/графиков)
   setThemePref: (pref: ThemePref) => void;
@@ -23,6 +24,10 @@ interface State {
   setFinanceCurrency: (cur: string) => void;
   viewRole: ViewRole;
   setViewRole: (r: ViewRole) => void;
+  roleSwitchInMenu: boolean; // переключатель режима ещё и в меню, а не только в профиле
+  setRoleSwitchInMenu: (shown: boolean) => void;
+  searchOpen: boolean; // окно поиска по хабу (⌘K)
+  setSearchOpen: (open: boolean) => void;
   toastMsg: string | null;
   toast: (msg: string) => void;
 }
@@ -64,6 +69,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export const useStore = create<State>((set) => ({
   me: null,
   setMe: (me) => set({ me, viewRole: me?.role ?? "member" }),
+  refreshMe: (me) => set((s) => (s.me?.id === me.id ? { me } : {})),
   themePref: savedThemePref,
   theme: savedTheme,
   setThemePref: (pref) =>
@@ -88,6 +94,14 @@ export const useStore = create<State>((set) => ({
     }),
   viewRole: "member",
   setViewRole: (viewRole) => set({ viewRole }),
+  roleSwitchInMenu: HAS_LS && localStorage.getItem("vpnhub.menuRoleSwitch") === "1",
+  setRoleSwitchInMenu: (roleSwitchInMenu) =>
+    set(() => {
+      if (HAS_LS) localStorage.setItem("vpnhub.menuRoleSwitch", roleSwitchInMenu ? "1" : "0");
+      return { roleSwitchInMenu };
+    }),
+  searchOpen: false,
+  setSearchOpen: (searchOpen) => set({ searchOpen }),
   toastMsg: null,
   toast: (toastMsg) => {
     set({ toastMsg });

@@ -5,6 +5,18 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.21.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.20.0...v0.21.0) - 2026-12-23
+
+- A new look of the panel in every section, light and dark
+- My VPN: one screen with your devices, the server each one goes through and whether it works. Tap a device for details. A router and other apps are set up through the link Set it up by hand
+- The Overview of the owner starts with what needs attention: a server does not answer, a protocol does not work, there are no backups. Below are the servers and the people who are online
+- Groups, access and users are together in the section People
+- Search in the panel: ⌘K or Ctrl+K opens any section, server, person or group
+- The Owner / Member switch is now in the profile. If you need it often, turn on Show the switch in the menu there
+- Sign in to the VPN Hub app through the browser: with your face or fingerprint and a passkey, or with the password. It needs version 0.9.0 of the app or newer
+- Fixed: a device could be shown as online long after the hub had received the last data about it
+- Fixed: the plain address of the panel took an owner to the member mode
+
 ## [0.20.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.19.0...v0.20.0) - 2026-12-23
 
 - The VPN Hub app or a link can be connected to a device that is already added: Connect the app on its card. The name, the keys and the place in the limit stay. After the app was installed again or the phone was replaced, use Connect again there

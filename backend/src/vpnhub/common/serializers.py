@@ -172,7 +172,13 @@ def group_to_dict(g: m.Group, pools: list[str], servers: dict[str, list[str]]) -
     }
 
 
-def device_to_dict(d: m.Device, archived_server_ids: set[str] | frozenset[str] = frozenset()) -> dict:
+def device_to_dict(
+    d: m.Device,
+    archived_server_ids: set[str] | frozenset[str] = frozenset(),
+    server_names: dict[str, str] | None = None,
+    route: str | None = None,
+) -> dict:
+    names = server_names or {}
     return {
         "id": d.id,
         "name": d.name,
@@ -186,9 +192,12 @@ def device_to_dict(d: m.Device, archived_server_ids: set[str] | frozenset[str] =
         }
         if d.app
         else None,
+        # сервер, через который устройство сейчас в сети; None — VPN на нём выключен
+        "via": route,
         "configs": [
             {
                 "serverId": c.server_id,
+                "serverName": names.get(c.server_id, ""),
                 "type": c.vpn_type,
                 "proto": c.proto,
                 "status": c.status,

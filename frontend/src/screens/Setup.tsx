@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NavLink } from "../components/NavLink";
 import { Icon, ScreenHeader } from "../components/ui";
 import {
   AMNEZIA_APP,
@@ -12,7 +13,7 @@ import {
 } from "../lib/deviceGuide";
 import { useT } from "../lib/i18n";
 
-// Справочный экран «Настрой устройство»: выбор платформы → рекомендованное приложение
+// «Помощь»: наше приложение, ручная настройка и чужие приложения. Для них — выбор платформы → рекомендованное приложение
 // (ссылка в стор) + пошаговая инструкция. Все тексты — из i18n (setup.*), данные —
 // из lib/deviceGuide.ts, чтобы легко переводить и поддерживать без правки JSX.
 export function SetupScreen() {
@@ -22,7 +23,22 @@ export function SetupScreen() {
 
   return (
     <div className="screen">
-      <ScreenHeader title={t("setup.title")} sub={t("setup.sub")} />
+      <ScreenHeader title={t("nav.help")} sub={t("help.sub")} />
+
+      <div className="card rows">
+        <a className="overview-row" href="/app">
+          <Icon name="download" size={20} />
+          <HelpText title={t("help.app")} sub={t("help.appSub")} />
+        </a>
+        <NavLink to="available" className="overview-row">
+          <Icon name="router" size={20} />
+          <HelpText title={t("myVpn.manual")} sub={t("help.manualSub")} />
+        </NavLink>
+      </div>
+
+      <h2 className="title" style={{ marginTop: 10 }}>
+        {t("help.other")}
+      </h2>
 
       {/* выбор платформы */}
       <div>
@@ -117,6 +133,15 @@ export function SetupScreen() {
         <span>{t("setup.hint")}</span>
       </div>
     </div>
+  );
+}
+
+function HelpText({ title, sub }: { title: string; sub: string }) {
+  return (
+    <span className="help-text">
+      <b>{title}</b>
+      <span className="muted">{sub}</span>
+    </span>
   );
 }
 

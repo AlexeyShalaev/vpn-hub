@@ -101,7 +101,7 @@ function OnlineDot({ online, title }: { online: boolean; title: string }) {
 
 function SummaryTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div style={{ background: "var(--surface-2)", borderRadius: 12, padding: "13px 15px", minWidth: 0 }}>
+    <div className="card" style={{ minWidth: 0 }}>
       <div className="muted-3" style={{ fontSize: 12, marginBottom: 5 }}>
         {label}
       </div>

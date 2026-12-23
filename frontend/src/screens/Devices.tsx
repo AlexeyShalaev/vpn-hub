@@ -1,50 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { NavLink } from "../components/NavLink";
 import { ConnectDeviceModal, canConnect, NewDeviceModal } from "../components/NewDevice";
-import { Btn, Empty, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
+import { RouteMap } from "../components/RouteMap";
+import { Btn, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
 import { type TFunc, useT } from "../lib/i18n";
 import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
-import type { Device, DeviceConfig } from "../lib/types";
+import { type RouteView, routeView } from "../lib/route";
+import type { Device, DeviceConfig, MyUsage } from "../lib/types";
 import { PLATFORM_LABEL, VPN_LABEL } from "../lib/types";
 import { useStore } from "../store";
 import { fmtBytes } from "./Monitoring";
 
 // «Мой трафик за период по серверам»: израсходовано / лимит + пометка приостановки.
-function TrafficUsageCard({ rows }: { rows: import("../lib/types").MyUsage[] }) {
+function TrafficUsageCard({ rows }: { rows: MyUsage[] }) {
   const t = useT();
   if (rows.length === 0) return null;
   return (
-    <div
-      style={{
-        padding: "var(--pad)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--r)",
-        background: "var(--surface)",
-        boxShadow: "var(--shadow)",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}
-    >
-      <div
-        style={{
-          fontSize: 12,
-          fontWeight: 700,
-          letterSpacing: ".05em",
-          textTransform: "uppercase",
-          color: "var(--text-3)",
-        }}
-      >
-        {t("devices.trafficUsageTitle")}
-      </div>
+    <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="section-label">{t("devices.trafficUsageTitle")}</div>
       {rows.map((r) => {
         const pct = r.limit && r.limit > 0 ? Math.min(100, Math.round((r.used / r.limit) * 100)) : null;
         const col =
           r.suspended || (pct != null && pct >= 100)
             ? "var(--danger)"
             : pct != null && pct >= 80
-              ? "#d97706"
+              ? "var(--warn)"
               : "var(--text-2)";
         return (
           <div key={r.serverId} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
@@ -78,15 +60,16 @@ function configLabel(t: TFunc, c: DeviceConfig, serverName: string) {
   return `${serverName} · ${c.proto ? protoLabel(t, c.proto) : VPN_LABEL[c.type]}`;
 }
 
-function DeviceCard({
+/** Устройство целиком: когда было на связи, что на нём стоит, подключить заново, удалить. */
+function DeviceSheet({
   d,
-  serverNames,
+  onClose,
   onConnect,
   onRemove,
   onRevokeConfig,
 }: {
   d: Device;
-  serverNames: Record<string, string>;
+  onClose: () => void;
   onConnect: () => void;
   onRemove: () => void;
   onRevokeConfig: (c: DeviceConfig) => void;
@@ -102,62 +85,35 @@ function DeviceCard({
     if (!bucket) {
       bucket = [];
       byServer.set(c.serverId, bucket);
-      groups.push({ serverId: c.serverId, serverName: serverNames[c.serverId] ?? "—", items: bucket });
+      groups.push({ serverId: c.serverId, serverName: c.serverName || "—", items: bucket });
     }
     bucket.push(c);
   }
   return (
-    <div
-      style={{
-        padding: "var(--pad)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--r)",
-        background: "var(--surface)",
-        boxShadow: "var(--shadow)",
-        display: "flex",
-        flexDirection: "column",
-        gap: 13,
-      }}
+    <Modal
+      title={d.name}
+      onClose={onClose}
+      footer={
+        <>
+          <Btn variant="danger" onClick={onRemove}>
+            <Icon name="trash" size={16} />
+            {t("common.delete")}
+          </Btn>
+          {canConnect(d.platform) && (
+            <Btn onClick={onConnect}>
+              <Icon name="link" size={16} />
+              {t(d.app ? "connectDevice.openAgain" : "connectDevice.open")}
+            </Btn>
+          )}
+        </>
+      }
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div
-          style={{
-            width: 42,
-            height: 42,
-            borderRadius: 12,
-            background: "var(--surface-2)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "var(--text-2)",
-            flex: "none",
-          }}
-        >
-          <Icon name={d.platform} />
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              fontWeight: 700,
-              fontSize: 15.5,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {d.name}
-          </div>
-          <div style={{ fontSize: 12, color: "var(--text-3)" }}>
-            {PLATFORM_LABEL[d.platform]}
-            {d.app?.version && ` · VPN Hub ${d.app.version}`}
-            {d.app && ` · ${d.app.seen ? t("devices.appSeen", { ago: d.app.seen }) : t("devices.appNeverSeen")}`}
-          </div>
-        </div>
-        <Btn variant="ghost" sm onClick={onRemove} aria-label={t("common.delete")}>
-          <Icon name="trash" size={16} />
-        </Btn>
+      <div className="muted" style={{ fontSize: 13.5, marginBottom: 18 }}>
+        {PLATFORM_LABEL[d.platform]}
+        {d.app?.version && ` · VPN Hub ${d.app.version}`}
+        {d.app && ` · ${d.app.seen ? t("devices.appSeen", { ago: d.app.seen }) : t("devices.appNeverSeen")}`}
       </div>
-      <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+      <div>
         <div style={{ fontSize: 11.5, color: "var(--text-3)", marginBottom: 10 }}>
           {d.app ? t("devices.appManaged") : t("devices.issuedConfigs")}
         </div>
@@ -243,14 +199,27 @@ function DeviceCard({
           </div>
         )}
       </div>
-      {canConnect(d.platform) && (
-        <Btn sm onClick={onConnect} style={{ alignSelf: "flex-start", marginTop: "auto" }}>
-          <Icon name="link" size={15} />
-          {t(d.app ? "connectDevice.openAgain" : "connectDevice.open")}
-        </Btn>
-      )}
-    </div>
+    </Modal>
   );
+}
+
+// Первая фраза экрана: отвечает на «всё ли в порядке» до того, как человек посмотрит на схему.
+function headline(t: TFunc, view: RouteView): { title: string; sub: string } {
+  const names = view.devices.filter((d) => d.via).map((d) => d.name);
+  const down = view.cities.filter((c) => c.down).map((c) => c.name);
+  const broken = down.length ? ` ${t("myVpn.citiesDown", { names: down.join(", ") })}` : "";
+  switch (view.state) {
+    case "on":
+      return { title: t("myVpn.onTitle"), sub: t("myVpn.onSub", { names: names.join(", ") }) + broken };
+    case "off":
+      return { title: t("myVpn.offTitle"), sub: t("myVpn.offSub") + broken };
+    case "down":
+      return { title: t("myVpn.downTitle"), sub: t("myVpn.downSub") };
+    case "noDevices":
+      return { title: t("myVpn.firstTitle"), sub: t("myVpn.firstSub") };
+    case "noAccess":
+      return { title: t("available.emptyTitle"), sub: t("available.emptySub") };
+  }
 }
 
 export function DevicesScreen() {
@@ -258,31 +227,13 @@ export function DevicesScreen() {
   const qc = useQueryClient();
   const toast = useStore((s) => s.toast);
 
-  const { data: devices, isLoading } = useQuery({
-    queryKey: ["devices"],
-    queryFn: q.listDevices,
-  });
-  const { data: limit } = useQuery({
-    queryKey: ["deviceLimit"],
-    queryFn: q.deviceLimit,
-  });
-  const { data: usage } = useQuery({
-    queryKey: ["myUsage"],
-    queryFn: q.myUsage,
-    refetchInterval: 60000,
-  });
-  const { data: servers } = useQuery({
-    queryKey: ["servers"],
-    queryFn: q.listServers,
-  });
-
-  const serverNames = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const s of servers ?? []) map[s.id] = s.name;
-    return map;
-  }, [servers]);
+  const { data: devices } = useQuery({ queryKey: ["devices"], queryFn: q.listDevices, refetchInterval: 30000 });
+  const { data: servers } = useQuery({ queryKey: ["available"], queryFn: q.listAvailable, refetchInterval: 30000 });
+  const { data: limit } = useQuery({ queryKey: ["deviceLimit"], queryFn: q.deviceLimit });
+  const { data: usage } = useQuery({ queryKey: ["myUsage"], queryFn: q.myUsage, refetchInterval: 60000 });
 
   const [adding, setAdding] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<Device | null>(null);
   const [removing, setRemoving] = useState<Device | null>(null);
   // отзыв одного своего конфига (снимет клиента на сервере + удалит запись)
@@ -311,74 +262,82 @@ export function DevicesScreen() {
     onError: (e) => toast(e instanceof Error ? e.message : t("devices.revokeConfigFailed")),
   });
 
-  const list = devices ?? [];
+  if (!devices || !servers)
+    return (
+      <div style={{ display: "flex", justifyContent: "center", padding: 48 }}>
+        <Spinner />
+      </div>
+    );
+
+  const view = routeView(devices, servers);
+  const { title, sub } = headline(t, view);
+  const opened = devices.find((d) => d.id === openId);
   const cap = limit?.limit ?? null;
-  const used = list.length;
-  const atLimit = cap != null && used >= cap;
-  const limitHint = atLimit ? t("devices.deviceLimitReached", { used, cap }) : undefined;
+  const atLimit = cap != null && devices.length >= cap;
+  const rows = usage ?? [];
+  const limited = rows.some((r) => r.limit != null || r.suspended);
+  const spent = rows.reduce((sum, r) => sum + r.used, 0);
+  const canAdd = servers.length > 0 || devices.length > 0;
 
   return (
-    <div className="screen">
+    <div className="screen" style={{ gap: 26 }}>
       <ScreenHeader
-        title={t("devices.title")}
-        sub={
-          cap != null ? (
-            <>
-              {t("devices.subtitle")} ·{" "}
-              <span style={{ color: atLimit ? "var(--danger)" : "var(--text-2)", fontWeight: 600 }}>
-                {t("devices.deviceCount", { used, cap })}
-              </span>
-            </>
-          ) : (
-            t("devices.subtitle")
-          )
-        }
+        title={title}
+        sub={sub}
         action={
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <a className="btn" href="/app">
-              <Icon name="download" size={16} />
-              {t("app.link")}
-            </a>
-            <Btn variant="primary" onClick={() => setAdding(true)} disabled={atLimit} title={limitHint}>
+          canAdd && (
+            <Btn variant="primary" onClick={() => setAdding(true)} disabled={atLimit}>
               {t("devices.addDevice")}
             </Btn>
-          </div>
+          )
         }
       />
 
-      <TrafficUsageCard rows={usage ?? []} />
-
-      {isLoading ? (
-        <div style={{ display: "flex", justifyContent: "center", padding: 48 }}>
-          <Spinner />
-        </div>
-      ) : list.length === 0 ? (
-        <Empty
-          title={t("devices.emptyTitle")}
-          sub={t("devices.emptySub")}
-          action={
-            <Btn variant="primary" onClick={() => setAdding(true)}>
-              {t("devices.addDevice")}
-            </Btn>
-          }
-        />
-      ) : (
-        <div className="grid">
-          {list.map((d) => (
-            <DeviceCard
-              key={d.id}
-              d={d}
-              serverNames={serverNames}
-              onConnect={() => setConnecting(d)}
-              onRemove={() => setRemoving(d)}
-              onRevokeConfig={(c) =>
-                setRevokingCfg({ deviceId: d.id, config: c, serverName: serverNames[c.serverId] ?? "—" })
-              }
-            />
-          ))}
+      {(devices.length > 0 || view.cities.length > 0) && (
+        <div>
+          <RouteMap view={view} onDevice={(d) => setOpenId(d.id)} />
+          {view.hidden > 0 && (
+            <div className="muted small" style={{ marginTop: 12, textAlign: "right" }}>
+              {t("myVpn.moreCities", { n: view.hidden })}
+            </div>
+          )}
         </div>
       )}
 
+      {limited && <TrafficUsageCard rows={rows} />}
+
+      <div className="muted small my-vpn-foot">
+        {atLimit ? (
+          <p>{t("devices.deviceLimitReached", { used: devices.length, cap })}</p>
+        ) : (
+          cap != null && devices.length > 0 && <p>{t("myVpn.count", { used: devices.length, cap })}</p>
+        )}
+        {!limited && spent > 0 && <p>{t("myVpn.traffic", { used: fmtBytes(spent) })}</p>}
+        {servers.length > 0 && (
+          <p>
+            {t("myVpn.manualQuestion")} <NavLink to="available">{t("myVpn.manual")}</NavLink>
+          </p>
+        )}
+      </div>
+
+      {opened && (
+        <DeviceSheet
+          d={opened}
+          onClose={() => setOpenId(null)}
+          onConnect={() => {
+            setOpenId(null);
+            setConnecting(opened);
+          }}
+          onRemove={() => {
+            setOpenId(null);
+            setRemoving(opened);
+          }}
+          onRevokeConfig={(c) => {
+            setOpenId(null);
+            setRevokingCfg({ deviceId: opened.id, config: c, serverName: c.serverName || "—" });
+          }}
+        />
+      )}
       {adding && <NewDeviceModal onClose={() => setAdding(false)} />}
       {connecting && <ConnectDeviceModal device={connecting} onClose={() => setConnecting(null)} />}
 
