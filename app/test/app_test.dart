@@ -9,6 +9,7 @@ import 'package:vpnhub/main.dart';
 import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
 import 'package:vpnhub/screens/connect.dart';
+import 'package:vpnhub/transfer.dart';
 import 'package:vpnhub/update.dart';
 
 Map<String, dynamic> server(String id, String name, {String state = 'ready', String? reason}) => {
@@ -60,6 +61,8 @@ class Phone {
           case 'exportFile':
             saved = (call.arguments as Map)['text'] as String;
             return true;
+          case 'importFile':
+            return file;
           case 'probe':
             return '{"error": "connect"}';
           case 'site':
@@ -76,7 +79,7 @@ class Phone {
   Map<String, dynamic> status = {'state': 'off'};
   String refresh = 'same';
   List<Map<String, Object>> connections = [];
-  String? saved;
+  String? saved, file;
   bool full = false;
   final calls = <String>[];
 }
@@ -322,6 +325,73 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(phone.calls.where((c) => c == 'restart'), hasLength(1));
     expect(phone.state!['theme'], 'dark');
+  });
+
+  testWidgets('the settings move to another device without the hubs', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+        'sites': ['bank.ru'],
+        'vpnSites': ['news.com'],
+        'lists': ['ru'],
+        'apps': ['ru.bank'],
+        'lan': false,
+        'theme': 'dark',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Сохранить в файл'));
+    final file = phone.saved!;
+    expect(file, isNot(contains('t-a')));
+    expect(file, isNot(contains('a.example')));
+
+    await tap(tester, find.text('Вернуть исходные'));
+    await tap(tester, find.text('Вернуть'));
+    expect([model.sites, model.lan, model.theme, model.lists.length], [isEmpty, true, 'system', 2]);
+    expect(model.active?.name, 'Дом');
+    expect(model.profile(model.active)?.servers, hasLength(1));
+
+    await model.change(() => chosenLanguage = 'ru'); // the language is back to the one of the test machine
+    await tester.pump();
+    phone.file = '[1]';
+    await tap(tester, find.text('Взять из файла'));
+    expect(find.text('Это не файл настроек VPN Hub'), findsOneWidget);
+    phone.file = file;
+    await tap(tester, find.text('Взять из файла'));
+    expect(
+      [model.sites, model.vpnSites, model.lists, model.apps],
+      [
+        ['bank.ru'],
+        ['news.com'],
+        ['ru'],
+        ['ru.bank'],
+      ],
+    );
+    expect([model.lan, model.theme, model.active?.name], [false, 'dark', 'Дом']);
+
+    // a file from another system, with things that this version does not know
+    final strange = jsonEncode({
+      ...jsonDecode(file) as Map<String, dynamic>,
+      'system': 'other', 'apps': ['chrome.exe'], 'sites': ['nonsense', 5, 'Shop.ru'], //
+      'theme': 'pink', 'lists': 'all', 'dns': 7,
+    });
+    expect(await takeSettings(model, strange), isTrue);
+    expect(
+      [model.sites, model.apps, model.lists, model.theme, model.dns],
+      [
+        ['shop.ru'],
+        ['ru.bank'],
+        isEmpty,
+        'system',
+        '',
+      ],
+    );
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('a phone deleted in the panel says so', (tester) async {

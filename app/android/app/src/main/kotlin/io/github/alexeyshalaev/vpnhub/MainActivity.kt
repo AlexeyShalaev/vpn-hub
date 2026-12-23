@@ -116,7 +116,9 @@ class MainActivity : FlutterActivity() {
                 fileText = call.argument<String>("text")!!
                 forAnswer(
                     result, EXPORT,
-                    Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
+                    Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        // Android adds .txt to a name that does not suit the type
+                        .setType(if (call.argument<String>("name")!!.endsWith(".json")) "application/json" else "text/plain")
                         .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")),
                 )
             }

@@ -6,6 +6,7 @@ import '../main.dart';
 import '../model.dart';
 import '../native.dart';
 import '../pairing.dart';
+import '../transfer.dart';
 import '../ui.dart';
 import '../update.dart';
 import '../words.dart';
@@ -122,6 +123,18 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         ]),
+        Rows(
+          title: tr('Перенос настроек', 'Moving the settings'),
+          note: trDevice(
+            'Списки сайтов, DNS и вид для другого устройства. Хабы и ключи в файл не попадают',
+            'Lists of sites, DNS and the look for another device. Hubs and keys are not in the file',
+          ),
+          [
+            RowTile(tr('Сохранить в файл', 'Save to a file'), onTap: () => _export(context, model)),
+            RowTile(tr('Взять из файла', 'Take from a file'), onTap: () => _import(context, model)),
+            RowTile(tr('Вернуть исходные', 'Back to the defaults'), onTap: () => _reset(context, model)),
+          ],
+        ),
         Rows(title: tr('О приложении', 'About'), [
           RowTile(tr('Версия', 'Version'), value: model.device['version']),
           if (model.update case final offer?)
@@ -143,6 +156,46 @@ class SettingsScreen extends StatelessWidget {
         ]),
       ],
     );
+  }
+
+  static Future<void> _export(BuildContext context, AppModel model) async {
+    try {
+      final done = await Native.exportFile('vpn-hub-settings.json', settingsFile(model));
+      if (done && context.mounted) say(context, tr('Сохранено', 'Saved'));
+    } on Exception {
+      if (context.mounted) say(context, tr('Файл не сохранён', 'The file was not saved'));
+    }
+  }
+
+  static Future<void> _import(BuildContext context, AppModel model) async {
+    String? text;
+    try {
+      text = await Native.importFile();
+      if (text == null) return;
+    } on Exception {
+      text = '';
+    }
+    final done = await takeSettings(model, text);
+    if (!context.mounted) return;
+    say(
+      context,
+      done
+          ? tr('Настройки взяты из файла', 'The settings are taken from the file')
+          : tr('Это не файл настроек VPN Hub', 'This is not a file with VPN Hub settings'),
+    );
+  }
+
+  static Future<void> _reset(BuildContext context, AppModel model) async {
+    final sure = await confirm(
+      context,
+      title: tr('Вернуть исходные настройки?', 'Back to the default settings?'),
+      text: tr(
+        'Свои списки сайтов и приложений сотрутся. Хабы, выбранные серверы и ключи останутся.',
+        'Your lists of sites and apps are erased. Hubs, chosen servers and keys stay.',
+      ),
+      action: tr('Вернуть', 'Reset'),
+    );
+    if (sure) await resetSettings(model);
   }
 
   static Future<void> _uninstall(BuildContext context) async {

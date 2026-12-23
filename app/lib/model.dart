@@ -204,7 +204,6 @@ class AppModel extends ChangeNotifier {
     }
   }
 
-  @visibleForTesting
   void restore(Map<String, dynamic> j) {
     List<String> strings(String key, List<String> otherwise) => (j[key] as List?)?.cast<String>().toList() ?? otherwise;
     hubs
