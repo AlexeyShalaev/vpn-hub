@@ -10,8 +10,11 @@ import 'i18n.dart';
 /// A computer has a service for the VPN, a phone has it inside the app.
 bool onComputer = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
-/// Everything that only the operating system can do. The other side is MainActivity.kt on Android and
-/// core/desktop on a computer.
+/// Apps for an iPhone come only from Apple or from the owner of the hub, and iOS does not tell one app from another.
+bool onIPhone = Platform.isIOS;
+
+/// Everything that only the operating system can do. The other side is MainActivity.kt on Android, Bridge.swift on an
+/// iPhone and core/desktop on a computer.
 class Native {
   static const _channel = MethodChannel('vpnhub');
   static Future<Object?> Function(String method, Object? args) service = Bridge().call;

@@ -69,7 +69,9 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	tun.Stack = C.TunGvisor
 	tun.DNSHijack = []string{"0.0.0.0:53"}
 	tun.Inet4Address = []netip.Prefix{netip.PrefixFrom(netip.MustParseAddr(TunAddress), TunAddressPrefix)}
-	tun.MTU = TunMTU
+	if tun.MTU == 0 {
+		tun.MTU = TunMTU
+	}
 	tun.DisableICMPForwarding = true // or pings would go past the VPN, whatever the rules say
 	cfg.General.Tun = tun
 	if tun.FileDescriptor != 0 {
@@ -277,6 +279,12 @@ func Status() string {
 		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(),
 	})
 	return string(text)
+}
+
+// Health tells whether the connection in use works: "ok", "down" or "checking".
+func Health() string {
+	_, _, health := state(tunnel.Proxies())
+	return health
 }
 
 func state(proxies map[string]C.Proxy) (chain []string, delays map[string]uint16, health string) {

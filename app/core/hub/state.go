@@ -1,4 +1,4 @@
-package desktop
+package hub
 
 import (
 	"encoding/json"
@@ -7,9 +7,11 @@ import (
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 )
 
-var errNoHub = errors.New("no hub")
+// ErrNoHub means that there is no hub or its keys were taken away.
+var ErrNoHub = errors.New("no hub")
 
-type hub struct {
+// Hub is one connected hub.
+type Hub struct {
 	ID        string            `json:"id"`
 	URL       string            `json:"url"`
 	Name      string            `json:"name"`
@@ -21,9 +23,9 @@ type hub struct {
 	Skipped   []string          `json:"skipped"`
 }
 
-// state is what the window saves, see lib/model.dart.
-type state struct {
-	Hubs      []hub    `json:"hubs"`
+// State is what the interface saves, see lib/model.dart.
+type State struct {
+	Hubs      []Hub    `json:"hubs"`
 	Active    string   `json:"active"`
 	OnlySites bool     `json:"onlySites"`
 	Sites     []string `json:"sites"`
@@ -45,15 +47,16 @@ type state struct {
 	} `json:"proxy"`
 }
 
-// saved is the last answer of a hub, kept so that the VPN works without the hub.
-type saved struct {
+// Saved is the last answer of a hub, kept so that the VPN works without the hub.
+type Saved struct {
 	Etag      string          `json:"etag,omitempty"`
 	FetchedAt int64           `json:"fetchedAt,omitempty"`
 	Profile   json.RawMessage `json:"profile,omitempty"`
 	Revoked   bool            `json:"revoked,omitempty"`
 }
 
-func (p saved) revision() string {
+// Revision changes together with the connections.
+func (p Saved) Revision() string {
 	var profile struct {
 		Revision string `json:"revision"`
 	}
@@ -61,54 +64,57 @@ func (p saved) revision() string {
 	return profile.Revision
 }
 
-func (s *store) state() (state, error) {
-	var out state
-	text, err := s.read("state")
+// State reads the choices of the person.
+func (s *Store) State() (State, error) {
+	var out State
+	text, err := s.Read("state")
 	if err != nil || text == "" {
 		return out, err
 	}
 	return out, json.Unmarshal([]byte(text), &out)
 }
 
-func (s *store) saved(hubID string) (saved, error) {
-	var out saved
-	text, err := s.read("profile-" + hubID)
+// Saved reads the last answer of a hub, an empty one when there is none.
+func (s *Store) Saved(hubID string) (Saved, error) {
+	var out Saved
+	text, err := s.Read("profile-" + hubID)
 	if err != nil || text == "" {
 		return out, err
 	}
 	return out, json.Unmarshal([]byte(text), &out)
 }
 
-func (s state) hub(id string) (hub, bool) {
+// Hub finds a hub by its id.
+func (s State) Hub(id string) (Hub, bool) {
 	for _, h := range s.Hubs {
 		if h.ID == id {
 			return h, true
 		}
 	}
-	return hub{}, false
+	return Hub{}, false
 }
 
-// plan is everything needed to switch the VPN on without the window.
-type plan struct {
-	hubID, revision, profile, settings string
+// Plan is everything needed to switch the VPN on without the window.
+type Plan struct {
+	HubID, Revision, Profile, Settings string
 }
 
-// plan gives errNoHub when there is no hub or its keys were taken away.
-func (s *store) plan() (plan, error) {
-	st, err := s.state()
+// Plan gives ErrNoHub when there is no hub or its keys were taken away.
+func (s *Store) Plan() (Plan, error) {
+	st, err := s.State()
 	if err != nil {
-		return plan{}, err
+		return Plan{}, err
 	}
-	h, ok := st.hub(st.Active)
+	h, ok := st.Hub(st.Active)
 	if !ok {
-		return plan{}, errNoHub
+		return Plan{}, ErrNoHub
 	}
-	last, err := s.saved(h.ID)
+	last, err := s.Saved(h.ID)
 	if err != nil {
-		return plan{}, err
+		return Plan{}, err
 	}
 	if last.Profile == nil {
-		return plan{}, errNoHub
+		return Plan{}, ErrNoHub
 	}
 	sites, apps := st.Sites, st.Apps
 	if st.OnlySites {
@@ -127,5 +133,5 @@ func (s *store) plan() (plan, error) {
 		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door,
 		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down,
 	})
-	return plan{h.ID, last.revision(), string(last.Profile), string(settings)}, err
+	return Plan{h.ID, last.Revision(), string(last.Profile), string(settings)}, err
 }

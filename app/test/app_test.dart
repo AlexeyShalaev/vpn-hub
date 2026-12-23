@@ -103,7 +103,7 @@ void main() {
   WidgetController.hitTestWarningShouldBeFatal = true;
   setUp(() {
     chosenLanguage = 'ru';
-    onComputer = false; // also when the tests run on a Mac
+    onComputer = onIPhone = false; // also when the tests run on a Mac
   });
 
   Future<AppModel> open(WidgetTester tester, Phone phone) async {
@@ -906,6 +906,51 @@ void main() {
     await tap(tester, find.byTooltip('Настройки'));
     await tap(tester, find.text('Обновлять автоматически'));
     expect(phone.state!['autoUpdate'], isFalse);
+  });
+
+  testWidgets('an iPhone does not offer what it cannot do', (tester) async {
+    onIPhone = true;
+    addTearDown(() => onIPhone = false);
+    final both = server('s1', 'Амстердам')
+      ..['connections'] = [
+        {'proto': 'xray', 'state': 'ready'},
+        {'proto': 'xray_xhttp', 'state': 'ready'},
+      ];
+    final big = server('s2', 'Осло')
+      ..['connections'] = [
+        {'proto': 'xray_xhttp', 'state': 'ready'},
+      ];
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+        'onlyApps': true,
+        'vpnApps': ['org.example'],
+      },
+      {
+        'a': profile([both, big]),
+      },
+    );
+    final model = await open(tester, phone);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    expect(find.text('Держать VPN включённым'), findsNothing);
+    expect(find.text('VPN остаётся включённым'), findsOneWidget);
+    expect(find.text('Обновлять автоматически', skipOffstage: false), findsNothing);
+    await tap(tester, find.text('Мимо VPN'));
+    expect(find.text('Приложения'), findsNothing);
+    expect(find.textContaining('приложение', skipOffstage: false), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Авто'));
+    expect(find.text('На iPhone пока не работает'), findsOneWidget); // the server that has nothing else
+    await tap(tester, find.byIcon(Icons.more_horiz_rounded).first);
+    expect(find.text('На iPhone пока не работает'), findsNWidgets(2));
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => PreparingScreen(model.hubs.first)));
+    await tester.pumpAndSettle();
+    expect(find.text('Серверы готовы'), findsOneWidget);
+    expect(find.text('Готово 1 из 2'), findsOneWidget);
   });
 
   testWidgets('the report explains the trouble and keeps secrets', (tester) async {

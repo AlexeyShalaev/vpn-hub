@@ -47,6 +47,14 @@ class SettingsScreen extends StatelessWidget {
               on: model.autoStart,
               onChanged: (on) => model.change(() => model.autoStart = on, reconnect: false),
             )
+          else if (onIPhone)
+            RowTile(
+              tr('VPN остаётся включённым', 'The VPN stays on'),
+              subtitle: tr(
+                'И после перезагрузки. Выключайте его здесь: из настроек iPhone он включится снова',
+                'Also after a restart. Turn it off here: from the iPhone settings it turns on again',
+              ),
+            )
           else
             RowTile(
               tr('Держать VPN включённым', 'Keep the VPN on'),
@@ -151,20 +159,21 @@ class SettingsScreen extends StatelessWidget {
               value: model.updating ? updatingText(model) : null,
               onTap: model.updating ? null : () => offerUpdate(context, offer),
             ),
-          SwitchTile(
-            tr('Обновлять автоматически', 'Update automatically'),
-            subtitle: onComputer
-                ? tr(
-                    'Новая версия ставится, когда через VPN ничего не идёт. Он прервётся меньше чем на минуту',
-                    'A new version is installed when nothing goes through the VPN. It is off for less than a minute',
-                  )
-                : tr(
-                    'По Wi-Fi, пока телефон лежит без дела. Если Android требует разрешения, придёт уведомление',
-                    'On Wi-Fi, while nobody uses the phone. If Android needs a permission, you get a notification',
-                  ),
-            on: model.autoUpdate,
-            onChanged: (on) => model.change(() => model.autoUpdate = on, reconnect: false),
-          ),
+          if (!onIPhone)
+            SwitchTile(
+              tr('Обновлять автоматически', 'Update automatically'),
+              subtitle: onComputer
+                  ? tr(
+                      'Новая версия ставится, когда через VPN ничего не идёт. Он прервётся меньше чем на минуту',
+                      'A new version is installed when nothing goes through the VPN. It is off for less than a minute',
+                    )
+                  : tr(
+                      'По Wi-Fi, пока телефон лежит без дела. Если Android требует разрешения, придёт уведомление',
+                      'On Wi-Fi, while nobody uses the phone. If Android needs a permission, you get a notification',
+                    ),
+              on: model.autoUpdate,
+              onChanged: (on) => model.change(() => model.autoUpdate = on, reconnect: false),
+            ),
           RowTile(tr('Исходный код, GPL-3.0', 'Source code, GPL-3.0'), onTap: () => Native.openUrl(_source)),
           RowTile(
             tr('Лицензии', 'Licences'),

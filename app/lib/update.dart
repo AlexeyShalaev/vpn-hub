@@ -11,7 +11,7 @@ const _files = String.fromEnvironment(
   'FILES', // for the trial on a phone
   defaultValue: 'https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest',
 );
-const looksForUpdates = kReleaseMode || bool.hasEnvironment('FILES');
+final looksForUpdates = !onIPhone && (kReleaseMode || const bool.hasEnvironment('FILES'));
 
 final _file = switch (Platform.operatingSystem) {
   'windows' => 'vpn-hub-setup.exe',

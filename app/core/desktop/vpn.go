@@ -1,3 +1,5 @@
+// Package desktop is the part of the app that keeps the VPN on a computer. It runs as a system service, so
+// the VPN works with the window closed and nobody needs the rights of an administrator after the setup.
 package desktop
 
 import (
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
 )
 
 const (
@@ -33,7 +36,7 @@ const (
 // VPN is the switch, the same as HubVpnService on Android.
 type VPN struct {
 	Version string
-	store   store
+	store   hub.Store
 	home    string
 	// everything that starts or stops the core runs in one goroutine, one after another
 	jobs chan func()
@@ -58,10 +61,10 @@ type VPN struct {
 // Open prepares the service to keep its files in dir.
 func Open(dir, version string) (*VPN, error) {
 	v := &VPN{
-		Version: version, store: store{dir: filepath.Join(dir, "store")}, home: filepath.Join(dir, "core"),
+		Version: version, store: hub.Store{Dir: filepath.Join(dir, "store"), Seal: seal, Unseal: unseal}, home: filepath.Join(dir, "core"),
 		jobs: make(chan func(), 64), state: off,
 	}
-	if err := os.MkdirAll(v.store.dir, 0o700); err != nil {
+	if err := os.MkdirAll(v.store.Dir, 0o700); err != nil {
 		return nil, err
 	}
 	v.loaded.Store(-1)
@@ -91,11 +94,11 @@ func startAgain() {
 
 // Resume switches the VPN on again after a restart of the computer or of the service.
 func (v *VPN) Resume() {
-	st, err := v.store.state()
+	st, err := v.store.State()
 	if err != nil || (st.AutoStart != nil && !*st.AutoStart) {
 		return
 	}
-	if text, err := v.store.read("on"); err != nil || text == "" {
+	if text, err := v.store.Read("on"); err != nil || text == "" {
 		return
 	}
 	v.setWanted(true)
@@ -119,10 +122,10 @@ func (v *VPN) Resume() {
 
 // crashes counts the starts of the service with the VPN on, since it last worked for a minute.
 func (v *VPN) crashes() int {
-	text, _ := v.store.read(startsFile)
+	text, _ := v.store.Read(startsFile)
 	count, _ := strconv.Atoi(text)
 	count++
-	if err := v.store.write(startsFile, strconv.Itoa(count)); err != nil {
+	if err := v.store.Write(startsFile, strconv.Itoa(count)); err != nil {
 		log.Printf("cannot count the starts: %v", err)
 	}
 	return count
@@ -133,7 +136,7 @@ const startsFile = "starts"
 // Close stops the VPN because the service ends. The next start switches it on again.
 func (v *VPN) Close() {
 	v.wait(core.Stop)
-	_ = v.store.delete(startsFile)
+	_ = v.store.Delete(startsFile)
 }
 
 func (v *VPN) start() {
@@ -176,8 +179,8 @@ func (v *VPN) connect() {
 			v.shutDown("failed")
 		}
 	}()
-	p, err := v.store.plan()
-	if errors.Is(err, errNoHub) {
+	p, err := v.store.Plan()
+	if errors.Is(err, hub.ErrNoHub) {
 		v.unusable("no_hub")
 		return
 	}
@@ -188,7 +191,7 @@ func (v *VPN) connect() {
 		}
 		return
 	}
-	if err := core.Check(v.home, p.profile, p.settings); err != nil { // before the working connection is replaced
+	if err := core.Check(v.home, p.Profile, p.Settings); err != nil { // before the working connection is replaced
 		log.Printf("the profile cannot be used: %v", err)
 		v.unusable("no_server")
 		return
@@ -201,7 +204,7 @@ func (v *VPN) connect() {
 	if v.state != on {
 		v.since = time.Now().UnixMilli()
 	}
-	v.state, v.err, v.hubID, v.revision, v.broken = on, "", p.hubID, p.revision, false
+	v.state, v.err, v.hubID, v.revision, v.broken = on, "", p.HubID, p.Revision, false
 	v.mu.Unlock()
 	v.remember(true)
 }
@@ -213,15 +216,15 @@ var (
 
 // startCore tries more than once: Windows sometimes refuses to make the network interface, right after an
 // installation or when the one before is still on its way out, and does it a moment later.
-func (v *VPN) startCore(p plan) error {
-	err := startDesktop(v.home, p.profile, p.settings)
+func (v *VPN) startCore(p hub.Plan) error {
+	err := startDesktop(v.home, p.Profile, p.Settings)
 	for _, pause := range startPauses {
 		if err == nil || !v.isWanted() {
 			break
 		}
 		log.Printf("cannot start, one more try: %v", err)
 		time.Sleep(pause)
-		err = startDesktop(v.home, p.profile, p.settings)
+		err = startDesktop(v.home, p.Profile, p.Settings)
 	}
 	if err != nil {
 		log.Printf("cannot start: %v", err)
@@ -255,9 +258,9 @@ func (v *VPN) shutDown(why string) {
 func (v *VPN) remember(isOn bool) {
 	var err error
 	if isOn {
-		err = v.store.write("on", "1")
+		err = v.store.Write("on", "1")
 	} else {
-		err = v.store.delete("on")
+		err = v.store.Delete("on")
 	}
 	if err != nil {
 		log.Printf("cannot remember the switch: %v", err)
@@ -272,7 +275,7 @@ func (v *VPN) keepFresh() {
 		if state == on {
 			pause = firstRetry
 			if counted && v.worksFor(time.Minute) {
-				counted = v.store.delete(startsFile) != nil
+				counted = v.store.Delete(startsFile) != nil
 			}
 		} else if v.isBroken() && time.Since(lastTry) >= pause {
 			v.wait(v.connect)
@@ -291,10 +294,14 @@ func (v *VPN) keepFresh() {
 		}
 		last = time.Now()
 		hubID := v.chosen()
-		if result := v.refresh(hubID); result != offline {
+		if result := v.refresh(hubID); result != hub.Offline {
 			v.apply(hubID, result)
 		}
 	}
+}
+
+func (v *VPN) refresh(hubID string) string {
+	return hub.Client{Store: &v.store, Version: v.Version, OS: osVersion()}.Refresh(hubID)
 }
 
 // apply reconnects a running VPN when the profile it runs is not the saved one any more.
@@ -304,8 +311,8 @@ func (v *VPN) apply(hubID, result string) {
 		if state != on || v.chosen() != hubID {
 			return
 		}
-		p, err := v.store.plan()
-		if result == revoked || why != "" || (err == nil && p.revision != v.runs()) {
+		p, err := v.store.Plan()
+		if result == hub.Revoked || why != "" || (err == nil && p.Revision != v.runs()) {
 			v.connect()
 		}
 	}
@@ -332,7 +339,7 @@ func (v *VPN) worksFor(enough time.Duration) bool {
 
 // chosen is the hub that the VPN should use. It still runs the one before when this one has nothing ready.
 func (v *VPN) chosen() string {
-	if st, err := v.store.state(); err == nil && st.Active != "" {
+	if st, err := v.store.State(); err == nil && st.Active != "" {
 		return st.Active
 	}
 	v.mu.Lock()
@@ -387,18 +394,18 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		if text != "state" && len(text) < 8 {
 			return nil, errors.New("no such file")
 		}
-		value, err := v.store.read(text)
+		value, err := v.store.Read(text)
 		if value == "" {
 			return nil, err
 		}
 		return value, err
 	case "save":
-		return nil, v.store.write("state", text)
+		return nil, v.store.Write("state", text)
 	case "forget":
-		return nil, v.store.delete("profile-" + text)
+		return nil, v.store.Delete("profile-" + text)
 	case "refresh":
 		result := v.refresh(text)
-		if result != offline {
+		if result != hub.Offline {
 			v.apply(text, result)
 		}
 		return result, nil
@@ -437,11 +444,11 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		if err := json.Unmarshal(args, &ask); err != nil {
 			return nil, err
 		}
-		last, err := v.store.saved(ask.Hub)
+		last, err := v.store.Saved(ask.Hub)
 		if err != nil {
 			return nil, err
 		}
-		chosen, err := v.store.state()
+		chosen, err := v.store.State()
 		if err != nil {
 			return nil, err
 		}

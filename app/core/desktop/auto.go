@@ -56,7 +56,7 @@ func (v *VPN) keepNew() {
 }
 
 func (v *VPN) updatesItself() bool {
-	st, err := v.store.state()
+	st, err := v.store.State()
 	return err == nil && (st.AutoUpdate == nil || *st.AutoUpdate)
 }
 
@@ -97,22 +97,22 @@ func (v *VPN) loadedVersion() string {
 
 // triedLately keeps an installer that does not work from stopping the VPN again and again.
 func (v *VPN) triedLately(version string) bool {
-	text, _ := v.store.read(triedFile)
+	text, _ := v.store.Read(triedFile)
 	tried, at, _ := strings.Cut(text, " ")
 	seconds, _ := strconv.ParseInt(at, 10, 64)
 	return tried == version && time.Since(time.Unix(seconds, 0)) < tryAgain
 }
 
 func (v *VPN) rememberTry(version string) {
-	if err := v.store.write(triedFile, version+" "+strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
+	if err := v.store.Write(triedFile, version+" "+strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
 		log.Printf("cannot remember the installation: %v", err)
 	}
 }
 
 // forgetTry is for the start: when this is the version that was tried, its installer works.
 func (v *VPN) forgetTry() {
-	if text, _ := v.store.read(triedFile); strings.HasPrefix(text, v.Version+" ") {
-		_ = v.store.delete(triedFile)
+	if text, _ := v.store.Read(triedFile); strings.HasPrefix(text, v.Version+" ") {
+		_ = v.store.Delete(triedFile)
 	}
 }
 

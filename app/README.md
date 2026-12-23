@@ -1,7 +1,8 @@
 # VPN Hub app
 
 One switch for all servers of your hubs. The person connects the app to a hub once, by a QR code, a link or an
-address, and servers and keys then appear by themselves. It runs on Android, Windows, macOS and Linux; iOS comes later.
+address, and servers and keys then appear by themselves. It runs on Android, Windows, macOS and Linux;
+the one for the iPhone is written and waits for an account of Apple, see [ios/README.md](ios/README.md).
 
 - **Several hubs** in one app, each with its own token, keys and settings.
 - **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one. The person decides
@@ -18,6 +19,8 @@ address, and servers and keys then appear by themselves. It runs on Android, Win
 | `core/` | Go library around [mihomo](https://github.com/MetaCubeX/mihomo). Turns the profile of a hub and the settings of a person into a config, and runs it |
 | `android/` | Kotlin: the VPN service, the tile, encrypted storage, refreshing the profile |
 | `core/desktop/` | Go: the same for a computer, as a system service (`core/cmd/vpnhub-service`). The window talks to it through a named pipe on Windows and a socket elsewhere |
+| `core/hub/` | Go: the saved hubs and choices, refreshing the profile. Computers and the iPhone share it |
+| `core/iphone/`, `ios/` | Go and Swift: the VPN extension, as many connections as fit into its memory |
 | `windows/` | C++: the window and the icon next to the clock; `setup.iss` is the installer |
 | `macos/` | Swift: the window and the icon in the menu bar; `setup/` is the installer |
 | `linux/` | C++: the window and the icon in the panel; `setup/` is the package |

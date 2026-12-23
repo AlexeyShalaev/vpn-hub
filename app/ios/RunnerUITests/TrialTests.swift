@@ -1,0 +1,137 @@
+import XCTest
+
+/// Goes the way of a person: connects a hub by a link and looks at every screen. Started by
+/// core/desktop/trial/simulator_darwin_test.go, which has the hub.
+final class TrialTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let given = ProcessInfo.processInfo.environment
+
+    override func setUp() { continueAfterFailure = false }
+
+    private func find(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", text, text + "\n")).firstMatch
+    }
+
+    @discardableResult
+    private func look(_ text: String, _ limit: TimeInterval = 30, line: UInt = #line) -> XCUIElement {
+        let element = find(text)
+        if !element.waitForExistence(timeout: limit) {
+            shot("missing")
+            XCTFail("not on the screen: \(text)\n\(app.debugDescription)", line: line)
+        }
+        return element
+    }
+
+    private func tap(_ text: String, line: UInt = #line) {
+        look(text, line: line).tap()
+        sleep(1)
+    }
+
+    private func shot(_ name: String) {
+        guard let folder = given["SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
+    }
+
+    private func back() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        sleep(1)
+    }
+
+    /// A question of iOS itself, such as the one about the camera.
+    private func answerTheSystem(_ buttons: String...) {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for name in buttons {
+            let button = system.buttons[name].firstMatch // iOS 27 lists it twice
+            if button.waitForExistence(timeout: 4) { return button.tap() }
+        }
+    }
+
+    private func start(_ language: String) {
+        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language]
+        app.launch()
+    }
+
+    func testTheWayOfAPerson() throws {
+        let link = try XCTUnwrap(given["LINK"].flatMap(URL.init))
+        start("en")
+        look("Connect a hub", 90)
+        shot("1-first-start")
+        tap("Scan the code")
+        answerTheSystem("Allow", "OK")
+        sleep(2)
+        shot("1-camera")
+        back()
+        look("Connect a hub")
+
+        // the link opens an app that was closed
+        app.terminate()
+        XCUIDevice.shared.system.open(link)
+        answerTheSystem("Open")
+        look("Connect this hub?", 60)
+        shot("2-link")
+        back()
+        look("Connect a hub")
+        // and one that is open
+        XCUIDevice.shared.system.open(link)
+        answerTheSystem("Open")
+        look("Connect this hub?")
+        look("Мама")
+        tap("Connect")
+        look("The servers are ready")
+        shot("3-servers-ready")
+        tap("Continue")
+        look("VPN is off")
+        shot("4-off")
+
+        tap("Settings")
+        shot("5-settings")
+        XCTAssertFalse(find("Update automatically").exists)
+        tap("Check the connection")
+        look("Амстердам")
+        sleep(15)
+        shot("6-check")
+        back()
+        tap("Past the VPN")
+        shot("7-past-the-vpn")
+        XCTAssertFalse(find("Apps").exists)
+        tap("Add")
+        app.typeText("Python.org")
+        tap("Add")
+        look("python.org")
+        back()
+        app.swipeUp()
+        app.swipeUp()
+        sleep(1)
+        shot("5-settings-end")
+        back()
+
+        // another language, and everything is still here
+        app.terminate()
+        start("ru")
+        look("VPN выключен", 60)
+        shot("8-ru-off")
+        tap("Настройки")
+        shot("8-ru-settings")
+        back()
+        tap("Сервер")
+        look("Осло")
+        shot("8-ru-servers")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Способ подключения")).element(boundBy: 1).tap()
+        look("Xray XHTTP")
+        sleep(1)
+        shot("8-ru-ways")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        sleep(1)
+        back()
+
+        // a simulator has no VPN: the app has to say so and not to hang
+        look("VPN выключен")
+        tap("VPN")
+        sleep(4)
+        answerTheSystem("Allow", "Разрешить")
+        sleep(3)
+        shot("9-the-switch")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+}
