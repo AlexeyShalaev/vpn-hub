@@ -227,6 +227,20 @@ func TestBesideAnotherVPN(t *testing.T) {
 		soon(t, fmt.Sprintf("the app says %q", want), func() (bool, string) { got := w.status().Core.Beside; return got == want, got })
 	}
 
+	// keepsSecret opens a site that nobody has opened yet
+	keepsSecret := func(t *testing.T, site string) {
+		t.Helper()
+		if code, _ := curl("https://"+site, "-I"); code == "000" {
+			t.Error("does not open: ", site)
+		}
+		time.Sleep(3 * time.Second)
+		if heard := other.heard(); slices.Contains(heard, site) {
+			t.Error("the other VPN knows what was opened: ", heard)
+		} else {
+			t.Log("the other VPN was asked for: ", heard)
+		}
+	}
+
 	t.Run("without ours", func(t *testing.T) {
 		companyOn(t, other, companyNetwork, companyZone)
 		opens(t, companySite)
@@ -263,6 +277,7 @@ func TestBesideAnotherVPN(t *testing.T) {
 		time.Sleep(12 * time.Second)
 		opens(t, secretName)
 		throughUs(t)
+		keepsSecret(t, "www.debian.org")
 	})
 	t.Run("the other one goes and comes back", func(t *testing.T) {
 		companyOff(t)
@@ -299,18 +314,7 @@ func TestBesideAnotherVPN(t *testing.T) {
 		throughUs(t)
 	})
 	t.Run("the other one learns nothing", func(t *testing.T) {
-		heard := other.heard()
-		t.Log("it was asked for: ", heard)
-		if slices.Contains(heard, "www.wikipedia.org") {
-			t.Error("before the test: ", heard)
-		}
-		if code, _ := curl("https://www.wikipedia.org"); code == "000" {
-			t.Error("does not open")
-		}
-		time.Sleep(3 * time.Second)
-		if heard = other.heard(); slices.Contains(heard, "www.wikipedia.org") {
-			t.Error("it knows what was opened: ", heard)
-		}
+		keepsSecret(t, "www.wikipedia.org")
 	})
 	t.Run("both want everything", func(t *testing.T) {
 		// one of the two has the internet, and the app tells which one
