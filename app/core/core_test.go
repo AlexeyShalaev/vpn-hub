@@ -334,6 +334,14 @@ func TestProgramsOfAComputer(t *testing.T) {
 	}
 }
 
+func TestProgramsOfLinux(t *testing.T) {
+	_, rules := built(t, `{"apps": ["/", "/usr/", "/home/anna/", "/usr/bin/", "/usr/local/bin/", "/opt/chat/", "/usr/bin/chat"]}`)
+	if want := []string{"PROCESS-PATH-REGEX,^/opt/chat/,DIRECT", "PROCESS-PATH,/usr/bin/chat,DIRECT", `PROCESS-PATH-REGEX,^/usr/bin/chat\s,DIRECT`,
+		"MATCH,VPN", "MATCH,REJECT"}; !reflect.DeepEqual(rules, want) {
+		t.Error(rules)
+	}
+}
+
 func TestNoAds(t *testing.T) {
 	settings := `{"noAds": true, "lists": ["ru"], "sites": ["ads.example"]}`
 	_, rules := built(t, settings)

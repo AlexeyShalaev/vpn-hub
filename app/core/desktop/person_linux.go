@@ -52,11 +52,23 @@ func menuFolders() []string {
 // other programs while it runs is left out: Flatpak, AppImage, scripts of Python and similar.
 func programs(folders []string) []map[string]string {
 	out, seen := []map[string]string{}, map[string]bool{}
+	files, special := []string{}, []string{}
 	for _, folder := range folders {
-		files, _ := filepath.Glob(filepath.Join(folder, "*.desktop"))
+		found, _ := filepath.Glob(filepath.Join(folder, "*.desktop"))
+		files = append(files, found...)
+	}
+	// A line like "browser --app-id=mail" gives its name to the browser only when nothing else does.
+	for pass := range 2 {
+		if pass == 1 {
+			files = special
+		}
 		for _, file := range files {
 			entry := menuEntry(file)
 			if entry["Type"] != "Application" || entry["NoDisplay"] == "true" || entry["Hidden"] == "true" || entry["Terminal"] == "true" {
+				continue
+			}
+			if pass == 0 && hasArguments(entry["Exec"]) {
+				special = append(special, file)
 				continue
 			}
 			id := programOf(entry["Exec"])
@@ -110,8 +122,7 @@ func isShared(folder string) bool {
 
 var folderInScript = regexp.MustCompile(`/(?:usr/lib|usr/lib64|usr/share|usr/local/lib|opt)/[A-Za-z0-9._+/-]+`)
 
-// programOf finds what really runs behind a line of the menu.
-func programOf(command string) string {
+func wordsOf(command string) []string {
 	words := strings.Fields(command)
 	if len(words) > 0 && filepath.Base(words[0]) == "env" {
 		words = words[1:]
@@ -119,6 +130,22 @@ func programOf(command string) string {
 			words = words[1:]
 		}
 	}
+	return words
+}
+
+// hasArguments is false for "program %U": the places of files and addresses do not count.
+func hasArguments(command string) bool {
+	words := wordsOf(command)
+	return len(words) > 1 && slices.ContainsFunc(words[1:], func(word string) bool { return !strings.HasPrefix(word, "%") })
+}
+
+// These start other programs, or run them inside themselves.
+var starters = regexp.MustCompile(`^(flatpak|snap|sh|bash|dash|zsh|busybox|env|sudo|pkexec|gapplication|gtk-launch|gio|xdg-open|dex|` +
+	`(python|perl|ruby|lua|php|node|nodejs|java|gjs|gjs-console|mono|mono-sgen|wine|wine64)[0-9.-]*)$`)
+
+// programOf finds what really runs behind a line of the menu.
+func programOf(command string) string {
+	words := wordsOf(command)
 	if len(words) == 0 {
 		return ""
 	}
@@ -134,15 +161,18 @@ func programOf(command string) string {
 	if err != nil || strings.HasSuffix(strings.ToLower(real), ".appimage") {
 		return ""
 	}
-	switch filepath.Base(real) {
-	case "flatpak", "snap", "sh", "bash", "dash", "busybox": // they only start others
+	if starters.MatchString(filepath.Base(file)) || starters.MatchString(filepath.Base(real)) {
 		return ""
 	}
-	if folder := ownFolder(real); folder != "" {
-		return folder
-	}
+	folder := ownFolder(real)
 	if isBinary(real) {
+		if folder != "" {
+			return folder
+		}
 		return real
+	}
+	if folder != "" && (hasBinary(folder) || hasBinary(filepath.Dir(real))) {
+		return folder
 	}
 	script, err := os.ReadFile(real)
 	if err != nil || len(script) > 256<<10 {

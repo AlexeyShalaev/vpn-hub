@@ -322,7 +322,7 @@ func TestInstalledApp(t *testing.T) {
 				break
 			}
 			if time.Since(started) > 60*time.Second {
-				t.Fatalf("no internet: %+v\n%s", w.status(), network())
+				t.Fatalf("no internet: %+v\n%s", w.status(), network()+serviceLog()+string(w.ask("journal", nil)))
 			}
 			time.Sleep(time.Second)
 		}

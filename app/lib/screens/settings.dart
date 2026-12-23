@@ -168,14 +168,15 @@ class SettingsScreen extends StatelessWidget {
   }
 
   static Future<void> _import(BuildContext context, AppModel model) async {
-    String? text;
+    final bool done;
     try {
-      text = await Native.importFile();
+      final text = await Native.importFile();
       if (text == null) return;
+      done = await takeSettings(model, text);
     } on Exception {
-      text = '';
+      if (context.mounted) say(context, tr('Файл не прочитан, попробуйте ещё раз', 'The file was not read, try again'));
+      return;
     }
-    final done = await takeSettings(model, text);
     if (!context.mounted) return;
     say(
       context,

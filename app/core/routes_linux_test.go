@@ -5,6 +5,7 @@ package core
 import (
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ func TestRoutingOfTheVPNComesBack(t *testing.T) {
 		return string(out)
 	}
 	ip("link add vpnhub type dummy")
+	defer ip("link del vpnhub")
 	ip("link set vpnhub up")
 	ip("route add default dev vpnhub table 2022")
 	ip("rule add to 198.18.0.0/30 lookup 2022 pref 9000")
@@ -34,12 +36,12 @@ func TestRoutingOfTheVPNComesBack(t *testing.T) {
 	stop := keepRoutes()
 	for range 3 {
 		for _, pref := range []string{"9000", "9001", "9001", "9002", "9010"} {
-			_ = exec.Command("ip", "rule", "del", "pref", pref).Run()
+			ip("rule del pref " + pref)
 		}
-		_ = exec.Command("ip", "route", "flush", "table", "2022").Run()
+		ip("route del default table 2022")
 		time.Sleep(300 * time.Millisecond)
 		if after := ip("rule") + ip("route show table 2022"); after != before {
-			t.Fatal("not the same:", after)
+			t.Fatal("not the same:", after, "instead of", before)
 		}
 	}
 	stop()
@@ -47,5 +49,51 @@ func TestRoutingOfTheVPNComesBack(t *testing.T) {
 	time.Sleep(1500 * time.Millisecond)
 	if strings.Contains(ip("rule"), "9000:") {
 		t.Error("still watched after stop")
+	}
+}
+
+func TestTheRunningVPNKeepsItsRouting(t *testing.T) {
+	if os.Geteuid() != 0 || os.Getenv("OWN_NETWORK") == "" {
+		t.Skip("needs the rights of an administrator and a network of its own")
+	}
+	rules := func() string {
+		four, _ := exec.Command("ip", "rule").Output()
+		six, _ := exec.Command("ip", "-6", "rule").Output()
+		lines := append(strings.Split(string(four), "\n"), strings.Split(string(six), "\n")...)
+		slices.Sort(lines) // those with the same number may change places
+		return strings.Join(lines, "\n")
+	}
+	const profile = `{"servers": [{"id": "s1", "name": "One", "state": "ready", "connections": [{"proto": "outline", "state": "ready",
+		"core": {"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "x"}}]}]}`
+	home := t.TempDir()
+	if err := StartDesktop(home, profile, `{}`); err != nil {
+		t.Fatal(err)
+	}
+	defer Stop()
+	before := rules()
+	if !strings.Contains(before, "lookup 2022") {
+		t.Fatal(before)
+	}
+	lose := func() {
+		for _, line := range strings.Split(before, "\n") {
+			if pref, _, _ := strings.Cut(line, ":"); strings.HasPrefix(pref, "90") && !strings.Contains(line, "goto") {
+				_ = exec.Command("ip", "rule", "del", "pref", pref).Run()
+				_ = exec.Command("ip", "-6", "rule", "del", "pref", pref).Run()
+			}
+		}
+	}
+	for _, settings := range []string{`{}`, `{"sites": ["shop.example"]}`} { // the core keeps its interface
+		lose()
+		if err := StartDesktop(home, profile, settings); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(300 * time.Millisecond)
+		if after := rules(); after != before {
+			t.Fatal("not the same:", after, "instead of", before)
+		}
+	}
+	Stop()
+	if after := rules(); strings.Contains(after, "2022") {
+		t.Error("left behind:", after)
 	}
 }

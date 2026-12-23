@@ -27,6 +27,11 @@ class _AppsScreenState extends State<AppsScreen> {
     super.initState();
     Native.apps().then((apps) {
       if (!mounted) return;
+      final model = context.model, known = {for (final a in apps) a.id};
+      // marked, but removed from here since then: it must stay possible to clear the mark
+      for (final id in {...model.apps, ...model.vpnApps}.difference(known)) {
+        apps.add((id: id, name: id.split('/').lastWhere((part) => part.isNotEmpty, orElse: () => id)));
+      }
       setState(() {
         _apps = apps..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         _pin();

@@ -202,6 +202,9 @@ func fallback(name string, members []string) map[string]any {
 	}
 }
 
+// Folders that hold everything, not one program. Settings from a file may name them.
+var tooWide = regexp.MustCompile(`^/([^/]+/)?$|^/(usr|home)/[^/]+/$|^/usr/local/[^/]+/$`)
+
 func appRules(apps []string, only bool) (rules []string) {
 	names := []string{}
 	for _, app := range apps {
@@ -213,7 +216,11 @@ func appRules(apps []string, only bool) (rules []string) {
 			continue
 		}
 		if !strings.HasSuffix(app, ".app") && !strings.HasSuffix(app, "/") {
-			names = append(names, "PROCESS-PATH,"+app)
+			// the second form is a program whose file was replaced by an update while it runs
+			names = append(names, "PROCESS-PATH,"+app, "PROCESS-PATH-REGEX,^"+regexp.QuoteMeta(app)+`\s`)
+			continue
+		}
+		if tooWide.MatchString(app) {
 			continue
 		}
 		names = append(names, "PROCESS-PATH-REGEX,^"+regexp.QuoteMeta(strings.TrimSuffix(app, "/"))+"/")

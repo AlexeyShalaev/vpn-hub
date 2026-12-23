@@ -70,7 +70,10 @@ func run(cfg *config.Config, tun LC.Tun) error {
 		forgetInterface() // also when the new one happens to have the same number
 	} // a computer keeps its interface, or everything would go past the VPN until the next one is ready
 	old := tunnel.Proxies()
-	freeRoutes()
+	kept := running && tun.Equal(listener.LastTunConf)
+	if !kept {
+		freeRoutes()
+	}
 	executor.ApplyConfig(cfg, true)
 	closeConnections()
 	closeProxies(old)
@@ -81,7 +84,9 @@ func run(cfg *config.Config, tun LC.Tun) error {
 		note("the VPN interface could not be opened")
 		return errors.New("the VPN interface could not be opened")
 	}
-	leaveRoutes = keepRoutes()
+	if !kept {
+		leaveRoutes = keepRoutes()
+	}
 	note("started")
 	if watched != nil {
 		watched()

@@ -30,9 +30,10 @@ func (l peopleOnly) Accept() (net.Conn, error) {
 	}
 }
 
-// isPerson tells people and the administrator from the accounts that services run under.
+// isPerson tells people and the administrator from the accounts that services run under: those below 1000, and
+// from 61184 the ones that systemd makes up. Accounts of a company can have large numbers.
 func isPerson(uid uint32) bool {
-	return uid == 0 || uint32(os.Geteuid()) == uid || (uid >= 1000 && uid < 65534)
+	return uid == 0 || uint32(os.Geteuid()) == uid || (uid >= 1000 && (uid < 61184 || uid > 65535))
 }
 
 func peer(conn net.Conn) (uid uint32, err error) {

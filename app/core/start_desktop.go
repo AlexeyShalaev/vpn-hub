@@ -30,9 +30,11 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	if runtime.GOOS == "linux" {
 		tun.Device = "vpnhub" // no spaces there
 	}
-	if runtime.GOOS == "windows" {
-		tun.StrictRoute = true // also blocks IPv6 and DNS requests that try to pass by the VPN
-	} else if hasIPv6() {
+	if runtime.GOOS != "darwin" {
+		// refuses IPv6 when the VPN has no address for it, on Windows also DNS requests that try to pass by
+		tun.StrictRoute = true
+	}
+	if runtime.GOOS != "windows" && hasIPv6() {
 		// IPv6 enters the VPN and is refused there, see Build
 		tun.Inet6Address = []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9876::1/126")}
 	}

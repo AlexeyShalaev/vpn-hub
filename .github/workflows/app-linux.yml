@@ -44,7 +44,6 @@ jobs:
         run: |
           tool/build_linux.sh
           desktop-file-validate linux/setup/*.desktop
-          systemd-analyze verify build/linux-setup/root/usr/lib/systemd/system/vpn-hub.service || true
       - uses: actions/upload-artifact@v7
         with:
           name: vpn-hub-deb
@@ -61,6 +60,7 @@ jobs:
           sudo apt-get install -yq ./build/linux-setup/vpn-hub.deb
           sleep 2
           systemctl status vpn-hub.service
+          systemd-analyze verify vpn-hub.service
       - name: Trial
         working-directory: app/core/desktop/trial
         env:

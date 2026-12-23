@@ -35,6 +35,10 @@ func TestProgramsOfTheMenu(t *testing.T) {
 	entry("d", "Name=Image\nExec="+image+"\n")
 	entry("e", "Name=Archive\nExec=tar\n")
 	entry("f", "Name=Sandbox\nExec=/bin/sh -c x\n")
+	entry("0", "Name=Mail in the browser\nExec="+browser+" --app-id=mail\n")
+	entry("g", "Name=Script\nExec="+put("script/run", "#!/bin/sh\n", 0o755)+"\n")
+	entry("h", "Name=Snake\nExec="+put("snake/python3.12", string(binary[:64]), 0o755)+" game.py\n")
+	entry("i", "Name=Maps\nExec="+put("maps/gapplication", string(binary[:64]), 0o755)+" launch org.gnome.Maps\n")
 	t.Setenv("LANG", "ru_RU.UTF-8")
 
 	got := programs([]string{filepath.Join(dir, "menu"), "/no/such/folder"})
@@ -50,7 +54,7 @@ func TestProgramsOfTheMenu(t *testing.T) {
 }
 
 func TestWhoMayUseTheSwitch(t *testing.T) {
-	for uid, want := range map[uint32]bool{0: true, 1000: true, 33: false, 999: false, 65534: false} {
+	for uid, want := range map[uint32]bool{0: true, 1000: true, 33: false, 999: false, 60001: true, 61184: false, 65534: false, 1200000001: true} {
 		if uint32(os.Geteuid()) != uid && isPerson(uid) != want {
 			t.Error(uid)
 		}

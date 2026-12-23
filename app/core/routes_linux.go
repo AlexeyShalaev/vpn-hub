@@ -21,6 +21,19 @@ type entry struct {
 	data []byte
 }
 
+// same leaves out what the kernel notes about a rule at the moment, like a goto whose target is not there.
+func (e entry) same(other entry) bool {
+	if e.add != other.add || e.add != unix.RTM_NEWRULE {
+		return e.add == other.add && bytes.Equal(e.data, other.data)
+	}
+	const flags = 8 // the place in the header, the last field of it
+	mine, its := nl.NativeEndian().Uint32(e.data[flags:]), nl.NativeEndian().Uint32(other.data[flags:])
+	return mine&invert == its&invert && bytes.Equal(e.data[:flags], other.data[:flags]) &&
+		bytes.Equal(e.data[flags+4:], other.data[flags+4:])
+}
+
+const invert = 2 // FIB_RULE_INVERT
+
 // keepRoutes puts the routing of the VPN back when another program removes it: systemd-networkd does so with
 // everything it does not know, each time it sets up a network card. All traffic would go past the VPN then.
 // The core may touch the routing only after stop.
@@ -93,6 +106,9 @@ func ownRoutes() (found []entry, err error) {
 			ask := nl.NewNetlinkRequest(kind.get, unix.NLM_F_DUMP)
 			ask.AddData(nl.NewIfInfomsg(family)) // only the family is read from it
 			list, err := ask.Execute(unix.NETLINK_ROUTE, uint16(kind.add))
+			if err == unix.EAFNOSUPPORT || err == unix.EOPNOTSUPP { // IPv6 is switched off completely
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -132,13 +148,14 @@ func isOwn(kind int, data []byte) bool {
 func putBack(wanted []entry) (missing bool) {
 	now, err := ownRoutes()
 	if err != nil {
+		log.Printf("cannot read the routing: %v", err)
 		return false
 	}
 	for _, one := range wanted {
-		if slices.ContainsFunc(now, func(other entry) bool { return other.add == one.add && bytes.Equal(other.data, one.data) }) {
+		if slices.ContainsFunc(now, func(other entry) bool { return other.same(one) }) {
 			continue
 		}
-		ask := nl.NewNetlinkRequest(one.add, unix.NLM_F_CREATE|unix.NLM_F_EXCL|unix.NLM_F_ACK)
+		ask := nl.NewNetlinkRequest(one.add, unix.NLM_F_CREATE|unix.NLM_F_ACK) // with NLM_F_EXCL a similar rule would do
 		ask.AddRawData(one.data)
 		if _, err := ask.Execute(unix.NETLINK_ROUTE, 0); err == nil {
 			missing = true
