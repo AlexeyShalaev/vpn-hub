@@ -144,3 +144,5 @@ require (
 )
 
 tool golang.org/x/mobile/cmd/gobind
+
+replace github.com/metacubex/amneziawg-go => ./third_party/amneziawg-go

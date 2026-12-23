@@ -101,6 +101,22 @@ func tap(t *testing.T, texts ...string) {
 	time.Sleep(time.Second)
 }
 
+// write fills the open field. A busy emulator sometimes repeats a letter.
+func write(t *testing.T, text string) {
+	t.Helper()
+	for range 4 {
+		adb(t, "shell", "input", "text", text)
+		time.Sleep(time.Second)
+		for _, n := range screen() {
+			if n.Text == text || strings.HasPrefix(n.Text, text+",") || strings.HasPrefix(n.Text, text+"\n") {
+				return
+			}
+		}
+		adb(t, "shell", "input keyevent KEYCODE_MOVE_END"+strings.Repeat(" KEYCODE_DEL", 2*len(text)))
+	}
+	t.Fatalf("could not write %q", text)
+}
+
 func photo(t *testing.T, name string) {
 	t.Helper()
 	picture, err := exec.Command("adb", "exec-out", "screencap", "-p").Output()
@@ -197,7 +213,7 @@ func TestPhone(t *testing.T) {
 		photo(t, "5-past")
 		tap(t, "Add")
 		time.Sleep(time.Second)
-		adb(t, "shell", "input", "text", "python.org")
+		write(t, "python.org")
 		photo(t, "5-site")
 		tap(t, "Add")
 		look(t, "python.org")
