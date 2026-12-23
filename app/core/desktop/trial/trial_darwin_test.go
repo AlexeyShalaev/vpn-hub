@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,7 @@ func shot(t *testing.T, name string, clicks ...string) {
 	out, err := exec.Command("bash", append([]string{"shot.sh", name}, clicks...)...).CombinedOutput()
 	if err != nil {
 		t.Errorf("shot %s: %v\n%s", name, err, out)
+		_ = exec.Command("screencapture", "-x", filepath.Join(os.Getenv("SHOTS"), "failed-"+name+".png")).Run() // the whole screen
 	}
 }
 

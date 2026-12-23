@@ -88,6 +88,10 @@ jobs:
         run: |
           mkdir -p "$SHOTS"
           go test -c -o trial.test -tags $TAGS,trial .
+          # a screen that goes dark or is locked shows no window
+          sudo pmset -a displaysleep 0 sleep 0 || true
+          defaults -currentHost write com.apple.screensaver idleTime 0
+          caffeinate -disu &
           # the VPN server lives in the test: a VPN left on without it would cut this machine off
           (sleep 720; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
           guard=$!
