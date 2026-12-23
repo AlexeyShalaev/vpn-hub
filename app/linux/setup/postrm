@@ -1,0 +1,9 @@
+#!/bin/sh
+# The keys of the VPN do not stay on a computer without the app.
+set -e
+case $1 in
+  remove | purge)
+    rm -rf /var/lib/vpnhub
+    [ ! -d /run/systemd/system ] || systemctl daemon-reload
+    ;;
+esac

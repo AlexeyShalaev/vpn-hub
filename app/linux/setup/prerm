@@ -1,0 +1,9 @@
+#!/bin/sh
+# An update replaces files that are in use: the window and the service end first. The service starts again after
+# the update and turns the VPN on if it was on.
+set -e
+pkill -x 'vpnhub|vpn-hub' || true
+if [ -d /run/systemd/system ]; then
+  systemctl stop vpn-hub.service || true
+  [ "$1" = upgrade ] || systemctl disable vpn-hub.service || true
+fi

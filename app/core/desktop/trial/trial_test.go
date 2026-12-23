@@ -1,8 +1,8 @@
-//go:build trial && !linux
+//go:build trial && !phone
 
 // Package trial tries the installed app on a real computer: it plays the window, the hub and the VPN server.
-// It changes the network of the computer, so it runs only on the machines of GitHub, see app-windows.yml and
-// app-macos.yml in .github/workflows.
+// It changes the network of the computer, so it runs only on the machines of GitHub, see app-windows.yml,
+// app-macos.yml and app-linux.yml in .github/workflows.
 package trial
 
 import (

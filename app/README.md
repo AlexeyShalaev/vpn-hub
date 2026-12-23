@@ -1,7 +1,7 @@
 # VPN Hub app
 
 One switch for all servers of your hubs. The person connects the app to a hub once, by a QR code, a link or an
-address, and servers and keys then appear by themselves. It runs on Android, Windows and macOS; Linux and iOS come later.
+address, and servers and keys then appear by themselves. It runs on Android, Windows, macOS and Linux; iOS comes later.
 
 - **Several hubs** in one app, each with its own token, keys and settings.
 - **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one.
@@ -16,9 +16,10 @@ address, and servers and keys then appear by themselves. It runs on Android, Win
 |---|---|
 | `core/` | Go library around [mihomo](https://github.com/MetaCubeX/mihomo). Turns the profile of a hub and the settings of a person into a config, and runs it |
 | `android/` | Kotlin: the VPN service, the tile, encrypted storage, refreshing the profile |
-| `core/desktop/` | Go: the same for a computer, as a system service (`core/cmd/vpnhub-service`). The window talks to it through a named pipe on Windows and a socket on macOS |
+| `core/desktop/` | Go: the same for a computer, as a system service (`core/cmd/vpnhub-service`). The window talks to it through a named pipe on Windows and a socket elsewhere |
 | `windows/` | C++: the window and the icon next to the clock; `setup.iss` is the installer |
 | `macos/` | Swift: the window and the icon in the menu bar; `setup/` is the installer |
+| `linux/` | C++: the window and the icon in the panel; `setup/` is the package |
 | `lib/` | Flutter: the screens |
 
 The API of the hub is in `backend/src/vpnhub/api/routers/client.py`.
@@ -49,6 +50,11 @@ tries it: the VPN itself, splitting by programs and sites, a silent server, a cr
 
 The installer for macOS is built on a Mac with Xcode: `./tool/build_macos.sh`. `.github/workflows/app-macos.yml` builds and
 tries it in the same way. Both installers are not signed, so the systems warn about them once.
+
+The package for Linux is for Debian, Ubuntu and similar systems with systemd: `./tool/build_linux.sh`, tried by
+`.github/workflows/app-linux.yml`. The list of programs there leaves out Flatpak, AppImage and scripts, because a running
+one cannot be told from the others. The icon needs a panel that shows such icons; GNOME has them in Ubuntu, elsewhere with
+the extension AppIndicator. Without it the cross closes the window, and the VPN goes on.
 
 `.github/workflows/app-android.yml` goes the way of a person on an emulated phone, with the same VPN server and hub inside
 the test (`core/desktop/trial`). The published APK is built by hand, because the signing key is not on GitHub.

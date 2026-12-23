@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"net"
 	"os"
 	"strings"
 
@@ -19,6 +20,8 @@ func letPeopleIn(path string) error {
 	}
 	return os.Chmod(path, 0o660)
 }
+
+func guarded(listener net.Listener) net.Listener { return listener }
 
 // DataDir is where the service keeps its files.
 func DataDir() (string, error) { return privateDir("/Library/Application Support/VPN Hub") }

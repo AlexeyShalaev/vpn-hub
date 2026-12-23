@@ -56,8 +56,9 @@ type Settings struct {
 	DNS       string            `json:"dns"`       // own DNS server: address, https:// or tls://; empty for the default
 	LAN       bool              `json:"lan"`       // keep the home network reachable
 	NoAds     bool              `json:"noAds"`     // refuse connections to advertising and tracking
-	// Programs of a computer: a file name (chrome.exe), or the folder of a program on a Mac
-	// (/Applications/Firefox.app). Phones split apps with the system instead.
+	// Programs of a computer: a file name on Windows (chrome.exe), the folder of a program elsewhere
+	// (/Applications/Firefox.app, /opt/google/chrome/), a file on Linux when it has no folder of its own
+	// (/usr/bin/telegram-desktop). Phones split apps with the system instead.
 	Apps     []string `json:"apps"`
 	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
 }
@@ -211,7 +212,11 @@ func appRules(apps []string, only bool) (rules []string) {
 			names = append(names, "PROCESS-NAME,"+app)
 			continue
 		}
-		names = append(names, "PROCESS-PATH-REGEX,^"+regexp.QuoteMeta(app)+"/")
+		if !strings.HasSuffix(app, ".app") && !strings.HasSuffix(app, "/") {
+			names = append(names, "PROCESS-PATH,"+app)
+			continue
+		}
+		names = append(names, "PROCESS-PATH-REGEX,^"+regexp.QuoteMeta(strings.TrimSuffix(app, "/"))+"/")
 		if strings.HasSuffix(app, "/Safari.app") { // a part of the system loads the pages for it
 			names = append(names, "PROCESS-NAME,com.apple.WebKit.Networking")
 		}

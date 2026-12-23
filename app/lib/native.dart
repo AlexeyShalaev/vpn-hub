@@ -8,7 +8,7 @@ import 'bridge.dart';
 import 'i18n.dart';
 
 /// A computer has a service for the VPN, a phone has it inside the app.
-bool onComputer = Platform.isWindows || Platform.isMacOS;
+bool onComputer = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
 /// Everything that only the operating system can do. The other side is MainActivity.kt on Android and
 /// core/desktop on a computer.
@@ -39,9 +39,10 @@ class Native {
   static Future<void> notify(String title, String text) =>
       _channel.invokeMethod('notify', {'title': title, 'text': text});
 
-  /// The link that opened the app. Windows passes it in the command line, see main().
+  /// The link that opened the app. Windows and Linux pass it in the command line, see main().
   static String? startLink;
-  static Future<String?> firstLink() async => Platform.isWindows ? startLink : await _channel.invokeMethod('link');
+  static Future<String?> firstLink() async =>
+      Platform.isWindows || Platform.isLinux ? startLink : await _channel.invokeMethod('link');
 
   static Future<Map<String, String>> device() async => (await _call<Map>('device'))!.cast<String, String>();
 

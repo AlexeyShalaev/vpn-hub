@@ -1,4 +1,4 @@
-//go:build trial
+//go:build trial && phone
 
 package trial
 

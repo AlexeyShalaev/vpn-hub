@@ -9,6 +9,7 @@ const _files = 'https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-l
 final _file = switch (Platform.operatingSystem) {
   'windows' => 'vpn-hub-setup.exe',
   'macos' => 'vpn-hub.pkg',
+  'linux' => 'vpn-hub.deb',
   _ => 'vpn-hub.apk',
 };
 

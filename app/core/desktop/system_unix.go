@@ -25,7 +25,7 @@ func Listen() (net.Listener, error) {
 		listener.Close()
 		return nil, err
 	}
-	return listener, nil
+	return guarded(listener), nil
 }
 
 func dial() (net.Conn, error) { return net.DialTimeout("unix", socketPath, 2*time.Second) }

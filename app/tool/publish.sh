@@ -10,6 +10,7 @@ case $system in
   android) name=vpn-hub.apk ;;
   windows) name=vpn-hub-setup.exe ;;
   macos) name=vpn-hub.pkg ;;
+  linux) name=vpn-hub.deb ;;
   *) echo "no such system: $system" >&2; exit 1 ;;
 esac
 version=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)

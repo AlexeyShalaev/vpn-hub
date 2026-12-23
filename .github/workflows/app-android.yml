@@ -71,7 +71,7 @@ jobs:
           SHOTS: ${{ github.workspace }}/shots
         run: |
           mkdir -p "$SHOTS"
-          go test -tags $TAGS,trial -v -timeout 15m .
+          go test -tags $TAGS,trial,phone -v -timeout 15m .
       - uses: actions/upload-artifact@v7
         if: always()
         with:

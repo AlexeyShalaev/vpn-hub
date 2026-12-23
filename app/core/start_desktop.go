@@ -5,7 +5,9 @@ package core
 import (
 	"io"
 	"net/netip"
+	"os"
 	"runtime"
+	"strings"
 
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/sirupsen/logrus"
@@ -25,12 +27,31 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 		return err
 	}
 	tun := LC.Tun{Device: "VPN Hub", AutoRoute: true, AutoDetectInterface: true}
+	if runtime.GOOS == "linux" {
+		tun.Device = "vpnhub" // no spaces there
+	}
 	if runtime.GOOS == "windows" {
 		tun.StrictRoute = true // also blocks IPv6 and DNS requests that try to pass by the VPN
-	} else {
+	} else if hasIPv6() {
 		// IPv6 enters the VPN and is refused there, see Build
 		tun.Inet6Address = []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9876::1/126")}
+	}
+	if runtime.GOOS != "windows" {
 		tun.DNSMode = "hijack"
 	}
 	return run(cfg, tun)
+}
+
+// hasIPv6 is false on a Linux where it is switched off: an interface with such an address would not open there.
+func hasIPv6() bool {
+	if runtime.GOOS != "linux" {
+		return true
+	}
+	for _, card := range []string{"all", "default"} {
+		off, err := os.ReadFile("/proc/sys/net/ipv6/conf/" + card + "/disable_ipv6")
+		if err != nil || strings.TrimSpace(string(off)) != "0" {
+			return false
+		}
+	}
+	return true
 }

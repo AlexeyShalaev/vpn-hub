@@ -1,29 +1,67 @@
 package desktop
 
 import (
+	"net"
 	"os"
-	"os/user"
-	"strconv"
+	"strings"
+	"syscall"
 )
 
-// Not ready yet: the shared part is only tested here.
 var socketPath = "/run/vpnhub/service.sock"
 
-// letPeopleIn allows the members of the group vpnhub to use the switch.
-func letPeopleIn(path string) error {
-	if group, err := user.LookupGroup("vpnhub"); err == nil && os.Geteuid() == 0 {
-		id, err := strconv.Atoi(group.Gid)
+// letPeopleIn opens the switch for every person of this computer. The other services on it stay out, see
+// peopleOnly.
+func letPeopleIn(path string) error { return os.Chmod(path, 0o666) }
+
+func guarded(listener net.Listener) net.Listener { return peopleOnly{listener} }
+
+type peopleOnly struct{ net.Listener }
+
+func (l peopleOnly) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if err := os.Chown(path, 0, id); err != nil {
-			return err
+		if uid, err := peer(conn); err == nil && isPerson(uid) {
+			return conn, nil
 		}
+		conn.Close()
 	}
-	return os.Chmod(path, 0o660)
+}
+
+// isPerson tells people and the administrator from the accounts that services run under.
+func isPerson(uid uint32) bool {
+	return uid == 0 || uint32(os.Geteuid()) == uid || (uid >= 1000 && uid < 65534)
+}
+
+func peer(conn net.Conn) (uid uint32, err error) {
+	raw, err := conn.(*net.UnixConn).SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var who *syscall.Ucred
+	if e := raw.Control(func(fd uintptr) {
+		who, err = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
+	}); e != nil {
+		return 0, e
+	}
+	if err != nil {
+		return 0, err
+	}
+	return who.Uid, nil
 }
 
 // DataDir is where the service keeps its files.
 func DataDir() (string, error) { return privateDir("/var/lib/vpnhub") }
 
-func osVersion() string { return "Linux" }
+func osVersion() string {
+	text, _ := os.ReadFile("/etc/os-release")
+	for _, line := range strings.Split(string(text), "\n") {
+		if name, ok := strings.CutPrefix(line, "PRETTY_NAME="); ok {
+			name = strings.Trim(strings.TrimSpace(name), `"'`)
+			return name[:min(40, len(name))]
+		}
+	}
+	return "Linux"
+}
