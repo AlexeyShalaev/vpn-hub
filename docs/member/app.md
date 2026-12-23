@@ -20,7 +20,9 @@
 | Android 8 и новее | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) | Разрешить установку из браузера: приложения нет в Google Play |
 | Windows 10 и 11 | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) | «Неизвестное приложение»: нажмите **«Подробнее»**, затем **«Выполнить в любом случае»** |
 | macOS 12 и новее | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) | Mac предупредит, что не смог проверить файл. Нажмите **«Готово»**, а не «Переместить в Корзину». Затем откройте «Системные настройки» → «Конфиденциальность и безопасность», прокрутите вниз и нажмите **«Всё равно открыть»** |
-| Ubuntu, Debian и похожие, 64-битные | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) | Пароль администратора. В терминале: `sudo apt install ./vpn-hub.deb` |
+| Ubuntu 22.04, Debian 12 и новее, 64-битные | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) | Пароль администратора. В терминале: `sudo apt install ./vpn-hub.deb` |
+
+На Windows 8 и более старых системах приложение не работает.
 
 ### Mac: одной командой {#mac-command}
 
