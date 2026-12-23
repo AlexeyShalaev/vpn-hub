@@ -377,6 +377,9 @@ func TestInstalledApp(t *testing.T) {
 		for started := time.Now(); ; time.Sleep(time.Second) {
 			if code, ip := curl("https://example.com"); code == "200" && strings.HasPrefix(ip, "198.18.") {
 				t.Logf("the DNS server is back after %.1f s", time.Since(started).Seconds())
+				if !strings.Contains(serviceLog(), "DNS server of the VPN was lost") {
+					t.Error("not by the service:", serviceLog())
+				}
 				return
 			}
 			if time.Since(started) > 45*time.Second {
