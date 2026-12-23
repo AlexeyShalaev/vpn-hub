@@ -1,4 +1,4 @@
-# Clicks in the window of the app ("x,y" from its top left corner, "wheel:n") and saves its picture.
+# Clicks in the window of the app ("x,y" from its top left corner, "wheel:n") and saves its picture. The name "-" is for clicks alone.
 param([string]$Name, [Parameter(ValueFromRemainingArguments)][string[]]$Steps)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -31,6 +31,7 @@ foreach ($step in $Steps) {
   }
   Start-Sleep -Milliseconds 1500
 }
+if ($Name -eq '-') { exit }
 Start-Sleep -Milliseconds 1500
 $picture = New-Object Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
 [Drawing.Graphics]::FromImage($picture).CopyFromScreen($r.Left, $r.Top, 0, 0, $picture.Size)

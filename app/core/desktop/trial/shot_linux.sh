@@ -1,5 +1,5 @@
 #!/bin/bash
-# Clicks in the window of the app ("x,y" from its top left corner, "wheel:n") and saves its picture.
+# Clicks in the window of the app ("x,y" from its top left corner, "wheel:n") and saves its picture. The name "-" is for clicks alone.
 set -eu
 name=$1; shift
 window=$(xdotool search --onlyvisible --name '^VPN Hub$' | tail -1)
@@ -11,5 +11,6 @@ for step in "$@"; do
   esac
   sleep 1.5
 done
+[ "$name" != - ] || exit 0
 sleep 1.5
-import -window "$window" "$SHOTS/$name.png"
+timeout 20 import -window "$window" "$SHOTS/$name.png"
