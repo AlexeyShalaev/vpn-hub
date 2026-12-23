@@ -31,7 +31,7 @@ def _build_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     return app
 
 
-async def _get(app: FastAPI, path: str) -> tuple[int, bytes]:
+async def _get(app: FastAPI, path: str, headers: dict[bytes, bytes] | None = None) -> tuple[int, bytes]:
     scope = {
         "type": "http",
         "method": "GET",
@@ -54,6 +54,8 @@ async def _get(app: FastAPI, path: str) -> tuple[int, bytes]:
     async def send(msg: dict) -> None:
         if msg["type"] == "http.response.start":
             status["code"] = msg["status"]
+            if headers is not None:
+                headers.update(msg["headers"])
         elif msg["type"] == "http.response.body":
             chunks.append(msg.get("body", b""))
 
@@ -88,3 +90,11 @@ async def test__spa__unknown_route__falls_back_to_index(tmp_path, monkeypatch) -
     code, body = await _get(app, "/some/client/route")
     assert code == 200
     assert body == b"INDEX"
+
+
+async def test__spa__page__is_checked_again_after_an_update(tmp_path, monkeypatch) -> None:
+    app = _build_app(tmp_path, monkeypatch)
+    for path in ("/", "/app", "/app.js"):
+        headers: dict[bytes, bytes] = {}
+        await _get(app, path, headers)
+        assert headers[b"cache-control"] == b"no-cache", path
