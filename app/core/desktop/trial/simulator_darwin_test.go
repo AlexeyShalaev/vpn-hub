@@ -30,7 +30,7 @@ func TestSimulator(t *testing.T) {
 	command := exec.Command("xcodebuild", "test-without-building", "-workspace", os.Getenv("WORKSPACE"), "-scheme", "Runner",
 		"-configuration", "Debug", "-derivedDataPath", os.Getenv("DERIVED"), "-destination", "id="+simulator, "-parallel-testing-enabled", "NO")
 	command.Env = append(os.Environ(), "TEST_RUNNER_SHOTS="+os.Getenv("SHOTS"),
-		"TEST_RUNNER_LINK=vpnhub://pair?url="+url.QueryEscape(hub.URL)+"&code=ABCD2345")
+		"TEST_RUNNER_LINK=vpnhub://pair?url="+url.QueryEscape(hub.URL)+"&code=ABCD2345", "TEST_RUNNER_HUB="+hub.URL)
 	out, err := command.CombinedOutput()
 	t.Logf("%s", out)
 	must(t, err)

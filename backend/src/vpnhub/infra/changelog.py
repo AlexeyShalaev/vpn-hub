@@ -27,6 +27,48 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.21.0",
+        "date": "2026-12-23",
+        "notes": [
+            {
+                "ru": "Новый вид панели во всех разделах, в светлой и тёмной теме",
+                "en": "A new look of the panel in every section, light and dark",
+            },
+            {
+                "ru": "«Мой VPN»: один экран, на котором видно свои устройства, через какой сервер идёт каждое и работает ли оно. Нажмите на устройство, чтобы увидеть подробности. Настройка роутера и других приложений открывается по ссылке «Настроить вручную»",  # noqa: E501
+                "en": "My VPN: one screen with your devices, the server each one goes through and whether it works. Tap a device for details. A router and other apps are set up through the link Set it up by hand",  # noqa: E501
+            },
+            {
+                "ru": "«Обзор» владельца начинается с того, что требует внимания: сервер не отвечает, протокол не работает, нет резервных копий. Ниже серверы и люди, которые сейчас в сети",  # noqa: E501
+                "en": "The Overview of the owner starts with what needs attention: a server does not answer, a protocol does not work, there are no backups. Below are the servers and the people who are online",  # noqa: E501
+            },
+            {
+                "ru": "Группы, доступы и пользователи собраны в разделе «Люди»",
+                "en": "Groups, access and users are together in the section People",
+            },
+            {
+                "ru": "Поиск по панели: ⌘K или Ctrl+K открывает любой раздел, сервер, человека или группу",
+                "en": "Search in the panel: ⌘K or Ctrl+K opens any section, server, person or group",
+            },
+            {
+                "ru": "Переключатель «Владелец / Участник» теперь в профиле. Если он нужен часто, включите там же «Показывать переключатель в меню»",  # noqa: E501
+                "en": "The Owner / Member switch is now in the profile. If you need it often, turn on Show the switch in the menu there",  # noqa: E501
+            },
+            {
+                "ru": "Вход в приложение VPN Hub через браузер: по лицу или отпечатку с ключом доступа либо с паролем. Нужна версия приложения 0.9.0 или новее",  # noqa: E501
+                "en": "Sign in to the VPN Hub app through the browser: with your face or fingerprint and a passkey, or with the password. It needs version 0.9.0 of the app or newer",  # noqa: E501
+            },
+            {
+                "ru": "Исправлено: устройство могло значиться «в сети», когда хаб давно не получал о нём новых данных",
+                "en": "Fixed: a device could be shown as online long after the hub had received the last data about it",
+            },
+            {
+                "ru": "Исправлено: по прямому адресу панели владелец попадал в режим участника",
+                "en": "Fixed: the plain address of the panel took an owner to the member mode",
+            },
+        ],
+    },
+    {
         "v": "0.20.0",
         "date": "2026-12-23",
         "notes": [

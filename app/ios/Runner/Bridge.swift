@@ -47,6 +47,7 @@ final class Bridge: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
             guard let url = (arguments as? String).flatMap(URL.init) else { return nil }
             await UIApplication.shared.open(url)
             return nil
+        case "signIn": return FlutterMethodNotImplemented // Safari opens the page, and its answer comes as a link
         case "exportFile":
             guard let file = arguments as? [String: String], let name = file["name"], let text = file["text"] else { return false }
             return try await files.save(text, as: name)
