@@ -251,7 +251,8 @@ func (s *vpnServer) openAmnezia(t *testing.T) map[string]any {
 		fmt.Fprintf(&settings, "%s=%v\n", name, value)
 	}
 	fmt.Fprintf(&settings, "public_key=%s\npreshared_key=%s\nallowed_ip=10.8.1.2/32\n", hex.EncodeToString(clientPublic), hex.EncodeToString(shared))
-	device := amnezia.NewDevice(inside, wgConn.NewDefaultBind(), wgDevice.NewLogger(wgDevice.LogLevelError, "awg "), 0)
+	// the usual bind of Windows stops for good when a client has closed its port
+	device := amnezia.NewDevice(inside, wgConn.NewStdNetBind(), wgDevice.NewLogger(wgDevice.LogLevelError, "awg "), 0)
 	t.Cleanup(device.Close)
 	must(t, device.IpcSet(settings.String()))
 	must(t, device.Up())
