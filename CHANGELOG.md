@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.19.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.18.0...v0.19.0) - 2026-12-23
+
+- VPN Hub now has its own app for Android, Windows, macOS and Linux (a trial version). Its servers and keys are always up to date. Download it from the panel: Download the app on the sign-in screen and in Devices, or the address of the hub with /app at the end. The app needs a hub with https
+- The app connects with a QR code, with a code from New device, or by signing in with the phone and password of the panel. A code works once, for 30 minutes
+- Where GitHub does not open, the file of the app can be downloaded through the hub itself
+- Fixed: on some AmneziaWG servers pages froze halfway in the mihomo-based apps connected with a link. Refresh the subscription in the app. New servers no longer get such settings
+
 ## [0.18.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.17.0...v0.18.0) - 2026-12-22
 
 - One link for all servers: create it in New device. It works in Clash Mi, FlClash and Clash Verge Rev. New servers and keys appear in the app by themselves, and when a protocol is blocked, traffic moves to the next one. An administrator can create the link for another person

@@ -27,6 +27,28 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.19.0",
+        "date": "2026-12-23",
+        "notes": [
+            {
+                "ru": "Своё приложение VPN Hub для Android, Windows, macOS и Linux (пробная версия). Серверы и ключи в нём всегда актуальны. Скачать его можно в самой панели: кнопка «Скачать приложение» на экране входа и в «Устройствах», или адрес хаба с /app на конце. Приложению нужен хаб с https",  # noqa: E501
+                "en": "VPN Hub now has its own app for Android, Windows, macOS and Linux (a trial version). Its servers and keys are always up to date. Download it from the panel: Download the app on the sign-in screen and in Devices, or the address of the hub with /app at the end. The app needs a hub with https",  # noqa: E501
+            },
+            {
+                "ru": "Приложение подключается по QR-коду, по коду из «Устройства» → «Добавить устройство» или входом с телефоном и паролем от панели. Код действует 30 минут и срабатывает один раз",  # noqa: E501
+                "en": "The app connects with a QR code, with a code from New device, or by signing in with the phone and password of the panel. A code works once, for 30 minutes",  # noqa: E501
+            },
+            {
+                "ru": "Если GitHub в вашей сети не открывается, файл приложения можно взять через сам хаб",
+                "en": "Where GitHub does not open, the file of the app can be downloaded through the hub itself",
+            },
+            {
+                "ru": "Исправлено: на некоторых серверах AmneziaWG страницы зависали на полпути в приложениях на основе mihomo, подключённых по ссылке. Обновите подписку в приложении. Новые серверы больше не получают таких настроек",  # noqa: E501
+                "en": "Fixed: on some AmneziaWG servers pages froze halfway in the mihomo-based apps connected with a link. Refresh the subscription in the app. New servers no longer get such settings",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.18.0",
         "date": "2026-12-22",
         "notes": [
