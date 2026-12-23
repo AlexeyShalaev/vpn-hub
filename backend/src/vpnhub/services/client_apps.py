@@ -224,8 +224,8 @@ class ClientAppService:
     async def profile(self, ident: AppIdentity) -> tuple[dict[str, Any], str]:
         """(profile, etag). Reads only the database: servers are never contacted from here.
 
-        `revision` covers what the VPN core depends on, so the app reconnects only when it changes. The
-        ETag covers everything, traffic counters included.
+        `revision` covers what the VPN core depends on, so the app reconnects only when it changes: a new name
+        of a server must not break a call. The ETag covers everything, traffic counters included.
         """
         async with self.uow.query() as tx:
             device, views, sites = await self._views(tx, ident.device_id)
@@ -243,10 +243,15 @@ class ClientAppService:
                 }
                 for view in views
             ]
-            stable = {"servers": servers, "directSites": sites}
+            running = [
+                [view.server.id, conn.spec.id, conn.core]
+                for view in views
+                for conn in view.connections
+                if conn.core is not None
+            ]
             profile = {
                 "schema": SCHEMA,
-                "revision": _digest(stable),
+                "revision": _digest({"connections": running, "directSites": sites}),
                 "device": {"id": device.id, "name": device.name},
                 "directSites": sites,
                 "servers": [

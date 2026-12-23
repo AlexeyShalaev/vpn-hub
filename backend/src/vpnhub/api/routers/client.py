@@ -6,13 +6,16 @@ only the panel's cookie session, and the panel session does not open a profile.
 
 from __future__ import annotations
 
+import asyncio
+import logging
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
-from starlette.background import BackgroundTask
+from starlette.types import Receive, Scope, Send
 
-from vpnhub.api.deps import rate_limit, require_admin, require_user, service
-from vpnhub.infra.app_files import APP_FILES, open_app_file
+from vpnhub.api.deps import client_meta, rate_limit, require_admin, require_user, service
+from vpnhub.infra.app_files import APP_FILES, AppFile, open_app_file
 from vpnhub.services.auth import Identity
 from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppIdentity, AppInfo, ClientAppService
 from vpnhub.services.direct_sites import DirectSiteService
@@ -22,6 +25,8 @@ links_router = APIRouter(tags=["client"])
 
 API_LEVEL = 1
 _PRIVATE = {"Cache-Control": "private, no-store"}
+_FILE_SECONDS = 15 * 60
+logger = logging.getLogger("vpnhub.client")
 Apps = Depends(service(ClientAppService))
 
 
@@ -77,16 +82,31 @@ async def info() -> dict:
     return {"app": "vpn-hub", "api": API_LEVEL, "login": ["code", "password"]}
 
 
-@router.get("/files/{name}", dependencies=[Depends(rate_limit("client-files", 10, 3600))])
-async def app_file(name: str) -> StreamingResponse:
+class AppFileResponse(StreamingResponse):
+    """Sends the file and frees its place in any case, also when the other side stops reading."""
+
+    def __init__(self, name: str, file: AppFile) -> None:
+        headers = {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"}
+        if file.size:
+            headers["Content-Length"] = file.size
+        super().__init__(file.chunks(), media_type=APP_FILES[name], headers=headers)
+        self.file = file
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            async with asyncio.timeout(_FILE_SECONDS):
+                await super().__call__(scope, receive, send)
+        except TimeoutError:
+            logger.info("the download of an app file took too long")
+        finally:
+            self.file.close()
+
+
+@router.get("/files/{name}", dependencies=[Depends(rate_limit("client-files", 20, 3600))])
+async def app_file(name: str, request: Request) -> AppFileResponse:
     """The installer of the app for a network where GitHub does not open."""
-    file = await open_app_file(name)
-    headers = {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"}
-    if file.size:
-        headers["Content-Length"] = file.size
-    return StreamingResponse(
-        file.chunks(), media_type=APP_FILES[name], headers=headers, background=BackgroundTask(file.close)
-    )
+    ip, _ = client_meta(request)
+    return AppFileResponse(name, await open_app_file(name, ip or ""))
 
 
 @router.post("/pairings")

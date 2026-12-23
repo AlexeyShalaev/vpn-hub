@@ -147,6 +147,7 @@ function DeviceCard({
           </div>
           <div style={{ fontSize: 12, color: "var(--text-3)" }}>
             {PLATFORM_LABEL[d.platform]}
+            {d.app?.version && ` · VPN Hub ${d.app.version}`}
             {d.app && ` · ${d.app.seen ? t("devices.appSeen", { ago: d.app.seen }) : t("devices.appNeverSeen")}`}
           </div>
         </div>

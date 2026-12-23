@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 from email.message import Message
 from urllib.error import URLError
 
 import pytest
 
+from vpnhub.api.routers import client
 from vpnhub.core.errors import NotFound, TooManyRequests
 from vpnhub.infra import app_files
 
@@ -35,7 +37,7 @@ def opened(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 async def test__file__goes_through_whole_and_frees_the_place(opened: list[str]) -> None:
     for _ in range(10):  # more than there are places
-        file = await app_files.open_app_file("vpn-hub.apk")
+        file = await app_files.open_app_file("vpn-hub.apk", "10.0.0.1")
         assert file.size == "600000"
         assert sum(map(len, file.chunks())) == 600_000
         file.close()  # the second time changes nothing
@@ -43,19 +45,35 @@ async def test__file__goes_through_whole_and_frees_the_place(opened: list[str]) 
 
 
 async def test__other_names__refused(opened: list[str]) -> None:
-    for name in ("", "app.json", "../../v0.18.0/x"):
+    for name in ("", "other.json", "../../v0.18.0/x"):
         with pytest.raises(NotFound):
-            await app_files.open_app_file(name)
+            await app_files.open_app_file(name, "10.0.0.1")
     assert opened == []
 
 
 async def test__too_many_at_once__asked_to_wait() -> None:
-    files = [await app_files.open_app_file("vpn-hub.pkg") for _ in range(4)]
+    files = [await app_files.open_app_file("vpn-hub.pkg", "10.0.0.1") for _ in range(2)]
+    with pytest.raises(TooManyRequests):  # one address has only two places
+        await app_files.open_app_file("vpn-hub.pkg", "10.0.0.1")
+    files += [await app_files.open_app_file("vpn-hub.pkg", f"10.0.0.{n}") for n in (2, 3)]
     with pytest.raises(TooManyRequests):
-        await app_files.open_app_file("vpn-hub.pkg")
+        await app_files.open_app_file("vpn-hub.pkg", "10.0.0.4")
     for file in files:
         file.close()
-    (await app_files.open_app_file("vpn-hub.pkg")).close()
+    (await app_files.open_app_file("vpn-hub.pkg", "10.0.0.1")).close()
+    assert not app_files._people
+
+
+async def test__somebody_stops_reading__the_place_is_free_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client, "_FILE_SECONDS", 0.05)
+    response = client.AppFileResponse("vpn-hub.apk", await app_files.open_app_file("vpn-hub.apk", "10.0.0.1"))
+
+    async def nothing(*_: object) -> None:
+        await asyncio.Event().wait()
+
+    await response({"type": "http", "asgi": {"spec_version": "2.4"}}, nothing, nothing)
+    assert response.file._closed
+    assert not app_files._people
 
 
 async def test__github_is_silent__clear_answer_and_free_place(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -65,4 +83,4 @@ async def test__github_is_silent__clear_answer_and_free_place(monkeypatch: pytes
     monkeypatch.setattr(app_files, "_open", silent)
     for _ in range(5):
         with pytest.raises(NotFound):
-            await app_files.open_app_file("vpn-hub-setup.exe")
+            await app_files.open_app_file("vpn-hub-setup.exe", "10.0.0.1")
