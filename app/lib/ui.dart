@@ -176,6 +176,7 @@ class Rows extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
             child: Semantics(
+              container: true,
               header: true,
               child: Text(title!, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             ),
@@ -191,7 +192,7 @@ class Rows extends StatelessWidget {
             children: [
               for (final (i, child) in children.indexed) ...[
                 if (i > 0) Divider(height: 1, thickness: 1, indent: 18, color: context.c.border),
-                child,
+                Semantics(container: true, child: child), // or a single row is read together with the texts around
               ],
             ],
           ),
@@ -199,7 +200,7 @@ class Rows extends StatelessWidget {
         if (note != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Text(note!, style: Styles.small(context)),
+            child: Semantics(container: true, child: Text(note!, style: Styles.small(context))),
           ),
       ],
     ),

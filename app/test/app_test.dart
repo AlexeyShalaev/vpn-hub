@@ -209,6 +209,8 @@ void main() {
     );
     final model = await open(tester, phone);
     await tap(tester, find.text('Мимо VPN'));
+    await tester.scrollUntilVisible(find.text('Добавить'), 200, scrollable: find.byType(Scrollable).last);
+    expect(tester.getSemantics(find.text('Добавить')).label, 'Добавить'); // and not the whole group with its texts
     expect(find.text('Список хаба «Дом»'), findsOneWidget);
     expect(find.text('2 адреса'), findsOneWidget);
     await tap(tester, find.text('Добавить'));

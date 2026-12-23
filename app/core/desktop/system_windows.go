@@ -17,8 +17,9 @@ import (
 var socketPath = `\\.\pipe\vpnhub`
 
 // People who are logged in at this computer may talk to the service, but not over the network, and they
-// cannot pretend to be the service (0x12019b is reading and writing without creating a pipe of that name).
-const pipeAccess = "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12019b;;;IU)"
+// cannot pretend to be the service (0x12019b is reading and writing without creating a pipe of that name). The
+// owner is what dial looks at.
+const pipeAccess = "O:BAD:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12019b;;;IU)"
 
 // Listen opens the place where the window finds the service.
 func Listen() (net.Listener, error) {
