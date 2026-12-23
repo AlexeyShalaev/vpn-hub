@@ -135,6 +135,8 @@ USERS = [
 ]
 
 PLATFORMS = ["ios", "android", "mac", "windows", "linux", "router"]
+DEVICE_NAMES = {"ios": "iPhone", "android": "Pixel 9", "mac": "MacBook", "windows": "Рабочий ноутбук",
+                "linux": "Компьютер дома", "router": "Роутер"}
 CURRENCY_BY_PROVIDER = {"FirstByte": "RUB", "62YUN": "RUB", "UltaHost": "USD",
                         "ISHOSTING": "USD", "Serverspace": "EUR"}
 PRICE_BY_PROVIDER = {"FirstByte": 490, "62YUN": 350, "UltaHost": 9, "ISHOSTING": 12, "Serverspace": 8}
@@ -273,7 +275,7 @@ async def main() -> None:
             ndev = 4 if u is owner else RND.randint(2, 3)
             for d in range(ndev):
                 plat = PLATFORMS[(hash(u.id) + d) % len(PLATFORMS)]
-                dev = m.Device(user_id=u.id, name=f"{plat.capitalize()} {u.name.split()[0]}", platform=plat)
+                dev = m.Device(user_id=u.id, name=DEVICE_NAMES[plat], platform=plat)
                 db.add(dev)
                 await db.flush()
                 for tsrv in RND.sample(client_servers, k=min(len(client_servers), RND.randint(1, 3))):

@@ -4,6 +4,7 @@ import { DialogHost } from "../components/DialogHost";
 import { NavLink } from "../components/NavLink";
 import { PhoneField } from "../components/PhoneField";
 import { RoleSwitch, RoleToggle, useSwitchRole } from "../components/RoleSwitch";
+import { SearchHost } from "../components/SearchDialog";
 import { Btn, Field, FilePicker, Icon, KeyInput } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { subscribeEvents } from "../lib/events";
@@ -14,7 +15,7 @@ import * as q from "../lib/queries";
 import { downloadRecoveryKey } from "../lib/recoveryKey";
 import type { Me } from "../lib/types";
 import { conditionalMediationAvailable, isUserCancel, originMatches, passkeysSupported } from "../lib/webauthn";
-import { canSwitchRole, NAV_META, openedScreen, ROLE_HOME, roleForScreen, type Screen, useNav } from "../nav";
+import { canSwitchRole, NAV_META, openedScreen, roleForScreen, type Screen, sectionOf, sections, useNav } from "../nav";
 import { AccessScreen } from "../screens/Access";
 import { AppDownloadScreen } from "../screens/AppDownload";
 import { AvailableScreen } from "../screens/Available";
@@ -247,7 +248,7 @@ function JoinScreen({ token, me }: { token: string; me: Me }) {
       if (fresh) setMe(fresh);
       qc.invalidateQueries();
       setState("done");
-      setTimeout(() => go("available"), 900);
+      setTimeout(() => go("devices"), 900);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("auth.joinFailed"));
       setState("error");
@@ -534,27 +535,16 @@ function Shell({ me }: { me: Me }) {
     if (role && role !== viewRole) setViewRole(role);
   }, [screen, me, viewRole, setViewRole]);
 
-  const ownerItems: Screen[] = ["home", "servers", "monitoring", "finance", "groups", "access", "events"];
-  const memberItems: Screen[] = ["home", "available", "devices", "setup"];
-  const main = viewRole === "owner" ? ownerItems : memberItems;
-  const adminItems: Screen[] = me.isAdmin ? ["users", "system"] : [];
+  const main = sections(me, viewRole);
+  const activeTop = sectionOf(screen);
 
-  // Мобильная нижняя навигация — компактно: Главная, основной раздел роли, Профиль и, если
-  // включён в профиле, переключатель режима. Остальные разделы открываются с «Главной» (лаунчер-грид, как в супераппе).
-  const bottomItems: Screen[] = ["home", ROLE_HOME[viewRole], "profile"];
-  const bottomActive = (id: Screen): boolean => {
-    if (id === "profile") return screen === "profile";
-    if (id === activeTop) return true;
-    // «Главная» подсвечена и когда открыт раздел из лаунчера (не серверы/доступные/профиль).
-    return id === "home" && activeTop !== "servers" && activeTop !== "available" && screen !== "profile";
-  };
-
-  const activeTop =
-    screen === "server" || screen === "serverForm" || screen === "catalog"
-      ? "servers"
-      : screen === "group"
-        ? "groups"
-        : screen;
+  // Нижнее меню телефона: главные разделы и профиль. Остальные разделы владельца открываются с «Обзора»,
+  // поэтому из них подсвечен «Обзор». Переключатель режима, если он вынесен в меню, занимает место «Расходов».
+  const bottomItems: Screen[] =
+    viewRole === "owner"
+      ? ["home", "servers", "groups", ...(showSwitch ? [] : (["finance"] as const)), "profile"]
+      : ["devices", "setup", "profile"];
+  const bottomActive = (id: Screen): boolean => id === activeTop || (id === "home" && !bottomItems.includes(activeTop));
 
   const renderScreen = () => {
     switch (screen) {
@@ -593,7 +583,7 @@ function Shell({ me }: { me: Me }) {
       case "profile":
         return <ProfileScreen />;
       default:
-        return <AvailableScreen />;
+        return <DevicesScreen />;
     }
   };
 
@@ -621,17 +611,6 @@ function Shell({ me }: { me: Me }) {
             <NavItem key={id} id={id} />
           ))}
         </div>
-        {adminItems.length > 0 && (
-          <>
-            <div className="nav-divider" />
-            <div className="nav-label">{t("nav.admin")}</div>
-            <div className="stack" style={{ gap: 4 }}>
-              {adminItems.map((id) => (
-                <NavItem key={id} id={id} />
-              ))}
-            </div>
-          </>
-        )}
         <div className="spacer" />
         <NavLink
           to="profile"
@@ -813,6 +792,7 @@ export function App() {
     <>
       <ErrorBoundary>
         <Shell me={current} />
+        <SearchHost me={current} />
       </ErrorBoundary>
       <DialogHost />
       <Toast />

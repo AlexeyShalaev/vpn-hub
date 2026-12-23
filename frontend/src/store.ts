@@ -26,6 +26,8 @@ interface State {
   setViewRole: (r: ViewRole) => void;
   roleSwitchInMenu: boolean; // переключатель режима ещё и в меню, а не только в профиле
   setRoleSwitchInMenu: (shown: boolean) => void;
+  searchOpen: boolean; // окно поиска по хабу (⌘K)
+  setSearchOpen: (open: boolean) => void;
   toastMsg: string | null;
   toast: (msg: string) => void;
 }
@@ -98,6 +100,8 @@ export const useStore = create<State>((set) => ({
       if (HAS_LS) localStorage.setItem("vpnhub.menuRoleSwitch", roleSwitchInMenu ? "1" : "0");
       return { roleSwitchInMenu };
     }),
+  searchOpen: false,
+  setSearchOpen: (searchOpen) => set({ searchOpen }),
   toastMsg: null,
   toast: (toastMsg) => {
     set({ toastMsg });
