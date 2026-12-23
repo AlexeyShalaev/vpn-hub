@@ -218,18 +218,18 @@ func TestAStartThatFailsOnceIsTriedAgain(t *testing.T) {
 
 func TestTheOrderOfTheServersReachesTheVPN(t *testing.T) {
 	v := opened(t, "https://hub.example.com")
-	state, err := v.store.read("state")
+	state, err := v.store.Read("state")
 	if err != nil {
 		t.Fatal(err)
 	}
 	state = strings.Replace(state, `"id"`, `"order": ["s2", "s1"], "skipped": ["s3"], "id"`, 1)
 	for name, text := range map[string]string{"state": state, "profile-h1": `{"profile": ` + profile + `}`} {
-		if err := v.store.write(name, text); err != nil {
+		if err := v.store.Write(name, text); err != nil {
 			t.Fatal(err)
 		}
 	}
-	plan, err := v.store.plan()
-	if err != nil || !strings.Contains(plan.settings, `"order":["s2","s1"]`) || !strings.Contains(plan.settings, `"skipped":["s3"]`) {
-		t.Error(plan.settings, err)
+	plan, err := v.store.Plan()
+	if err != nil || !strings.Contains(plan.Settings, `"order":["s2","s1"]`) || !strings.Contains(plan.Settings, `"skipped":["s3"]`) {
+		t.Error(plan.Settings, err)
 	}
 }

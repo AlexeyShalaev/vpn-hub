@@ -936,17 +936,18 @@ void main() {
     expect(find.text('Держать VPN включённым'), findsNothing);
     expect(find.text('VPN остаётся включённым'), findsOneWidget);
     expect(find.text('Обновлять автоматически', skipOffstage: false), findsNothing);
-    await tap(tester, find.text('Мимо VPN'));
+    await tap(tester, find.text('Напрямую'));
     expect(find.text('Приложения'), findsNothing);
     expect(find.textContaining('приложение', skipOffstage: false), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tap(tester, find.text('Тонкая настройка'));
+    await tap(tester, find.text('Амстердам'));
+    expect(find.text('На iPhone пока не работает'), findsOneWidget); // one way of two
+    navigator.currentState!.popUntil((r) => r.isFirst);
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Авто'));
+    await tap(tester, find.byIcon(Icons.location_on_rounded));
     expect(find.text('На iPhone пока не работает'), findsOneWidget); // the server that has nothing else
-    await tap(tester, find.byIcon(Icons.more_horiz_rounded).first);
-    expect(find.text('На iPhone пока не работает'), findsNWidgets(2));
     navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => PreparingScreen(model.hubs.first)));
     await tester.pumpAndSettle();
     expect(find.text('Серверы готовы'), findsOneWidget);
