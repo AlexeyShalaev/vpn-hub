@@ -175,6 +175,7 @@ func updateWhileFilesAreRead(t *testing.T) bool {
 	setup(t)
 	release()
 	openWindow(t).until("on with the new version", working)
+	startWindow(t) // the next parts expect it
 	return true
 }
 
