@@ -102,7 +102,7 @@ jobs:
           PUBLISHED: ${{ runner.temp }}\published\vpn-hub-setup.exe
           SHOTS: ${{ github.workspace }}\shots
         run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          if (Get-Command Set-DisplayResolution -ErrorAction Ignore) { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue }
           go test -c -o trial.exe -tags "$env:TAGS,trial" .
           # the VPN server lives in the test: a VPN left on without it would cut this machine off, and so would
           # the network card that the test switches off and on

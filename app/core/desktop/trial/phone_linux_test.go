@@ -69,7 +69,7 @@ func look(t *testing.T, texts ...string) node {
 		for _, same := range []func(a, b string) bool{strings.EqualFold, strings.HasPrefix} {
 			for _, text := range texts {
 				for _, n := range nodes {
-					if n.Enabled == "true" && (same(n.Text, text) || same(n.About, text)) {
+					if n.Enabled == "true" && (same(strings.TrimSpace(n.Text), text) || same(strings.TrimSpace(n.About), text)) {
 						return n
 					}
 				}
@@ -247,6 +247,10 @@ func TestPhone(t *testing.T) {
 		time.Sleep(time.Second)
 		write(t, "python.org")
 		photo(t, "5-site")
+		if android < 30 { // the older keyboard covers the button with a hint
+			adb(t, "shell", "input", "keyevent", "BACK")
+			time.Sleep(time.Second)
+		}
 		tap(t, "Add")
 		look(t, "python.org")
 		adb(t, "shell", "input", "keyevent", "BACK")
@@ -376,11 +380,20 @@ func TestPhone(t *testing.T) {
 			adb(t, "shell", "cmd", "statusbar", "collapse")
 		}
 		change(func() {
-			look(t, "For your security") // Android does not know yet that this app may install
-			tap(t, "Settings")           // the window of the app has such a button, too
+			// Android does not know yet that this app may install
+			look(t, "For your security", "Allow VPN Hub to install apps?")
 			photo(t, "8-permission")
-			tap(t, "Allow from this source")
-			look(t, "Update", "Install") // Android comes back to its question by itself
+			if android >= 37 {
+				tap(t, "Always allow")
+			} else {
+				tap(t, "Settings") // the window of the app has such a button, too
+				tap(t, "Allow from this source")
+			}
+			if android < 31 { // a newer one comes back to its question by itself
+				adb(t, "shell", "input", "keyevent", "BACK")
+				time.Sleep(2 * time.Second)
+			}
+			look(t, "Update", "Install")
 			photo(t, "8-android-asks")
 			tap(t, "Update", "Install")
 		})
