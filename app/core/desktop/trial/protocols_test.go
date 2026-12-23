@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -180,6 +181,47 @@ func keys(t *testing.T) (private, public []byte) {
 	return key.Bytes(), key.PublicKey().Bytes()
 }
 
+// wgPort is the port of the AmneziaWG server. The one of the library stops for good on Windows when a client has gone:
+// Windows then reports an error on the port of the server.
+type wgPort struct{ *net.UDPConn }
+
+func (p *wgPort) Open(port uint16) ([]wgConn.ReceiveFunc, uint16, error) {
+	open, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(port)})
+	if err != nil {
+		return nil, 0, err
+	}
+	p.UDPConn = open
+	receive := func(packets [][]byte, sizes []int, from []wgConn.Endpoint) (int, error) {
+		n, address, err := open.ReadFromUDPAddrPort(packets[0])
+		if err != nil {
+			return 0, err
+		}
+		sizes[0], from[0] = n, &wgConn.StdNetEndpoint{AddrPort: address}
+		return 1, nil
+	}
+	return []wgConn.ReceiveFunc{receive}, uint16(open.LocalAddr().(*net.UDPAddr).Port), nil
+}
+
+func (p *wgPort) Close() error {
+	if p.UDPConn == nil { // the library closes it before the first use too
+		return nil
+	}
+	return p.UDPConn.Close()
+}
+
+func (p *wgPort) Send(packets [][]byte, to wgConn.Endpoint) error {
+	for _, packet := range packets {
+		if _, err := p.WriteToUDPAddrPort(packet, to.(*wgConn.StdNetEndpoint).AddrPort); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *wgPort) ParseEndpoint(string) (wgConn.Endpoint, error) { return nil, errors.ErrUnsupported }
+func (p *wgPort) SetMark(uint32) error                          { return nil }
+func (p *wgPort) BatchSize() int                                { return 1 }
+
 // openAmnezia is an AmneziaWG server without a network interface: what arrives in it is answered by a network
 // stack of its own, which takes connections to any address.
 func (s *vpnServer) openAmnezia(t *testing.T) map[string]any {
@@ -251,8 +293,7 @@ func (s *vpnServer) openAmnezia(t *testing.T) map[string]any {
 		fmt.Fprintf(&settings, "%s=%v\n", name, value)
 	}
 	fmt.Fprintf(&settings, "public_key=%s\npreshared_key=%s\nallowed_ip=10.8.1.2/32\n", hex.EncodeToString(clientPublic), hex.EncodeToString(shared))
-	// the usual bind of Windows stops for good when a client has closed its port
-	device := amnezia.NewDevice(inside, wgConn.NewStdNetBind(), wgDevice.NewLogger(wgDevice.LogLevelError, "awg "), 0)
+	device := amnezia.NewDevice(inside, &wgPort{}, wgDevice.NewLogger(wgDevice.LogLevelError, "awg "), 0)
 	t.Cleanup(device.Close)
 	must(t, device.IpcSet(settings.String()))
 	must(t, device.Up())
