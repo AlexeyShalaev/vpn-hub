@@ -868,6 +868,8 @@ const ru = {
     "Приложения для iPhone пока нет, но VPN на нём работает. Войдите в панель: «Устройства» → «Добавить устройство» → «iOS». Там одна ссылка сразу на все серверы.",
   "app.openPanel": "Открыть «Устройства»",
   "app.stepInstall": "Скачайте и установите",
+  "app.macCommand":
+    "Или установите одной командой, тогда предупреждения не будет. Откройте «Терминал», вставьте её и введите пароль от Mac. При вводе он не виден.",
   "app.stepAddress": "Введите адрес хаба",
   "app.stepAddressSub": "В приложении нажмите «Ввести адрес хаба».",
   "app.stepSignIn": "Войдите",
@@ -2772,6 +2774,8 @@ const en = {
     "There is no iPhone app yet, but the VPN works there. Sign in to the panel: Devices → Add device → iOS. It gives one link for all servers.",
   "app.openPanel": "Open Devices",
   "app.stepInstall": "Download and install",
+  "app.macCommand":
+    "Or install with one command, then there is no warning. Open Terminal, paste it and type the password of the Mac. It stays invisible while you type.",
   "app.stepAddress": "Enter the address of the hub",
   "app.stepAddressSub": "Tap “Enter the address” in the app.",
   "app.stepSignIn": "Sign in",

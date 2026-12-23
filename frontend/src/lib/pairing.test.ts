@@ -4,6 +4,7 @@ import {
   appFile,
   codeFromHash,
   fromHub,
+  MAC_COMMAND,
   pairAppUrl,
   pairPageUrl,
   spaced,
@@ -30,6 +31,10 @@ describe("pairing", () => {
 
   it("offers the same file from the hub itself", () => {
     expect(fromHub(APP_DOWNLOAD.windows)).toBe("/api/v1/client/files/vpn-hub-setup.exe");
+  });
+
+  it("installs the same file on a Mac with one command", () => {
+    expect(MAC_COMMAND).toContain(` ${APP_DOWNLOAD.mac} && sudo installer `);
   });
 
   it("has no file for the systems without the app", () => {

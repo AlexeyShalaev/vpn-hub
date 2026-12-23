@@ -22,6 +22,17 @@
 | macOS 12 и новее | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) | Mac предупредит, что не смог проверить файл. Нажмите **«Готово»**, а не «Переместить в Корзину». Затем откройте «Системные настройки» → «Конфиденциальность и безопасность», прокрутите вниз и нажмите **«Всё равно открыть»** |
 | Ubuntu, Debian и похожие, 64-битные | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) | Пароль администратора. В терминале: `sudo apt install ./vpn-hub.deb` |
 
+### Mac: одной командой {#mac-command}
+
+Так macOS не покажет предупреждение: она проверяет файлы, которые скачал браузер. Откройте «Терминал», вставьте команду
+и введите пароль от Mac. При вводе он не виден.
+
+```bash
+curl -fL -o "$TMPDIR/vpn-hub.pkg" https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg && sudo installer -pkg "$TMPDIR/vpn-hub.pkg" -target / && open "/Applications/VPN Hub.app"
+```
+
+Команда ставит приложение в обход проверки Apple, поэтому берите её только отсюда или из своей панели.
+
 Не скачивается? На странице `/app` есть ссылка **«Взять файл с хаба»**: тот же файл придёт через вашу панель, а не с GitHub.
 
 !!! note "Что нужно хабу"

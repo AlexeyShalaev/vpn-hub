@@ -13,6 +13,8 @@ export const APP_DOWNLOAD: Record<AppSystem, string> = {
   mac: `${FILES}/vpn-hub.pkg`,
   linux: `${FILES}/vpn-hub.deb`,
 };
+/** Установка на Mac одной командой: файл, скачанный не браузером, macOS открывает без предупреждения. */
+export const MAC_COMMAND = `curl -fL -o "$TMPDIR/vpn-hub.pkg" ${APP_DOWNLOAD.mac} && sudo installer -pkg "$TMPDIR/vpn-hub.pkg" -target / && open "/Applications/VPN Hub.app"`;
 export const appFile = (platform: Device["platform"]): string | undefined =>
   APP_SYSTEMS.includes(platform as AppSystem) ? APP_DOWNLOAD[platform as AppSystem] : undefined;
 

@@ -24,7 +24,8 @@ PostgreSQL. И [приложение](#приложение) для телефо
 | Ubuntu 22.04, Debian 12 и новее (x64) | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) |
 
 Те же файлы раздаёт сама панель: `https://адрес-вашей-панели/app`. Это пробная версия без подписи Microsoft и Apple,
-поэтому системы предупредят при установке. [Как установить и подключить](https://AlexeyShalaev.github.io/vpn-hub/member/app/).
+поэтому системы предупредят при установке. На Mac можно обойтись без предупреждения:
+[установка одной командой](https://AlexeyShalaev.github.io/vpn-hub/member/app/#mac-command). [Как установить и подключить](https://AlexeyShalaev.github.io/vpn-hub/member/app/).
 
 ![Приложение VPN Hub: VPN включён, сайты мимо VPN, настройки](docs/assets/screenshots/app.png)
 

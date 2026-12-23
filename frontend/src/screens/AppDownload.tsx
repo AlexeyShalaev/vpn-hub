@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Btn, Icon } from "../components/ui";
 import { useT } from "../lib/i18n";
-import { APP_DOWNLOAD, APP_SYSTEMS, type AppSystem, fromHub, visitorPlatform } from "../lib/pairing";
+import { APP_DOWNLOAD, APP_SYSTEMS, type AppSystem, fromHub, MAC_COMMAND, visitorPlatform } from "../lib/pairing";
 import { PLATFORM_LABEL } from "../lib/types";
 import { copyText, useStore } from "../store";
 
@@ -92,6 +92,7 @@ export function PageHead({ title }: { title: string }) {
 /** Файл с GitHub и запасная ссылка на него же через хаб. `short` — только кнопка, когда их несколько подряд. */
 export function Download({ platform, primary, short }: { platform: AppSystem; primary?: boolean; short?: boolean }) {
   const t = useT();
+  const toast = useStore((s) => s.toast);
   return (
     <>
       <a
@@ -106,6 +107,22 @@ export function Download({ platform, primary, short }: { platform: AppSystem; pr
         <a href={fromHub(APP_DOWNLOAD[platform])} style={{ fontSize: 13, fontWeight: 600, textAlign: "center" }}>
           {t("pair.fromHub")}
         </a>
+      )}
+      {!short && platform === "mac" && (
+        <>
+          <div className="muted" style={{ fontSize: 13, lineHeight: 1.45 }}>
+            {t("app.macCommand")}
+          </div>
+          <div className="card-row" style={{ alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+            <code className="mono" style={{ fontSize: 12, lineHeight: 1.5, minWidth: 0, overflowWrap: "anywhere" }}>
+              {MAC_COMMAND}
+            </code>
+            <Btn sm onClick={() => copyText(MAC_COMMAND, toast)}>
+              <Icon name="copy" size={15} />
+              {t("common.copy")}
+            </Btn>
+          </div>
+        </>
       )}
     </>
   );
