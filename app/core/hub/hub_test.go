@@ -96,7 +96,7 @@ func TestNamesOfFilesStayInTheStore(t *testing.T) {
 			t.Error("written:", name)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(c.Store.Dir, "profile-h1"), nil, 0o000); err != nil {
+	if err := os.Mkdir(filepath.Join(c.Store.Dir, "profile-h1"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Store.Plan(); err == nil || err == ErrNoHub {
