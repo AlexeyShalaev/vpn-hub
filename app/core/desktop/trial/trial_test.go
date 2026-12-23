@@ -7,6 +7,7 @@ package trial
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -154,6 +156,32 @@ func clock() bool {
 		}
 	}
 	return false
+}
+
+// loadAllTheTime is what other programs do: some open connections all the time, some keep talking over one.
+func loadAllTheTime() (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var all sync.WaitGroup
+	for i := range 10 {
+		all.Go(func() {
+			dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 3 * time.Second}}
+			for ctx.Err() == nil {
+				if conn, err := dialer.DialContext(ctx, "tcp4", "1.1.1.1:443"); err == nil {
+					for range 1 + i%2*50 {
+						if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: 1.1.1.1\r\n\r\n"); err != nil || ctx.Err() != nil {
+							break
+						}
+						_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+						_, _ = conn.Read(make([]byte, 64<<10))
+						time.Sleep(200 * time.Millisecond)
+					}
+					conn.Close()
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		})
+	}
+	return func() { cancel(); all.Wait() }
 }
 
 func TestInstalledApp(t *testing.T) {
@@ -501,6 +529,18 @@ func TestInstalledApp(t *testing.T) {
 		t.Logf("network: %s", network())
 		t.Logf("log of the service:\n%s", serviceLog())
 	}
+
+	// Windows crashed as a whole when the interface went away under the packets of other programs
+	part("switching while other programs load", func(t *testing.T) {
+		stop := loadAllTheTime()
+		defer stop()
+		for range 25 {
+			w.ask("start", nil)
+			w.until("on", working)
+			w.ask("stop", nil)
+			w.until("off", func(s status) bool { return s.State == "off" && s.Error == "" })
+		}
+	})
 
 	part("removal with the VPN on", func(t *testing.T) {
 		w.ask("start", nil)
