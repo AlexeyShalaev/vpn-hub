@@ -113,6 +113,26 @@ class _ScanScreenState extends State<ScanScreen> {
       children: [
         MobileScanner(
           onDetect: _detected,
+          overlayBuilder: (context, _) => Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              child: Container(
+                margin: const EdgeInsets.all(24),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(14)),
+                child: Text(
+                  _wrong
+                      ? tr(
+                          'Это другой код. Нужен код из панели VPN Hub',
+                          'This is another code. Use the one from the VPN Hub panel',
+                        )
+                      : tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 16),
+                ),
+              ),
+            ),
+          ),
           errorBuilder: (context, error) => Center(
             child: Padding(
               padding: const EdgeInsets.all(32),
@@ -128,26 +148,6 @@ class _ScanScreenState extends State<ScanScreen> {
                       ),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4),
-              ),
-            ),
-          ),
-        ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: SafeArea(
-            child: Container(
-              margin: const EdgeInsets.all(24),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(14)),
-              child: Text(
-                _wrong
-                    ? tr(
-                        'Это другой код. Нужен код из панели VPN Hub',
-                        'This is another code. Use the one from the VPN Hub panel',
-                      )
-                    : tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 16),
               ),
             ),
           ),
@@ -432,11 +432,12 @@ class PreparingScreen extends StatelessWidget {
     final profile = context.model.profile(hub), servers = profile?.servers;
     final ready = servers?.where((s) => s.ready).length ?? 0;
     final silent = servers == null && context.model.offline.contains(hub.id);
+    final done = ready > 0 && !profile!.preparing; // a server that will not be ready tells its reason
     final stuck = servers != null && servers.isNotEmpty && ready == 0 && !profile!.preparing;
     return Page2(
       title: servers?.isEmpty == true
           ? tr('Серверов пока нет', 'No servers yet')
-          : ready == servers?.length
+          : done
           ? tr('Серверы готовы', 'The servers are ready')
           : stuck
           ? tr('Готовых серверов нет', 'No server is ready')

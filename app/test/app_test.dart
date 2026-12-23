@@ -876,7 +876,7 @@ void main() {
         'a': profile([both, big]),
       },
     );
-    await open(tester, phone);
+    final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
     expect(find.text('Держать VPN включённым'), findsNothing);
     expect(find.text('VPN остаётся включённым'), findsOneWidget);
@@ -891,6 +891,10 @@ void main() {
     expect(find.text('На iPhone пока не работает'), findsOneWidget); // the server that has nothing else
     await tap(tester, find.byIcon(Icons.more_horiz_rounded).first);
     expect(find.text('На iPhone пока не работает'), findsNWidgets(2));
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => PreparingScreen(model.hubs.first)));
+    await tester.pumpAndSettle();
+    expect(find.text('Серверы готовы'), findsOneWidget);
+    expect(find.text('Готово 1 из 2'), findsOneWidget);
   });
 
   testWidgets('the report explains the trouble and keeps secrets', (tester) async {

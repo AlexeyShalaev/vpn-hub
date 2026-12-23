@@ -276,7 +276,7 @@ func TestInstalledApp(t *testing.T) {
 		t.Error("UDP went past the VPN")
 	}
 	if got := string(w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s1/outline"})); !strings.Contains(got, "ms") {
-		t.Error("probe:", got)
+		t.Error("probe:", got, string(w.ask("journal", nil)))
 	}
 
 	part("speed", func(t *testing.T) {
