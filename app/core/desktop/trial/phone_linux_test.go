@@ -325,7 +325,8 @@ func TestPhone(t *testing.T) {
 			adb(t, "shell", "cmd", "statusbar", "collapse")
 		}
 		change(func() {
-			tap(t, "Settings") // Android does not know yet that this app may install
+			look(t, "For your security") // Android does not know yet that this app may install
+			tap(t, "Settings")           // the window of the app has such a button, too
 			photo(t, "8-permission")
 			tap(t, "Allow from this source")
 			look(t, "Update") // Android comes back to its question by itself
