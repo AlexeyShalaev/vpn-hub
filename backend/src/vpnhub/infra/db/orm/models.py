@@ -427,6 +427,8 @@ class DevicePairing(BaseTable):
     device_name: Mapped[str] = mapped_column(String(120), default="")
     # the device the code is for; without it the code adds a new one
     device_id: Mapped[str | None] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), nullable=True)
+    # SHA-256 of the secret of the app that asked in the browser; without it anybody with the code may use it
+    challenge: Mapped[str | None] = mapped_column(String(43), nullable=True)
     created_by: Mapped[str] = mapped_column(String(32))
     expires_at: Mapped[float] = mapped_column(index=True)
 

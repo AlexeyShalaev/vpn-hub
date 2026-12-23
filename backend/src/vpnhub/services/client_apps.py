@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import re
 import secrets
 import time
 from dataclasses import dataclass
@@ -27,6 +29,7 @@ from vpnhub.services.direct_sites import direct_sites
 
 SCHEMA = 1
 PAIRING_TTL = 30 * 60
+BROWSER_TTL = 3 * 60  # the browser hands the code over at once
 CODE_LENGTH = 8
 # no 0/O, 1/I/L, and nothing that sounds alike when read over the phone
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -34,6 +37,7 @@ PLATFORMS = ("ios", "android", "mac", "windows", "linux")
 KIND_APP = "app"
 KIND_LINK = "link"
 _SEEN_THROTTLE = 60
+_CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,11 @@ class AppIdentity:
 
 def clean_code(raw: str) -> str:
     return "".join(ch for ch in raw.upper() if ch.isalnum())
+
+
+def challenge_of(verifier: str) -> str:
+    """What the app shows in the browser instead of its secret: S256 of RFC 7636."""
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
 
 
 class ClientAppService:
@@ -90,23 +99,52 @@ class ClientAppService:
             )
             return {"code": code, "expiresAt": now + PAIRING_TTL, "userName": user.name}
 
+    async def authorize(self, actor: Identity, *, challenge: str, name: str, platform: str) -> dict:
+        """The person has signed in to the panel in the browser and lets the app in under their name.
+
+        The code goes back through a link that any app on the phone may catch, so it is bound to the secret
+        of the app that asked, and is of no use without it.
+        """
+        self._check_platform(platform)
+        if not _CHALLENGE.fullmatch(challenge):
+            raise BadRequest(key="client.challenge_invalid")
+        now = time.time()
+        code = secrets.token_urlsafe(32)
+        async with self.uow.transaction() as tx:
+            user = await self._target(tx, actor, None)
+            await tx.session.execute(delete(m.DevicePairing).where(m.DevicePairing.expires_at < now))
+            tx.session.add(
+                m.DevicePairing(
+                    code_hash=hash_token(code),
+                    user_id=user.id,
+                    device_name=name.strip()[:120],
+                    challenge=challenge,
+                    created_by=actor.id,
+                    expires_at=now + BROWSER_TTL,
+                )
+            )
+        return {"code": code, "expiresAt": now + BROWSER_TTL}
+
     async def preview(self, raw_code: str) -> dict:
         """Whose account the code opens. Does not spend the code."""
         async with self.uow.query() as tx:
             pairing = await tx.session.get(m.DevicePairing, hash_token(clean_code(raw_code)))
             user = await tx.users.get(pairing.user_id) if pairing else None
-            if pairing is None or user is None or pairing.expires_at < time.time():
+            if pairing is None or user is None or pairing.challenge or pairing.expires_at < time.time():
                 raise Unauthorized(key="client.code_invalid")
             return {"userName": user.name, "deviceName": pairing.device_name, "expiresAt": pairing.expires_at}
 
-    async def pair(self, raw_code: str, app: AppInfo) -> dict:
+    async def pair(self, raw_code: str, app: AppInfo, verifier: str = "") -> dict:
+        """With `verifier` the code is one from the browser, see `authorize`; a wrong pair spends nothing."""
         self._check_platform(app.platform)
+        code = raw_code.strip() if verifier else clean_code(raw_code)
+        challenge = challenge_of(verifier) if verifier else None
         async with self.uow.transaction() as tx:
             # spent in the same transaction: if the device cannot be added (limit), the code stays valid
             row = (
                 await tx.session.execute(
                     delete(m.DevicePairing)
-                    .where(m.DevicePairing.code_hash == hash_token(clean_code(raw_code)))
+                    .where(m.DevicePairing.code_hash == hash_token(code), m.DevicePairing.challenge == challenge)
                     .returning(
                         m.DevicePairing.user_id,
                         m.DevicePairing.device_name,
@@ -116,7 +154,7 @@ class ClientAppService:
                 )
             ).first()
             if row is None or row[2] < time.time():
-                raise Unauthorized(key="client.code_invalid")
+                raise Unauthorized(key="client.browser_code_invalid" if verifier else "client.code_invalid")
             user_id, name, _expires_at, device_id = row
             user = await tx.users.get(user_id)
             if user is None or not await is_active(tx, user):
@@ -124,7 +162,8 @@ class ClientAppService:
             device = await tx.devices.get(device_id) if device_id else None
             if device is not None and device.platform != app.platform:
                 raise BadRequest(key="client.other_platform", params={"device": device.name})
-            result = await self._connect(tx, user, name or app.name, app, KIND_APP, method="code", device=device)
+            method = "browser" if verifier else "code"
+            result = await self._connect(tx, user, name or app.name, app, KIND_APP, method=method, device=device)
         self.provisioner.schedule(result["deviceId"])
         return result
 

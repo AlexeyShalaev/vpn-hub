@@ -39,7 +39,9 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="vpnhub" android:host="pair"/>
+                <data android:scheme="vpnhub"/>
+                <data android:host="pair"/>
+                <data android:host="signin"/>
             </intent-filter>
             <!-- long press on the tile, and "settings" of the VPN in Android -->
             <intent-filter>

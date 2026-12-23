@@ -38,6 +38,7 @@ export type Screen =
   | "profile"
   | "join"
   | "pair"
+  | "connect"
   | "app";
 
 export type Params = Record<string, string | undefined>;
@@ -170,6 +171,8 @@ export function screenToPath(screen: Screen, params: Params): string {
       return "/profile";
     case "pair":
       return "/pair";
+    case "connect":
+      return "/connect";
     case "app":
       return "/app";
     case "join":
@@ -221,6 +224,8 @@ function pathToState(pathname: string, search: string): { screen: Screen; params
       return { screen: "profile", params: {} };
     case "pair":
       return { screen: "pair", params: {} };
+    case "connect":
+      return { screen: "connect", params: {} };
     case "app":
       return { screen: "app", params: {} };
     case "join":
