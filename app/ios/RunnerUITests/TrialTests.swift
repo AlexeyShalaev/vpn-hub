@@ -138,10 +138,10 @@ final class TrialTests: XCTestCase {
         sleep(3)
         shot("9-the-switch")
         XCTAssertEqual(app.state, .runningForeground)
-        XCTAssertFalse(find("VPN выключен").label.contains("Нажмите, чтобы включить"), "it does not say why the VPN is off")
+        look("Проверить соединение", 5) // it is there only together with the reason
 
         // signing in on the page of the hub, and back
-        tap("Сервер")
+        tap("Сменить город")
         tap("Добавить хаб")
         tap("Ввести адрес хаба")
         app.typeText(try XCTUnwrap(given["HUB"]))
