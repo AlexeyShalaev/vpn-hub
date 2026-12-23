@@ -65,18 +65,25 @@ class ClientAppService:
 
     # ------------------------------------------------------------- pairing ---
 
-    async def create_pairing(self, actor: Identity, *, user_id: str | None, name: str) -> dict:
-        """One-time code for the app. Only an administrator may create one for somebody else."""
+    async def create_pairing(
+        self, actor: Identity, *, user_id: str | None, name: str, device_id: str | None = None
+    ) -> dict:
+        """One-time code for the app. Only an administrator may create one for somebody else.
+
+        With `device_id` the app takes over that device, its name and its keys, instead of adding a new one.
+        """
         now = time.time()
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
         async with self.uow.transaction() as tx:
-            user = await self._target(tx, actor, user_id)
+            device = await self._existing(tx, actor, device_id)
+            user = await self._target(tx, actor, device.user_id if device else user_id)
             await tx.session.execute(delete(m.DevicePairing).where(m.DevicePairing.expires_at < now))
             tx.session.add(
                 m.DevicePairing(
                     code_hash=hash_token(code),
                     user_id=user.id,
-                    device_name=name.strip()[:120],
+                    device_name=device.name if device else name.strip()[:120],
+                    device_id=device.id if device else None,
                     created_by=actor.id,
                     expires_at=now + PAIRING_TTL,
                 )
@@ -100,15 +107,24 @@ class ClientAppService:
                 await tx.session.execute(
                     delete(m.DevicePairing)
                     .where(m.DevicePairing.code_hash == hash_token(clean_code(raw_code)))
-                    .returning(m.DevicePairing.user_id, m.DevicePairing.device_name, m.DevicePairing.expires_at)
+                    .returning(
+                        m.DevicePairing.user_id,
+                        m.DevicePairing.device_name,
+                        m.DevicePairing.expires_at,
+                        m.DevicePairing.device_id,
+                    )
                 )
             ).first()
             if row is None or row[2] < time.time():
                 raise Unauthorized(key="client.code_invalid")
-            user = await tx.users.get(row[0])
+            user_id, name, _expires_at, device_id = row
+            user = await tx.users.get(user_id)
             if user is None or not await is_active(tx, user):
                 raise Unauthorized(key="client.user_unavailable")
-            result = await self._connect(tx, user, row[1] or app.name, app, KIND_APP, method="code")
+            device = await tx.devices.get(device_id) if device_id else None
+            if device is not None and device.platform != app.platform:
+                raise BadRequest(key="client.other_platform", params={"device": device.name})
+            result = await self._connect(tx, user, name or app.name, app, KIND_APP, method="code", device=device)
         self.provisioner.schedule(result["deviceId"])
         return result
 
@@ -121,12 +137,17 @@ class ClientAppService:
         self.provisioner.schedule(result["deviceId"])
         return result
 
-    async def create_link(self, actor: Identity, *, user_id: str | None, name: str, platform: str) -> dict:
+    async def create_link(
+        self, actor: Identity, *, user_id: str | None, name: str, platform: str, device_id: str | None = None
+    ) -> dict:
         """Subscription link for a third-party client. The token is shown once and never stored."""
-        self._check_platform(platform)
         async with self.uow.transaction() as tx:
-            user = await self._target(tx, actor, user_id)
-            result = await self._connect(tx, user, name, AppInfo(platform), KIND_LINK, method="link")
+            device = await self._existing(tx, actor, device_id)
+            if device is None:
+                self._check_platform(platform)
+            user = await self._target(tx, actor, device.user_id if device else user_id)
+            app = AppInfo(device.platform if device else platform)
+            result = await self._connect(tx, user, name, app, KIND_LINK, method="link", device=device)
         self.provisioner.schedule(result["deviceId"])
         return {"deviceId": result["deviceId"], "path": f"/sub/{result['token']}"}
 
@@ -138,15 +159,35 @@ class ClientAppService:
             raise BadRequest(key="client.user_unavailable")
         return user
 
+    async def _existing(self, tx: UowTransaction, actor: Identity, device_id: str | None) -> m.Device | None:
+        if not device_id:
+            return None
+        device: m.Device | None = await tx.devices.get(device_id)
+        if device is None or (device.user_id != actor.id and actor.kind != "admin"):
+            raise NotFound(key="device.not_found")
+        self._check_platform(device.platform)
+        return device
+
     @staticmethod
     def _check_platform(platform: str) -> None:
         if platform not in PLATFORMS:
             raise BadRequest(key="client.platform_unknown")
 
     async def _connect(
-        self, tx: UowTransaction, user: m.User, name: str, app: AppInfo, kind: str, *, method: str
+        self,
+        tx: UowTransaction,
+        user: m.User,
+        name: str,
+        app: AppInfo,
+        kind: str,
+        *,
+        method: str,
+        device: m.Device | None = None,
     ) -> dict:
-        device = await add_device(tx, user.id, name.strip()[:120], app.platform)
+        if device is None:
+            device = await add_device(tx, user.id, name.strip()[:120], app.platform)
+        else:  # the app or the link that was there before loses access
+            await tx.session.execute(delete(m.DeviceApp).where(m.DeviceApp.device_id == device.id))
         token = new_session_token()
         tx.session.add(
             m.DeviceApp(

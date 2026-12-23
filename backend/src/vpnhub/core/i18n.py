@@ -215,6 +215,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Подключить устройство другому человеку может только администратор",
         "en": "Only an administrator can connect a device for another person",
     },
+    "client.other_platform": {
+        "ru": "Этот код для другого устройства: «{device}». Создайте код для нового устройства.",
+        "en": "This code is for another device, “{device}”. Create a code for a new device.",
+    },
     "client.platform_unknown": {"ru": "Неизвестная платформа", "en": "Unknown platform"},
     "client.user_unavailable": {
         "ru": "Этот пользователь не найден или ещё не активен",

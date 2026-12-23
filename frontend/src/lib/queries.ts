@@ -282,10 +282,11 @@ export const deviceLimit = () => http.get<DeviceLimit>("/me/devices/limit");
 export const myUsage = () => http.get<MyUsage[]>("/me/usage");
 export const addDevice = (b: { name: string; platform: string }) => http.post<Device>("/me/devices", b);
 /** Устройство со ссылкой-подпиской. Ссылку хаб отдаёт один раз. userId — для другого человека (админ). */
-export const createDeviceLink = (b: { name: string; platform: string; userId?: string }) =>
+export const createDeviceLink = (b: { name: string; platform: string; userId?: string; deviceId?: string }) =>
   http.post<{ deviceId: string; path: string }>("/client/links", b);
-/** Одноразовый код для нашего приложения. userId — для другого человека (админ). */
-export const createPairing = (b: { name: string; userId?: string }) =>
+/** Одноразовый код для нашего приложения. userId — для другого человека (админ), deviceId — для уже добавленного
+ * устройства: имя и ключи у него останутся. */
+export const createPairing = (b: { name: string; userId?: string; deviceId?: string }) =>
   http.post<{ code: string; expiresAt: number; userName: string }>("/client/pairings", b);
 /** Чья учётная запись откроется по коду. Код при этом не тратится. */
 export const peekPairing = (code: string) =>

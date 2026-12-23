@@ -33,6 +33,7 @@ Apps = Depends(service(ClientAppService))
 class PairingIn(BaseModel):
     userId: str | None = None  # noqa: N815 — JSON field name
     name: str = Field("", max_length=120)
+    deviceId: str | None = None  # noqa: N815 — a device that already exists
 
 
 class LinkIn(PairingIn):
@@ -113,12 +114,14 @@ async def app_file(name: str, request: Request) -> AppFileResponse:
 async def create_pairing(
     body: PairingIn, ident: Identity = Depends(require_user), svc: ClientAppService = Apps
 ) -> dict:
-    return await svc.create_pairing(ident, user_id=body.userId, name=body.name)
+    return await svc.create_pairing(ident, user_id=body.userId, name=body.name, device_id=body.deviceId)
 
 
 @router.post("/links")
 async def create_link(body: LinkIn, ident: Identity = Depends(require_user), svc: ClientAppService = Apps) -> dict:
-    return await svc.create_link(ident, user_id=body.userId, name=body.name, platform=body.platform)
+    return await svc.create_link(
+        ident, user_id=body.userId, name=body.name, platform=body.platform, device_id=body.deviceId
+    )
 
 
 @router.post("/pair/preview", dependencies=[Depends(rate_limit("client-pair", 20, 300))])

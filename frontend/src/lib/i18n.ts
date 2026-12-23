@@ -836,6 +836,13 @@ const ru = {
   "directSites.count": "{n} из {max}",
   "directSites.saved": "Список сохранён",
   "directSites.failed": "Не удалось сохранить список",
+  "connectDevice.open": "Подключить приложение",
+  "connectDevice.openAgain": "Подключить заново",
+  "connectDevice.title": "Подключить «{name}»",
+  "connectDevice.keeps":
+    "Имя устройства и его ключи останутся. Когда VPN заработает в новом приложении, выключите его в прежнем: два приложения с одним ключом мешают друг другу.",
+  "connectDevice.again":
+    "Пригодится, если приложение переустановили или устройство сменилось. Имя и ключи останутся, а прежнее подключение перестанет обновляться.",
   "newDevice.forWhom": "Для кого",
   "newDevice.forMe": "Для меня",
   "newDevice.method": "Как настроить",
@@ -2743,6 +2750,13 @@ const en = {
   "directSites.count": "{n} of {max}",
   "directSites.saved": "List saved",
   "directSites.failed": "Could not save the list",
+  "connectDevice.open": "Connect the app",
+  "connectDevice.openAgain": "Connect again",
+  "connectDevice.title": "Connect “{name}”",
+  "connectDevice.keeps":
+    "The device keeps its name and its keys. When the VPN works in the new app, turn it off in the previous one: two apps with the same key disturb each other.",
+  "connectDevice.again":
+    "For an app that was installed again, or a new phone or computer. The name and the keys stay, and the previous connection no longer gets updates.",
   "newDevice.forWhom": "For whom",
   "newDevice.forMe": "For me",
   "newDevice.method": "How to set it up",
