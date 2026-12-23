@@ -189,8 +189,7 @@ func (v *VPN) connect() {
 		v.unusable("no_server")
 		return
 	}
-	if err := core.StartDesktop(v.home, p.profile, p.settings); err != nil {
-		log.Printf("cannot start: %v", err)
+	if err := v.startCore(p); err != nil {
 		v.shutDown("failed")
 		return
 	}
@@ -201,6 +200,29 @@ func (v *VPN) connect() {
 	v.state, v.err, v.hubID, v.revision, v.broken = on, "", p.hubID, p.revision, false
 	v.mu.Unlock()
 	v.remember(true)
+}
+
+var (
+	startDesktop = core.StartDesktop
+	startPauses  = []time.Duration{time.Second, 3 * time.Second}
+)
+
+// startCore tries more than once: Windows sometimes refuses to make the network interface, right after an
+// installation or when the one before is still on its way out, and does it a moment later.
+func (v *VPN) startCore(p plan) error {
+	err := startDesktop(v.home, p.profile, p.settings)
+	for _, pause := range startPauses {
+		if err == nil || !v.isWanted() {
+			break
+		}
+		log.Printf("cannot start, one more try: %v", err)
+		time.Sleep(pause)
+		err = startDesktop(v.home, p.profile, p.settings)
+	}
+	if err != nil {
+		log.Printf("cannot start: %v", err)
+	}
+	return err
 }
 
 // unusable means that the hub has nothing to connect to. A running VPN stays closed and waits, so that

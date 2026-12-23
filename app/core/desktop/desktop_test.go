@@ -3,6 +3,7 @@ package desktop
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -13,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 )
@@ -265,5 +267,33 @@ func TestTheLogDoesNotGrow(t *testing.T) {
 	}
 	if text := lastLines(path); !strings.HasSuffix(text, "the last line\n") || len(text) > 16<<10 {
 		t.Error(len(text), text[max(0, len(text)-100):])
+	}
+}
+
+func TestAStartThatFailsOnceIsTriedAgain(t *testing.T) {
+	defer func(start func(_, _, _ string) error, pauses []time.Duration) {
+		startDesktop, startPauses = start, pauses
+	}(startDesktop, startPauses)
+	startPauses = []time.Duration{0, 0}
+	for failures, want := range map[int]string{0: on, 2: on, 3: off} {
+		v := opened(t, "https://hub.example.com")
+		must := func(err error) {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		must(v.store.write("profile-h1", `{"profile": `+profile+`}`))
+		left := failures
+		startDesktop = func(_, _, _ string) error {
+			if left--; left >= 0 {
+				return errors.New("no interface")
+			}
+			return nil
+		}
+		v.setWanted(true)
+		v.wait(v.connect)
+		if state, why := v.now(); state != want || (why == "failed") != (want == off) {
+			t.Errorf("%d failures: %s %s", failures, state, why)
+		}
 	}
 }
