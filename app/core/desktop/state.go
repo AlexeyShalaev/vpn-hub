@@ -34,6 +34,8 @@ type state struct {
 	NoAds     bool     `json:"noAds"`
 	DNS       string   `json:"dns"`
 	AutoStart *bool    `json:"autoStart"`
+	// new versions are installed without a click
+	AutoUpdate *bool `json:"autoUpdate"`
 	core.Tuning
 	Proxy struct {
 		core.Door

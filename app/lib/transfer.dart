@@ -50,6 +50,7 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
         'vpnApps': strings('vpnApps'),
         'autoStart': file['autoStart'] != false,
       },
+      'autoUpdate': file['autoUpdate'] != false,
       'lan': file['lan'] != false,
       'noAds': file['noAds'] == true,
       'dns': dns ?? '',

@@ -53,8 +53,9 @@ Future<Offer?> latestVersion(String? hub) async {
 }
 
 /// Opens the window again after the installer has replaced it. A small script of the system waits for that: this
-/// program ends, and the service does not see the desktop of the person.
-Future<void> openAfterUpdate() async {
+/// program ends, and the service does not see the desktop of the person. A [hidden] one comes back as the icon
+/// next to the clock.
+Future<void> openAfterUpdate({bool hidden = false}) async {
   final me = Platform.resolvedExecutable;
   if (Platform.isWindows) {
     // the installer closes this program, so it is running by then
@@ -65,7 +66,7 @@ Future<void> openAfterUpdate() async {
     // in the mode "detached" PowerShell gets no console and never starts; this one outlives the program too
     await Process.start('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', //
-      "${wait}Start-Process '${me.replaceAll("'", "''")}'",
+      "${wait}Start-Process '${me.replaceAll("'", "''")}'${hidden ? ' -ArgumentList --tray' : ''}",
     ]);
     return;
   }
@@ -73,7 +74,9 @@ Future<void> openAfterUpdate() async {
   const wait =
       r'v() { ls -di "$0" 2>/dev/null; }; old=$(v); i=0; while [ $i -lt 240 ]; do sleep 1; i=$((i+1)); new=$(v); '
       r'[ -n "$new" ] && [ "${new%% *}" != "${old%% *}" ] && break; done; sleep 5; ';
-  final open = Platform.isMacOS ? 'open "/Applications/VPN Hub.app"' : r'exec "$0"';
+  final open = Platform.isMacOS
+      ? 'open "/Applications/VPN Hub.app"${hidden ? ' --args --tray' : ''}'
+      : 'exec "\$0"${hidden ? ' --tray' : ''}';
   await Process.start('/bin/sh', ['-c', '$wait$open', me], mode: ProcessStartMode.detached);
 }
 

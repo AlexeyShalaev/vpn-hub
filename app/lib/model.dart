@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'api.dart';
 import 'i18n.dart';
@@ -123,11 +124,15 @@ class Status {
       hub = j['hub'] as String? ?? '',
       lockdown = j['lockdown'] == true,
       loading = j['update'] as int?,
+      install = j['install'] == true,
       _core = j['core'] as Map<String, dynamic>? ?? const {};
   final String state, error, hub;
 
   /// How much of a new version is loaded, in percent. Null when nothing is loading.
   final int? loading;
+
+  /// A computer has loaded a new version, and this is a good moment to install it, see core/desktop/auto.go.
+  final bool install;
 
   /// The phone forbids the internet without the VPN, also to the apps that go past it.
   final bool lockdown;
@@ -217,6 +222,7 @@ class AppModel extends ChangeNotifier {
   String activeId = '';
   bool onlySites = false, onlyApps = false, lan = true, noAds = false;
   bool autoStart = true; // only on a computer, a phone has its own setting
+  bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
   List<String> sites = [], vpnSites = []; // past the VPN; the only ones in the VPN
   List<String> lists = ['banks', 'gov'];
   List<String> apps = [], vpnApps = [];
@@ -246,7 +252,7 @@ class AppModel extends ChangeNotifier {
 
   /// The new version is being installed. True from the click until this program ends.
   bool updating = false;
-  Future<void> Function() openAgain = openAfterUpdate;
+  Future<void> Function({bool hidden}) openAgain = openAfterUpdate;
 
   Future<void> install(Offer offer) async {
     if (updating) return;
@@ -270,6 +276,23 @@ class AppModel extends ChangeNotifier {
       tr('Не получилось обновить. Скачайте файл и откройте его', 'The update failed. Download the file and open it'),
     );
     await Native.openUrl(offer.page);
+  }
+
+  /// The service has a new version ready and nothing uses the VPN now. A window that somebody looks at stays: it
+  /// would close under the eyes of the person.
+  Future<void> installQuietly() async {
+    final look = WidgetsBinding.instance.lifecycleState;
+    if (updating || look == AppLifecycleState.resumed) return;
+    updating = true;
+    try {
+      await openAgain(hidden: look != AppLifecycleState.inactive); // an open window behind another one comes back
+      await Native.install();
+      await Future<void>.delayed(const Duration(minutes: 2));
+    } catch (e) {
+      debugPrint('update: $e'); // nobody has asked for it, and the button stays
+    }
+    updating = false;
+    notifyListeners();
   }
 
   // --- saved state ---
@@ -308,6 +331,7 @@ class AppModel extends ChangeNotifier {
     lan = j['lan'] != false;
     noAds = j['noAds'] == true;
     autoStart = j['autoStart'] != false;
+    autoUpdate = j['autoUpdate'] != false;
     sites = strings('sites', []);
     vpnSites = strings('vpnSites', []);
     lists = strings('lists', ['banks', 'gov']);
@@ -324,7 +348,8 @@ class AppModel extends ChangeNotifier {
     'hubs': [for (final h in hubs) h.toJson()], 'active': activeId, //
     'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'lists': lists,
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps,
-    'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'dns': dns, 'theme': theme, 'language': chosenLanguage,
+    'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'autoUpdate': autoUpdate, //
+    'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
   };
 
@@ -444,6 +469,7 @@ class AppModel extends ChangeNotifier {
     } on PlatformException {
       next = Status(const {'state': 'off', 'error': 'no_service'});
     }
+    if (next.install && onComputer) unawaited(installQuietly());
     if (next.same(status)) return;
     status = next;
     notifyListeners();

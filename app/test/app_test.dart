@@ -770,7 +770,8 @@ void main() {
     Native.service = const MethodChannel('vpnhub').invokeMethod;
     onComputer = true;
     var waits = false;
-    model.openAgain = () async => waits = phone.calls.contains('update') && !phone.calls.contains('install');
+    model.openAgain = ({hidden = false}) async =>
+        waits = phone.calls.contains('update') && !phone.calls.contains('install');
     await model.checkUpdate((_) async => (version: '0.2.0', page: 'https://a.example/f'));
     await tester.pump();
 
@@ -790,6 +791,66 @@ void main() {
     expect(waits, isTrue, reason: 'something must open the window again, and only for a good file');
     expect(find.text('Устанавливаем…'), findsOneWidget);
     await tester.pump(const Duration(minutes: 3)); // here nobody ends the program
+  });
+
+  testWidgets('a computer updates itself, but not under the eyes of the person', (tester) async {
+    addTearDown(() => onComputer = false);
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    final usual = Native.service;
+    addTearDown(() => Native.service = usual);
+    Native.service = const MethodChannel('vpnhub').invokeMethod;
+    onComputer = true;
+    final opened = <bool>[];
+    model.openAgain = ({hidden = false}) async => opened.add(hidden);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    phone.status = {'state': 'off', 'install': true};
+    await tester.pump(const Duration(seconds: 3));
+    expect(phone.calls, isNot(contains('install')), reason: 'the window is in front');
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump(const Duration(seconds: 3));
+    expect(phone.calls.where((c) => c == 'install'), hasLength(1));
+    expect(opened, [false], reason: 'the window was open behind another one');
+
+    phone.status = {'state': 'off'}; // it has not worked, and the person hears nothing
+    await tester.pump(const Duration(minutes: 3));
+    expect(model.updating, isFalse);
+    expect(phone.calls, isNot(contains('url')));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    phone.status = {'state': 'off', 'install': true};
+    await tester.pump(const Duration(seconds: 3));
+    expect(opened, [false, true]);
+    phone.status = {'state': 'off'};
+    await tester.pump(const Duration(minutes: 3));
+  });
+
+  testWidgets('automatic updates can be switched off', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    expect(model.autoUpdate, isTrue);
+    await tap(tester, find.byTooltip('Настройки'));
+    await tap(tester, find.text('Обновлять автоматически'));
+    expect(phone.state!['autoUpdate'], isFalse);
   });
 
   testWidgets('the report explains the trouble and keeps secrets', (tester) async {

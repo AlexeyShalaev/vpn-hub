@@ -47,9 +47,12 @@ type VPN struct {
 	revision string // of the profile that the core runs
 	broken   bool   // it was on and could not be connected again
 
-	updating sync.Mutex   // see update.go
-	ready    string       // the checked installer
-	loaded   atomic.Int64 // percent, -1 when nothing is loading
+	updating     sync.Mutex   // see update.go
+	ready        string       // the checked installer
+	readyVersion string       // and what it brings
+	loaded       atomic.Int64 // percent, -1 when nothing is loading
+	suits        atomic.Bool  // the moment is good to install it, see auto.go
+	asked        atomic.Int64 // when a window asked for the status, in milliseconds
 }
 
 // Open prepares the service to keep its files in dir.
@@ -71,6 +74,7 @@ func Open(dir, version string) (*VPN, error) {
 		}
 	}()
 	go v.keepFresh()
+	go v.keepNew()
 	return v, nil
 }
 
@@ -361,6 +365,9 @@ func (v *VPN) status() string {
 	if percent := v.loaded.Load(); percent >= 0 {
 		out["update"] = percent
 	}
+	if v.suits.Load() {
+		out["install"] = true
+	}
 	if out["state"] == on {
 		out["core"] = json.RawMessage(core.Status())
 	}
@@ -415,6 +422,7 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 	case "install":
 		return nil, v.install()
 	case "status":
+		v.asked.Store(time.Now().UnixMilli())
 		return v.status(), nil
 	case "journal":
 		text := lastLines(filepath.Join(filepath.Dir(v.home), logName))

@@ -54,17 +54,22 @@ func updateByItself(t *testing.T) {
 	place := httptest.NewServer(files)
 	defer place.Close()
 
-	old := filepath.Join(t.TempDir(), "old-service")
-	const at = "github.com/AlexeyShalaev/vpn-hub/app/core/desktop."
-	command := exec.Command("go", "build", "-trimpath", "-tags", os.Getenv("TAGS"), "-o", old,
-		"-ldflags", "-s -w -X main.version=0.0.1 -X "+at+"updateFrom="+place.URL+" -X "+at+"updateKey="+base64.StdEncoding.EncodeToString(public),
-		"../../cmd/vpnhub-service")
-	command.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
+	oldService := func(more ...string) string {
+		t.Helper()
+		file, flags := filepath.Join(t.TempDir(), "old-service"), "-s -w -X main.version=0.0.1"
+		for _, one := range append(more, "updateFrom="+place.URL, "updateKey="+base64.StdEncoding.EncodeToString(public)) {
+			flags += " -X github.com/AlexeyShalaev/vpn-hub/app/core/desktop." + one
+		}
+		command := exec.Command("go", "build", "-trimpath", "-tags", os.Getenv("TAGS"), "-o", file, "-ldflags", flags,
+			"../../cmd/vpnhub-service")
+		command.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if out, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return file
 	}
 	killProgram(t)
-	replaceService(t, old)
+	replaceService(t, oldService())
 
 	w := openWindow(t)
 	w.until("on with the old service", working)
@@ -84,6 +89,19 @@ func updateByItself(t *testing.T) {
 	shot(t, "8-question", updateButton)
 	shot(t, "none", updateConfirm) // the window may close at any moment now
 	started := time.Now()
+	installed := func() {
+		t.Helper()
+		var now struct{ Version string }
+		w = openWindow(t)
+		must(t, json.Unmarshal(w.ask("device", nil), &now))
+		if now.Version != device.Version {
+			t.Errorf("still %s\n%s\n%s", now.Version, serviceLog(), setupLog())
+		}
+		w.until("on again", working)
+		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+			t.Error(code, ip)
+		}
+	}
 	wait := func(what string, limit time.Duration, done func() bool) {
 		t.Helper()
 		for !done() {
@@ -99,14 +117,21 @@ func updateByItself(t *testing.T) {
 	time.Sleep(5 * time.Second)
 	shot(t, "8-updated")
 
-	w = openWindow(t)
-	var now struct{ Version string }
-	must(t, json.Unmarshal(w.ask("device", nil), &now))
-	if now.Version != device.Version {
-		t.Errorf("still %s\n%s\n%s", now.Version, serviceLog(), setupLog())
+	installed()
+
+	// and once more without the click, while the program is only an icon next to the clock
+	killProgram(t)
+	replaceService(t, oldService("autoFirst=25s", "autoQuiet=5s"))
+	openWindow(t).until("on with the old service", working)
+	startWindow(t)
+	closeWindow(t)
+	if !programRuns() {
+		t.Fatal("the program has ended before the update")
 	}
-	w.until("on again", working)
-	if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
-		t.Error(code, ip)
-	}
+	started = time.Now()
+	wait("without a click: the window is closed", 4*time.Minute, func() bool { return !programRuns() })
+	wait("without a click: the window is open again", 7*time.Minute, programRuns)
+	time.Sleep(5 * time.Second)
+	shot(t, "8-updated-without-a-click")
+	installed()
 }
