@@ -114,7 +114,7 @@ final class TrialTests: XCTestCase {
         tap("Настройки")
         shot("8-ru-settings")
         back()
-        tap("Авто")
+        tap("Сервер")
         look("Осло")
         shot("8-ru-servers")
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Способ подключения")).element(boundBy: 1).tap()

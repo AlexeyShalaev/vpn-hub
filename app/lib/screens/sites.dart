@@ -134,10 +134,13 @@ class SitesScreen extends StatelessWidget {
           ]),
         Rows(
           title: tr('Свои сайты', 'Your sites'),
-          note: tr(
-            'Банк или магазин всё равно не открывается? Добавьте его приложение в список приложений мимо VPN.',
-            'A bank or a shop still does not open? Add its app to the apps that go past the VPN.',
-          ),
+          note:
+              onIPhone // iOS does not tell which app opens a site
+              ? null
+              : tr(
+                  'Банк или магазин всё равно не открывается? Добавьте его приложение в список приложений мимо VPN.',
+                  'A bank or a shop still does not open? Add its app to the apps that go past the VPN.',
+                ),
           [
             RowTile(
               tr('Добавить', 'Add'),

@@ -883,6 +883,7 @@ void main() {
     expect(find.text('Обновлять автоматически', skipOffstage: false), findsNothing);
     await tap(tester, find.text('Мимо VPN'));
     expect(find.text('Приложения'), findsNothing);
+    expect(find.textContaining('приложение', skipOffstage: false), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.pageBack();
