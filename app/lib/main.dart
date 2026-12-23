@@ -18,6 +18,9 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['VPN Hub', 'mihomo', 'meta-rules-dat'], await rootBundle.loadString('LICENSE'));
+    yield LicenseEntryWithLineBreaks([
+      'amneziawg-go',
+    ], await rootBundle.loadString('core/third_party/amneziawg-go/LICENSE'));
     yield LicenseEntryWithLineBreaks(['Golos Text'], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
   Native.startLink = args.where((a) => a.startsWith('vpnhub://')).firstOrNull;

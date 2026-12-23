@@ -27,6 +27,7 @@ flutter:
   assets:
     - assets/fonts/OFL.txt
     - LICENSE
+    - core/third_party/amneziawg-go/LICENSE
   fonts:
     - family: Golos
       fonts:
