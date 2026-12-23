@@ -18,7 +18,12 @@ final navigator = GlobalKey<NavigatorState>();
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(['VPN Hub', 'mihomo', 'sing-tun', 'meta-rules-dat'], await rootBundle.loadString('LICENSE'));
+    yield LicenseEntryWithLineBreaks([
+      'VPN Hub',
+      'mihomo',
+      'sing-tun',
+      'meta-rules-dat',
+    ], await rootBundle.loadString('LICENSE'));
     yield LicenseEntryWithLineBreaks([
       'amneziawg-go',
     ], await rootBundle.loadString('core/third_party/amneziawg-go/LICENSE'));
