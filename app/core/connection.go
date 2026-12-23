@@ -48,7 +48,18 @@ func cleanConnection(received map[string]any) (map[string]any, bool) {
 			out[outer].(map[string]any)[inner] = value
 		}
 	}
-	return out, sane(out)
+	if !sane(out) {
+		return nil, false
+	}
+	if awg, ok := out["amnezia-wg-option"].(map[string]any); ok {
+		// Speaks with servers of every version. The older half of the core loses each packet that is as long as a
+		// greeting: with some servers a page then freezes for good.
+		awg["version"] = 3
+		for _, old := range []string{"j1", "j2", "j3", "itime"} { // the new half does not know them
+			delete(awg, old)
+		}
+	}
+	return out, true
 }
 
 // AEAD ciphers of Shadowsocks. The core also knows old ones that are easy to read, and "none".

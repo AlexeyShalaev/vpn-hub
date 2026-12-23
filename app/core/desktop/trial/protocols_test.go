@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
-	amnezia "github.com/metacubex/amneziawg-go/device_v1"
+	amnezia "github.com/metacubex/amneziawg-go/device"
 	"github.com/metacubex/gvisor/pkg/buffer"
 	"github.com/metacubex/gvisor/pkg/tcpip"
 	"github.com/metacubex/gvisor/pkg/tcpip/adapters/gonet"
@@ -235,6 +235,7 @@ func (s *vpnServer) openAmnezia(t *testing.T) map[string]any {
 	clientPrivate, clientPublic := keys(t)
 	shared := make([]byte, 32)
 	_, _ = rand.Read(shared)
+	// With these numbers a packet of data can be as long as a greeting. A core that takes one for the other loses it.
 	options := map[string]any{
 		"jc": 4, "jmin": 10, "jmax": 50, "s1": 86, "s2": 25, "s3": 24, "s4": 10,
 		"h1": "100000-200000", "h2": "300000-400000", "h3": "500000-600000", "h4": "700000-800000",

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/tunnel"
 )
 
@@ -379,4 +380,21 @@ resolver #2
 	if got := scopedDNS(report, "en7"); len(got) != 0 {
 		t.Error(got)
 	}
+}
+
+func TestAmneziaUsesTheSoundHalfOfTheCore(t *testing.T) {
+	conn, ok := cleanConnection(map[string]any{
+		"type": "wireguard", "server": "192.0.2.1", "port": 1.0, "ip": "10.8.0.2",
+		"private-key": "6O5PJyCRzxH2AW2YJfVUDdJfTYYVcGbYQRIKNkjW00c=", "public-key": "6O5PJyCRzxH2AW2YJfVUDdJfTYYVcGbYQRIKNkjW00c=",
+		"amnezia-wg-option": map[string]any{"s1": 86.0, "h1": "5-9", "i1": "<r 10>", "version": 2.0, "itime": 5.0, "j1": "<r 10>"},
+	})
+	if want := (map[string]any{"s1": 86.0, "h1": "5-9", "i1": "<r 10>", "version": 3}); !ok || !reflect.DeepEqual(conn["amnezia-wg-option"], want) {
+		t.Fatal(ok, conn)
+	}
+	conn["name"] = "x"
+	proxy, err := adapter.ParseProxy(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = proxy.Close()
 }
