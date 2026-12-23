@@ -1,110 +1,95 @@
 # VPN Hub
 
-Self-hosted панель управления VPN-инфраструктурой: серверы (Amnezia / OpenVPN / Outline), группы,
-выдача доступов близким, получение конфигов. Один Docker-образ, единственная внешняя зависимость —
-PostgreSQL. И [приложение](#приложение) для телефона и компьютера, в котором серверы и ключи появляются сами.
+**Свой VPN для семьи и друзей.** Вы арендуете сервер, панель сама ставит на него VPN, а близкие включают его одной кнопкой в приложении.
 
-[![License](https://img.shields.io/github/license/AlexeyShalaev/vpn-hub)](LICENSE)
+[Сайт и документация](https://alexeyshalaev.github.io/vpn-hub/) · [Поставить панель](#поставить-панель) · [Скачать приложение](#приложение) · [Что нового](https://alexeyshalaev.github.io/vpn-hub/changelog/)
+
 [![CI](https://github.com/AlexeyShalaev/vpn-hub/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/AlexeyShalaev/vpn-hub/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/AlexeyShalaev/vpn-hub?label=%D0%BF%D0%B0%D0%BD%D0%B5%D0%BB%D1%8C)](https://github.com/AlexeyShalaev/vpn-hub/releases/latest)
 [![Image](https://img.shields.io/badge/ghcr.io-vpn--hub-blue?logo=docker)](https://github.com/AlexeyShalaev/vpn-hub/pkgs/container/vpn-hub)
-[![Docs](https://img.shields.io/badge/docs-online-blue)](https://AlexeyShalaev.github.io/vpn-hub/)
+[![License](https://img.shields.io/github/license/AlexeyShalaev/vpn-hub)](LICENSE)
 
-![Обзор VPN Hub](docs/assets/reel/reel.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.png">
+  <img src="docs/assets/readme/hero-light.png" alt="Панель VPN Hub: что требует внимания, серверы и люди в сети. Рядом приложение с включённым VPN">
+</picture>
 
-## Приложение
+## Что умеет
 
-Подключается к вашей панели один раз: по QR-коду, коду или с телефоном и паролем. Дальше один выключатель,
-автоматический выбор сервера, сайты и приложения мимо VPN, обновление в один клик.
+**Для владельца**
 
-| Система | Скачать |
-|---|---|
-| Android 8 и новее (ARM64) | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) |
-| Windows 10 и 11 (x64) | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) |
-| macOS 12 и новее | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) |
-| Ubuntu 22.04, Debian 12 и новее (x64) | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) |
+- **Ставит VPN сама.** Вставьте письмо от хостера с адресом и паролем, выберите VPN и нажмите «Установить».
+- **Шесть способов подключения:** AmneziaWG, Xray Reality, Xray XHTTP, Hysteria2, OpenVPN и Outline.
+- **Приглашения по ссылке и QR-коду.** Группы, доступ к серверам, лимиты устройств и трафика. Убрали человека из группы, и его ключи перестали работать.
+- **Показывает, что сломалось,** и часть проблем исправляет по кнопке.
+- **Считает расходы:** сколько стоят серверы и во что обходится одно устройство.
+- **Каталог из 700+ хостеров** с отбором по стране, цене и способу оплаты.
 
-Те же файлы раздаёт сама панель: `https://адрес-вашей-панели/app`. Это пробная версия без подписи Microsoft и Apple,
-поэтому системы предупредят при установке. На Mac можно обойтись без предупреждения:
-[установка одной командой](https://AlexeyShalaev.github.io/vpn-hub/member/app/#mac-command). [Как установить и подключить](https://AlexeyShalaev.github.io/vpn-hub/member/app/).
+**Для близких**
 
-![Приложение VPN Hub: VPN включён, порядок городов, что идёт напрямую](docs/assets/screenshots/app.png)
+- **Одна кнопка.** Приложение само выбирает сервер и способ подключения. Если сервер перестал отвечать, переходит на другой.
+- **Банки и госуслуги напрямую.** Любые сайты и программы можно пустить мимо VPN.
+- **Ничего не нужно обновлять руками.** Новые серверы и ключи появляются сами, новая версия приложения тоже.
 
-## Требования
+Можно и без приложения: панель выдаёт файл, ссылку или QR-код для AmneziaVPN, OpenVPN Connect, Outline и других.
 
-- **Docker** 20.10+ и **Docker Compose** v2 — либо кластер **Kubernetes** 1.27+.
-- **PostgreSQL** — встроенный (Compose/overlay) или внешний.
-- ~512 МБ RAM и 1 vCPU на инстанс; приложение держат в **одной реплике** (фоновый планировщик
-  без лидер-элекшена — см. [deploy/](deploy/)).
+## Поставить панель
 
-## Установка
-
-Готовый образ — `ghcr.io/alexeyshalaev/vpn-hub` (linux/amd64 + arm64). Быстрее всего — скрипт:
-он проверит Docker, сам сгенерирует секреты и поднимет панель со встроенным PostgreSQL:
+Нужна машина с Docker 20.10+ и Compose v2, 512 МБ памяти и 1 ядро. Скрипт создаст секреты и запустит панель вместе с PostgreSQL:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh | bash
-# открыть http://localhost:8000
+```
 
-# VPS с доменом — сразу HTTPS (Caddy + Let's Encrypt; подставьте свой домен):
+Откройте `http://localhost:8000` и создайте администратора.
+
+На сервере с доменом HTTPS настроится сам:
+
+```sh
 curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh \
   | bash -s -- --domain vpn.example.com
 ```
 
-То же вручную через Docker Compose:
+> [!IMPORTANT]
+> Сохраните `VPNHUB_MASTER_KEY` из файла `~/vpn-hub/.env`. Им зашифрованы доступы к серверам и резервные копии, без него их не восстановить.
 
-```sh
-cd deploy/compose
-cp .env.example .env
-# задайте VPNHUB_MASTER_KEY и POSTGRES_PASSWORD:  openssl rand -hex 32
-docker compose up -d
-```
+Другие способы: [Docker Compose](https://alexeyshalaev.github.io/vpn-hub/deploy/compose/), [Docker без Compose](https://alexeyshalaev.github.io/vpn-hub/deploy/docker/), [Kubernetes](https://alexeyshalaev.github.io/vpn-hub/deploy/kubernetes/), [своя база данных](https://alexeyshalaev.github.io/vpn-hub/deploy/external-db/). Что делать дальше: [быстрый старт](https://alexeyshalaev.github.io/vpn-hub/guide/quickstart/).
 
-Все способы (Compose, Kubernetes, `docker run`, флаги скрипта, HTTPS, внешняя БД) — в
-[папке `deploy/`](deploy/) и в
-[документации по установке](https://AlexeyShalaev.github.io/vpn-hub/deploy/).
+## Приложение
 
-Первый вход: на пустой БД без env-админа открывается setup-экран (создание администратора и
-мастер-ключа восстановления). Либо задайте `VPNHUB_ADMIN_PHONE` / `VPNHUB_ADMIN_PASSWORD` —
-админ создастся при старте.
-
-> **Мастер-ключ.** `VPNHUB_MASTER_KEY` шифрует SSH-доступы и бэкапы; потеря = потеря секретов.
-> На `https` панель не стартует с дефолтным ключом. Подробности — в
-> [документации](https://AlexeyShalaev.github.io/vpn-hub/deploy/).
-
-## Запуск (dev)
-
-```sh
-make db-up          # Postgres в docker на :5433
-make install        # uv sync (backend) + npm install (frontend)
-make front-build    # собрать React → статика backend
-make run            # backend на :8000 (миграции на старте)
-# либо отдельно фронт:  make front-dev   (Vite :3000, proxy /api → :8000)
-```
-
-## Разработка
-
-```sh
-make check          # ruff lint + format check + mypy (backend)
-make test           # pytest (in-memory SQLite, без внешней инфры)
-make front-lint     # tsc --noEmit (frontend)
-```
-
-## Стек
-
-Python 3.15 · FastAPI (Onion: `api`/`core`/`services`/`infra`) · Dishka · SQLAlchemy 2.0 async +
-Alembic · `sqlalchemy-foundation-kit` · React 19 + Vite + TS (отдаётся тем же FastAPI). Реальный
-provisioning по SSH (Amnezia/AmneziaWG, OpenVPN, Outline, Xray).
-
-## Структура
-
-| Путь | Что |
+| Система | Скачать |
 |---|---|
-| [backend/](backend/) | FastAPI-приложение (`src/vpnhub/`), Alembic-миграции, тесты |
-| [frontend/](frontend/) | React + Vite UI (собирается в статику backend) |
-| [app/](app/) | приложение: Flutter, ядро на Go вокруг mihomo, службы Android, Windows, macOS и Linux |
-| [deploy/](deploy/) | Docker Compose, скрипты установки, Kubernetes-манифесты |
-| [docs/](docs/) | сайт документации + research-заметки по provisioning |
+| Android 8 и новее, ARM64 | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) |
+| Windows 10 и 11, x64 | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) |
+| macOS 12 и новее, Apple и Intel | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) |
+| Ubuntu 22.04, Debian 12 и новее, x64 | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) |
+
+Те же файлы раздаёт сама панель на странице `/app`.
+
+Это пробная версия без подписи Microsoft и Apple, поэтому система предупредит, что не знает разработчика. [Что нажать и как подключиться](https://alexeyshalaev.github.io/vpn-hub/member/app/). На Mac можно [установить одной командой](https://alexeyshalaev.github.io/vpn-hub/member/app/#mac-command), тогда предупреждения не будет. Приложения для iPhone пока нет, там подойдёт [одна ссылка на все серверы](https://alexeyshalaev.github.io/vpn-hub/member/devices/#link) в другом приложении.
+
+![Приложение: VPN включён, порядок городов, что идёт напрямую](docs/assets/screenshots/app.png)
+
+## Для разработчиков
+
+```sh
+make install        # зависимости backend и frontend
+make db-up          # PostgreSQL в Docker на порту 5433
+make front-build    # собрать интерфейс
+make run            # панель на http://localhost:8000
+make check test     # проверки и тесты backend
+```
+
+| Папка | Что внутри |
+|---|---|
+| [backend/](backend/) | Панель: Python 3.15, FastAPI, SQLAlchemy 2, Alembic. Ставит VPN на серверы по SSH |
+| [frontend/](frontend/) | Интерфейс панели: React 19, TypeScript, Vite |
+| [app/](app/) | Приложение: Flutter, ядро на Go вокруг mihomo, службы для каждой системы |
+| [deploy/](deploy/) | Docker Compose, скрипты установки, Kubernetes |
+| [docs/](docs/) | Документация и исследования |
+
+Как внести изменение: [CONTRIBUTING.md](CONTRIBUTING.md). Нашли уязвимость: [SECURITY.md](SECURITY.md). Нашли ошибку: [создайте issue](https://github.com/AlexeyShalaev/vpn-hub/issues).
 
 ## Лицензия
 
-Панель — Apache 2.0, см. [LICENSE](LICENSE). Приложение в папке [app/](app/) — GPL-3.0, см. [app/LICENSE](app/LICENSE).
+Панель под [Apache 2.0](LICENSE), приложение в папке [app/](app/) под [GPL 3.0](app/LICENSE).
