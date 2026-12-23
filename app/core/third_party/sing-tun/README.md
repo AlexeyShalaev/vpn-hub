@@ -9,8 +9,9 @@ interface went away at the same moment, with their packets still on their way th
 addresses go first, and the interface half a second later. The rules that block traffic past the VPN stay until the end,
 so nothing leaks in between.
 
-How it was measured, on machines with Windows where four programs load all the time: without the change 6 of 6 machines
-were lost within 2 to 149 switches, with it none of them in 180 switches each.
+How it was measured, on machines with Windows Server 2025 where programs load all the time: without the change 6 of 6
+machines were lost, after 2 to 149 switches. With it none of 10 was, about 370 switches on each. There was no memory
+dump, so the cause is concluded from what makes the crash go away.
 
 To update: copy the version that `go.mod` of mihomo asks for, repeat the change if it is still needed, and run the trial
 on Windows (`desktop/trial`), its part "switching while other programs load".
