@@ -8,10 +8,10 @@ import (
 
 // Tuning helps in networks where the usual settings of a connection do not work. Zero values change nothing.
 type Tuning struct {
-	MTU     int    `json:"mtu"`     // the largest packet of WireGuard and OpenVPN
+	MTU     int64  `json:"mtu"`     // the largest packet of WireGuard and OpenVPN
 	Browser string `json:"browser"` // the browser that Xray looks like
-	Up      int    `json:"up"`      // the speed of the internet here in Mbit/s, for Hysteria2
-	Down    int    `json:"down"`
+	Up      int64  `json:"up"`      // the speed of the internet here in Mbit/s, for Hysteria2
+	Down    int64  `json:"down"`
 }
 
 const (
@@ -23,9 +23,9 @@ const (
 const browsers = "chrome firefox safari ios edge random"
 
 // tune changes one connection. The Hub knows its server better, so a value never goes above the one it gave.
-// A number out of range is left out: settings from a file must not stop the VPN.
+// A number out of range is left out: settings from a file must not stop the VPN, on a phone with 32 bits neither.
 func (t Tuning) tune(conn map[string]any) {
-	speed := func(name string, mbits int) {
+	speed := func(name string, mbits int64) {
 		if mbits > 0 && mbits <= maxSpeed {
 			conn[name] = fmt.Sprint(mbits, " Mbps")
 		}

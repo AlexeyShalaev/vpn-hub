@@ -346,37 +346,55 @@ private class NetworkWatcher(context: Context, private val changed: (Network?, S
     fun start() {
         if (callback != null) return
         val created = object : ConnectivityManager.NetworkCallback() {
-            override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
-                val dns = link.dnsServers
-                    .filterNot { it is Inet6Address && it.isLinkLocalAddress }
-                    .joinToString(",") { it.hostAddress.orEmpty() }
-                // also called when nothing that matters has changed; reacting would drop all connections
-                if (last != network to dns) {
-                    last = network to dns
-                    changed(network, dns)
-                }
-                ready.countDown()
-            }
+            override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) = seen(network, link)
 
-            override fun onLost(network: Network) {
-                if (last?.first == network) {
-                    last = null
-                    changed(null, "")
-                }
-            }
+            override fun onLost(network: Network) = lost(network)
         }
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         val handler = HandlerThread("network").also { it.start(); thread = it }.let { Handler(it.looper) }
+        callback = created
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             manager.registerBestMatchingNetworkCallback(request, created, handler)
         } else {
-            manager.requestNetwork(request, created, handler)
+            try {
+                manager.requestNetwork(request, created, handler)
+            } catch (e: SecurityException) {
+                // Android 11 mixes up the name of an app that starts while a VPN is closing, as after an update, and
+                // refuses until the app starts anew. Asking still works.
+                Log.w("VpnHub", "the network is asked for: ${e.message}")
+                handler.post { ask(handler) }
+            }
         }
-        callback = created
         ready.await(1, TimeUnit.SECONDS)
+    }
+
+    private fun ask(handler: Handler) {
+        val network = manager.activeNetwork // of this app, which stays outside of the VPN
+        val link = network?.let(manager::getLinkProperties)
+        if (link != null) seen(network, link) else last?.let { lost(it.first) }
+        handler.postDelayed({ ask(handler) }, 3_000)
+    }
+
+    private fun seen(network: Network, link: LinkProperties) {
+        val dns = link.dnsServers
+            .filterNot { it is Inet6Address && it.isLinkLocalAddress }
+            .joinToString(",") { it.hostAddress.orEmpty() }
+        // also called when nothing that matters has changed; reacting would drop all connections
+        if (last != network to dns) {
+            last = network to dns
+            changed(network, dns)
+        }
+        ready.countDown()
+    }
+
+    private fun lost(network: Network) {
+        if (last?.first == network) {
+            last = null
+            changed(null, "")
+        }
     }
 
     @Synchronized
