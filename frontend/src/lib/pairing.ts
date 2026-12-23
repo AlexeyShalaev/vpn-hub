@@ -4,12 +4,17 @@ import type { Device } from "./types";
 const FILES = "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest";
 /** Тот же файл через сам хаб: до включения VPN GitHub открывается не везде. */
 export const fromHub = (url: string) => `/api/v1/client/files/${url.slice(FILES.length + 1)}`;
-export const APP_DOWNLOAD: Partial<Record<Device["platform"], string>> = {
+/** Системы, для которых приложение есть, в том порядке, в каком их предлагаем. */
+export const APP_SYSTEMS = ["android", "windows", "mac", "linux"] as const;
+export type AppSystem = (typeof APP_SYSTEMS)[number];
+export const APP_DOWNLOAD: Record<AppSystem, string> = {
   android: `${FILES}/vpn-hub.apk`,
   windows: `${FILES}/vpn-hub-setup.exe`,
   mac: `${FILES}/vpn-hub.pkg`,
   linux: `${FILES}/vpn-hub.deb`,
 };
+export const appFile = (platform: Device["platform"]): string | undefined =>
+  APP_SYSTEMS.includes(platform as AppSystem) ? APP_DOWNLOAD[platform as AppSystem] : undefined;
 
 /** На чём открыта страница: `null` — для этой системы приложения ещё нет или её не узнать. */
 export function visitorPlatform(userAgent: string, touchPoints = 0): Exclude<Device["platform"], "router"> | null {

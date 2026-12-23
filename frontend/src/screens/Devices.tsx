@@ -325,9 +325,15 @@ export function DevicesScreen() {
           )
         }
         action={
-          <Btn variant="primary" onClick={() => setAdding(true)} disabled={atLimit} title={limitHint}>
-            {t("devices.addDevice")}
-          </Btn>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <a className="btn" href="/app">
+              <Icon name="download" size={16} />
+              {t("app.link")}
+            </a>
+            <Btn variant="primary" onClick={() => setAdding(true)} disabled={atLimit} title={limitHint}>
+              {t("devices.addDevice")}
+            </Btn>
+          </div>
         }
       />
 

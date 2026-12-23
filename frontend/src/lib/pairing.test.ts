@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { APP_DOWNLOAD, codeFromHash, fromHub, pairAppUrl, pairPageUrl, spaced, visitorPlatform } from "./pairing";
+import {
+  APP_DOWNLOAD,
+  appFile,
+  codeFromHash,
+  fromHub,
+  pairAppUrl,
+  pairPageUrl,
+  spaced,
+  visitorPlatform,
+} from "./pairing";
 
 describe("pairing", () => {
   it("keeps the code after # so servers never see it", () => {
@@ -20,7 +29,13 @@ describe("pairing", () => {
   });
 
   it("offers the same file from the hub itself", () => {
-    expect(fromHub(APP_DOWNLOAD.windows ?? "")).toBe("/api/v1/client/files/vpn-hub-setup.exe");
+    expect(fromHub(APP_DOWNLOAD.windows)).toBe("/api/v1/client/files/vpn-hub-setup.exe");
+  });
+
+  it("has no file for the systems without the app", () => {
+    expect(appFile("android")).toMatch(/vpn-hub\.apk$/);
+    expect(appFile("ios")).toBeUndefined();
+    expect(appFile("router")).toBeUndefined();
   });
 
   it("splits the code for reading aloud", () => {

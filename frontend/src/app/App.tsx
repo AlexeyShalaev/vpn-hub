@@ -15,6 +15,7 @@ import type { Me } from "../lib/types";
 import { conditionalMediationAvailable, isUserCancel, originMatches, passkeysSupported } from "../lib/webauthn";
 import { NAV_META, ROLE_HOME, type Screen, screenRole, useNav } from "../nav";
 import { AccessScreen } from "../screens/Access";
+import { AppDownloadScreen } from "../screens/AppDownload";
 import { AvailableScreen } from "../screens/Available";
 import { CatalogScreen } from "../screens/Catalog";
 import { DevicesScreen } from "../screens/Devices";
@@ -215,6 +216,10 @@ function AuthScreen({ redirect = true, joinName }: { redirect?: boolean; joinNam
             {mode === "login" ? t("auth.createAccount") : t("auth.haveAccount")}
           </Btn>
         </div>
+        <a className="btn ghost sm" href="/app" style={{ display: "flex", marginTop: 4 }}>
+          <Icon name="download" size={15} />
+          {t("app.link")}
+        </a>
       </div>
     </div>
   );
@@ -722,6 +727,16 @@ export function App() {
   // sync store on first load
   if (meQuery.isSuccess && me === null && meQuery.data) {
     setMe(meQuery.data);
+  }
+
+  // страница загрузки одинакова для всех, ждать ответа хаба ей незачем
+  if (nav.screen === "app") {
+    return (
+      <>
+        <AppDownloadScreen />
+        <Toast />
+      </>
+    );
   }
 
   if (meQuery.isLoading) {

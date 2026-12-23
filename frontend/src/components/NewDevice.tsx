@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n";
-import { APP_DOWNLOAD, pairAppUrl, pairPageUrl, spaced } from "../lib/pairing";
+import { appFile, pairAppUrl, pairPageUrl, spaced } from "../lib/pairing";
 import { toDataUrl } from "../lib/qr";
 import * as q from "../lib/queries";
 import { installUrl, linkApps } from "../lib/subscription";
@@ -84,7 +84,7 @@ export function CodeReady({ code, platform, owner }: { code: string; platform: P
       <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
         <li>
           {t(phone ? "newDevice.codeStepInstall" : "newDevice.codeStepInstallPc")}{" "}
-          <a href={APP_DOWNLOAD[platform]} style={{ fontWeight: 600 }}>
+          <a href={appFile(platform)} style={{ fontWeight: 600 }}>
             {phone ? t("newDevice.codeDownload") : t("newDevice.codeDownloadPc", { system: SYSTEM[platform] })}
           </a>
         </li>
@@ -201,7 +201,7 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
   const other = people.find((u) => u.id === userId);
 
   const canLink = linkApps(platform).length > 0;
-  const canApp = !!APP_DOWNLOAD[platform];
+  const canApp = !!appFile(platform);
   const best: Method = canApp ? "app" : canLink ? "link" : "manual";
   const method: Method = !wanted || (wanted === "app" && !canApp) || (wanted === "link" && !canLink) ? best : wanted;
   const blocked = method === "manual" && !!other; // чужие конфиги вручную не ставим

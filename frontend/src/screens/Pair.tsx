@@ -2,15 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Icon } from "../components/ui";
 import { useT } from "../lib/i18n";
-import { APP_DOWNLOAD, codeFromHash, fromHub, pairAppUrl, spaced, visitorPlatform } from "../lib/pairing";
+import { APP_SYSTEMS, codeFromHash, pairAppUrl, spaced, visitorPlatform } from "../lib/pairing";
 import * as q from "../lib/queries";
-
-const SYSTEMS = [
-  ["android", "Android"],
-  ["windows", "Windows"],
-  ["mac", "macOS"],
-  ["linux", "Linux"],
-] as const;
+import { Download, PageHead, Step } from "./AppDownload";
 
 /** Страница из QR-кода, `/pair#КОД`. Открывается обычной камерой телефона, вход в панель не нужен. */
 export function PairScreen() {
@@ -27,15 +21,7 @@ export function PairScreen() {
   return (
     <div className="auth-wrap">
       <main className="auth-card" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div className="brand-logo">V</div>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>VPN Hub</div>
-            <div className="muted" style={{ fontSize: 13 }}>
-              {t("pair.title")}
-            </div>
-          </div>
-        </div>
+        <PageHead title={t("pair.title")} />
         {peek.isLoading ? (
           <Icon name="refresh" />
         ) : !peek.data ? (
@@ -62,18 +48,10 @@ export function PairScreen() {
             ) : (
               <>
                 <Step n={1} title={t("pair.stepInstall")} sub={platform && t(`pair.${platform}Sub`)}>
-                  {SYSTEMS.filter(([id]) => !platform || id === platform).map(([id, system]) => (
-                    <a key={id} className="btn" href={APP_DOWNLOAD[id]} style={{ justifyContent: "center" }}>
-                      {t("pair.download", { system })}
-                    </a>
-                  ))}
-                  {platform && (
-                    <a
-                      href={fromHub(APP_DOWNLOAD[platform] ?? "")}
-                      style={{ fontSize: 13, fontWeight: 600, textAlign: "center" }}
-                    >
-                      {t("pair.fromHub")}
-                    </a>
+                  {platform ? (
+                    <Download platform={platform} />
+                  ) : (
+                    APP_SYSTEMS.map((id) => <Download key={id} platform={id} short />)
                   )}
                 </Step>
                 <Step n={2} title={t("pair.stepOpen")}>
@@ -96,32 +74,6 @@ export function PairScreen() {
           </>
         )}
       </main>
-    </div>
-  );
-}
-
-function Step({
-  n,
-  title,
-  sub,
-  children,
-}: {
-  n: number;
-  title: string;
-  sub?: string | null;
-  children: React.ReactNode;
-}) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ fontWeight: 600, fontSize: 15 }}>
-        {n}. {title}
-      </div>
-      {sub && (
-        <div className="muted" style={{ fontSize: 13, lineHeight: 1.45 }}>
-          {sub}
-        </div>
-      )}
-      {children}
     </div>
   );
 }
