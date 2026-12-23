@@ -127,7 +127,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		if err != nil {
 			continue // a bad line must not switch the VPN off; the app checks lines when they are entered
 		}
-		rules = append(rules, siteRule(clean, target))
+		rules = append(rules, siteRule(clean, target)...)
 	}
 	if set.LAN {
 		for _, network := range privateNetworks {
@@ -147,7 +147,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			}
 		}
 	}
-	rules = append(rules, "MATCH,"+rest)
+	rules = append(rules, orNothing("MATCH", rest, "")...)
 
 	nameservers := []string{"https://1.1.1.1/dns-query#" + groupTop, "https://1.0.0.1/dns-query#" + groupTop}
 	if set.DNS != "" {
@@ -233,11 +233,21 @@ func appRules(apps []string, only bool) (rules []string) {
 	return rules
 }
 
-func siteRule(site, target string) string {
+func siteRule(site, target string) []string {
 	if strings.Contains(site, "/") {
-		return "IP-CIDR," + site + "," + target + ",no-resolve"
+		return orNothing("IP-CIDR,"+site, target, ",no-resolve")
 	}
-	return "DOMAIN-SUFFIX," + site + "," + target
+	return orNothing("DOMAIN-SUFFIX,"+site, target, "")
+}
+
+// orNothing closes a rule that leads to the VPN. The core skips such a rule for UDP when the server cannot carry
+// it, and what no rule wants goes past the VPN. Browsers then use TCP.
+func orNothing(rule, target, options string) []string {
+	rules := []string{rule + "," + target + options}
+	if target == groupTop {
+		rules = append(rules, rule+",REJECT"+options)
+	}
+	return rules
 }
 
 var label = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$`)
