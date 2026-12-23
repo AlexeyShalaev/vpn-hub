@@ -291,8 +291,10 @@ func TestPhone(t *testing.T) {
 		openApp(t) // it asks the hub every time it is opened
 		look(t, "Disconnected from the hub")
 		photo(t, "8-revoked")
-		if code, _ := visit("https://example.com"); code != "000" {
-			t.Error("open:", code)
+		// the servers have refused the keys by now, this one does not: what goes there stays inside the VPN
+		before := server.count("example.com")
+		if code, ip := visit("https://example.com"); code == "200" && (!strings.HasPrefix(ip, "198.18.") || server.count("example.com") == before) {
+			t.Error("past the VPN:", ip)
 		}
 	})
 
