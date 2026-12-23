@@ -46,7 +46,7 @@ func updateByItself(t *testing.T) {
 	})
 	files.HandleFunc("/"+desktop.UpdateFiles[runtime.GOOS], func(w http.ResponseWriter, _ *http.Request) {
 		if damaged.Load() {
-			_, _ = w.Write(append([]byte("x"), installer[1:]...))
+			_, _ = w.Write(append([]byte{^installer[0]}, installer[1:]...))
 			return
 		}
 		_, _ = w.Write(installer)

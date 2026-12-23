@@ -47,10 +47,11 @@ Future<Offer?> latestVersion(String? hub) async {
 Future<void> openAfterUpdate() async {
   final me = Platform.resolvedExecutable;
   if (Platform.isWindows) {
-    const wait =
-        r"$seen = $false; for ($i = 0; $i -lt 240; $i++) { Start-Sleep 1; "
-        r"$now = [bool](Get-Process 'vpn-hub-setup*' -ErrorAction SilentlyContinue); "
-        r"if ($seen -and -not $now) { break }; if ($now) { $seen = $true } }; Start-Sleep 2; ";
+    // the installer closes this program, so it is running by then
+    final wait =
+        'Wait-Process -Id $pid -Timeout 240 -ErrorAction SilentlyContinue; '
+        'if (Get-Process -Id $pid -ErrorAction SilentlyContinue) { exit }; '
+        "while (Get-Process 'vpn-hub-setup*' -ErrorAction SilentlyContinue) { Start-Sleep 1 }; Start-Sleep 1; ";
     await Process.start('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', //
       "${wait}Start-Process '${me.replaceAll("'", "''")}'",

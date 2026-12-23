@@ -64,6 +64,8 @@ func trust(t *testing.T, authority string) bool {
 	t.Helper()
 	run(t, "sudo", "cp", authority, "/usr/local/share/ca-certificates/vpnhub-trial.crt")
 	run(t, "sudo", "update-ca-certificates")
+	run(t, "sudo", "systemctl", "restart", service) // it has read the old list already
+	time.Sleep(time.Second)
 	return true
 }
 
