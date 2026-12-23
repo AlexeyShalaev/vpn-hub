@@ -275,8 +275,14 @@ func TestInstalledApp(t *testing.T) {
 	if t.Logf("UDP without the VPN: %v", udp); udp && clock() { // this server cannot carry it
 		t.Error("UDP went past the VPN")
 	}
-	if got := string(w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s1/outline"})); !strings.Contains(got, "ms") {
-		t.Error("probe:", got, string(w.ask("journal", nil)))
+	for last := range 2 { // the site for measuring does not always answer the computers of GitHub in time
+		got := string(w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s1/outline"}))
+		if strings.Contains(got, "ms") {
+			break
+		}
+		if t.Log("probe:", got, string(w.ask("journal", nil))); last == 1 {
+			t.Error("the connection cannot be measured")
+		}
 	}
 
 	part("speed", func(t *testing.T) {
