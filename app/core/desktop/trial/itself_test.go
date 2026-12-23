@@ -82,7 +82,7 @@ func updateByItself(t *testing.T) {
 	startWindow(t)
 	shot(t, "8-new-version")
 	shot(t, "8-question", updateButton)
-	shot(t, "-", updateConfirm) // the window may close at any moment now
+	shot(t, "none", updateConfirm) // the window may close at any moment now
 	started := time.Now()
 	wait := func(what string, limit time.Duration, done func() bool) {
 		t.Helper()
