@@ -1,6 +1,7 @@
 // Обёртки над REST-эндпоинтами + ключи react-query.
 import { API_BASE, http } from "./api";
 import type { AddMemberBody } from "./groupMembers";
+import type { AppRequest } from "./pairing";
 import type {
   AdminUser,
   AuditEvent,
@@ -291,6 +292,8 @@ export const createPairing = (b: { name: string; userId?: string; deviceId?: str
 /** Чья учётная запись откроется по коду. Код при этом не тратится. */
 export const peekPairing = (code: string) =>
   http.post<{ userName: string; deviceName: string; expiresAt: number }>("/client/pair/preview", { code });
+/** Согласие впустить приложение, которое открыло панель в браузере. Код подходит только ему. */
+export const authorizeApp = (b: AppRequest) => http.post<{ code: string; expiresAt: number }>("/client/authorize", b);
 export const removeDevice = (id: string) => http.del(`/me/devices/${id}`);
 // peek=true: только список протоколов/приложений для выбора, БЕЗ провижининга конфига на сервере
 export const genConfig = (b: {

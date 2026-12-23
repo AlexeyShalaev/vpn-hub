@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Sequence
+
+from sqlalchemy import select
+
 from vpnhub.api.config import Settings
 from vpnhub.common.serializers import device_to_dict
 from vpnhub.core.errors import BadRequest, NotFound
@@ -15,6 +20,7 @@ from vpnhub.services.provisioning import (
     record_pending_revoke,
     settle_pending_revoke,
 )
+from vpnhub.services.traffic import effective_online_window, peer_online
 
 
 async def add_device(tx: UowTransaction, user_id: str, name: str, platform: str) -> m.Device:
@@ -40,7 +46,43 @@ class DeviceService:
     async def list(self, user_id: str) -> list[dict]:
         async with self.uow.query() as tx:
             archived = await tx.servers.archived_ids()
-            return [device_to_dict(d, archived) for d in await tx.devices.for_user(user_id)]
+            devices = await tx.devices.for_user(user_id)
+            names = await self._server_names(tx, devices)
+            route = await self._routes(tx, devices)
+            return [device_to_dict(d, archived, names, route.get(d.id)) for d in devices]
+
+    async def _server_names(self, tx: UowTransaction, devices: Sequence[m.Device]) -> dict[str, str]:
+        ids = {c.server_id for d in devices for c in d.configs}
+        if not ids:
+            return {}
+        servers = await tx.session.scalars(select(m.Server).where(m.Server.id.in_(ids)))
+        return {s.id: s.name for s in servers}
+
+    async def _routes(self, tx: UowTransaction, devices: Sequence[m.Device]) -> dict[str, str]:
+        """Через какой сервер устройство сейчас выходит в интернет: id устройства → id сервера.
+
+        Приложение держит ключи всех серверов и проверяет их, поэтому свежий handshake бывает сразу
+        на нескольких. Маршрут — тот, где больше скорость, при равенстве — где замер новее.
+        """
+        owner = {c.id: d.id for d in devices for c in d.configs}
+        if not owner:
+            return {}
+        states = await tx.session.scalars(
+            select(m.TrafficPeerState).where(
+                m.TrafficPeerState.server_id.in_({c.server_id for d in devices for c in d.configs}),
+                m.TrafficPeerState.device_config_id.in_(owner),
+            )
+        )
+        now, window = time.time(), effective_online_window(self.settings)
+        best: dict[str, tuple[float, float, str]] = {}
+        for st in states:
+            if not st.device_config_id or not peer_online(st, now, window):
+                continue
+            rank = (st.rx_speed + st.tx_speed, st.last_handshake or st.last_at, st.server_id)
+            device_id = owner[st.device_config_id]
+            if device_id not in best or rank > best[device_id]:
+                best[device_id] = rank
+        return {device_id: server_id for device_id, (_, _, server_id) in best.items()}
 
     async def limit_info(self, user_id: str) -> dict:
         """Занятость/лимит устройств пользователя для отображения на экране устройств."""

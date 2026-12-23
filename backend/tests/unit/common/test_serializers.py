@@ -536,7 +536,17 @@ def test__device_to_dict__maps_configs_to_camelcase() -> None:
         "name": "iPhone 15",
         "platform": "ios",
         "app": None,
-        "configs": [{"serverId": "s1", "type": "amnezia", "proto": "awg", "status": "active", "serverArchived": False}],
+        "via": None,
+        "configs": [
+            {
+                "serverId": "s1",
+                "serverName": "",
+                "type": "amnezia",
+                "proto": "awg",
+                "status": "active",
+                "serverArchived": False,
+            }
+        ],
     }
 
 

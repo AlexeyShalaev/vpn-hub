@@ -33,6 +33,7 @@ nav = [
         { "Как устроен VPN Hub" = "guide/overview.md" },
     ] },
     { "Владельцу" = [
+        { "Обзор" = "owner/overview.md" },
         { "Серверы" = "owner/servers.md" },
         { "Диагностика сбоя" = "owner/diagnostics.md" },
         { "Установка VPN на сервер" = "owner/vpn.md" },
@@ -45,8 +46,8 @@ nav = [
     { "Участнику" = [
         { "Присоединение к группе" = "member/join.md" },
         { "Приложение VPN Hub" = "member/app.md" },
-        { "Устройства" = "member/devices.md" },
-        { "Получение конфига и подключение" = "member/get-config.md" },
+        { "Мой VPN и устройства" = "member/devices.md" },
+        { "Настроить вручную" = "member/get-config.md" },
     ] },
     { "Администрирование" = [
         { "Пользователи" = "admin/users.md" },

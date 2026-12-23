@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'browser.dart';
 import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
@@ -184,6 +185,18 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   }
 
   void _openLink(String link) {
+    if (BrowserSignIn.isAnswer(link)) {
+      if (!BrowserSignIn.answer(link)) {
+        // Android may have closed the app while the browser was open
+        model.onProblem?.call(
+          tr(
+            'Этот вход уже не действует. Начните его в приложении ещё раз',
+            'This sign-in is no longer valid. Start it in the app again',
+          ),
+        );
+      }
+      return;
+    }
     final invitation = parseInvitation(link);
     if (invitation == null) return;
     WidgetsBinding.instance

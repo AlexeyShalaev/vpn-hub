@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { PeopleTabs } from "../components/PeopleTabs";
 import { Avatar, Btn, Empty, Field, Icon, Modal, ScreenHeader, SkeletonCard } from "../components/ui";
 import { useT } from "../lib/i18n";
 import * as q from "../lib/queries";
@@ -87,7 +88,8 @@ export function GroupsScreen() {
 
   return (
     <div className="stack">
-      <ScreenHeader title={t("groups.title")} sub={t("groups.subtitle")} action={action} />
+      <ScreenHeader title={t("nav.people")} sub={t("groups.subtitle")} action={action} />
+      <PeopleTabs />
 
       {groupsQ.isLoading ? (
         <div className="grid">

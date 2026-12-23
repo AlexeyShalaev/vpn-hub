@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../api.dart';
+import '../browser.dart';
 import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
@@ -169,34 +171,85 @@ class _AddressScreenState extends State<AddressScreen> {
   final _address = TextEditingController(), _phone = TextEditingController();
   final _password = TextEditingController(), _code = TextEditingController();
   String? _url, _error;
-  bool _busy = false, _byCode = false, _hidden = true;
+  BrowserSignIn? _browser; // null for a hub without a page for this
+  bool _busy = false, _opened = false, _byCode = false, _hidden = true;
 
   @override
   void dispose() {
+    _browser?.cancel();
     for (final c in [_address, _phone, _password, _code]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  Future<void> _next() async {
+  Future<void> _next() => _try(() async {
+    if (_url == null) {
+      final (:url, :browser) = await Api.find(_address.text);
+      if (!mounted) return;
+      setState(() {
+        _url = url;
+        _browser = browser ? BrowserSignIn(url) : null;
+      });
+    } else {
+      final model = context.model;
+      await _add(
+        _byCode
+            ? Api.pair((url: _url!, code: _code.text.trim()), model.device)
+            : Api.login(_url!, _phone.text.trim(), _password.text, model.device),
+      );
+    }
+  });
+
+  Future<void> _openBrowser() async {
+    final model = context.model;
+    setState(() {
+      _error = null;
+      _opened = true; // Linux may tell about the browser only after it is closed
+    });
+    try {
+      await _browser!.open(model.device['name'] ?? '', _answered);
+    } on PlatformException {
+      if (mounted) {
+        setState(() {
+          _opened = false;
+          _error = tr(
+            'Браузер не открылся. Войдите с телефоном и паролем',
+            'The browser did not open. Sign in with the phone and password',
+          );
+        });
+      }
+    }
+  }
+
+  void _answered(Object answer) {
+    if (!mounted) return;
+    if (answer is BrowserAnswer) {
+      // the code is spent now, whatever comes of it
+      setState(() {
+        _browser = BrowserSignIn(_url!);
+        _opened = false;
+      });
+      _try(() => _add(Api.pairFromBrowser(answer, context.model.device)));
+    } else {
+      setState(() => _error = (answer as ApiError).message);
+    }
+  }
+
+  Future<void> _add(Future<Hub> connecting) async {
+    final model = context.model, hub = await connecting;
+    await model.add(hub, keepSites: true);
+    if (mounted) openPreparing(context, hub);
+  }
+
+  Future<void> _try(Future<void> Function() what) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      if (_url == null) {
-        final url = await Api.find(_address.text);
-        if (mounted) setState(() => _url = url);
-      } else {
-        final model = context.model;
-        final hub = _byCode
-            ? await Api.pair((url: _url!, code: _code.text.trim()), model.device)
-            : await Api.login(_url!, _phone.text.trim(), _password.text, model.device);
-        await model.add(hub, keepSites: true);
-        if (mounted) openPreparing(context, hub);
-      }
+      await what();
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = _explained(context.model, _url, e));
     } finally {
@@ -205,6 +258,9 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   void _back() => setState(() {
+    _browser?.cancel();
+    _browser = null;
+    _opened = false;
     _url = null;
     _error = null;
   });
@@ -226,6 +282,7 @@ class _AddressScreenState extends State<AddressScreen> {
         children: [
           BigButton(
             _url == null ? tr('Продолжить', 'Continue') : tr('Подключить', 'Connect'),
+            quiet: _browser != null && !_byCode, // the browser is the easier way
             onPressed: _next,
             busy: _busy,
           ),
@@ -267,9 +324,32 @@ class _AddressScreenState extends State<AddressScreen> {
           AutofillGroup(
             child: Column(
               children: [
+                if (_browser != null) ...[
+                  BigButton(
+                    _opened
+                        ? tr('Открыть браузер ещё раз', 'Open the browser again')
+                        : tr('Войти через браузер', 'Sign in with the browser'),
+                    onPressed: _busy ? null : _openBrowser,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _opened
+                        ? tr(
+                            'Войдите на открывшейся странице и нажмите «Подключить». Приложение продолжит само.',
+                            'Sign in on the page that has opened and press "Connect". The app will go on by itself.',
+                          )
+                        : tr(
+                            'По лицу или отпечатку, если в панели есть ключ доступа. Пароль тоже подойдёт.',
+                            'With your face or fingerprint if the panel has your passkey. The password works there too.',
+                          ),
+                    textAlign: TextAlign.center,
+                    style: Styles.small(context),
+                  ),
+                  const SizedBox(height: 26),
+                ],
                 TextField(
                   controller: _phone,
-                  autofocus: true,
+                  autofocus: _browser == null,
                   keyboardType: TextInputType.phone,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.telephoneNumber, AutofillHints.username],

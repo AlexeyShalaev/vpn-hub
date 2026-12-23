@@ -83,6 +83,17 @@ def effective_online_window(settings: Settings) -> int:
     return max(settings.traffic_online_window_seconds, 2 * settings.monitor_interval + 60)
 
 
+def peer_online(state: m.TrafficPeerState, now: float, window: int) -> bool:
+    """Подключён ли клиент сейчас, по последнему замеру.
+
+    Движкам со своей статистикой (xray/hysteria2) верим, пока замер свежий: если сервер перестал
+    отвечать, последнее «онлайн» ничего не значит. У wg признака нет — судим по свежести handshake.
+    """
+    if state.online is not None:
+        return state.online and (now - state.last_at) < window
+    return state.last_handshake is not None and (now - state.last_handshake) < window
+
+
 # Ярус хранения для СУММ трафика за период и для временного ряда (series). Свежее — из сырья
 # (детально), старое — из rollup-агрегатов (дёшево). «Онлайн/скорость/кумулятив» — ВСЕГДА из
 # peer_state, независимо от периода. series для длинных периодов — крупнее (меньше объём ответа).
@@ -108,10 +119,7 @@ def _client_dict(
     entry = names.get(state.device_config_id) if state.device_config_id else None
     known = entry is not None
     dev, usr, cfg_status = entry or ("", "", "active")
-    if state.online is not None:  # stats-протоколы (xray/hysteria2) — доверяем движку
-        online = bool(state.online)
-    else:  # wg — по свежести handshake
-        online = state.last_handshake is not None and (now - state.last_handshake) < window
+    online = peer_online(state, now, window)
     return {
         "proto": state.proto,
         "clientId": state.client_id,
