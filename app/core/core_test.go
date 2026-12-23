@@ -97,7 +97,7 @@ func TestAutomaticChoiceUsesEverythingReady(t *testing.T) {
 	if rules[1] != "DOMAIN-SUFFIX,bank.example,DIRECT" || rules[2] != "IP-CIDR,203.0.113.0/24,DIRECT,no-resolve" {
 		t.Error(rules)
 	}
-	if rules[len(rules)-1] != "MATCH,VPN" || len(rules) != 3+len(privateNetworks)+1 {
+	if rules[len(rules)-2] != "MATCH,VPN" || rules[len(rules)-1] != "MATCH,REJECT" || len(rules) != 3+len(privateNetworks)+2 {
 		t.Error(rules)
 	}
 }
@@ -116,14 +116,14 @@ func TestChosenServerAndProtocolAreNeverReplaced(t *testing.T) {
 
 func TestOnlyListedSitesUseTheVPN(t *testing.T) {
 	_, rules := built(t, `{"onlySites": true, "sites": ["example.com", "garbage"], "hubSites": true}`)
-	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,example.com,VPN", "MATCH,DIRECT"}) {
+	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,example.com,VPN", "DOMAIN-SUFFIX,example.com,REJECT", "MATCH,DIRECT"}) {
 		t.Error(rules)
 	}
 }
 
 func TestReadyListsAndOwnDNS(t *testing.T) {
 	_, rules := built(t, `{"lists": ["banks", "gov", "ru", "unknown"], "dns": "tls://dns.example"}`)
-	if !reflect.DeepEqual(rules, []string{"RULE-SET,banks,DIRECT", "RULE-SET,gov,DIRECT", "RULE-SET,ru,DIRECT", "MATCH,VPN"}) {
+	if !reflect.DeepEqual(rules, []string{"RULE-SET,banks,DIRECT", "RULE-SET,gov,DIRECT", "RULE-SET,ru,DIRECT", "MATCH,VPN", "MATCH,REJECT"}) {
 		t.Error(rules)
 	}
 	for _, dns := range []string{"dns.example", "http://dns.example", "https://", "https://a/b#DIRECT", "::1"} {
@@ -317,19 +317,19 @@ func TestDeadChoiceIsNotHiddenByAnotherServer(t *testing.T) {
 
 func TestProgramsOfAComputer(t *testing.T) {
 	_, rules := built(t, `{"apps": ["chrome.exe", "Яндекс Музыка.exe", "a,b.exe"]}`)
-	if want := []string{"PROCESS-NAME,chrome.exe,DIRECT", "PROCESS-NAME,Яндекс Музыка.exe,DIRECT", "MATCH,VPN"}; !reflect.DeepEqual(rules, want) {
+	if want := []string{"PROCESS-NAME,chrome.exe,DIRECT", "PROCESS-NAME,Яндекс Музыка.exe,DIRECT", "MATCH,VPN", "MATCH,REJECT"}; !reflect.DeepEqual(rules, want) {
 		t.Error(rules)
 	}
 	_, rules = built(t, `{"onlyApps": true, "apps": ["chrome.exe", "b.exe"]}`)
-	if want := []string{"NOT,((OR,((PROCESS-NAME,chrome.exe),(PROCESS-NAME,b.exe)))),DIRECT", "MATCH,VPN"}; !reflect.DeepEqual(rules, want) {
+	if want := []string{"NOT,((OR,((PROCESS-NAME,chrome.exe),(PROCESS-NAME,b.exe)))),DIRECT", "MATCH,VPN", "MATCH,REJECT"}; !reflect.DeepEqual(rules, want) {
 		t.Error(rules)
 	}
 	_, rules = built(t, `{"apps": ["/Applications/Firefox.app", "/Applications/Safari.app"]}`)
 	if want := []string{`PROCESS-PATH-REGEX,^/Applications/Firefox\.app/,DIRECT`, `PROCESS-PATH-REGEX,^/Applications/Safari\.app/,DIRECT`,
-		"PROCESS-NAME,com.apple.WebKit.Networking,DIRECT", "MATCH,VPN"}; !reflect.DeepEqual(rules, want) {
+		"PROCESS-NAME,com.apple.WebKit.Networking,DIRECT", "MATCH,VPN", "MATCH,REJECT"}; !reflect.DeepEqual(rules, want) {
 		t.Error(rules)
 	}
-	if _, rules = built(t, `{"onlyApps": true}`); len(rules) != 1 {
+	if _, rules = built(t, `{"onlyApps": true}`); len(rules) != 2 {
 		t.Error("nothing is marked, so everything uses the VPN:", rules)
 	}
 }
@@ -338,7 +338,7 @@ func TestNoAds(t *testing.T) {
 	settings := `{"noAds": true, "lists": ["ru"], "sites": ["ads.example"]}`
 	_, rules := built(t, settings)
 	// own sites first, the ready-made lists last: they have whole zones
-	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,ads.example,DIRECT", "RULE-SET,ads,REJECT", "RULE-SET,ru,DIRECT", "MATCH,VPN"}) {
+	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,ads.example,DIRECT", "RULE-SET,ads,REJECT", "RULE-SET,ru,DIRECT", "MATCH,VPN", "MATCH,REJECT"}) {
 		t.Error(rules)
 	}
 	if err := Check(t.TempDir(), strings.Replace(hubProfile, `"id": "VPN"`, `"id": "s2"`, 1), settings); err != nil {

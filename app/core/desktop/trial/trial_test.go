@@ -135,6 +135,23 @@ func reaches(address string) bool {
 	return true
 }
 
+// clock asks a time server over UDP and tells whether it answered.
+func clock() bool {
+	conn, err := net.Dial("udp4", "162.159.200.1:123")
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	for range 3 {
+		_, _ = conn.Write(append([]byte{0x1b}, make([]byte, 47)...))
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if n, err := conn.Read(make([]byte, 100)); err == nil && n >= 48 {
+			return true
+		}
+	}
+	return false
+}
+
 func TestInstalledApp(t *testing.T) {
 	whole := t
 	card := defaultCard(t)
@@ -210,6 +227,7 @@ func TestInstalledApp(t *testing.T) {
 	if code, ip := curl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
 		t.Fatal("the internet of this computer does not work before the test:", code, ip)
 	}
+	udp := clock()
 	startWindow(t)
 	shot(t, "2-off")
 
@@ -221,6 +239,9 @@ func TestInstalledApp(t *testing.T) {
 	}
 	if out := run(t, "nslookup", "www.wikipedia.org", "8.8.8.8"); !strings.Contains(out, "198.18.") {
 		t.Error("DNS went past the VPN:", out)
+	}
+	if t.Logf("UDP without the VPN: %v", udp); udp && clock() { // this server cannot carry it
+		t.Error("UDP went past the VPN")
 	}
 	if got := string(w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s1/outline"})); !strings.Contains(got, "ms") {
 		t.Error("probe:", got)
