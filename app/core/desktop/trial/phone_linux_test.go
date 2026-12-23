@@ -102,6 +102,17 @@ func tap(t *testing.T, texts ...string) {
 	touch(t, look(t, texts...))
 }
 
+// openPage taps once more when the page has not opened: the button moves when the app finds a new version just then.
+func openPage(t *testing.T, button, page string) {
+	t.Helper()
+	tap(t, button)
+	if found, _ := find(5*time.Second, page); found == nil {
+		t.Logf("%q has not opened, once more", button)
+		tap(t, button)
+	}
+	look(t, page)
+}
+
 func touch(t *testing.T, what node) {
 	t.Helper()
 	at := number.FindAllString(what.Bounds, 4)
@@ -287,7 +298,7 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("the list of open sites", func(t *testing.T) {
-		tap(t, "Settings")
+		openPage(t, "Settings", "What uses the VPN")
 		tap(t, "What uses the VPN")
 		done := make(chan bool)
 		go func() {
@@ -346,7 +357,7 @@ func TestPhone(t *testing.T) {
 
 	t.Run("the report", func(t *testing.T) {
 		openApp(t)
-		tap(t, "Settings")
+		openPage(t, "Settings", "Check the connection")
 		photo(t, "7-settings")
 		tap(t, "Check the connection")
 		look(t, "Everything works")
