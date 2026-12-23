@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   APP_DOWNLOAD,
   appFile,
+  appRequestFromHash,
   codeFromHash,
   fromHub,
   MAC_COMMAND,
   pairAppUrl,
   pairPageUrl,
+  signInAppUrl,
   spaced,
   visitorPlatform,
 } from "./pairing";
@@ -21,6 +23,33 @@ describe("pairing", () => {
   it("escapes the hub address for the app", () => {
     expect(pairAppUrl("https://hub.example:8443", "ABCD2345")).toBe(
       "vpnhub://pair?url=https%3A%2F%2Fhub.example%3A8443&code=ABCD2345",
+    );
+  });
+
+  it("reads what the app asks for in the browser", () => {
+    const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    expect(
+      appRequestFromHash(`#challenge=${challenge}&name=Pixel+9%0A%0A%0A${"x".repeat(99)}&platform=android`),
+    ).toEqual({
+      challenge,
+      name: `Pixel 9 ${"x".repeat(52)}`,
+      platform: "android",
+    });
+    for (const bad of [
+      "",
+      "#",
+      `#challenge=${challenge}`,
+      `#challenge=${challenge}&platform=router`,
+      `#challenge=${challenge}x&platform=mac`,
+      "#challenge=<script>&platform=mac",
+    ]) {
+      expect(appRequestFromHash(bad)).toBeNull();
+    }
+  });
+
+  it("returns to the app only by its own scheme", () => {
+    expect(signInAppUrl("https://hub.example:8443", "a-b_c&d")).toBe(
+      "vpnhub://signin?url=https%3A%2F%2Fhub.example%3A8443&code=a-b_c%26d",
     );
   });
 

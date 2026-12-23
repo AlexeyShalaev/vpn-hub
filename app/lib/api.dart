@@ -19,8 +19,9 @@ class ApiError implements Exception {
 /// Connecting to a hub and leaving it. Profiles are loaded by the system part, because it also has to do
 /// that when this interface is closed (HubApi.kt).
 class Api {
-  /// The address where the hub answers.
-  static Future<String> find(String typed) async {
+  /// The address where the hub answers, and whether it lets the person sign in on its page: a hub before 0.21
+  /// has no such page.
+  static Future<({String url, bool browser})> find(String typed) async {
     final addresses = hubAddresses(typed);
     if (addresses.isEmpty) {
       throw ApiError(tr('Это не похоже на адрес хаба', 'This does not look like a hub address'));
@@ -29,7 +30,10 @@ class Api {
     for (final url in addresses) {
       try {
         final info = await _send('GET', '$url/api/v1/client/info');
-        if (info['app'] == 'vpn-hub') return url;
+        if (info['app'] == 'vpn-hub') {
+          final ways = info['login'];
+          return (url: url, browser: ways is List && ways.contains('browser'));
+        }
       } on _NotAHub {
         continue;
       } on ApiError catch (e) {
@@ -52,6 +56,10 @@ class Api {
 
   static Future<Hub> pair(Invitation invitation, Map<String, String> device, {String user = ''}) =>
       _connect(invitation.url, 'pair', {'code': invitation.code}, device, user);
+
+  /// With the answer of the browser, see [BrowserSignIn].
+  static Future<Hub> pairFromBrowser(BrowserAnswer answer, Map<String, String> device) =>
+      _connect(answer.url, 'pair', {'code': answer.code, 'verifier': answer.secret}, device, '');
 
   static Future<Hub> login(String url, String phone, String password, Map<String, String> device) =>
       _connect(url, 'login', {'phone': phone, 'password': password}, device, '');

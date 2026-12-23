@@ -110,6 +110,21 @@ class Native {
   static Future<void> openVpnSettings() => _call('alwaysOn');
   static Future<void> openUrl(String url) => _call('url', url);
 
+  /// Opens the page of the hub for signing in, in a browser that has the passkeys of the person. The answer comes
+  /// as a link to [listen], or right here when the system gives it to the one who asked: that is what
+  /// ASWebAuthenticationSession on an iPhone does, with the scheme "vpnhub". Null when the page was only opened.
+  static Future<String?> signIn(String url) async {
+    if (!onComputer) {
+      try {
+        return await _call<String>('signIn', url);
+      } on MissingPluginException {
+        // this system has no window of its own for signing in
+      }
+    }
+    await openUrl(url);
+    return null;
+  }
+
   /// The last events of the VPN, without sites and addresses.
   static Future<String> journal() async => await _call<String>('journal') ?? '';
 

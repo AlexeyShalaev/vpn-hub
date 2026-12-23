@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 /// What a QR code or a link from the panel carries: the address of the hub and a one-time code.
 typedef Invitation = ({String url, String code});
 
+/// What the browser sent back after the person has signed in on the page of the hub.
+typedef BrowserAnswer = ({String url, String code, String secret});
+
 /// Understands the page of the hub, https://hub.example.com/pair#CODE, which is what the QR code holds,
 /// and the button on it, vpnhub://pair?url=…&code=…. Null for anything else.
 Invitation? parseInvitation(String text) {

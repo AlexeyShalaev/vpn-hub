@@ -8,6 +8,7 @@ import { Btn, Field, FilePicker, Icon, KeyInput } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { subscribeEvents } from "../lib/events";
 import { useT } from "../lib/i18n";
+import { appRequestFromHash } from "../lib/pairing";
 import { signInWithPasskey } from "../lib/passkeyFlow";
 import * as q from "../lib/queries";
 import { downloadRecoveryKey } from "../lib/recoveryKey";
@@ -18,6 +19,7 @@ import { AccessScreen } from "../screens/Access";
 import { AppDownloadScreen } from "../screens/AppDownload";
 import { AvailableScreen } from "../screens/Available";
 import { CatalogScreen } from "../screens/Catalog";
+import { ConnectAppScreen } from "../screens/ConnectApp";
 import { DevicesScreen } from "../screens/Devices";
 import { EventsScreen } from "../screens/Events";
 import { FinanceScreen } from "../screens/Finance";
@@ -40,7 +42,7 @@ function Toast() {
   return <div role="status">{msg && <div className="toast">{msg}</div>}</div>;
 }
 
-function AuthScreen({ redirect = true, joinName }: { redirect?: boolean; joinName?: string }) {
+function AuthScreen({ redirect = true, prompt }: { redirect?: boolean; prompt?: string }) {
   const t = useT();
   const qc = useQueryClient();
   const setMe = useStore((s) => s.setMe);
@@ -144,9 +146,9 @@ function AuthScreen({ redirect = true, joinName }: { redirect?: boolean; joinNam
             </div>
           </div>
         </div>
-        {joinName && (
+        {prompt && (
           <div className="muted" style={{ marginBottom: 12, fontSize: 13, lineHeight: 1.45 }}>
-            {t("auth.joinPrompt", { name: joinName })}
+            {prompt}
           </div>
         )}
         {info && (
@@ -711,6 +713,7 @@ function ErrorBoundary({ children }: { children: ReactNode }) {
 }
 
 export function App() {
+  const t = useT();
   const me = useStore((s) => s.me);
   const setMe = useStore((s) => s.setMe);
   const refreshMe = useStore((s) => s.refreshMe);
@@ -766,7 +769,10 @@ export function App() {
     if (!current) {
       return (
         <>
-          <AuthScreen redirect={false} joinName={invitePeek.data?.name} />
+          <AuthScreen
+            redirect={false}
+            prompt={invitePeek.data && t("auth.joinPrompt", { name: invitePeek.data.name })}
+          />
           <Toast />
         </>
       );
@@ -774,6 +780,20 @@ export function App() {
     return (
       <>
         <JoinScreen token={nav.params.token || ""} me={current} />
+        <Toast />
+      </>
+    );
+  }
+
+  // Приложение открыло панель в браузере, чтобы человек вошёл: ключом доступа, паролем или уже открытым сеансом.
+  if (nav.screen === "connect" && !setupQuery.data?.needed) {
+    return (
+      <>
+        {current ? (
+          <ConnectAppScreen request={appRequestFromHash(window.location.hash)} me={current} />
+        ) : (
+          <AuthScreen redirect={false} prompt={t("connectApp.signIn")} />
+        )}
         <Toast />
       </>
     );

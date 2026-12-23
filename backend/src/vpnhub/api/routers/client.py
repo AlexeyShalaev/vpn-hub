@@ -56,6 +56,13 @@ class AppIn(BaseModel):
 
 class PairIn(AppIn):
     code: str = Field("", max_length=64)
+    verifier: str = Field("", max_length=128)  # for a code from the browser
+
+
+class AuthorizeIn(BaseModel):
+    challenge: str = Field("", max_length=64)
+    name: str = Field("", max_length=120)
+    platform: str = ""
 
 
 class LoginIn(AppIn):
@@ -80,7 +87,7 @@ async def require_app(request: Request, svc: ClientAppService = Apps) -> AppIden
 @router.get("/info")
 async def info() -> dict:
     """Lets the app tell a VPN Hub address from any other site before asking for a password."""
-    return {"app": "vpn-hub", "api": API_LEVEL, "login": ["code", "password"]}
+    return {"app": "vpn-hub", "api": API_LEVEL, "login": ["code", "password", "browser"]}
 
 
 class AppFileResponse(StreamingResponse):
@@ -124,6 +131,15 @@ async def create_link(body: LinkIn, ident: Identity = Depends(require_user), svc
     )
 
 
+@router.post("/authorize", dependencies=[Depends(rate_limit("client-authorize", 10, 300))])
+async def authorize(
+    body: AuthorizeIn, ident: Identity = Depends(require_user), svc: ClientAppService = Apps
+) -> Response:
+    """The page /connect of the panel asks for this after the person has confirmed the device."""
+    result = await svc.authorize(ident, challenge=body.challenge, name=body.name, platform=body.platform)
+    return JSONResponse(result, headers=_PRIVATE)
+
+
 @router.post("/pair/preview", dependencies=[Depends(rate_limit("client-pair", 20, 300))])
 async def preview(body: CodeIn, svc: ClientAppService = Apps) -> dict:
     return await svc.preview(body.code)
@@ -131,7 +147,7 @@ async def preview(body: CodeIn, svc: ClientAppService = Apps) -> dict:
 
 @router.post("/pair", dependencies=[Depends(rate_limit("client-pair", 20, 300))])
 async def pair(body: PairIn, svc: ClientAppService = Apps) -> JSONResponse:
-    return JSONResponse(await svc.pair(body.code, body.info()), headers=_PRIVATE)
+    return JSONResponse(await svc.pair(body.code, body.info(), body.verifier), headers=_PRIVATE)
 
 
 @router.post("/login", dependencies=[Depends(rate_limit("login", 10, 300))])

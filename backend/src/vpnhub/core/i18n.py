@@ -203,6 +203,14 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "en": "The hub could not get the file of the app. Try again later.",
     },
     "client.app_file_unknown": {"ru": "Такого файла нет", "en": "There is no such file"},
+    "client.browser_code_invalid": {
+        "ru": "Вход через браузер устарел. Начните его в приложении ещё раз.",
+        "en": "This sign-in in the browser has expired. Start it in the app again.",
+    },
+    "client.challenge_invalid": {
+        "ru": "Ссылка из приложения повреждена. Начните вход в приложении ещё раз.",
+        "en": "The link from the app is damaged. Start signing in from the app again.",
+    },
     "client.code_invalid": {
         "ru": "Код не подошёл: он уже использован или истёк. Создайте новый в панели.",
         "en": "This code does not work: it was already used or has expired. Create a new one in the panel.",

@@ -48,6 +48,31 @@ export function codeFromHash(hash: string): string {
   }
 }
 
+/** Просьба приложения о входе через браузер: `/connect#challenge=…&name=…&platform=…`. */
+export interface AppRequest {
+  challenge: string;
+  name: string;
+  platform: Exclude<Device["platform"], "router">;
+}
+
+const REQUEST_SYSTEMS: readonly string[] = ["ios", ...APP_SYSTEMS];
+
+/** `null` — страницу открыли не из приложения или ссылка повреждена. */
+export function appRequestFromHash(hash: string): AppRequest | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const challenge = params.get("challenge") ?? "";
+  const platform = params.get("platform") ?? "";
+  if (!/^[\w-]{43}$/.test(challenge) || !REQUEST_SYSTEMS.includes(platform)) return null;
+  // имя прислали снаружи: длинное вытеснило бы с экрана остальной вопрос
+  const name = (params.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  return { challenge, name, platform: platform as AppRequest["platform"] };
+}
+
+/** Возврат в приложение после согласия. Адрес не берётся из запроса, поэтому увести код в другое место нельзя. */
+export function signInAppUrl(origin: string, code: string): string {
+  return `vpnhub://signin?url=${encodeURIComponent(origin)}&code=${encodeURIComponent(code)}`;
+}
+
 /** `ABCD2345` → `ABCD 2345`: так проще переписать с экрана. */
 export function spaced(code: string): string {
   return code.replace(/(.{4})(?=.)/g, "$1 ");
