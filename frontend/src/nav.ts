@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { TKey } from "./lib/i18n";
+import type { Me } from "./lib/types";
 
 // метаданные пунктов навигации (иконка + i18n-ключ). Общий источник для сайдбара, нижней навигации
 // и лаунчера на «Главной» — чтобы не дублировать иконки/подписи по разным файлам.
@@ -20,6 +21,7 @@ export const NAV_META: Record<string, { labelKey: TKey; icon: string }> = {
 };
 
 export type Screen =
+  | "start"
   | "home"
   | "servers"
   | "server"
@@ -49,6 +51,25 @@ export type ViewRole = "owner" | "member";
 
 // Основной раздел каждого режима: куда ведёт переключатель с экрана другого режима.
 export const ROLE_HOME: Record<ViewRole, Screen> = { owner: "servers", member: "available" };
+
+// Что открывает адрес панели без раздела. Зависит от человека, а не от последнего режима.
+const START_SCREEN: Record<ViewRole, Screen> = { owner: "home", member: "available" };
+
+export function openedScreen(screen: Screen, me: Pick<Me, "role">): Screen {
+  return screen === "start" ? START_SCREEN[me.role] : screen;
+}
+
+// Режим владельца нужен тому, у кого есть свои серверы или группы, и администратору (backend отдаёт
+// обоим role=owner). Остальные — участники, выбирать им не из чего.
+export function canSwitchRole(me: Pick<Me, "role" | "isAdmin">): boolean {
+  return me.isAdmin || me.role === "owner";
+}
+
+// Режим, который должен соответствовать открытому экрану. null — остаётся выбранный. Участник без
+// переключателя может открыть раздел владельца, чтобы добавить первый сервер, но не застревает в нём.
+export function roleForScreen(screen: Screen, me: Pick<Me, "role" | "isAdmin">): ViewRole | null {
+  return screenRole(screen) ?? (canSwitchRole(me) ? null : "member");
+}
 
 // Экраны, принадлежащие одному режиму. Отсутствующие — общие (главная, профиль, администрирование).
 const SCREEN_ROLE: Partial<Record<Screen, ViewRole>> = {
@@ -148,7 +169,7 @@ function pathToState(pathname: string, search: string): { screen: Screen; params
     .split("/")
     .filter(Boolean);
   const sp = new URLSearchParams(search);
-  if (seg.length === 0) return { screen: "available", params: {} };
+  if (seg.length === 0) return { screen: "start", params: {} };
   const [a, b, c] = seg;
   switch (a) {
     case "home":
@@ -191,7 +212,7 @@ function pathToState(pathname: string, search: string): { screen: Screen; params
     case "join":
       return { screen: "join", params: { token: b ?? "" } };
     default:
-      return { screen: "available", params: {} };
+      return { screen: "start", params: {} };
   }
 }
 
@@ -211,7 +232,7 @@ export function isPlainClick(e: {
 const initial =
   typeof window !== "undefined"
     ? pathToState(window.location.pathname, window.location.search)
-    : { screen: "available" as Screen, params: {} as Params };
+    : { screen: "start" as Screen, params: {} as Params };
 
 export const useNav = create<NavState>((set) => ({
   screen: initial.screen,

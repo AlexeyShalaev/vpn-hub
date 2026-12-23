@@ -14,7 +14,7 @@ import * as q from "../lib/queries";
 import { downloadRecoveryKey } from "../lib/recoveryKey";
 import type { Me } from "../lib/types";
 import { conditionalMediationAvailable, isUserCancel, originMatches, passkeysSupported } from "../lib/webauthn";
-import { NAV_META, ROLE_HOME, type Screen, screenRole, useNav } from "../nav";
+import { canSwitchRole, NAV_META, openedScreen, ROLE_HOME, roleForScreen, type Screen, useNav } from "../nav";
 import { AccessScreen } from "../screens/Access";
 import { AppDownloadScreen } from "../screens/AppDownload";
 import { AvailableScreen } from "../screens/Available";
@@ -71,7 +71,7 @@ function AuthScreen({ redirect = true, prompt }: { redirect?: boolean; prompt?: 
   function signedIn(me: Me) {
     setMe(me);
     qc.invalidateQueries();
-    if (redirect) go(me.role === "owner" ? "home" : "available");
+    if (redirect) go(openedScreen("start", me));
   }
 
   // Тихий (conditional) запрос: ключи появятся в подсказках поля телефона. Перезапускаем после
@@ -269,7 +269,7 @@ function JoinScreen({ token, me }: { token: string; me: Me }) {
         ) : peekQ.isError || !peekQ.data ? (
           <>
             <div className="err">{t("auth.inviteInvalid")}</div>
-            <Btn block onClick={() => go(me.role === "owner" ? "home" : "available")}>
+            <Btn block onClick={() => go(openedScreen("start", me))}>
               {t("auth.goHome")}
             </Btn>
           </>
@@ -288,7 +288,7 @@ function JoinScreen({ token, me }: { token: string; me: Me }) {
               {state === "joining" ? t("auth.joining") : t("auth.joinAs", { name: me.name })}
             </Btn>
             <div style={{ textAlign: "center", marginTop: 12 }}>
-              <Btn variant="ghost" sm onClick={() => go(me.role === "owner" ? "home" : "available")}>
+              <Btn variant="ghost" sm onClick={() => go(openedScreen("start", me))}>
                 {t("auth.notNow")}
               </Btn>
             </div>
@@ -512,9 +512,13 @@ function SetupScreen({ keyFromEnv }: { keyFromEnv: boolean }) {
 }
 
 function Shell({ me }: { me: Me }) {
-  const screen = useNav((s) => s.screen);
+  const screen = openedScreen(
+    useNav((s) => s.screen),
+    me,
+  );
   const viewRole = useStore((s) => s.viewRole);
   const setViewRole = useStore((s) => s.setViewRole);
+  const showSwitch = useStore((s) => s.roleSwitchInMenu) && canSwitchRole(me);
   const switchRole = useSwitchRole();
   const t = useT();
   const qc = useQueryClient();
@@ -526,17 +530,17 @@ function Shell({ me }: { me: Me }) {
   // Раздел другого режима, открытый по ссылке или кнопкой «назад», переключает режим,
   // чтобы навигация соответствовала открытому экрану.
   useEffect(() => {
-    const role = screenRole(screen);
+    const role = roleForScreen(screen, me);
     if (role && role !== viewRole) setViewRole(role);
-  }, [screen, viewRole, setViewRole]);
+  }, [screen, me, viewRole, setViewRole]);
 
   const ownerItems: Screen[] = ["home", "servers", "monitoring", "finance", "groups", "access", "events"];
   const memberItems: Screen[] = ["home", "available", "devices", "setup"];
   const main = viewRole === "owner" ? ownerItems : memberItems;
   const adminItems: Screen[] = me.isAdmin ? ["users", "system"] : [];
 
-  // Мобильная нижняя навигация — компактно: Главная, основной раздел роли, Профиль и переключатель
-  // режима. Остальные разделы открываются с «Главной» (лаунчер-грид, как в супераппе).
+  // Мобильная нижняя навигация — компактно: Главная, основной раздел роли, Профиль и, если
+  // включён в профиле, переключатель режима. Остальные разделы открываются с «Главной» (лаунчер-грид, как в супераппе).
   const bottomItems: Screen[] = ["home", ROLE_HOME[viewRole], "profile"];
   const bottomActive = (id: Screen): boolean => {
     if (id === "profile") return screen === "profile";
@@ -611,7 +615,7 @@ function Shell({ me }: { me: Me }) {
           <div className="brand-logo">V</div>
           <div style={{ fontWeight: 800 }}>VPN Hub</div>
         </div>
-        <RoleSwitch viewRole={viewRole} onSwitch={switchRole} />
+        {showSwitch && <RoleSwitch viewRole={viewRole} onSwitch={switchRole} />}
         <div className="stack" style={{ gap: 4 }}>
           {main.map((id) => (
             <NavItem key={id} id={id} />
@@ -657,7 +661,7 @@ function Shell({ me }: { me: Me }) {
             {t(NAV_META[id].labelKey)}
           </NavLink>
         ))}
-        <RoleToggle viewRole={viewRole} onSwitch={switchRole} />
+        {showSwitch && <RoleToggle viewRole={viewRole} onSwitch={switchRole} />}
       </nav>
     </div>
   );
@@ -712,6 +716,7 @@ export function App() {
   const t = useT();
   const me = useStore((s) => s.me);
   const setMe = useStore((s) => s.setMe);
+  const refreshMe = useStore((s) => s.refreshMe);
   const nav = useNav();
 
   const meQuery = useQuery({ queryKey: ["me"], queryFn: q.getMe });
@@ -731,6 +736,11 @@ export function App() {
   if (meQuery.isSuccess && me === null && meQuery.data) {
     setMe(meQuery.data);
   }
+
+  // первый свой сервер или группа делает участника владельцем: данные о себе перечитаны — обновить их здесь
+  useEffect(() => {
+    if (meQuery.data) refreshMe(meQuery.data);
+  }, [meQuery.data, refreshMe]);
 
   // страница загрузки одинакова для всех, ждать ответа хаба ей незачем
   if (nav.screen === "app") {
