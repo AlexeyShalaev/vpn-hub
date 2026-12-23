@@ -96,7 +96,7 @@ function StepRow({ step }: { step: Step }) {
           justifyContent: "center",
           border: step.done ? "none" : "2px solid var(--border-strong)",
           background: step.done ? "var(--accent)" : "transparent",
-          color: step.done ? "#fff" : "var(--text-3)",
+          color: step.done ? "var(--on-ink)" : "var(--text-3)",
         }}
       >
         {step.done && <Icon name="check" size={15} />}
@@ -142,10 +142,8 @@ export function OnboardingChecklist() {
       style={{
         display: "flex",
         flexDirection: "column",
-        border: "1px solid var(--border)",
         borderRadius: "var(--r)",
         background: "var(--surface)",
-        boxShadow: "var(--shadow)",
         overflow: "hidden",
       }}
     >
