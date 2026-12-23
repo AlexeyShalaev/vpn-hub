@@ -8,6 +8,7 @@
 - Jc ∈ [4,6]; Jmin=10; Jmax=50 (жёстко, не рандом).
 - S1,S2 ∈ [15,149]; S3 ∈ [0,63]; S4 ∈ [0,19]; все Sx уникальны;
   запрещены равные размеры пакетов: S1+148 ≠ S2+92, S1+148 ≠ S3+64, S2+92 ≠ S3+64.
+- сверх исходника: ни один служебный пакет не равен по длине пакету с данными (data_looks_like_greeting).
 - AWG 2.0: заголовки H1-H4 — диапазоны "first-second" (возрастающие). Legacy: одиночные уникальные числа.
 - I1 — DNS-подобный junk-блоб (дефолт), I2-I5 пустые.
 """
@@ -177,12 +178,7 @@ def _rand(lo: int, hi: int, rng: random.Random) -> int:
     return rng.randrange(lo, hi)
 
 
-def generate(is_awg2: bool, rng: random.Random | None = None) -> AwgParams:
-    rng = rng or random.SystemRandom()
-
-    jc = str(_rand(4, 7, rng))
-    jmin, jmax = "10", "50"
-
+def _sizes(rng: random.Random) -> tuple[int, int, int, int]:
     s1 = _rand(15, 150, rng)
     s2 = _rand(15, 150, rng)
     s3 = _rand(0, 64, rng)
@@ -201,6 +197,30 @@ def generate(is_awg2: bool, rng: random.Random | None = None) -> AwgParams:
     used.add(s3)
     while s4 in used:
         s4 = _rand(0, 20, rng)
+    return s1, s2, s3, s4
+
+
+def data_looks_like_greeting(s1: int, s2: int, s3: int, s4: int, is_awg2: bool) -> bool:
+    """Может ли пакет с данными совпасть по длине со служебным.
+
+    Старые реализации AmneziaWG (клиенты на mihomo, device_v1 в amneziawg-go) выбрасывают такой пакет: одна
+    и та же страница зависает навсегда. Данные занимают S4 + 32 + 16·n байт, у legacy S4 и S3 нет в конфиге.
+    """
+    transport = 32 + (s4 if is_awg2 else 0)
+    sizes = [s1 + MSG_INITIATION_SIZE, s2 + MSG_RESPONSE_SIZE, MSG_COOKIE_REPLY_SIZE + (s3 if is_awg2 else 0)]
+    # у legacy cookie-ответ всегда совпадает с пакетом на 17–32 байта данных, но таких коротких не бывает
+    return any((size - transport) % 16 == 0 for size in (sizes if is_awg2 else sizes[:2]))
+
+
+def generate(is_awg2: bool, rng: random.Random | None = None) -> AwgParams:
+    rng = rng or random.SystemRandom()
+
+    jc = str(_rand(4, 7, rng))
+    jmin, jmax = "10", "50"
+
+    s1, s2, s3, s4 = _sizes(rng)
+    while data_looks_like_greeting(s1, s2, s3, s4, is_awg2):
+        s1, s2, s3, s4 = _sizes(rng)
 
     if is_awg2:
         headers: list[str] = []

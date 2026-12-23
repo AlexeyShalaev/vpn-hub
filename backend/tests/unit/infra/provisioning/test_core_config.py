@@ -46,6 +46,7 @@ def test__awg2__full_parameter_set():
         "remote-dns-resolve": True,
         "dns": ["1.1.1.1", "1.0.0.1"],
         "amnezia-wg-option": {
+            "version": 3,
             **{"jc": 4, "jmin": 10, "jmax": 50, "s1": 20, "s2": 30, "s3": 40, "s4": 5},
             **{"h1": "5-9", "h2": "10-20", "h3": "21-30", "h4": "31-40", "i1": "<r 2>"},
         },

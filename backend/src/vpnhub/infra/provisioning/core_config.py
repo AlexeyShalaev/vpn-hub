@@ -60,7 +60,9 @@ def wireguard(
 ) -> dict[str, Any]:
     _required(client_ip=client_ip, private_key=private_key, public_key=public_key)
     # H1-H4 stay strings: AmneziaWG 2 uses "first-second" ranges there
-    awg: dict[str, Any] = {}
+    # 3 — это не версия протокола, а новая реализация в ядре mihomo: она говорит с серверами всех версий, а старая
+    # теряет пакеты с данными, равные по длине служебным (см. awg_params.data_looks_like_greeting)
+    awg: dict[str, Any] = {"version": 3}
     for key, value in params.items():
         if value:
             awg[key.lower()] = value if key[0] in "HI" else int(value)
