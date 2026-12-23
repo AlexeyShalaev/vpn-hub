@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Btn, Empty, Icon, Modal, ScreenHeader, Spinner, StatusBadge, VpnChip } from "../components/ui";
+import { Btn, Empty, Icon, Modal, ScreenHeader, Spinner, VpnChip } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { deepLinkFor } from "../lib/deviceGuide";
 import { useT } from "../lib/i18n";
@@ -38,7 +38,7 @@ export function AvailableScreen() {
 
   return (
     <div className="stack">
-      <ScreenHeader title={t("available.title")} sub={t("available.sub")} />
+      <ScreenHeader title={t("myVpn.manual")} sub={t("available.sub")} onBack={() => go("devices")} />
 
       {isLoading ? (
         <div style={{ display: "flex", justifyContent: "center", padding: 40 }}>
@@ -94,7 +94,11 @@ function ServerCard({ server, onGet }: { server: AvailableServer; onGet: (vpn: V
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <span style={{ fontWeight: 700, fontSize: 16.5, letterSpacing: "-.01em" }}>{server.name}</span>
-            <StatusBadge status={server.status} />
+            {server.status !== "unknown" && (
+              <span className={`badge ${server.status === "online" ? "ok" : "danger"}`}>
+                {t(server.status === "online" ? "available.up" : "myVpn.cityDown")}
+              </span>
+            )}
           </div>
           <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 2 }}>
             {t("available.fromGroup", { location: server.location, group: server.fromGroup })}

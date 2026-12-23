@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import time
+import uuid
+
 import pytest
 from sqlalchemy import select
 
@@ -59,10 +62,60 @@ async def test__list__user_devices__returns_device_to_dict_shape(uow, settings, 
         "name": "iPhone",
         "platform": "ios",
         "app": None,
+        "via": None,
         "configs": [
-            {"serverId": srv.id, "type": "amnezia", "proto": "AmneziaWG", "status": "active", "serverArchived": False}
+            {
+                "serverId": srv.id,
+                "serverName": srv.name,
+                "type": "amnezia",
+                "proto": "AmneziaWG",
+                "status": "active",
+                "serverArchived": False,
+            }
         ],
     }
+
+
+async def test__list__connected_devices__shows_the_server_that_carries_traffic(uow, settings, session_maker):
+    """via — сервер, через который устройство выходит сейчас: свежий handshake есть на обоих, скорость на одном."""
+    now = time.time()
+    async with seed(session_maker) as s:
+        user = await make_user(s, phone="+79001112233")
+        first, second = await make_server(s, owner_id=user.id), await make_server(s, owner_id=user.id, ip="203.0.113.9")
+        phone = await make_device(s, user_id=user.id, name="iPhone")
+        laptop = await make_device(s, user_id=user.id, name="MacBook")
+        lost = await make_device(s, user_id=user.id, name="TV")
+
+        def peer(dev, srv, proto, **state):
+            cfg = m.DeviceConfig(
+                id=uuid.uuid4().hex, device_id=dev.id, server_id=srv.id, vpn_type="amnezia", proto=proto
+            )
+            s.add(cfg)
+            s.add(
+                m.TrafficPeerState(
+                    server_id=srv.id, proto=proto, client_id=cfg.id, device_config_id=cfg.id, last_at=now, **state
+                )
+            )
+
+        peer(phone, first, "awg", last_handshake=now - 5)
+        peer(phone, second, "awg", last_handshake=now - 60, tx_speed=9000.0)
+        peer(laptop, first, "awg", last_handshake=now - 86400)  # давно выключен
+        s.add(m.DeviceConfig(id="gone", device_id=lost.id, server_id=first.id, vpn_type="amnezia", proto="xray"))
+        # движок сказал «онлайн» час назад, с тех пор сервер молчит
+        s.add(
+            m.TrafficPeerState(
+                server_id=first.id,
+                proto="xray",
+                client_id="gone",
+                device_config_id="gone",
+                last_at=now - 3600,
+                online=True,
+            )
+        )
+
+    result = {d["name"]: d["via"] for d in await DeviceService(uow, settings).list(user.id)}
+
+    assert result == {"iPhone": second.id, "MacBook": None, "TV": None}
 
 
 async def test__list__other_users_devices__not_returned(uow, settings, session_maker):

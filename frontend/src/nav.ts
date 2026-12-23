@@ -5,17 +5,14 @@ import type { Me } from "./lib/types";
 // метаданные пунктов навигации (иконка + i18n-ключ). Общий источник для сайдбара, нижней навигации
 // и лаунчера на «Главной» — чтобы не дублировать иконки/подписи по разным файлам.
 export const NAV_META: Record<string, { labelKey: TKey; icon: string }> = {
-  home: { labelKey: "nav.home", icon: "home" },
+  home: { labelKey: "nav.overview", icon: "home" },
   servers: { labelKey: "nav.servers", icon: "servers" },
   monitoring: { labelKey: "nav.monitoring", icon: "monitoring" },
   finance: { labelKey: "nav.finance", icon: "finance" },
-  groups: { labelKey: "nav.groups", icon: "groups" },
-  access: { labelKey: "nav.access", icon: "access" },
-  available: { labelKey: "nav.available", icon: "available" },
-  devices: { labelKey: "nav.devices", icon: "devices" },
-  setup: { labelKey: "nav.setup", icon: "file" },
+  groups: { labelKey: "nav.people", icon: "groups" },
+  devices: { labelKey: "nav.myVpn", icon: "devices" },
+  setup: { labelKey: "nav.help", icon: "file" },
   events: { labelKey: "nav.events", icon: "events" },
-  users: { labelKey: "nav.users", icon: "users" },
   system: { labelKey: "nav.system", icon: "system" },
   profile: { labelKey: "nav.profile", icon: "profile" },
 };
@@ -49,14 +46,33 @@ export type Params = Record<string, string | undefined>;
 export type ViewRole = "owner" | "member";
 
 // Основной раздел каждого режима: куда ведёт переключатель с экрана другого режима.
-export const ROLE_HOME: Record<ViewRole, Screen> = { owner: "servers", member: "available" };
+export const ROLE_HOME: Record<ViewRole, Screen> = { owner: "home", member: "devices" };
 
 // Что открывает адрес панели без раздела. Зависит от человека, а не от последнего режима.
-const START_SCREEN: Record<ViewRole, Screen> = { owner: "home", member: "available" };
-
-export function openedScreen(screen: Screen, me: Pick<Me, "role">): Screen {
-  return screen === "start" ? START_SCREEN[me.role] : screen;
+export function openedScreen(screen: Screen, me: Pick<Me, "role" | "isAdmin">): Screen {
+  if (screen === "start") return ROLE_HOME[me.role];
+  // «Обзор» есть только у владельца; старая ссылка участника ведёт на его главный экран
+  return screen === "home" && !canSwitchRole(me) ? ROLE_HOME.member : screen;
 }
+
+// Разделы режима в том порядке, в каком они стоят в меню.
+export function sections(me: Pick<Me, "isAdmin">, role: ViewRole): Screen[] {
+  if (role === "member") return ["devices", "setup"];
+  const owner: Screen[] = ["home", "servers", "groups", "finance", "monitoring", "events"];
+  return me.isAdmin ? [...owner, "system"] : owner;
+}
+
+// Раздел меню, внутри которого открыт экран.
+const SECTION: Partial<Record<Screen, Screen>> = {
+  server: "servers",
+  serverForm: "servers",
+  catalog: "servers",
+  group: "groups",
+  access: "groups",
+  users: "groups",
+  available: "devices",
+};
+export const sectionOf = (screen: Screen): Screen => SECTION[screen] ?? screen;
 
 // Режим владельца нужен тому, у кого есть свои серверы или группы, и администратору (backend отдаёт
 // обоим role=owner). Остальные — участники, выбирать им не из чего.
@@ -70,8 +86,11 @@ export function roleForScreen(screen: Screen, me: Pick<Me, "role" | "isAdmin">):
   return screenRole(screen) ?? (canSwitchRole(me) ? null : "member");
 }
 
-// Экраны, принадлежащие одному режиму. Отсутствующие — общие (главная, профиль, администрирование).
+// Экраны, принадлежащие одному режиму. Отсутствующие — общие (профиль).
 const SCREEN_ROLE: Partial<Record<Screen, ViewRole>> = {
+  home: "owner",
+  users: "owner",
+  system: "owner",
   servers: "owner",
   server: "owner",
   serverForm: "owner",

@@ -17,6 +17,8 @@ PORT="${PORT:-8000}"
 PG_CT="${PG_CONTAINER:-vpnhub-pg}"
 PG_USER="${PG_USER:-vpnhub}"
 PG_PW="${PG_PASSWORD:-secret}"
+# ключ только для демо: без него «Обзор» справедливо жалуется, что доступы к серверам не защищены
+export VPNHUB_MASTER_KEY="${VPNHUB_MASTER_KEY:-demo-master-key}"
 DSN="postgresql+asyncpg://${PG_USER}:${PG_PW}@localhost:5433/${DB}"
 
 echo "→ пересоздаю изолированную БД ${DB} (реальные данные не трогаю)…"
@@ -34,6 +36,6 @@ echo "→ сею синтетические демо-данные…"
 echo "→ backend на http://127.0.0.1:${PORT} (monitor/sync/stats выключены)…  Ctrl+C чтобы остановить."
 cd "$ROOT/backend"
 exec env DATABASE_URL="$DSN" \
-  VPNHUB_MONITOR_ENABLED=0 VPNHUB_SYNC_ENABLED=0 VPNHUB_STATS_AUTO_ENABLE=0 \
+  VPNHUB_MONITOR_ENABLED=0 VPNHUB_SYNC_ENABLED=0 VPNHUB_STATS_AUTO_ENABLE=0 VPNHUB_TRAFFIC_ONLINE_WINDOW_SECONDS=86400 \
   VPNHUB_DOCS_ENABLED=1 VPNHUB_VERSION=0.10.1 VPNHUB_LATEST_VERSION=0.10.1 \
   uv run uvicorn vpnhub.api.entrypoint:create_app --factory --port "$PORT" --host 127.0.0.1

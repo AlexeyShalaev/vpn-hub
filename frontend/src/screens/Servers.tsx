@@ -30,10 +30,9 @@ function ServerCard({ s, backupName }: { s: Server; backupName?: string }) {
         flexDirection: "column",
         gap: 14,
         padding: "var(--pad)",
-        border: "1px solid var(--border)",
+        border: "none",
         borderRadius: "var(--r)",
         background: "var(--surface)",
-        boxShadow: "var(--shadow)",
         cursor: "pointer",
         // grid-элемент по умолчанию min-width:auto — без этого длинное имя/содержимое распирало бы карточку за трек.
         minWidth: 0,

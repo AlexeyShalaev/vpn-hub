@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PeopleTabs } from "../components/PeopleTabs";
 import { Btn, Icon, Modal, ScreenHeader, Spinner, Switch } from "../components/ui";
 import { ask, notify } from "../lib/dialog";
 import { type AccessToggle, applyToggle, overlay, toggleTarget } from "../lib/groupAccess";
@@ -218,7 +219,7 @@ export function AccessScreen() {
   return (
     <div className="stack">
       <ScreenHeader
-        title={t("access.title")}
+        title={t("nav.people")}
         sub={t("access.sub")}
         action={
           <Btn variant="primary" sm onClick={() => openPoolForm(null)}>
@@ -226,8 +227,8 @@ export function AccessScreen() {
             {t("access.newPool")}
           </Btn>
         }
-        onBack={() => go("groups")}
       />
+      <PeopleTabs />
 
       {loading ? (
         <div style={{ display: "flex", justifyContent: "center", padding: 40 }}>

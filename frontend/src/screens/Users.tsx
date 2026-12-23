@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { PeopleTabs } from "../components/PeopleTabs";
 import { PhoneField } from "../components/PhoneField";
 import { Btn, Empty, Field, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
 import { ApiError } from "../lib/api";
@@ -50,10 +51,9 @@ function UserRow({ u, onOpen }: { u: AdminUser; onOpen: () => void }) {
         alignItems: "center",
         gap: 13,
         padding: "14px var(--pad)",
-        border: "1px solid var(--border)",
+        border: "none",
         borderRadius: "var(--r)",
         background: "var(--surface)",
-        boxShadow: "var(--shadow)",
         cursor: "pointer",
         userSelect: "none",
       }}
@@ -307,7 +307,8 @@ export function UsersScreen() {
 
   return (
     <div className="screen">
-      <ScreenHeader title={t("users.title")} sub={t("users.allAccounts")} />
+      <ScreenHeader title={t("nav.people")} sub={t("users.allAccounts")} />
+      <PeopleTabs />
 
       {isLoading ? (
         <div style={{ display: "flex", justifyContent: "center", padding: 48 }}>

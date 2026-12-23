@@ -385,6 +385,7 @@ export interface MyUsage {
 
 export interface DeviceConfig {
   serverId: string;
+  serverName?: string;
   type: VpnType;
   proto: string | null;
   status?: string; // active | revoked
@@ -397,6 +398,7 @@ export interface Device {
   platform: "ios" | "android" | "mac" | "windows" | "linux" | "router";
   // устройство само забирает настройки: приложение или ссылка; null — конфиги ставят вручную
   app: { kind: "app" | "link"; version: string; os: string; seen: string | null } | null;
+  via?: string | null; // сервер, через который устройство сейчас в сети; null — не в сети
   configs: DeviceConfig[];
 }
 
