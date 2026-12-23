@@ -6,6 +6,8 @@ import NetworkExtension
 final class Vpn {
     private let phone: IphonePhone
     private var manager: NETunnelProviderManager?
+    private var trouble = "" // why the VPN has not come on since the last tap, a word that lib/screens/home.dart knows
+    private var started = Date.distantPast
 
     init(phone: IphonePhone) { self.phone = phone }
 
@@ -20,6 +22,8 @@ final class Vpn {
 
     /// False when the person did not allow the VPN.
     func start() async throws -> Bool {
+        trouble = "failed" // until it works
+        started = .distantPast
         let manager = try await load() ?? NETunnelProviderManager()
         let settings = manager.protocolConfiguration as? NETunnelProviderProtocol ?? NETunnelProviderProtocol()
         settings.providerBundleIdentifier = "\(Bundle.main.bundleIdentifier ?? "").tunnel"
@@ -31,16 +35,19 @@ final class Vpn {
         do {
             try await manager.saveToPreferences()
         } catch let error as NEVPNError where error.code == .configurationReadWriteFailed {
+            trouble = "permission"
             return false
         }
         try await manager.loadFromPreferences() // a new one cannot start without it
         self.manager = manager
         _ = try? phone.ask("starting", nil)
         try manager.connection.startVPNTunnel()
+        started = Date()
         return true
     }
 
     func stop() async throws {
+        trouble = ""
         guard let manager = try await load() else { return }
         if manager.isOnDemandEnabled { // or iOS would switch it on again at once
             manager.isOnDemandEnabled = false
@@ -65,10 +72,18 @@ final class Vpn {
         switch session?.status {
         case .connected, .reasserting:
             guard let status = try? await askExtension("status", nil, wait: 3) else { return state("connecting") }
+            trouble = ""
             await stay()
             return status
         case .connecting: return state("connecting")
-        default: return try phone.ask("status", nil)
+        default:
+            if Date().timeIntervalSince(started) < 2 { return state("connecting") } // iOS begins a moment after the tap
+            let status = try phone.ask("status", nil) as? String ?? "{}"
+            // the extension leaves its reason, but iOS may have ended it, or not started it at all
+            guard !trouble.isEmpty, var told = try Shared.value(Data(status.utf8)) as? [String: Any],
+                  (told["error"] as? String ?? "").isEmpty else { return status }
+            told["error"] = trouble
+            return String(decoding: Shared.json(told), as: UTF8.self)
         }
     }
 

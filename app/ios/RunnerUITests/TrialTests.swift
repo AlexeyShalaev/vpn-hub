@@ -133,5 +133,23 @@ final class TrialTests: XCTestCase {
         sleep(3)
         shot("9-the-switch")
         XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertFalse(find("VPN выключен").label.contains("Нажмите, чтобы включить"), "it does not say why the VPN is off")
+
+        // signing in on the page of the hub, and back
+        tap("Сервер")
+        tap("Добавить хаб")
+        tap("Ввести адрес хаба")
+        app.typeText(try XCTUnwrap(given["HUB"]))
+        tap("Продолжить")
+        tap("Войти через браузер")
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        let allow = safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Allow this phone")).firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 60), "the page of the hub is not open")
+        shot("10-safari")
+        allow.tap()
+        let open = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "Открыть"])).firstMatch
+        if open.waitForExistence(timeout: 6) { open.tap() } else { answerTheSystem("Open", "Открыть") }
+        look("Серверы готовы", 60)
+        shot("10-back-in-the-app")
     }
 }
