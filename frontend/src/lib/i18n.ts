@@ -882,7 +882,7 @@ const ru = {
   "pair.windowsSub":
     "Windows предупредит о неизвестном приложении: нажмите «Подробнее», затем «Выполнить в любом случае».",
   "pair.macSub":
-    "Mac не откроет файл с первого раза: зайдите в «Системные настройки» → «Конфиденциальность и безопасность» и нажмите «Всё равно открыть».",
+    "Mac предупредит, что не смог проверить файл. Нажмите «Готово», а не «Переместить в Корзину». Потом зайдите в «Системные настройки» → «Конфиденциальность и безопасность», прокрутите вниз и нажмите «Всё равно открыть».",
   "pair.linuxSub":
     "Для Ubuntu, Debian и похожих систем. Файл откроется в центре приложений. В терминале: sudo apt install ./vpn-hub.deb",
   "pair.download": "Скачать для {system}",
@@ -2785,7 +2785,7 @@ const en = {
     "Android asks for permission to install from the browser. That is expected: the app is not on Google Play.",
   "pair.windowsSub": "Windows warns about an unknown app: choose “More info”, then “Run anyway”.",
   "pair.macSub":
-    "The Mac refuses the file at first: go to System Settings → Privacy & Security and choose “Open Anyway”.",
+    "The Mac warns that it could not verify the file. Choose “Done”, not “Move to Trash”. Then go to System Settings → Privacy & Security, scroll down and choose “Open Anyway”.",
   "pair.linuxSub":
     "For Ubuntu, Debian and similar systems. The file opens in the software centre. In a terminal: sudo apt install ./vpn-hub.deb",
   "pair.download": "Download for {system}",
