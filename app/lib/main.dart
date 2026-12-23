@@ -11,6 +11,7 @@ import 'pairing.dart';
 import 'screens/connect.dart';
 import 'screens/home.dart';
 import 'ui.dart';
+import 'update.dart';
 
 final navigator = GlobalKey<NavigatorState>();
 
@@ -134,7 +135,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     model.poll();
     model.refreshAll();
-    if (kReleaseMode) model.checkUpdate();
+    if (looksForUpdates) model.checkUpdate();
   }
 
   String _tray = '', _trouble = '';
@@ -162,7 +163,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   void _tick() {
     model.poll();
     _ticks++;
-    if (kReleaseMode && _ticks % 3600 == 0) model.checkUpdate();
+    if (looksForUpdates && _ticks % 3600 == 0) model.checkUpdate();
     for (final hub in [...model.hubs]) {
       final preparing = model.profile(hub)?.preparing ?? true;
       // new keys take seconds on the server, everything else can wait

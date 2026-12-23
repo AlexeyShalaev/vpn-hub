@@ -96,6 +96,7 @@ class MainActivity : FlutterActivity() {
             "status" -> inBackground(result) {
                 JSONObject().put("state", Vpn.state.name.lowercase()).put("error", Vpn.error)
                     .put("since", Vpn.since).put("hub", Vpn.hubId).put("lockdown", Vpn.lockdown)
+                    .apply { if (AppUpdate.percent >= 0) put("update", AppUpdate.percent) }
                     .put("core", if (Vpn.state == Vpn.State.ON) JSONObject(Core.status()) else JSONObject())
                     .toString()
             }
@@ -115,6 +116,12 @@ class MainActivity : FlutterActivity() {
             "icon" -> inBackground(result) { icon(text) }
             "alwaysOn" -> result.success(open(Intent(Settings.ACTION_VPN_SETTINGS)))
             "url" -> result.success(open(Intent(Intent.ACTION_VIEW, Uri.parse(text))))
+            "update" -> inBackground(result) {
+                AppUpdate.load(applicationContext, (call.arguments as List<*>).filterIsInstance<String>())
+            }
+            "install" -> AppUpdate.install(this, { open(it) }) { done ->
+                if (done == false) result.error("failed", "install", null) else result.success(done ?: false)
+            }
             "exportFile" -> {
                 fileText = call.argument<String>("text")!!
                 forAnswer(

@@ -238,13 +238,13 @@ Future<void> offerUpdate(BuildContext context, Offer offer) async {
             'The app downloads and installs the new version itself and then opens again. The VPN is off for less than a minute. Hubs and settings stay.',
           )
         : tr(
-            'Скачается файл. Откройте его, и приложение обновится. Хабы и настройки останутся.',
-            'A file will be downloaded. Open it to update the app. Hubs and settings stay.',
+            'Приложение скачает новую версию, а Android спросит, можно ли её установить. Потом откройте приложение снова: VPN включится сам. Хабы и настройки останутся.',
+            'The app downloads the new version, and Android asks whether to install it. Then open the app again: the VPN turns on by itself. Hubs and settings stay.',
           ),
-    action: onComputer ? tr('Обновить', 'Update') : tr('Скачать', 'Download'),
+    action: tr('Обновить', 'Update'),
     danger: false,
   );
-  if (sure) await (onComputer ? model.install(offer) : Native.openUrl(offer.page));
+  if (sure) await model.install(offer);
 }
 
 String updatingText(AppModel model) => switch (model.status.loading) {

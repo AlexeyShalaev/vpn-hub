@@ -66,6 +66,8 @@ class Phone {
             return file;
           case 'probe':
             return '{"error": "connect"}';
+          case 'install' when !onComputer:
+            return false;
           case 'update':
             if (damaged) throw PlatformException(code: 'the file is not the one that was signed');
           case 'site':
@@ -745,11 +747,13 @@ void main() {
     await tester.pump();
     await tap(tester, find.text('Обновить'));
     expect(find.text('Версия 0.2.0'), findsOneWidget);
-    await tap(tester, find.text('Скачать'));
-    expect(phone.calls, contains('url'));
+    await tap(tester, find.widgetWithText(TextButton, 'Обновить').last);
+    expect(phone.calls, containsAllInOrder(['update', 'install']));
+    expect(phone.calls, isNot(contains('url')), reason: 'the person has said no to Android');
+    expect(model.updating, isFalse);
   });
 
-  testWidgets('a computer installs the new version itself, a phone downloads it', (tester) async {
+  testWidgets('a computer installs the new version itself, and only a good one', (tester) async {
     addTearDown(() => onComputer = false);
     final phone = Phone(
       {

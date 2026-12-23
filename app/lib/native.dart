@@ -98,14 +98,14 @@ class Native {
   static final canUninstall = Platform.isMacOS;
   static Future<void> uninstall() => _call('uninstall');
 
-  /// A newer signed version, empty when there is none. Only on a computer: its service installs updates.
+  /// A newer signed version, empty when there is none. Only on a computer: its service looks for it.
   static Future<String?> offer() => _call('offer');
 
-  /// Loads the new version, see [Status.updating], and checks it.
-  static Future<void> update() => _call('update');
+  /// Loads the new version, see [Status.loading]. A phone gets the addresses to try, a computer knows them.
+  static Future<void> update(List<String> addresses) => _call('update', onComputer ? null : addresses);
 
-  /// Installs what was loaded. It ends this window and the service.
-  static Future<void> install() => _call('install');
+  /// Installs what was loaded, which ends this program. False when the person said no to the question of Android.
+  static Future<bool> install() async => await _call<bool>('install') ?? true;
 
   static Future<void> openVpnSettings() => _call('alwaysOn');
   static Future<void> openUrl(String url) => _call('url', url);

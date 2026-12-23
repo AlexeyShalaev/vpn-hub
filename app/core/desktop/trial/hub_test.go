@@ -55,6 +55,11 @@ func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}%s]}`, len(more), vpnHost, vpnPort, password, more)
 	})
 
+	if file := os.Getenv("APK"); file != "" { // the trial of a phone, which cannot reach GitHub, see app-android.yml
+		say("GET /api/v1/client/files/app.json", `{"android": "99.0.0"}`)
+		routes.HandleFunc("GET /api/v1/client/files/vpn-hub.apk", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, file) })
+	}
+
 	authority, authorityKey := certificate(t, "VPN Hub trial", nil, nil)
 	leaf, leafKey := certificate(t, "127.0.0.1", authority, authorityKey)
 	file := filepath.Join(t.TempDir(), "authority.crt")

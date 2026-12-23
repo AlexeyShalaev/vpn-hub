@@ -7,7 +7,12 @@ import 'package:flutter/services.dart';
 import 'native.dart';
 import 'web.dart';
 
-const _files = 'https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest';
+const _files = String.fromEnvironment(
+  'FILES', // for the trial on a phone
+  defaultValue: 'https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest',
+);
+const looksForUpdates = kReleaseMode || bool.hasEnvironment('FILES');
+
 final _file = switch (Platform.operatingSystem) {
   'windows' => 'vpn-hub-setup.exe',
   'macos' => 'vpn-hub.pkg',
@@ -17,6 +22,11 @@ final _file = switch (Platform.operatingSystem) {
 
 /// A version offered for download, such as "0.2.0", and where its file is.
 typedef Offer = ({String version, String page});
+
+List<String> _places(String? hub) => [_files, if (hub != null) '$hub/api/v1/client/files'];
+
+/// Where the file of this system is.
+List<String> updateFiles(String? hub) => [for (final from in _places(hub)) '$from/$_file'];
 
 /// Asks GitHub, and where it does not open, the hub that the person uses: a hub since 0.19 hands out the same
 /// files. Null when nobody answers. Nothing about the person is sent.
@@ -29,7 +39,7 @@ Future<Offer?> latestVersion(String? hub) async {
       return null;
     }
   }
-  for (final from in [_files, if (hub != null) '$hub/api/v1/client/files']) {
+  for (final from in _places(hub)) {
     try {
       final (:code, :text) = await web('GET', '$from/app.json', follow: from == _files);
       if (code != 200) continue;

@@ -9,4 +9,6 @@
     <string name="blocked_no_server">Сервер недоступен. Интернета нет, пока он не вернётся или вы не выключите VPN</string>
     <string name="connecting">Подключаемся…</string>
     <string name="switch_off">Выключить</string>
+    <string name="channel_updated">Новая версия установлена</string>
+    <string name="updated">Приложение обновлено. Нажмите, чтобы открыть</string>
 </resources>

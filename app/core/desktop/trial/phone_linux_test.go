@@ -300,6 +300,42 @@ func TestPhone(t *testing.T) {
 		adb(t, "shell", "input", "keyevent", "BACK")
 	})
 
+	t.Run("an update by itself", func(t *testing.T) {
+		installed := func() string {
+			return regexp.MustCompile(`lastUpdateTime=.*`).FindString(output("adb", "shell", "dumpsys", "package", appID))
+		}
+		change := func(ask func()) { // the file is the same version, so only the time tells
+			before := installed()
+			openApp(t)
+			tap(t, "Update")
+			look(t, "Version 99.0.0")
+			photo(t, "8-question")
+			tap(t, "Update")
+			ask()
+			for started := time.Now(); installed() == before; time.Sleep(time.Second) {
+				if time.Since(started) > time.Minute {
+					photo(t, "8-not-installed")
+					t.Fatal("not installed")
+				}
+			}
+			throughTheVPN(t, 45*time.Second)
+			adb(t, "shell", "cmd", "statusbar", "expand-notifications")
+			look(t, "The app is updated. Tap to open it")
+			photo(t, "8-updated")
+			adb(t, "shell", "cmd", "statusbar", "collapse")
+		}
+		change(func() {
+			tap(t, "Settings") // Android does not know yet that this app may install
+			photo(t, "8-permission")
+			tap(t, "Allow from this source")
+			adb(t, "shell", "input", "keyevent", "BACK")
+			look(t, "Update")
+			photo(t, "8-android-asks")
+			tap(t, "Update")
+		})
+		change(func() {}) // from now on without questions
+	})
+
 	t.Run("the hub takes the keys away", func(t *testing.T) {
 		hub.revoked.Store(true)
 		adb(t, "shell", "input", "keyevent", "HOME")

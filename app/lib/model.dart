@@ -244,7 +244,7 @@ class AppModel extends ChangeNotifier {
     }
   }
 
-  /// A computer installs the new version itself. True from the click until the window ends.
+  /// The new version is being installed. True from the click until this program ends.
   bool updating = false;
   Future<void> Function() openAgain = openAfterUpdate;
 
@@ -253,9 +253,13 @@ class AppModel extends ChangeNotifier {
     updating = true;
     notifyListeners();
     try {
-      await Native.update();
-      await openAgain();
-      await Native.install();
+      await Native.update(updateFiles(active?.url));
+      if (onComputer) await openAgain();
+      if (!await Native.install()) {
+        updating = false;
+        notifyListeners();
+        return;
+      }
       await Future<void>.delayed(const Duration(minutes: 2)); // the installer ends this program much earlier
     } catch (e) {
       debugPrint('update: $e');

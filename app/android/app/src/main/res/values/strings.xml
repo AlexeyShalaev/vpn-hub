@@ -10,4 +10,6 @@
     <string name="blocked_no_server">The server is not available. No internet until it is back or you turn the VPN off</string>
     <string name="connecting">Connecting…</string>
     <string name="switch_off">Turn off</string>
+    <string name="channel_updated">New version installed</string>
+    <string name="updated">The app is updated. Tap to open it</string>
 </resources>
