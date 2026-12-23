@@ -2,7 +2,9 @@
 $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
 New-Item $policy -Force | Out-Null
 Set-ItemProperty $policy DisablePrivacyExperience 1 -Type DWord
-Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker -ErrorAction SilentlyContinue | ForEach-Object { "closing $($_.Name)"; $_ } | Stop-Process -Force -ErrorAction Continue
+foreach ($name in 'WWAHost', 'CloudExperienceHost', 'UserOOBEBroker') {
+  Stop-Process -Name $name -Force -ErrorAction SilentlyContinue
+}
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class Screen {
@@ -19,9 +21,14 @@ public static class Screen {
 '@
 $mode = New-Object Screen+Mode
 $mode.Size = [Runtime.InteropServices.Marshal]::SizeOf([type]'Screen+Mode')
-$best = $null
-for ($n = 0; [Screen]::EnumDisplaySettings($null, $n, [ref]$mode); $n++) {
-  if ($mode.Height -ge 1000 -and $mode.Height -le 1200 -and ($null -eq $best -or $mode.Width -gt $best.Width)) { $best = $mode }
+$usual = [NullString]::Value # the first screen; a plain $null would arrive as an empty name
+$best, $width, $sizes = -1, 0, @()
+for ($n = 0; [Screen]::EnumDisplaySettings($usual, $n, [ref]$mode); $n++) {
+  $sizes += "$($mode.Width)x$($mode.Height)"
+  if ($mode.Height -ge 1000 -and $mode.Height -le 1200 -and $mode.Width -gt $width) { $best, $width = $n, $mode.Width }
 }
-if ($null -eq $best) { "no large screen among $n" } else { "$($best.Width) x $($best.Height): $([Screen]::ChangeDisplaySettings([ref]$best, 0))" }
+if ($best -lt 0) { "no large screen among: $($sizes | Select-Object -Unique)" } else {
+  [void][Screen]::EnumDisplaySettings($usual, $best, [ref]$mode)
+  "$($mode.Width) x $($mode.Height): $([Screen]::ChangeDisplaySettings([ref]$mode, 0))"
+}
 Start-Sleep 2

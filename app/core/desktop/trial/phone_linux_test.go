@@ -312,6 +312,7 @@ func TestPhone(t *testing.T) {
 			adb(t, "install", "-r", os.Getenv("APK"))
 			throughTheVPN(t, 45*time.Second)
 		}
+		t.Log(output("adb", "logcat", "-d", "-s", "VpnHub:*"))
 	})
 
 	t.Run("the report", func(t *testing.T) {
