@@ -1,0 +1,500 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+
+import '../api.dart';
+import '../i18n.dart';
+import '../main.dart';
+import '../model.dart';
+import '../native.dart';
+import '../pairing.dart';
+import '../ui.dart';
+import '../words.dart';
+
+/// Ways to connect a hub: scan the code from the panel, or type the address.
+class ConnectScreen extends StatelessWidget {
+  const ConnectScreen({super.key});
+
+  Future<void> _scan(BuildContext context) async {
+    final found = await Navigator.push<Invitation>(context, MaterialPageRoute(builder: (_) => const ScanScreen()));
+    if (found != null && context.mounted) {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => ConfirmScreen(found)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: Navigator.canPop(context) ? AppBar(backgroundColor: context.c.bg, toolbarHeight: 52) : null,
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      const Logo(size: 84),
+                      const SizedBox(height: 28),
+                      Text(tr('Подключите хаб', 'Connect a hub'), style: Styles.title, textAlign: TextAlign.center),
+                      const SizedBox(height: 10),
+                      Text(
+                        onComputer
+                            ? tr(
+                                'Введите адрес панели и войдите. Серверы и ключи появятся здесь сами.',
+                                'Enter the address of the panel and sign in. Servers and keys will appear here by themselves.',
+                              )
+                            : tr(
+                                'Откройте в панели «Устройства» → «Добавить устройство» и отсканируйте код. Серверы и ключи появятся здесь сами.',
+                                'Open "Devices" → "Add device" in the panel and scan the code. Servers and keys will appear here by themselves.',
+                              ),
+                        textAlign: TextAlign.center,
+                        style: Styles.body(context),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (!onComputer) ...[
+              BigButton(tr('Сканировать код', 'Scan the code'), onPressed: () => _scan(context)),
+              const SizedBox(height: 10),
+            ],
+            BigButton(
+              tr('Ввести адрес хаба', 'Enter the address'),
+              quiet: !onComputer,
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddressScreen())),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              trDevice(
+                'Панель открыта на этом телефоне? Нажмите в ней «Открыть в приложении».',
+                'Is the panel open on this phone? Tap "Open in the app" there.',
+              ),
+              textAlign: TextAlign.center,
+              style: Styles.small(context),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class ScanScreen extends StatefulWidget {
+  const ScanScreen({super.key});
+
+  @override
+  State<ScanScreen> createState() => _ScanScreenState();
+}
+
+class _ScanScreenState extends State<ScanScreen> {
+  bool _found = false, _wrong = false;
+
+  void _detected(BarcodeCapture capture) {
+    if (_found || !mounted) return;
+    for (final code in capture.barcodes) {
+      final invitation = parseInvitation(code.rawValue ?? '');
+      if (invitation != null) {
+        _found = true;
+        return Navigator.pop(context, invitation);
+      }
+    }
+    if (!_wrong) setState(() => _wrong = true);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, toolbarHeight: 52),
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        MobileScanner(
+          onDetect: _detected,
+          errorBuilder: (context, error) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(
+                error.errorCode == MobileScannerErrorCode.permissionDenied
+                    ? trDevice(
+                        'Нет доступа к камере. Разрешите его в настройках телефона или введите адрес хаба вручную.',
+                        'No access to the camera. Allow it in the phone settings or enter the address of the hub.',
+                      )
+                    : tr(
+                        'Камера не открылась. Введите адрес хаба вручную.',
+                        'The camera did not open. Enter the address of the hub.',
+                      ),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4),
+              ),
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: SafeArea(
+            child: Container(
+              margin: const EdgeInsets.all(24),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(14)),
+              child: Text(
+                _wrong
+                    ? tr(
+                        'Это другой код. Нужен код из панели VPN Hub',
+                        'This is another code. Use the one from the VPN Hub panel',
+                      )
+                    : tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The address, then the phone and password or the code.
+class AddressScreen extends StatefulWidget {
+  const AddressScreen({super.key});
+
+  @override
+  State<AddressScreen> createState() => _AddressScreenState();
+}
+
+class _AddressScreenState extends State<AddressScreen> {
+  final _address = TextEditingController(), _phone = TextEditingController();
+  final _password = TextEditingController(), _code = TextEditingController();
+  String? _url, _error;
+  bool _busy = false, _byCode = false, _hidden = true;
+
+  @override
+  void dispose() {
+    for (final c in [_address, _phone, _password, _code]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _next() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_url == null) {
+        final url = await Api.find(_address.text);
+        if (mounted) setState(() => _url = url);
+      } else {
+        final model = context.model;
+        final hub = _byCode
+            ? await Api.pair((url: _url!, code: _code.text.trim()), model.device)
+            : await Api.login(_url!, _phone.text.trim(), _password.text, model.device);
+        await model.add(hub, keepSites: true);
+        if (mounted) openPreparing(context, hub);
+      }
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = _explained(context.model, _url, e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _back() => setState(() {
+    _url = null;
+    _error = null;
+  });
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: _url == null,
+    onPopInvokedWithResult: (popped, _) => popped ? null : _back(),
+    child: Page2(
+      key: ValueKey('$_url$_byCode'),
+      title: _url == null ? tr('Адрес хаба', 'Address of the hub') : hostOf(_url!),
+      intro: _url == null
+          ? tr('Тот же адрес, по которому открывается панель.', 'The address that opens the panel.')
+          : _byCode
+          ? tr('Введите код из панели.', 'Enter the code from the panel.')
+          : tr('Войдите так же, как в панель.', 'Sign in the same way as in the panel.'),
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BigButton(
+            _url == null ? tr('Продолжить', 'Continue') : tr('Подключить', 'Connect'),
+            onPressed: _next,
+            busy: _busy,
+          ),
+          if (_url != null) ...[
+            const SizedBox(height: 10),
+            BigButton(
+              _byCode
+                  ? tr('Войти по паролю', 'Use the password')
+                  : tr('Ввести код из панели', 'Enter a code from the panel'),
+              quiet: true,
+              onPressed: () => setState(() {
+                _byCode = !_byCode;
+                _error = null;
+              }),
+            ),
+          ],
+        ],
+      ),
+      children: [
+        if (_url == null)
+          TextField(
+            controller: _address,
+            autofocus: true,
+            autocorrect: false,
+            keyboardType: TextInputType.url,
+            onSubmitted: (_) => _next(),
+            decoration: const InputDecoration(hintText: 'hub.example.com'),
+          )
+        else if (_byCode)
+          TextField(
+            controller: _code,
+            autofocus: true,
+            autocorrect: false,
+            textCapitalization: TextCapitalization.characters,
+            onSubmitted: (_) => _next(),
+            decoration: InputDecoration(labelText: tr('Код', 'Code')),
+          )
+        else
+          AutofillGroup(
+            child: Column(
+              children: [
+                TextField(
+                  controller: _phone,
+                  autofocus: true,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.telephoneNumber, AutofillHints.username],
+                  decoration: InputDecoration(labelText: tr('Телефон', 'Phone')),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _password,
+                  obscureText: _hidden,
+                  onSubmitted: (_) => _next(),
+                  autofillHints: const [AutofillHints.password],
+                  decoration: InputDecoration(
+                    labelText: tr('Пароль', 'Password'),
+                    suffixIcon: IconButton(
+                      tooltip: _hidden
+                          ? tr('Показать пароль', 'Show the password')
+                          : tr('Скрыть пароль', 'Hide the password'),
+                      onPressed: () => setState(() => _hidden = !_hidden),
+                      icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (_error != null) ErrorText(_error!),
+      ],
+    ),
+  );
+}
+
+/// The hub counts the connection that this phone already has, so a full account refuses to connect it again.
+String _explained(AppModel model, String? url, ApiError e) => !e.refused || !model.hubs.any((h) => h.url == url)
+    ? e.message
+    : '${e.message}\n\n${tr('Этот хаб здесь уже подключён. Чтобы подключить его заново, сначала отключите его в «Настройки → Хабы».', 'This hub is already connected here. To connect it again, first disconnect it in Settings → Hubs.')}';
+
+class ErrorText extends StatelessWidget {
+  const ErrorText(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 14, left: 4),
+      child: Text(text, style: TextStyle(color: context.c.danger, fontSize: 15, height: 1.35)),
+    ),
+  );
+}
+
+/// A link or a code can come from anybody, so the person always sees whose hub it is before anything happens.
+class ConfirmScreen extends StatefulWidget {
+  const ConfirmScreen(this.invitation, {super.key});
+  final Invitation invitation;
+
+  @override
+  State<ConfirmScreen> createState() => _ConfirmScreenState();
+}
+
+class _ConfirmScreenState extends State<ConfirmScreen> {
+  ({String user, String device})? _preview;
+  String? _error;
+  bool _busy = false, _sites = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _look();
+  }
+
+  Future<void> _look() async {
+    setState(() => _error = null);
+    try {
+      final preview = await Api.preview(widget.invitation);
+      if (mounted) setState(() => _preview = preview);
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _connect() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final model = context.model;
+    try {
+      final hub = await Api.pair(widget.invitation, model.device, user: _preview!.user)
+        ..hubSites = _sites;
+      await model.add(hub);
+      if (mounted) openPreparing(context, hub);
+    } on ApiError catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = _explained(model, widget.invitation.url, e);
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Page2(
+    title: tr('Подключить этот хаб?', 'Connect this hub?'),
+    intro: trDevice(
+      'Интернет телефона пойдёт через серверы этого хаба. Подключайте только тот, чьему владельцу доверяете.',
+      'The internet traffic of this phone will go through the servers of this hub. Connect it only if you trust its owner.',
+    ),
+    bottom: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_preview == null && _error != null)
+          BigButton(tr('Попробовать ещё раз', 'Try again'), onPressed: _look)
+        else
+          BigButton(tr('Подключить', 'Connect'), onPressed: _connect, busy: _busy || _preview == null),
+        const SizedBox(height: 10),
+        BigButton(tr('Отмена', 'Cancel'), quiet: true, onPressed: () => Navigator.pop(context)),
+      ],
+    ),
+    children: [
+      Rows([
+        RowTile(hostOf(widget.invitation.url), subtitle: tr('Адрес', 'Address')),
+        if (_preview case final p?) ...[
+          RowTile(p.user, subtitle: tr('Учётная запись', 'Account')),
+          RowTile(
+            p.device.isEmpty ? context.model.device['name'] ?? '' : p.device,
+            subtitle: tr('Устройство', 'Device'),
+          ),
+        ],
+      ]),
+      Rows([
+        SwitchTile(
+          tr('Список сайтов от хаба', 'List of sites from the hub'),
+          subtitle: tr(
+            'Сайты, которые владелец советует открывать мимо VPN',
+            'Sites that the owner suggests opening past the VPN',
+          ),
+          on: _sites,
+          onChanged: (on) => setState(() => _sites = on),
+        ),
+      ]),
+      if (_error != null) ErrorText(_error!),
+    ],
+  );
+}
+
+void openPreparing(BuildContext context, Hub hub) => Navigator.pushAndRemoveUntil(
+  context,
+  MaterialPageRoute(builder: (_) => PreparingScreen(hub)),
+  (route) => route.isFirst,
+);
+
+/// The hub creates keys on every server for this phone. That takes from seconds to a minute.
+class PreparingScreen extends StatelessWidget {
+  const PreparingScreen(this.hub, {super.key});
+  final Hub hub;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.model.profile(hub), servers = profile?.servers;
+    final ready = servers?.where((s) => s.ready).length ?? 0;
+    final silent = servers == null && context.model.offline.contains(hub.id);
+    final stuck = servers != null && servers.isNotEmpty && ready == 0 && !profile!.preparing;
+    return Page2(
+      title: servers?.isEmpty == true
+          ? tr('Серверов пока нет', 'No servers yet')
+          : ready == servers?.length
+          ? tr('Серверы готовы', 'The servers are ready')
+          : stuck
+          ? tr('Готовых серверов нет', 'No server is ready')
+          : tr('Готовим серверы', 'Preparing the servers'),
+      intro: servers?.isEmpty == true
+          ? tr(
+              'Хаб подключён, но доступных серверов у вас нет. Попросите владельца открыть доступ, серверы появятся сами.',
+              'The hub is connected, but you have no access to servers. Ask the owner, and they will appear by themselves.',
+            )
+          : silent
+          ? tr(
+              'Хаб подключён, но сейчас не отвечает. Пробуем снова, ждать здесь не обязательно.',
+              'The hub is connected but does not answer now. Trying again, you do not have to wait here.',
+            )
+          : stuck
+          ? tr(
+              'Хаб подключён, а причина указана у каждого сервера. Когда сервер заработает, он включится сам.',
+              'The hub is connected, and every server below tells its reason. It will work here as soon as it is back.',
+            )
+          : trDevice(
+              'Хаб создаёт для этого телефона отдельные ключи. Включить VPN можно, как только готов первый сервер.',
+              'The hub creates separate keys for this phone. You can turn the VPN on once the first server is ready.',
+            ),
+      bottom: BigButton(
+        tr('Продолжить', 'Continue'),
+        onPressed: silent || (servers != null && (ready > 0 || !profile!.preparing))
+            ? () => Navigator.popUntil(context, (r) => r.isFirst)
+            : null,
+      ),
+      children: [
+        if (servers == null)
+          const Padding(
+            padding: EdgeInsets.all(40),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (servers.isNotEmpty)
+          Rows(
+            title: tr('Готово $ready из ${servers.length}', '$ready of ${servers.length} ready'),
+            note: onComputer
+                ? null
+                : trDevice(
+                    'При первом включении телефон спросит разрешение добавить VPN. Нажмите «ОК».',
+                    'The first time, the phone asks for permission to add a VPN. Tap "OK".',
+                  ),
+            [
+              for (final s in servers)
+                RowTile(
+                  s.name,
+                  subtitle: stateText(s.state, s.reason),
+                  trailing: s.ready
+                      ? Icon(Icons.check_circle_rounded, color: context.c.ok)
+                      : s.state == 'preparing'
+                      ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                      : Icon(Icons.remove_circle_outline_rounded, color: context.c.text2),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}

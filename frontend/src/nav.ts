@@ -37,7 +37,9 @@ export type Screen =
   | "users"
   | "system"
   | "profile"
-  | "join";
+  | "join"
+  | "pair"
+  | "app";
 
 export type Params = Record<string, string | undefined>;
 
@@ -126,6 +128,10 @@ export function screenToPath(screen: Screen, params: Params): string {
       return "/system";
     case "profile":
       return "/profile";
+    case "pair":
+      return "/pair";
+    case "app":
+      return "/app";
     case "join":
       return `/join/${params.token ?? ""}`;
     default:
@@ -173,6 +179,10 @@ function pathToState(pathname: string, search: string): { screen: Screen; params
       return { screen: "system", params: {} };
     case "profile":
       return { screen: "profile", params: {} };
+    case "pair":
+      return { screen: "pair", params: {} };
+    case "app":
+      return { screen: "app", params: {} };
     case "join":
       return { screen: "join", params: { token: b ?? "" } };
     default:

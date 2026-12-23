@@ -1,0 +1,225 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'i18n.dart';
+import 'model.dart';
+import 'native.dart';
+import 'pairing.dart';
+import 'screens/connect.dart';
+import 'screens/home.dart';
+import 'ui.dart';
+import 'update.dart';
+
+final navigator = GlobalKey<NavigatorState>();
+
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'VPN Hub',
+      'mihomo',
+      'sing-tun',
+      'meta-rules-dat',
+    ], await rootBundle.loadString('LICENSE'));
+    yield LicenseEntryWithLineBreaks([
+      'amneziawg-go',
+    ], await rootBundle.loadString('core/third_party/amneziawg-go/LICENSE'));
+    yield LicenseEntryWithLineBreaks(['Golos Text'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
+  Native.startLink = args.where((a) => a.startsWith('vpnhub://')).firstOrNull;
+  final model = AppModel();
+  while (true) {
+    try {
+      await model.load();
+      break;
+    } on PlatformException {
+      if (!onComputer) rethrow;
+      runApp(const NoService()); // it may still be starting together with the computer
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+  }
+  runApp(VpnHubApp(model));
+}
+
+class NoService extends StatelessWidget {
+  const NoService({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: appTheme(Brightness.light),
+    darkTheme: appTheme(Brightness.dark),
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Logo(size: 84),
+                const SizedBox(height: 28),
+                Text(
+                  defaultTargetPlatform == TargetPlatform.macOS
+                      ? tr(
+                          'Ждём службу VPN Hub. Если это надолго, откройте «Системные настройки» → «Основные» → «Объекты входа» и проверьте, что vpn-hub-service включён. Не помогло — установите приложение заново.',
+                          'Waiting for the VPN Hub service. If this takes long, open System Settings → General → Login Items and check that vpn-hub-service is on. If that does not help, install the app again.',
+                        )
+                      : tr(
+                          'Ждём службу VPN Hub. Если это надолго, перезагрузите компьютер или установите приложение заново.',
+                          'Waiting for the VPN Hub service. If this takes long, restart the computer or install the app again.',
+                        ),
+                  textAlign: TextAlign.center,
+                  style: Styles.body(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class ModelScope extends InheritedNotifier<AppModel> {
+  const ModelScope({super.key, required AppModel model, required super.child}) : super(notifier: model);
+}
+
+extension ModelContext on BuildContext {
+  /// The screen is drawn again after every change of the model.
+  AppModel get model => dependOnInheritedWidgetOfExactType<ModelScope>()!.notifier!;
+}
+
+class VpnHubApp extends StatefulWidget {
+  const VpnHubApp(this.model, {super.key});
+  final AppModel model;
+
+  @override
+  State<VpnHubApp> createState() => _VpnHubAppState();
+}
+
+class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
+  AppModel get model => widget.model;
+  Timer? _timer;
+  int _ticks = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Native.listen(onLink: _openLink, onToggle: model.toggle);
+    model.onProblem = (text) {
+      final context = navigator.currentContext;
+      if (context != null && context.mounted) say(context, text);
+    };
+    if (onComputer) {
+      model.addListener(_updateTray);
+      _updateTray();
+    }
+    Native.firstLink().then((link) => link == null ? null : _openLink(link));
+    _wake();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    model.removeListener(_updateTray);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _wake();
+    } else if (state == AppLifecycleState.paused) {
+      _timer?.cancel(); // nobody is looking
+    }
+  }
+
+  void _wake() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    model.poll();
+    model.refreshAll();
+    if (looksForUpdates) model.checkUpdate();
+  }
+
+  String _tray = '', _trouble = '';
+
+  void _updateTray() {
+    final view = SwitchView.of(model), on = !model.status.off;
+    final look = switch (view.look) {
+      Look.on || Look.wait => 'on',
+      Look.off => 'off',
+      Look.trouble => 'trouble',
+    };
+    final toggle = model.hubs.isEmpty
+        ? ''
+        : (on ? tr('Выключить VPN', 'Turn the VPN off') : tr('Включить VPN', 'Turn the VPN on'));
+    final now = '$look ${view.title} $toggle';
+    if (now == _tray) return;
+    _tray = now;
+    Native.tray(look: look, tip: 'VPN Hub: ${view.title}', toggle: toggle);
+
+    final trouble = look == 'trouble' || model.status.error.isNotEmpty ? view.title : '';
+    if (trouble.isNotEmpty && trouble != _trouble) Native.notify(view.title, view.text);
+    _trouble = trouble;
+  }
+
+  void _tick() {
+    model.poll();
+    _ticks++;
+    if (looksForUpdates && _ticks % 3600 == 0) model.checkUpdate();
+    for (final hub in [...model.hubs]) {
+      final preparing = model.profile(hub)?.preparing ?? true;
+      // new keys take seconds on the server, everything else can wait
+      if (preparing ? _ticks % 5 == 0 : _ticks % 300 == 0) model.refresh(hub);
+    }
+  }
+
+  void _openLink(String link) {
+    final invitation = parseInvitation(link);
+    if (invitation == null) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback(
+        (_) => navigator.currentState?.push(MaterialPageRoute(builder: (_) => ConfirmScreen(invitation))),
+      )
+      ..ensureVisualUpdate(); // an idle window draws nothing by itself
+  }
+
+  @override
+  Widget build(BuildContext context) => ModelScope(
+    model: model,
+    child: ListenableBuilder(
+      listenable: model,
+      builder: (context, _) => MaterialApp(
+        navigatorKey: navigator,
+        title: 'VPN Hub',
+        debugShowCheckedModeBanner: false,
+        theme: appTheme(Brightness.light),
+        darkTheme: appTheme(Brightness.dark),
+        themeMode: switch (model.theme) {
+          'light' => ThemeMode.light,
+          'dark' => ThemeMode.dark,
+          _ => ThemeMode.system,
+        },
+        supportedLocales: const [Locale('en'), Locale('ru')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // the screens are made for a phone, in a wide window they stay readable in the middle
+        builder: (context, child) => !onComputer
+            ? child!
+            : ColoredBox(
+                color: context.c.bg,
+                child: Center(
+                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: child),
+                ),
+              ),
+        home: model.hubs.isEmpty ? const ConnectScreen() : const HomeScreen(),
+      ),
+    ),
+  );
+}

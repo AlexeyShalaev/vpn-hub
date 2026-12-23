@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=VPN Hub
+Comment=One switch for all servers of your hubs
+Comment[ru]=Один переключатель для всех серверов ваших хабов
+Exec=/opt/vpn-hub/vpnhub --tray
+Icon=io.github.alexeyshalaev.vpnhub
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,173 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../i18n.dart';
+import '../main.dart';
+import '../native.dart';
+import '../ui.dart';
+
+typedef _App = ({String id, String name});
+
+/// Which apps go past the VPN, or which are the only ones in it.
+class AppsScreen extends StatefulWidget {
+  const AppsScreen({super.key});
+
+  @override
+  State<AppsScreen> createState() => _AppsScreenState();
+}
+
+class _AppsScreenState extends State<AppsScreen> {
+  static final _icons = <String, Future<Uint8List?>>{};
+  List<_App>? _apps;
+  Set<String> _first = {}; // chosen when the screen was opened: rows must not jump under the finger
+  String _filter = '';
+
+  @override
+  void initState() {
+    super.initState();
+    Native.apps().then((apps) {
+      if (!mounted) return;
+      final model = context.model, known = {for (final a in apps) a.id};
+      // marked, but removed from here since then: it must stay possible to clear the mark
+      for (final id in {...model.apps, ...model.vpnApps}.difference(known)) {
+        apps.add((id: id, name: id.split('/').lastWhere((part) => part.isNotEmpty, orElse: () => id)));
+      }
+      setState(() {
+        _apps = apps..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        _pin();
+      });
+    });
+  }
+
+  void _pin() {
+    final model = context.model;
+    _first = (model.onlyApps ? model.vpnApps : model.apps).toSet();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    final chosen = model.onlyApps ? model.vpnApps : model.apps;
+    final shown = [
+      for (final a in _apps ?? const <_App>[])
+        if (a.name.toLowerCase().contains(_filter) || a.id.contains(_filter)) a,
+    ];
+    final rows = [...shown.where((a) => _first.contains(a.id)), ...shown.where((a) => !_first.contains(a.id))];
+    void mode(bool only) => setState(() {
+      model.change(() => model.onlyApps = only);
+      _pin();
+    });
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: context.c.bg,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        toolbarHeight: 52,
+      ),
+      body: SafeArea(
+        top: false,
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              sliver: SliverList.list(
+                children: [
+                  Semantics(header: true, child: Text(tr('Приложения', 'Apps'), style: Styles.title)),
+                  const SizedBox(height: 20),
+                  Rows(
+                    note: model.onlyApps && model.vpnApps.isEmpty
+                        ? tr(
+                            'Пока ничего не отмечено, через VPN идут все приложения.',
+                            'Nothing is marked yet, so all apps use the VPN.',
+                          )
+                        : model.onlyApps
+                        ? tr(
+                            'Остальные приложения ходят в интернет напрямую.',
+                            'All other apps use the internet directly.',
+                          )
+                        : tr(
+                            'Отмеченное приложение ходит в интернет напрямую. Это помогает, если банк не работает через VPN.',
+                            'A marked app uses the internet directly. This helps when a bank refuses to work in a VPN.',
+                          ),
+                    [
+                      ChoiceTile(
+                        tr('Все через VPN, кроме отмеченных', 'All in the VPN except the marked'),
+                        selected: !model.onlyApps,
+                        onTap: () => mode(false),
+                      ),
+                      ChoiceTile(
+                        tr('Через VPN только отмеченные', 'Only the marked in the VPN'),
+                        selected: model.onlyApps,
+                        onTap: () => mode(true),
+                      ),
+                    ],
+                  ),
+                  if (model.status.lockdown && (model.onlyApps || model.apps.isNotEmpty))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Text(
+                        tr(
+                          'В настройках телефона запрещён интернет без VPN. Поэтому приложения, которые идут мимо VPN, останутся без интернета. Выключить запрет: «Настройки → Держать VPN включённым».',
+                          'The phone settings forbid the internet without the VPN, so apps that go past the VPN have no internet. To allow it: Settings → Keep the VPN on.',
+                        ),
+                        style: Styles.small(context).copyWith(color: context.c.danger),
+                      ),
+                    ),
+                  TextField(
+                    onChanged: (text) => setState(() => _filter = text.trim().toLowerCase()),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      hintText: tr('Найти приложение', 'Find an app'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_apps == null)
+                    const Padding(
+                      padding: EdgeInsets.all(40),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  if (_apps != null && rows.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(
+                        tr('Ничего не нашлось', 'Nothing found'),
+                        textAlign: TextAlign.center,
+                        style: Styles.body(context),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              sliver: DecoratedSliver(
+                decoration: BoxDecoration(color: context.c.surface, borderRadius: BorderRadius.circular(18)),
+                sliver: SliverList.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (context, i) => SwitchTile(
+                    rows[i].name,
+                    key: ValueKey(rows[i].id),
+                    leading: _icon(rows[i].id),
+                    on: chosen.contains(rows[i].id),
+                    onChanged: (on) => model.change(() => on ? chosen.add(rows[i].id) : chosen.remove(rows[i].id)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _icon(String id) => SizedBox.square(
+    dimension: 36,
+    child: FutureBuilder(
+      future: _icons[id] ??= Native.icon(id),
+      builder: (_, icon) => icon.data == null
+          ? const SizedBox.shrink()
+          : Image.memory(icon.data!, gaplessPlayback: true, excludeFromSemantics: true),
+    ),
+  );
+}

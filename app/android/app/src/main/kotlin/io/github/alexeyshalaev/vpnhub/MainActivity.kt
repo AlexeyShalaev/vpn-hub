@@ -1,0 +1,250 @@
+package io.github.alexeyshalaev.vpnhub
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.net.VpnService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import core.Core
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+
+/** Everything the interface asks from Android goes through one channel. */
+class MainActivity : FlutterActivity() {
+    private val background = Executors.newFixedThreadPool(4)
+    private val main = Handler(Looper.getMainLooper())
+    private val store by lazy { Store(applicationContext) }
+    private var channel: MethodChannel? = null
+    private var link: String? = null
+    private var waiting: MethodChannel.Result? = null // the answer of another screen of the phone
+    private var fileText = ""
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        link = intent?.pairingLink()
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vpnhub").apply {
+            setMethodCallHandler(::handle)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.pairingLink()?.let { channel?.invokeMethod("link", it) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Vpn.watched = true
+    }
+
+    override fun onStop() {
+        Vpn.watched = false
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        background.shutdown()
+        super.onDestroy()
+    }
+
+    // opened again from the list of recent apps, the activity gets the same old link
+    private fun Intent.pairingLink() =
+        dataString.takeIf { action == Intent.ACTION_VIEW && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        val text = call.arguments as? String ?: ""
+        when (call.method) {
+            "link" -> result.success(link).also { link = null }
+            "device" -> result.success(
+                mapOf(
+                    "name" to deviceName(),
+                    "os" to "Android ${Build.VERSION.RELEASE}",
+                    "version" to HubApi.version(this),
+                ),
+            )
+            "read" -> inBackground(result) { store.read(text) }
+            "save" -> inBackground(result) { store.write("state", text) }
+            "forget" -> inBackground(result) { store.delete(HubApi.file(text)) }
+            "refresh" -> inBackground(result) {
+                val outcome = HubApi(applicationContext).refresh(text)
+                val changed = outcome == HubApi.Result.UPDATED || outcome == HubApi.Result.REVOKED
+                if (changed && Plan.chosenHub(this) == text) Vpn.restart(applicationContext)
+                outcome.name.lowercase()
+            }
+            "start" -> askAndStart(result)
+            "restart" -> {
+                Vpn.restart(this)
+                result.success(null)
+            }
+            "stop" -> {
+                Vpn.stop(this)
+                result.success(null)
+            }
+            "status" -> inBackground(result) {
+                JSONObject().put("state", Vpn.state.name.lowercase()).put("error", Vpn.error)
+                    .put("since", Vpn.since).put("hub", Vpn.hubId).put("lockdown", Vpn.lockdown)
+                    .apply { if (AppUpdate.percent >= 0) put("update", AppUpdate.percent) }
+                    .put("core", if (Vpn.state == Vpn.State.ON) JSONObject(Core.status()) else JSONObject())
+                    .toString()
+            }
+            "journal" -> result.success(Core.journal())
+            "connections" -> inBackground(result) { if (Vpn.state == Vpn.State.ON) Core.connections() else "[]" }
+            "probe" -> inBackground(result) {
+                val profile = store.read(HubApi.file(call.argument<String>("hub")!!))
+                    ?.let(::JSONObject)?.optJSONObject("profile")
+                val tuning = JSONObject().tuned(store.read("state")?.let(::JSONObject) ?: JSONObject())
+                Core.probe(
+                    filesDir.resolve("probe").path, profile.toString(), tuning.toString(), call.argument<String>("name")!!,
+                )
+            }
+            "site" -> inBackground(result) { runCatching { Core.normalizeSite(text) }.getOrNull() }
+            "dns" -> inBackground(result) { runCatching { Core.normalizeDNS(text) }.getOrNull() }
+            "apps" -> inBackground(result) { apps() }
+            "icon" -> inBackground(result) { icon(text) }
+            "alwaysOn" -> result.success(open(Intent(Settings.ACTION_VPN_SETTINGS)))
+            "url" -> result.success(open(Intent(Intent.ACTION_VIEW, Uri.parse(text))))
+            "update" -> inBackground(result) {
+                AppUpdate.load(applicationContext, (call.arguments as List<*>).filterIsInstance<String>())
+            }
+            "install" -> AppUpdate.install(this, { open(it) }) { done ->
+                if (done == false) result.error("failed", "install", null) else result.success(done ?: false)
+            }
+            "exportFile" -> {
+                fileText = call.argument<String>("text")!!
+                forAnswer(
+                    result, EXPORT,
+                    Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        // Android adds .txt to a name that does not suit the type
+                        .setType(if (call.argument<String>("name")!!.endsWith(".json")) "application/json" else "text/plain")
+                        .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")),
+                )
+            }
+            "importFile" -> forAnswer(
+                result, IMPORT,
+                Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),
+            )
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun inBackground(result: MethodChannel.Result, task: () -> Any?) {
+        background.execute {
+            val answer = runCatching(task)
+            main.post {
+                answer.fold(
+                    { result.success(if (it == Unit) null else it) },
+                    { result.error("failed", it.javaClass.simpleName, null) },
+                )
+            }
+        }
+    }
+
+    // --- switching on: Android asks for the permission once, and a newer one also for notifications ---
+
+    private fun askAndStart(result: MethodChannel.Result) {
+        val consent = VpnService.prepare(this)
+        if (consent != null) return forAnswer(result, CONSENT, consent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS) // works without it too
+        }
+        Vpn.start(this)
+        result.success(true)
+    }
+
+    private fun forAnswer(result: MethodChannel.Result, code: Int, intent: Intent) {
+        waiting?.success(null)
+        waiting = result
+        if (!open(intent, code)) {
+            waiting = null
+            result.success(null)
+        }
+    }
+
+    private fun open(intent: Intent, code: Int = -1): Boolean = runCatching {
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, code)
+    }.isSuccess
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode !in listOf(CONSENT, IMPORT, EXPORT)) return
+        val result = waiting ?: return
+        waiting = null
+        val uri = data?.data
+        when {
+            requestCode == CONSENT && resultCode == Activity.RESULT_OK -> askAndStart(result)
+            requestCode == CONSENT -> result.success(false)
+            resultCode != Activity.RESULT_OK || uri == null -> result.success(null)
+            requestCode == IMPORT -> inBackground(result) {
+                contentResolver.openInputStream(uri)!!.use { input ->
+                    val bytes = ByteArray(MAX_FILE)
+                    var size = 0
+                    while (size < MAX_FILE) {
+                        val n = input.read(bytes, size, MAX_FILE - size)
+                        if (n < 0) break
+                        size += n
+                    }
+                    String(bytes, 0, size)
+                }
+            }
+            else -> inBackground(result) {
+                contentResolver.openOutputStream(uri, "wt")!!.use { it.write(fileText.toByteArray()) }
+                true
+            }
+        }
+    }
+
+    // --- installed apps ---
+
+    private fun apps(): List<Map<String, Any>> {
+        val launchable = packageManager
+            .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.activityInfo.packageName }.toSet()
+        return packageManager.getInstalledApplications(0)
+            .filter { it.packageName != packageName }
+            .filter { it.packageName in launchable || it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+            .filter {
+                packageManager.checkPermission(Manifest.permission.INTERNET, it.packageName) ==
+                    PackageManager.PERMISSION_GRANTED
+            }
+            .map { mapOf("id" to it.packageName, "name" to packageManager.getApplicationLabel(it).toString()) }
+    }
+
+    private fun icon(id: String): ByteArray? = runCatching {
+        val drawable = packageManager.getApplicationIcon(id)
+        val bitmap = Bitmap.createBitmap(ICON, ICON, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, ICON, ICON)
+        drawable.draw(Canvas(bitmap))
+        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }.getOrNull()
+
+    private fun deviceName(): String =
+        Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
+            ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    private companion object {
+        const val CONSENT = 1
+        const val IMPORT = 2
+        const val EXPORT = 3
+        const val NOTIFICATIONS = 4
+        const val ICON = 96
+        const val MAX_FILE = 1024 * 1024
+    }
+}

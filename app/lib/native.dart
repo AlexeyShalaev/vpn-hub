@@ -1,0 +1,130 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+import 'package:flutter/services.dart';
+
+import 'bridge.dart';
+import 'i18n.dart';
+
+/// A computer has a service for the VPN, a phone has it inside the app.
+bool onComputer = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+/// Everything that only the operating system can do. The other side is MainActivity.kt on Android and
+/// core/desktop on a computer.
+class Native {
+  static const _channel = MethodChannel('vpnhub');
+  static Future<Object?> Function(String method, Object? args) service = Bridge().call;
+
+  static Future<T?> _call<T>(String method, [Object? args]) async =>
+      onComputer ? await service(method, args) as T? : await _channel.invokeMethod<T>(method, args);
+
+  static void listen({required void Function(String link) onLink, required void Function() onToggle}) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'link') onLink(call.arguments as String);
+      if (call.method == 'toggle') onToggle(); // from the icon next to the clock
+    });
+  }
+
+  /// The icon next to the clock of a computer. [look] is 'on', 'off' or 'trouble', an empty [toggle] leaves
+  /// the line out of the menu.
+  static Future<void> tray({required String look, required String tip, required String toggle}) =>
+      _channel.invokeMethod('tray', {
+        'look': look, 'tip': tip, 'toggle': toggle, //
+        'open': tr('Открыть', 'Open'),
+        'exit': tr('Закрыть приложение', 'Close the app'),
+      });
+
+  /// A message next to the clock, unless the window is in front.
+  static Future<void> notify(String title, String text) =>
+      _channel.invokeMethod('notify', {'title': title, 'text': text});
+
+  /// The link that opened the app. Windows and Linux pass it in the command line, see main().
+  static String? startLink;
+  static Future<String?> firstLink() async =>
+      Platform.isWindows || Platform.isLinux ? startLink : await _channel.invokeMethod('link');
+
+  static Future<Map<String, String>> device() async => (await _call<Map>('device'))!.cast<String, String>();
+
+  static Future<String?> read(String name) => _call('read', name);
+  static Future<void> save(String state) => _call('save', state);
+  static Future<void> forget(String hubId) => _call('forget', hubId);
+
+  /// 'updated', 'same', 'revoked' or 'offline'.
+  static Future<String> refresh(String hubId) async => (await _call<String>('refresh', hubId))!;
+
+  /// False when the person did not allow the VPN.
+  static Future<bool> start() async => await _call<bool>('start') ?? false;
+  static Future<void> stop() => _call('stop');
+  static Future<void> restart() => _call('restart');
+  static Future<Map<String, dynamic>> status() async =>
+      jsonDecode((await _call<String>('status'))!) as Map<String, dynamic>;
+
+  /// What is open right now: "way" is DIRECT, REJECT or "server id/protocol id".
+  static Future<List<({String id, String site, String way, num bytes})>> connections() async => [
+    for (final c in (jsonDecode(await _call<String>('connections') ?? '[]') as List).cast<Map<String, dynamic>>())
+      (id: c['id'] as String, site: c['site'] as String, way: c['way'] as String, bytes: c['bytes'] as num),
+  ];
+
+  /// Loads 64 KB through one connection: {"ms": 120} or {"error": "connect" | "frozen"}.
+  static Future<Map<String, dynamic>> probe(String hubId, String name) async {
+    try {
+      final text = await _call<String>('probe', {'hub': hubId, 'name': name});
+      return jsonDecode(text!) as Map<String, dynamic>;
+    } on PlatformException {
+      return const {'error': 'connect'};
+    }
+  }
+
+  /// The clean form of what was typed, or null when it is not a site.
+  static Future<String?> site(String text) => _call('site', text);
+  static Future<String?> dns(String text) => _call('dns', text);
+
+  static Future<List<({String id, String name})>> apps() async => [
+    for (final app in ((await _call<List>('apps')) ?? const []).cast<Map>())
+      (id: app['id'] as String, name: app['name'] as String),
+  ];
+  static Future<Uint8List?> icon(String id) async => switch (await _call<Object>('icon', id)) {
+    final String text => base64Decode(text),
+    final Uint8List bytes => bytes,
+    _ => null,
+  };
+
+  /// Only on a computer, see lib/web.dart.
+  static Future<Map<String, dynamic>> web(Map<String, Object> request) async =>
+      (await _call<Map<String, dynamic>>('web', request))!;
+
+  /// Asks for the password and removes the app. A Mac has no other place for this, Windows has its own.
+  static final canUninstall = Platform.isMacOS;
+  static Future<void> uninstall() => _call('uninstall');
+
+  /// A newer signed version, empty when there is none. Only on a computer: its service looks for it.
+  static Future<String?> offer() => _call('offer');
+
+  /// Loads the new version, see [Status.loading]. A phone gets the addresses to try, a computer knows them.
+  static Future<void> update(List<String> addresses) => _call('update', onComputer ? null : addresses);
+
+  /// Installs what was loaded, which ends this program. False when the person said no to the question of Android.
+  static Future<bool> install() async => await _call<bool>('install') ?? true;
+
+  static Future<void> openVpnSettings() => _call('alwaysOn');
+  static Future<void> openUrl(String url) => _call('url', url);
+
+  /// The last events of the VPN, without sites and addresses.
+  static Future<String> journal() async => await _call<String>('journal') ?? '';
+
+  static Future<bool> exportFile(String name, String text) async {
+    if (!onComputer) return await _call<bool>('exportFile', {'name': name, 'text': text}) ?? false;
+    final place = await FileSelectorPlatform.instance.getSaveLocation(options: SaveDialogOptions(suggestedName: name));
+    if (place == null) return false;
+    await File(place.path).writeAsString(text);
+    return true;
+  }
+
+  static Future<String?> importFile() async {
+    if (!onComputer) return _call('importFile');
+    final file = await FileSelectorPlatform.instance.openFile();
+    if (file == null || await file.length() > 4 << 20) return null;
+    return utf8.decode(await file.readAsBytes(), allowMalformed: true);
+  }
+}

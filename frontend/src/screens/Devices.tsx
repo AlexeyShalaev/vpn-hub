@@ -147,6 +147,7 @@ function DeviceCard({
           </div>
           <div style={{ fontSize: 12, color: "var(--text-3)" }}>
             {PLATFORM_LABEL[d.platform]}
+            {d.app?.version && ` · VPN Hub ${d.app.version}`}
             {d.app && ` · ${d.app.seen ? t("devices.appSeen", { ago: d.app.seen }) : t("devices.appNeverSeen")}`}
           </div>
         </div>
@@ -324,9 +325,15 @@ export function DevicesScreen() {
           )
         }
         action={
-          <Btn variant="primary" onClick={() => setAdding(true)} disabled={atLimit} title={limitHint}>
-            {t("devices.addDevice")}
-          </Btn>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <a className="btn" href="/app">
+              <Icon name="download" size={16} />
+              {t("app.link")}
+            </a>
+            <Btn variant="primary" onClick={() => setAdding(true)} disabled={atLimit} title={limitHint}>
+              {t("devices.addDevice")}
+            </Btn>
+          </div>
         }
       />
 

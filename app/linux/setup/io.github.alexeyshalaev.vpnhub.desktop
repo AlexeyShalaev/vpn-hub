@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=VPN Hub
+Comment=One switch for all servers of your hubs
+Comment[ru]=Один переключатель для всех серверов ваших хабов
+Exec=/opt/vpn-hub/vpnhub %u
+Icon=io.github.alexeyshalaev.vpnhub
+Terminal=false
+Categories=Network;
+MimeType=x-scheme-handler/vpnhub;
+StartupWMClass=io.github.alexeyshalaev.vpnhub

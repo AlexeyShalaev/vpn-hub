@@ -1,0 +1,80 @@
+# Builds the app for an emulated phone and tries it like app-windows.yml does. The published build is made by hand:
+# the signing key is not here.
+name: App for Android
+
+on:
+  pull_request:
+    paths: ["app/**", ".github/workflows/app-android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TAGS: with_gvisor,no_easytier,no_tailscale,no_zerotier
+  IMAGE: system-images;android-36;google_apis;x86_64
+  ANDROID_AVD_HOME: /home/runner/avd
+
+jobs:
+  android:
+    name: Build & trial
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.1"
+          cache: true
+      - name: Android tools
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$sdk/sdkmanager" --install "ndk;28.2.13676358" emulator platform-tools "$IMAGE" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6
+          emulator_list=$("$ANDROID_HOME/emulator/emulator" -list-avds) && grep -qx phone <<< "$emulator_list"
+      # a profile build is as fast as a release, and takes a hub without a certificate
+      - name: Build
+        run: |
+          TARGET=android/amd64 tool/build_core.sh
+          flutter build apk --profile --target-platform android-x64 --dart-define=FILES=http://10.0.2.2:9 # nobody is there
+      - name: Start the phone
+        run: |
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat /tmp/emulator.log; exit 1; }
+          adb shell settings put global hide_error_dialogs 1
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Trial
+        working-directory: app/core/desktop/trial
+        env:
+          APK: ${{ github.workspace }}/app/build/app/outputs/flutter-apk/app-profile.apk
+          SHOTS: ${{ github.workspace }}/shots
+        run: |
+          mkdir -p "$SHOTS"
+          go test -count=1 -tags $TAGS,trial,phone -v -timeout 18m . # never a remembered result
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore

@@ -1,0 +1,625 @@
+//go:build trial && !phone
+
+// Package trial tries the installed app on a real computer: it plays the window, the hub and the VPN server.
+// It changes the network of the computer, so it runs only on the machines of GitHub, see app-windows.yml,
+// app-macos.yml and app-linux.yml in .github/workflows.
+package trial
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// window talks to the service like the real window does.
+type window struct {
+	t       *testing.T
+	helper  *exec.Cmd
+	in      io.Writer
+	answers *bufio.Scanner
+	id      int
+}
+
+func openWindow(t *testing.T) *window {
+	t.Helper()
+	helper := exec.Command(helperPath, "bridge")
+	in, err := helper.StdinPipe()
+	must(t, err)
+	out, err := helper.StdoutPipe()
+	must(t, err)
+	must(t, helper.Start())
+	t.Cleanup(func() { in.Close(); _ = helper.Wait() })
+	answers := bufio.NewScanner(out)
+	answers.Buffer(nil, 32<<20)
+	return &window{t: t, helper: helper, in: in, answers: answers}
+}
+
+func (w *window) try(method string, args any) (json.RawMessage, string) {
+	w.t.Helper()
+	w.id++
+	text, _ := json.Marshal(map[string]any{"id": w.id, "method": method, "args": args})
+	_, _ = w.in.Write(append(text, '\n'))
+	late := time.AfterFunc(45*time.Second, func() { _ = w.helper.Process.Kill() })
+	defer late.Stop()
+	if !w.answers.Scan() {
+		w.t.Fatal(method, ": the helper has ended")
+	}
+	var got struct {
+		Result json.RawMessage
+		Error  string
+	}
+	must(w.t, json.Unmarshal(w.answers.Bytes(), &got))
+	return got.Result, got.Error
+}
+
+func (w *window) ask(method string, args any) json.RawMessage {
+	w.t.Helper()
+	got, err := w.try(method, args)
+	if err != "" {
+		w.t.Fatal(method, ": ", err)
+	}
+	return got
+}
+
+type status struct {
+	State, Error string
+	Core         struct {
+		Health string
+		Chain  []string
+	}
+}
+
+func (w *window) status() (out status) {
+	w.t.Helper()
+	got, err := w.try("status", nil)
+	if err != "" {
+		out.Error = err
+		return out
+	}
+	var text string
+	must(w.t, json.Unmarshal(got, &text))
+	must(w.t, json.Unmarshal([]byte(text), &out))
+	return out
+}
+
+func (w *window) until(what string, ok func(status) bool) {
+	w.t.Helper()
+	started := time.Now()
+	for time.Since(started) < 40*time.Second {
+		if ok(w.status()) {
+			w.t.Logf("%s after %.1f s", what, time.Since(started).Seconds())
+			return
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	w.t.Fatalf("not %s: %+v", what, w.status())
+}
+
+func working(s status) bool { return s.State == "on" && s.Error == "" && s.Core.Health == "ok" }
+
+// curl is another program of this computer. It gives the code of the answer and the address it saw.
+func curl(site string, more ...string) (code, address string) {
+	out, _ := exec.Command("curl", append(more, "-4", "-s", "-m", "12", "-o", os.DevNull, "-w", "%{http_code} %{remote_ip}", site)...).Output()
+	code, address, _ = strings.Cut(strings.TrimSpace(string(out)), " ")
+	return code, address
+}
+
+// own is the same from this program, always over a new connection.
+func own(site string) string {
+	client := http.Client{Timeout: 12 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	answer, err := client.Get(site)
+	if err != nil {
+		return err.Error()
+	}
+	answer.Body.Close()
+	return fmt.Sprint(answer.StatusCode)
+}
+
+// reaches tells whether something answers there. A connection alone proves nothing: the VPN accepts it itself.
+func reaches(address string) bool {
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp4", address, &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
+}
+
+// clock asks a time server over UDP and tells whether it answered.
+func clock() bool {
+	conn, err := net.Dial("udp4", "162.159.200.1:123")
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	for range 3 {
+		_, _ = conn.Write(append([]byte{0x1b}, make([]byte, 47)...))
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if n, err := conn.Read(make([]byte, 100)); err == nil && n >= 48 {
+			return true
+		}
+	}
+	return false
+}
+
+// loadAllTheTime is what other programs do: some open connections all the time, some keep talking over one.
+func loadAllTheTime() (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var all sync.WaitGroup
+	for i := range 10 {
+		all.Go(func() {
+			dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 3 * time.Second}}
+			for ctx.Err() == nil {
+				if conn, err := dialer.DialContext(ctx, "tcp4", "1.1.1.1:443"); err == nil {
+					for range 1 + i%2*50 {
+						if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: 1.1.1.1\r\n\r\n"); err != nil || ctx.Err() != nil {
+							break
+						}
+						_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+						_, _ = conn.Read(make([]byte, 64<<10))
+						time.Sleep(200 * time.Millisecond)
+					}
+					conn.Close()
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		})
+	}
+	return func() { cancel(); all.Wait() }
+}
+
+func TestInstalledApp(t *testing.T) {
+	whole := t
+	card := defaultCard(t)
+	server := &vpnServer{card: card}
+	address, err := server.open("127.0.0.1:0")
+	must(t, err)
+	_, port, _ := net.SplitHostPort(address)
+
+	hub := openHub(t, "127.0.0.1", port)
+
+	w := openWindow(t)
+	choices := map[string]any{
+		"hubs":   []any{map[string]any{"id": "hub-trial", "url": hub.URL, "name": "Дом", "token": "x", "protocols": map[string]any{}}},
+		"active": "hub-trial", "lan": true, "language": "ru",
+	}
+	save := func(name string, value any) {
+		w.t.Helper()
+		choices[name] = value
+		text, _ := json.Marshal(choices)
+		w.ask("save", string(text))
+	}
+	again := func() {
+		w.t.Helper()
+		w.ask("restart", nil)
+		time.Sleep(3 * time.Second)
+		w.until("on", working)
+	}
+
+	part := func(name string, run func(t *testing.T)) {
+		t.Run(name, func(sub *testing.T) {
+			w.t = sub
+			defer func() { w.t = t }()
+			run(sub)
+		})
+	}
+
+	t.Logf("device: %s", w.ask("device", nil))
+	if got := w.status(); got.State != "off" || got.Error != "" {
+		t.Errorf("a fresh installation: %+v", got)
+	}
+	startWindow(t)
+	shot(t, "1-first-start")
+	closeWindow(t)
+	if !programRuns() {
+		t.Error("the cross must leave the icon next to the clock")
+	}
+	startWindow(t)
+	shot(t, "1-opened-again")
+
+	// the whole way of a person: the link of the panel, the confirmation, the switch
+	part("a link of the panel", func(t *testing.T) {
+		if !strings.HasPrefix(hub.URL, "https") {
+			openLink(t, "vpnhub://pair?url="+url.QueryEscape("https://127.0.0.1:9")+"&code=ABCD2345")
+			shot(t, "1-link")
+			return
+		}
+		openLink(t, "vpnhub://pair?url="+url.QueryEscape(hub.URL)+"&code=ABCD2345")
+		shot(t, "1-link")
+		shot(t, "1-connected", confirm)
+		if got := string(w.ask("read", "state")); !strings.Contains(got, "token-of-the-invitation") {
+			t.Error("not connected by the link:", got)
+		}
+		shot(t, "1-home", proceed, bigSwitch)
+		w.until("on", working)
+		w.ask("stop", nil)
+	})
+	killProgram(t)
+
+	save("active", "hub-trial")
+	if got := string(w.ask("refresh", "hub-trial")); got != `"updated"` {
+		t.Fatal(got)
+	}
+	if code, ip := curl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
+		t.Fatal("the internet of this computer does not work before the test:", code, ip)
+	}
+	udp := clock()
+	startWindow(t)
+	shot(t, "2-off")
+
+	w.ask("start", nil)
+	w.until("on", working)
+	shot(t, "3-on")
+	if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") || server.count("example.com") == 0 {
+		t.Error("past the VPN:", code, ip, server.count("example.com"), network(), serviceLog())
+	}
+	if out := run(t, "nslookup", "www.wikipedia.org", "8.8.8.8"); !strings.Contains(out, "198.18.") {
+		t.Error("DNS went past the VPN:", out)
+	}
+	if t.Logf("UDP without the VPN: %v", udp); udp && clock() { // this server cannot carry it
+		t.Error("UDP went past the VPN")
+	}
+	if got := string(w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s1/outline"})); !strings.Contains(got, "ms") {
+		t.Error("probe:", got)
+	}
+
+	part("speed", func(t *testing.T) {
+		big := filepath.Join(t.TempDir(), "big")
+		must(t, os.WriteFile(big, make([]byte, speedSize), 0o600))
+		for _, way := range [][]string{{"download"}, {"upload", "-H", "Expect:", "-T", big}} {
+			args := append([]string{"-4", "-s", "-m", "40", "-o", os.DevNull, "-w", "%{speed_" + way[0] + "}"}, way[1:]...)
+			out, err := exec.Command("curl", append(args, "http://"+speedSite+"/")...).Output()
+			rate, _ := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+			t.Logf("%s: %.0f Mbit/s", way[0], rate*8/1e6)
+			if err != nil || rate*8 < 200e6 { // the slowest machine gave more than twice as much
+				t.Error("too slow:", err)
+			}
+		}
+	})
+
+	part("programs", func(t *testing.T) {
+		save("apps", []string{curlID})
+		again()
+		before := server.count("www.python.org")
+		if code, _ := curl("https://www.python.org"); code != "200" || server.count("www.python.org") != before {
+			t.Error("curl must go past the VPN:", code, server.count("www.python.org")-before)
+		}
+		if got := own("https://www.python.org"); got != "200" || server.count("www.python.org") == before {
+			t.Error("the others must use the VPN:", got)
+		}
+		save("vpnApps", []string{curlID})
+		save("onlyApps", true)
+		again()
+		before = server.count("www.python.org")
+		if got := own("https://www.python.org"); got != "200" || server.count("www.python.org") != before {
+			t.Error("the others must go past the VPN:", got)
+		}
+		if code, _ := curl("https://www.python.org"); code != "200" || server.count("www.python.org") == before {
+			t.Error("curl must use the VPN:", code)
+		}
+		save("onlyApps", false)
+		save("apps", []string{})
+	})
+
+	part("a proxy for programs", func(t *testing.T) {
+		save("apps", []string{curlID})
+		save("proxy", map[string]any{"on": true, "port": 11080, "password": "a long password"})
+		again()
+		for _, kind := range []string{"http", "socks5h"} {
+			before := server.count("www.python.org")
+			code, _ := curl("https://www.python.org", "-x", kind+"://127.0.0.1:11080", "-U", "vpnhub:a long password")
+			if code != "200" || server.count("www.python.org") == before {
+				t.Error("the proxy leads into the VPN, whoever uses it:", kind, code)
+			}
+			before = server.count("www.python.org")
+			if code, _ := curl("https://www.python.org", "-x", kind+"://127.0.0.1:11080", "-U", "vpnhub:another one"); code == "200" || server.count("www.python.org") != before {
+				t.Error("a wrong password:", kind, code)
+			}
+		}
+		save("proxy", map[string]any{"on": false})
+		save("apps", []string{})
+		again()
+		if code, _ := curl("https://www.python.org", "-x", "http://127.0.0.1:11080", "-U", "vpnhub:a long password"); code != "000" {
+			t.Error("the proxy is still there:", code)
+		}
+	})
+
+	part("sites", func(t *testing.T) {
+		save("sites", []string{"python.org"})
+		again()
+		before := server.count("www.python.org")
+		if code, _ := curl("https://www.python.org"); code != "200" || server.count("www.python.org") != before {
+			t.Error("the site must go past the VPN:", code)
+		}
+		save("sites", []string{})
+		again()
+	})
+
+	// the protocols that the servers of people really have, each with a site, 64 KB and UDP
+	part("other protocols", func(t *testing.T) {
+		connections := server.openOthers(t)
+		hub.more.Store(secondServer(t, connections))
+		w.ask("refresh", "hub-trial")
+		hubs := choices["hubs"].([]any)
+		save("mtu", 1100) // without the tuning they are tried in TestServersOfTheTrial
+		save("browser", "firefox")
+		save("up", 50)
+		save("down", 100)
+		defer func() { // the next parts need the first server, also when this one fails
+			hub.more.Store("")
+			for name, usual := range map[string]any{"mtu": 0, "browser": "", "up": 0, "down": 0} {
+				save(name, usual)
+			}
+			save("hubs", hubs)
+			w.ask("refresh", "hub-trial")
+			again()
+		}()
+		for proto := range connections {
+			mine := maps.Clone(hubs[0].(map[string]any))
+			mine["server"], mine["protocols"] = "s2", map[string]string{"s2": proto}
+			save("hubs", []any{mine})
+			again()
+			before := server.countAll()
+			if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") || server.countAll() == before {
+				t.Errorf("%s: %s %s, %d connections", proto, code, ip, server.countAll()-before)
+			}
+			t.Logf("%s: %s", proto, w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s2/" + proto}))
+			before = server.count("udp 162.159.200.1:123")
+			if answered := clock(); answered != udp || server.count("udp 162.159.200.1:123") == before {
+				t.Errorf("%s: UDP answered: %v, %d packets", proto, answered, server.count("udp 162.159.200.1:123")-before)
+			}
+			if chain := w.status().Core.Chain; !slices.Contains(chain, "s2/"+proto) {
+				t.Error(proto, chain)
+			}
+		}
+	})
+
+	// 9.9.9.9 is not used by anything else here, so every answer must have come through the server
+	part("nothing leaks while it connects again", func(t *testing.T) {
+		before, answers, end := server.count("9.9.9.9"), 0, time.Now().Add(9*time.Second)
+		for i := 0; time.Now().Before(end); i++ {
+			if i%8 == 0 {
+				w.ask("restart", nil)
+			}
+			if reaches("9.9.9.9:443") {
+				answers++
+			}
+		}
+		through := server.count("9.9.9.9") - before
+		t.Logf("%d answers, %d connections through the server", answers, through)
+		if answers == 0 || through < answers {
+			t.Errorf("%d of %d went past the VPN", answers-through, answers)
+		}
+		w.until("on", working)
+	})
+
+	part("nothing leaks when the server is silent", func(t *testing.T) {
+		server.close()
+		for _, site := range []string{"https://example.com", "https://1.1.1.1", "http://93.184.215.14"} {
+			if code, _ := curl(site); code != "000" {
+				t.Error("open:", site, code)
+			}
+		}
+		_, err := server.open(address)
+		must(t, err)
+		w.until("on again", working)
+	})
+
+	part("the network goes away and comes back", func(t *testing.T) {
+		loseNetwork(t, card)
+		started := time.Now()
+		for { // the address of the network card comes back in a few seconds
+			if code, ip := curl("https://example.com"); code == "200" && strings.HasPrefix(ip, "198.18.") {
+				t.Logf("the internet is back after %.1f s", time.Since(started).Seconds())
+				t.Log("the service: ", serviceLog())
+				break
+			}
+			if time.Since(started) > 60*time.Second {
+				t.Fatalf("no internet: %+v\n%s", w.status(), network()+serviceLog()+string(w.ask("journal", nil)))
+			}
+			time.Sleep(time.Second)
+		}
+		w.until("on again", working)
+	})
+
+	part("the DNS server of the VPN is lost", func(t *testing.T) {
+		if strings.Contains(serviceLog(), "DNS server of the VPN was lost") {
+			t.Log("it was lost by itself before:", serviceLog())
+		}
+		if !loseDNS(t) {
+			t.Skip("the core does not depend on it here")
+		}
+		if _, ip := curl("https://example.com"); strings.HasPrefix(ip, "198.18.") {
+			t.Error("it is not lost:", ip)
+		}
+		for started := time.Now(); ; time.Sleep(time.Second) {
+			if code, ip := curl("https://example.com"); code == "200" && strings.HasPrefix(ip, "198.18.") {
+				t.Logf("the DNS server is back after %.1f s", time.Since(started).Seconds())
+				if !strings.Contains(serviceLog(), "DNS server of the VPN was lost") {
+					t.Error("not by the service:", serviceLog())
+				}
+				return
+			}
+			if time.Since(started) > 45*time.Second {
+				t.Fatal("no DNS server of the VPN:", network(), serviceLog())
+			}
+		}
+	})
+
+	part("a crash of the service", func(t *testing.T) {
+		killService(t)
+		time.Sleep(time.Second)
+		w.until("on again", working)
+		// a question to DNS that was on its way in that second is lost, and Windows waits before it asks again
+		for started := time.Now(); ; {
+			code, ip := curl("https://example.com")
+			if code == "200" && strings.HasPrefix(ip, "198.18.") {
+				t.Logf("a site opens after %.1f s", time.Since(started).Seconds())
+				break
+			}
+			if ip != "" || time.Since(started) > 20*time.Second {
+				t.Fatal(code, ip, network(), serviceLog())
+			}
+		}
+	})
+
+	part("an update with the VPN on", func(t *testing.T) {
+		setup(t)
+		*w = *openWindow(whole) // the setup has closed the helper together with the window
+		w.t = t
+		w.until("on again", working)
+		startWindow(t)
+		shot(t, "4-after-update")
+		shot(t, "4-past-the-vpn", pastTheVPN)
+		killProgram(t)
+		startWindow(t)
+		shot(t, "4-settings", settings)
+		shot(t, "4-settings-end", "wheel:-3000")
+	})
+
+	part("an update while another program reads the files", func(t *testing.T) {
+		if !updateWhileFilesAreRead(t) {
+			t.Skip("it disturbs only on Windows")
+		}
+		*w = *openWindow(whole)
+	})
+
+	part("an update by itself", func(t *testing.T) {
+		defer func() { *w = *openWindow(whole) }() // the service was another one
+		updateByItself(t)
+	})
+	w.until("on after the update", working)
+
+	part("a person without the rights of an administrator", func(t *testing.T) {
+		out := asOrdinaryPerson(t)
+		if !strings.Contains(out, `"version"`) || !strings.Contains(out, "STORE CLOSED") {
+			t.Error(out)
+		}
+	})
+
+	part("the hub takes the keys away", func(t *testing.T) {
+		hub.revoked.Store(true)
+		if got := string(w.ask("refresh", "hub-trial")); got != `"revoked"` {
+			t.Error(got)
+		}
+		w.until("closed", func(s status) bool { return s.State == "on" && s.Error == "no_hub" })
+		shot(t, "5-revoked", back)
+		hub.revoked.Store(false)
+		w.ask("refresh", "hub-trial")
+		w.until("on again", working)
+	})
+
+	w.ask("stop", nil)
+	w.until("off", func(s status) bool { return s.State == "off" && s.Error == "" })
+	if code, ip := curl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
+		t.Error("the internet is not back:", code, ip)
+	}
+	if defaultCard(t) != card {
+		t.Error("the way to the internet is not the same as before")
+	}
+
+	events := ""
+	must(t, json.Unmarshal(w.ask("journal", nil), &events))
+	if !strings.Contains(events, "started") || !strings.Contains(events, "s1/outline: ok") {
+		t.Error("the journal is empty:", events)
+	}
+	if t.Failed() { // the removal deletes it
+		t.Logf("journal:\n%s", events)
+		t.Logf("network: %s", network())
+		t.Logf("log of the service:\n%s", serviceLog())
+	}
+
+	// Windows crashed as a whole when the interface went away under the packets of other programs
+	part("switching while other programs load", func(t *testing.T) {
+		stop := loadAllTheTime()
+		defer stop()
+		for range 25 {
+			w.ask("start", nil)
+			w.until("on", working)
+			w.ask("stop", nil)
+			w.until("off", func(s status) bool { return s.State == "off" && s.Error == "" })
+		}
+	})
+
+	part("removal with the VPN on", func(t *testing.T) {
+		w.ask("start", nil)
+		w.until("on", working)
+		startWindow(t)
+		remove(t)
+		for _, path := range everything {
+			if _, err := os.Lstat(path); err == nil {
+				t.Error("left behind:", path)
+			}
+		}
+		if serviceExists() {
+			t.Error("the service is left behind")
+		}
+		if code, ip := curl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
+			t.Error("the internet is not back:", code, ip)
+		}
+	})
+
+	// what people have now: its settings must stay good for the new version
+	part("an update of the published version", func(t *testing.T) {
+		fresh, published := os.Getenv("SETUP"), os.Getenv("PUBLISHED")
+		if published == "" {
+			t.Skip("no PUBLISHED")
+		}
+		t.Setenv("SETUP", published)
+		setup(t)
+		*w = *openWindow(whole)
+		w.t = t
+		t.Logf("before: %s", w.ask("device", nil))
+		save("active", "hub-trial")
+		w.ask("refresh", "hub-trial")
+		w.ask("start", nil)
+		w.until("on", working)
+		t.Setenv("SETUP", fresh)
+		setup(t)
+		*w = *openWindow(whole)
+		w.t = t
+		t.Logf("after: %s", w.ask("device", nil))
+		w.until("on again", working)
+		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+			t.Error(code, ip, serviceLog())
+		}
+		startWindow(t)
+		shot(t, "9-after-the-published")
+		remove(t)
+	})
+}
+
+func defaultCard(t *testing.T) int {
+	t.Helper()
+	conn, err := net.Dial("udp4", "1.1.1.1:443")
+	must(t, err)
+	defer conn.Close()
+	mine := conn.LocalAddr().(*net.UDPAddr).IP
+	cards, _ := net.Interfaces()
+	for _, card := range cards {
+		addresses, _ := card.Addrs()
+		for _, a := range addresses {
+			if ip, ok := a.(*net.IPNet); ok && ip.IP.Equal(mine) {
+				return card.Index
+			}
+		}
+	}
+	t.Fatal("no network")
+	return 0
+}

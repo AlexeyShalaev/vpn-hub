@@ -44,6 +44,7 @@ nav = [
     ] },
     { "Участнику" = [
         { "Присоединение к группе" = "member/join.md" },
+        { "Приложение VPN Hub" = "member/app.md" },
         { "Устройства" = "member/devices.md" },
         { "Получение конфига и подключение" = "member/get-config.md" },
     ] },

@@ -1,0 +1,469 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'api.dart';
+import 'i18n.dart';
+import 'native.dart';
+import 'update.dart';
+
+/// One connected hub.
+class Hub {
+  Hub({
+    required this.url,
+    required this.name,
+    required this.token,
+    this.user = '',
+    this.hubSites = true,
+    this.server = '',
+    Map<String, String>? protocols,
+    String? id,
+  }) : id = id ?? _newId(),
+       protocols = protocols ?? {};
+
+  Hub.fromJson(Map<String, dynamic> j)
+    : this(
+        id: j['id'] as String,
+        url: j['url'] as String,
+        name: j['name'] as String,
+        token: j['token'] as String,
+        user: j['user'] as String? ?? '',
+        hubSites: j['hubSites'] as bool? ?? true,
+        server: j['server'] as String? ?? '',
+        protocols: (j['protocols'] as Map?)?.cast<String, String>().map(MapEntry.new),
+      );
+
+  final String id, url, token, user;
+  String name;
+  bool hubSites; // take the list of sites past the VPN that the owner of the hub suggests
+  String server; // empty: chosen automatically
+  final Map<String, String> protocols; // server id → protocol id, absent: chosen automatically
+
+  void takeSettings(Hub other, {bool sites = false}) {
+    if (sites) hubSites = other.hubSites;
+    name = other.name;
+    server = other.server;
+    protocols.addAll(other.protocols);
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id, 'url': url, 'name': name, 'token': token, 'user': user, //
+    'hubSites': hubSites, 'server': server, 'protocols': protocols,
+  };
+
+  static String _newId() {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+}
+
+class Connection {
+  Connection(Map<String, dynamic> j)
+    : proto = j['proto'] as String,
+      state = j['state'] as String,
+      reason = j['reason'] as String?;
+  final String proto, state;
+  final String? reason;
+  bool get ready => state == 'ready';
+}
+
+class Server {
+  Server(Map<String, dynamic> j)
+    : id = j['id'] as String,
+      name = j['name'] as String,
+      location = j['location'] as String? ?? '',
+      state = j['state'] as String,
+      reason = j['reason'] as String?,
+      used = (j['usage'] as Map?)?['used'] as num? ?? 0,
+      limit = (j['usage'] as Map?)?['limit'] as num?,
+      connections = [for (final c in j['connections'] as List) Connection(c as Map<String, dynamic>)];
+  final String id, name, location, state;
+  final String? reason;
+  final num used;
+  final num? limit;
+  final List<Connection> connections;
+  bool get ready => state == 'ready';
+}
+
+/// The last answer of a hub, kept on the phone: the VPN works without the hub.
+class Profile {
+  Profile.fromJson(Map<String, dynamic> j)
+    : revoked = j['revoked'] == true,
+      fetchedAt = DateTime.fromMillisecondsSinceEpoch(j['fetchedAt'] as int? ?? 0),
+      device = ((j['profile'] as Map?)?['device'] as Map?)?['name'] as String? ?? '',
+      sites = ((j['profile'] as Map?)?['directSites'] as List?)?.cast<String>() ?? const [],
+      servers = [for (final s in ((j['profile'] as Map?)?['servers'] as List?) ?? const []) ?_server(s)];
+
+  // a newer hub may describe a server in a way that this version does not know
+  static Server? _server(Object? j) {
+    try {
+      return Server(j as Map<String, dynamic>);
+    } on TypeError {
+      return null;
+    }
+  }
+
+  final bool revoked;
+  final DateTime fetchedAt;
+  final String device;
+  final List<String> sites;
+  final List<Server> servers;
+  bool get preparing => servers.any((s) => s.state == 'preparing');
+}
+
+/// What the VPN is doing right now.
+class Status {
+  Status([Map<String, dynamic> j = const {}])
+    : _text = jsonEncode(j),
+      state = j['state'] as String? ?? 'off',
+      error = j['error'] as String? ?? '',
+      hub = j['hub'] as String? ?? '',
+      lockdown = j['lockdown'] == true,
+      loading = j['update'] as int?,
+      _core = j['core'] as Map<String, dynamic>? ?? const {};
+  final String state, error, hub;
+
+  /// How much of a new version is loaded, in percent. Null when nothing is loading.
+  final int? loading;
+
+  /// The phone forbids the internet without the VPN, also to the apps that go past it.
+  final bool lockdown;
+  final Map<String, dynamic> _core;
+  final String _text;
+
+  bool same(Status other) => _text == other._text;
+  bool get off => state == 'off';
+  String get health => _core['health'] as String? ?? 'checking';
+  num get up => _core['up'] as num? ?? 0;
+  num get down => _core['down'] as num? ?? 0;
+  num get total => (_core['upTotal'] as num? ?? 0) + (_core['downTotal'] as num? ?? 0);
+
+  /// Last measured delay of "server id/protocol id": null when unknown, 0 when it does not answer.
+  int? delay(String name) => (_core['delays'] as Map?)?[name] as int?;
+
+  /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
+  bool get proxyBusy => _core['proxy'] == 'busy';
+
+  /// "server id/protocol id" of the connection in use.
+  String get connection => ((_core['chain'] as List?)?.lastOrNull as String?) ?? '';
+}
+
+/// Changes to the connections for difficult networks; zero and empty mean "as the hub gave it", see
+/// core/tuning.go.
+class Tuning {
+  Tuning({this.mtu = 0, this.browser = '', this.up = 0, this.down = 0});
+
+  /// Values that make no sense are left out, because a file with settings may have any.
+  factory Tuning.fromJson(Map<String, dynamic> j) {
+    int within(String key, int low, int high) => switch (j[key]) {
+      final int n when n >= low && n <= high => n,
+      _ => 0,
+    };
+    return Tuning(
+      mtu: within('mtu', 1000, 1500),
+      browser: browsers.contains(j['browser']) ? j['browser'] as String : '',
+      up: within('up', 1, 10000),
+      down: within('down', 1, 10000),
+    );
+  }
+
+  static const browsers = ['chrome', 'firefox', 'safari', 'edge', 'random'];
+
+  int mtu, up, down;
+  String browser;
+
+  Map<String, dynamic> toJson() => {'mtu': mtu, 'browser': browser, 'up': up, 'down': down};
+}
+
+/// A proxy on this computer that leads into the VPN, see core/door.go.
+class LocalProxy {
+  LocalProxy({this.on = false, this.port = 11080, this.password = ''});
+
+  factory LocalProxy.fromJson(Object? json) => json is Map
+      ? LocalProxy(
+          on: json['on'] == true,
+          port: json['port'] is int ? json['port'] as int : 11080,
+          password: '${json['password'] ?? ''}',
+        )
+      : LocalProxy();
+
+  static const user = 'vpnhub';
+
+  bool on;
+  int port;
+  String password;
+
+  String get link => 'http://$user:$password@127.0.0.1:$port';
+
+  void newPassword() {
+    const signs = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final random = Random.secure();
+    password = [for (var i = 0; i < 20; i++) signs[random.nextInt(signs.length)]].join();
+  }
+
+  Map<String, dynamic> toJson() => {'on': on, 'port': port, 'password': password};
+}
+
+class AppModel extends ChangeNotifier {
+  final hubs = <Hub>[];
+  final profiles = <String, Profile>{};
+  final offline = <String>{}; // hubs that did not answer the last time
+  Status status = Status();
+  Map<String, String> device = const {};
+
+  String activeId = '';
+  bool onlySites = false, onlyApps = false, lan = true, noAds = false;
+  bool autoStart = true; // only on a computer, a phone has its own setting
+  List<String> sites = [], vpnSites = []; // past the VPN; the only ones in the VPN
+  List<String> lists = ['banks', 'gov'];
+  List<String> apps = [], vpnApps = [];
+  String dns = '', theme = 'system';
+  Tuning tuning = Tuning();
+  LocalProxy proxy = LocalProxy();
+
+  Hub? get active => hubs.where((h) => h.id == activeId).firstOrNull;
+  Profile? profile(Hub? hub) => profiles[hub?.id];
+  Server? server(Hub? hub, String id) => profile(hub)?.servers.where((s) => s.id == id).firstOrNull;
+
+  /// A newer version of the app, null when there is none.
+  Offer? update;
+  DateTime _askedForUpdate = DateTime(0);
+
+  Future<void> checkUpdate([Future<Offer?> Function(String? hub) ask = latestVersion]) async {
+    if (DateTime.now().difference(_askedForUpdate).inHours < 12) return;
+    _askedForUpdate = DateTime.now();
+    final offered = await ask(active?.url);
+    if (offered == null) {
+      _askedForUpdate = _askedForUpdate.subtract(const Duration(hours: 11)); // try again in an hour
+    } else if (isNewer(offered.version, device['version'] ?? '')) {
+      update = offered;
+      notifyListeners();
+    }
+  }
+
+  /// The new version is being installed. True from the click until this program ends.
+  bool updating = false;
+  Future<void> Function() openAgain = openAfterUpdate;
+
+  Future<void> install(Offer offer) async {
+    if (updating) return;
+    updating = true;
+    notifyListeners();
+    try {
+      await Native.update(updateFiles(active?.url));
+      if (onComputer) await openAgain();
+      if (!await Native.install()) {
+        updating = false;
+        notifyListeners();
+        return;
+      }
+      await Future<void>.delayed(const Duration(minutes: 2)); // the installer ends this program much earlier
+    } catch (e) {
+      debugPrint('update: $e');
+    }
+    updating = false;
+    notifyListeners();
+    onProblem?.call(
+      tr('Не получилось обновить. Скачайте файл и откройте его', 'The update failed. Download the file and open it'),
+    );
+    await Native.openUrl(offer.page);
+  }
+
+  // --- saved state ---
+
+  Future<void> load() async {
+    device = await Native.device();
+    final text = await _readState();
+    if (text != null) restore(jsonDecode(text) as Map<String, dynamic>);
+    for (final hub in hubs) {
+      await _readProfile(hub);
+    }
+    await poll();
+    notifyListeners();
+  }
+
+  // The encrypted storage of the phone can fail for a moment. Starting empty then would lose all hubs.
+  Future<String?> _readState() async {
+    for (var left = 5; ; left--) {
+      try {
+        return await Native.read('state');
+      } on PlatformException {
+        if (left == 0) return null; // the key is gone for good, only connecting again helps
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      }
+    }
+  }
+
+  void restore(Map<String, dynamic> j) {
+    List<String> strings(String key, List<String> otherwise) => (j[key] as List?)?.cast<String>().toList() ?? otherwise;
+    hubs
+      ..clear()
+      ..addAll([for (final h in j['hubs'] as List) Hub.fromJson(h as Map<String, dynamic>)]);
+    activeId = j['active'] as String? ?? '';
+    onlySites = j['onlySites'] == true;
+    onlyApps = j['onlyApps'] == true;
+    lan = j['lan'] != false;
+    noAds = j['noAds'] == true;
+    autoStart = j['autoStart'] != false;
+    sites = strings('sites', []);
+    vpnSites = strings('vpnSites', []);
+    lists = strings('lists', ['banks', 'gov']);
+    apps = strings('apps', []);
+    vpnApps = strings('vpnApps', []);
+    dns = j['dns'] as String? ?? '';
+    theme = j['theme'] as String? ?? 'system';
+    tuning = Tuning.fromJson(j);
+    proxy = LocalProxy.fromJson(j['proxy']);
+    chosenLanguage = j['language'] as String? ?? 'system';
+  }
+
+  Map<String, dynamic> toJson() => {
+    'hubs': [for (final h in hubs) h.toJson()], 'active': activeId, //
+    'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'lists': lists,
+    'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps,
+    'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'dns': dns, 'theme': theme, 'language': chosenLanguage,
+    ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
+  };
+
+  Future<void> _saving = Future.value();
+  Timer? _restart;
+
+  /// Saves the choices. With [reconnect] a running VPN picks them up, a moment later so that several quick
+  /// changes cause one reconnect.
+  Future<void> change(void Function() edit, {bool reconnect = true}) async {
+    edit();
+    notifyListeners();
+    final saving = _save();
+    if (reconnect && !status.off) {
+      _restart?.cancel();
+      _restart = Timer(const Duration(milliseconds: 900), () => _saving.then((_) => Native.restart()));
+    }
+    try {
+      await saving;
+    } on PlatformException catch (e) {
+      debugPrint('save: $e');
+      onProblem?.call(notSaved);
+    }
+  }
+
+  static String get notSaved => trDevice(
+    'Телефон не смог сохранить изменения. Освободите место и попробуйте ещё раз',
+    'The phone could not save the changes. Free some space and try again',
+  );
+
+  /// Shows a text to the person.
+  void Function(String text)? onProblem;
+
+  Future<void> _save() {
+    final text = jsonEncode(toJson());
+    final saving = _saving.then((_) => Native.save(text)); // one after another, or an older one could win
+    _saving = saving.catchError((_) {});
+    return saving;
+  }
+
+  // --- hubs ---
+
+  /// A phone is one device of a hub, so connecting to the same hub again replaces the older connection.
+  /// A VPN that is on stays with its hub: the new one has no keys yet.
+  Future<void> add(Hub hub, {bool keepSites = false}) async {
+    final older = hubs.where((h) => h.url == hub.url).toList();
+    if (older.firstOrNull case final same?) hub.takeSettings(same, sites: keepSites);
+    final busy = !status.off && !older.any((h) => h.id == status.hub), before = activeId;
+    hubs.add(hub);
+    if (!busy) activeId = hub.id;
+    try {
+      await _save();
+    } on PlatformException {
+      hubs.remove(hub);
+      activeId = before;
+      unawaited(Api.disconnect(hub).catchError((_) {})); // or the hub would keep a device that nobody uses
+      throw ApiError(notSaved);
+    }
+    notifyListeners();
+    await refresh(hub);
+    for (final h in older) {
+      await remove(h);
+    }
+  }
+
+  /// Forgets the hub on this phone and tells the hub. False when the hub could not be told.
+  Future<bool> remove(Hub hub) async {
+    var told = true;
+    if (profile(hub)?.revoked != true) {
+      try {
+        await Api.disconnect(hub);
+      } catch (_) {
+        told = false; // whatever happened there, here the hub goes away
+      }
+    }
+    if (!status.off && status.hub == hub.id) {
+      _restart?.cancel();
+      await Native.stop();
+    }
+    await change(() {
+      hubs.remove(hub);
+      profiles.remove(hub.id);
+      offline.remove(hub.id);
+      if (activeId == hub.id) activeId = hubs.firstOrNull?.id ?? '';
+    }, reconnect: false);
+    await Native.forget(hub.id);
+    return told;
+  }
+
+  Future<void> _readProfile(Hub hub) async {
+    try {
+      final text = await Native.read('profile-${hub.id}');
+      if (text == null || !hubs.contains(hub)) return;
+      profiles[hub.id] = Profile.fromJson(jsonDecode(text) as Map<String, dynamic>);
+    } catch (e) {
+      debugPrint('profile of ${hub.id}: $e'); // one bad hub must not stop the app from opening
+    }
+  }
+
+  Future<void> refresh(Hub hub) async {
+    final result = await Native.refresh(hub.id);
+    if (!hubs.contains(hub)) return;
+    result == 'offline' ? offline.add(hub.id) : offline.remove(hub.id);
+    await _readProfile(hub);
+    notifyListeners();
+  }
+
+  Future<void> refreshAll() => Future.wait([
+    for (final hub in [...hubs]) refresh(hub),
+  ]);
+
+  // --- the switch ---
+
+  Future<void> poll() async {
+    Status next;
+    try {
+      next = Status(await Native.status());
+    } on PlatformException {
+      next = Status(const {'state': 'off', 'error': 'no_service'});
+    }
+    if (next.same(status)) return;
+    status = next;
+    notifyListeners();
+  }
+
+  /// False when the person did not allow the VPN.
+  Future<bool> toggle() async {
+    _restart?.cancel(); // a change made a moment ago must not turn the VPN on again
+    var allowed = true;
+    try {
+      if (!status.off) {
+        await Native.stop();
+      } else {
+        await _saving;
+        allowed = await Native.start();
+      }
+    } on PlatformException catch (e) {
+      debugPrint('switch: $e'); // the status below tells what is wrong
+    }
+    await poll();
+    return allowed;
+  }
+}

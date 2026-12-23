@@ -2,7 +2,7 @@
 
 Self-hosted панель управления VPN-инфраструктурой: серверы (Amnezia / OpenVPN / Outline), группы,
 выдача доступов близким, получение конфигов. Один Docker-образ, единственная внешняя зависимость —
-PostgreSQL.
+PostgreSQL. И [приложение](#приложение) для телефона и компьютера, в котором серверы и ключи появляются сами.
 
 [![License](https://img.shields.io/github/license/AlexeyShalaev/vpn-hub)](LICENSE)
 [![CI](https://github.com/AlexeyShalaev/vpn-hub/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/AlexeyShalaev/vpn-hub/actions/workflows/ci.yml)
@@ -10,6 +10,24 @@ PostgreSQL.
 [![Docs](https://img.shields.io/badge/docs-online-blue)](https://AlexeyShalaev.github.io/vpn-hub/)
 
 ![Обзор VPN Hub](docs/assets/reel/reel.gif)
+
+## Приложение
+
+Подключается к вашей панели один раз: по QR-коду, коду или с телефоном и паролем. Дальше один выключатель,
+автоматический выбор сервера, сайты и приложения мимо VPN, обновление в один клик.
+
+| Система | Скачать |
+|---|---|
+| Android 8 и новее (ARM64) | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) |
+| Windows 10 и 11 (x64) | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) |
+| macOS 12 и новее | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) |
+| Ubuntu 22.04, Debian 12 и новее (x64) | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) |
+
+Те же файлы раздаёт сама панель: `https://адрес-вашей-панели/app`. Это пробная версия без подписи Microsoft и Apple,
+поэтому системы предупредят при установке. На Mac можно обойтись без предупреждения:
+[установка одной командой](https://AlexeyShalaev.github.io/vpn-hub/member/app/#mac-command). [Как установить и подключить](https://AlexeyShalaev.github.io/vpn-hub/member/app/).
+
+![Приложение VPN Hub: VPN включён, сайты мимо VPN, настройки](docs/assets/screenshots/app.png)
 
 ## Требования
 
@@ -83,9 +101,10 @@ provisioning по SSH (Amnezia/AmneziaWG, OpenVPN, Outline, Xray).
 |---|---|
 | [backend/](backend/) | FastAPI-приложение (`src/vpnhub/`), Alembic-миграции, тесты |
 | [frontend/](frontend/) | React + Vite UI (собирается в статику backend) |
+| [app/](app/) | приложение: Flutter, ядро на Go вокруг mihomo, службы Android, Windows, macOS и Linux |
 | [deploy/](deploy/) | Docker Compose, скрипты установки, Kubernetes-манифесты |
 | [docs/](docs/) | сайт документации + research-заметки по provisioning |
 
 ## Лицензия
 
-Apache 2.0 — см. [LICENSE](LICENSE).
+Панель — Apache 2.0, см. [LICENSE](LICENSE). Приложение в папке [app/](app/) — GPL-3.0, см. [app/LICENSE](app/LICENSE).

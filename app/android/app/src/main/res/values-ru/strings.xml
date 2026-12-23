@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel">VPN включён</string>
+    <string name="channel_off">VPN выключился сам</string>
+    <string name="off_title">VPN выключен</string>
+    <string name="off_text">Интернет работает без него. Нажмите, чтобы узнать почему</string>
+    <string name="off_text_lockdown">Интернета нет: настройки телефона запрещают его без VPN. Нажмите, чтобы узнать почему</string>
+    <string name="blocked_no_hub">Телефон отключён от хаба. Интернета нет, пока вы не выключите VPN</string>
+    <string name="blocked_no_server">Сервер недоступен. Интернета нет, пока он не вернётся или вы не выключите VPN</string>
+    <string name="connecting">Подключаемся…</string>
+    <string name="switch_off">Выключить</string>
+    <string name="channel_updated">Новая версия установлена</string>
+    <string name="updated">Приложение обновлено. Нажмите, чтобы открыть</string>
+</resources>

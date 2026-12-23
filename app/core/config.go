@@ -1,0 +1,313 @@
+package core
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"golang.org/x/net/idna"
+)
+
+// Names of the groups. Names of servers and protocols never reach the core, only their ids, so a server
+// called like a group cannot break anything.
+const (
+	groupTop  = "VPN" // also part of the DNS server addresses, so no spaces
+	groupAuto = "auto"
+)
+
+const (
+	checkURL = "https://www.gstatic.com/generate_204"
+	// The core leaves a blocked protocol only after a health check. One attempt through a silent server
+	// takes five seconds, so two failures must fit into this window (see backend core_config.py).
+	checkTimeout  = 6000
+	checkFailures = 2
+	checkInterval = 120
+)
+
+var privateNetworks = []string{
+	"10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/4",
+}
+
+// Profile is the answer of GET /api/v1/client/profile, only the parts the core needs.
+type Profile struct {
+	DirectSites []string `json:"directSites"`
+	Servers     []struct {
+		ID          string `json:"id"`
+		Connections []struct {
+			Proto string         `json:"proto"`
+			State string         `json:"state"`
+			Core  map[string]any `json:"core"`
+		} `json:"connections"`
+	} `json:"servers"`
+}
+
+// Settings are the choices of the person on this device.
+type Settings struct {
+	Server    string            `json:"server"`    // server id, empty for the automatic choice
+	Protocols map[string]string `json:"protocols"` // server id → protocol id, absent for the automatic choice
+	OnlySites bool              `json:"onlySites"` // true: only the listed sites use the VPN
+	Sites     []string          `json:"sites"`     // the list of the current mode
+	HubSites  bool              `json:"hubSites"`  // also use the shared list of the Hub (not with OnlySites)
+	Lists     []string          `json:"lists"`     // ids of ready-made lists, see lists.go (not with OnlySites)
+	DNS       string            `json:"dns"`       // own DNS server: address, https:// or tls://; empty for the default
+	LAN       bool              `json:"lan"`       // keep the home network reachable
+	NoAds     bool              `json:"noAds"`     // refuse connections to advertising and tracking
+	// Programs of a computer: a file name on Windows (chrome.exe), the folder of a program elsewhere
+	// (/Applications/Firefox.app, /opt/google/chrome/), a file on Linux when it has no folder of its own
+	// (/usr/bin/telegram-desktop). Phones split apps with the system instead.
+	Apps     []string `json:"apps"`
+	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
+	Tuning
+}
+
+// Build makes the complete config of the core out of the profile and the settings, as JSON (which is YAML).
+func Build(profileJSON, settingsJSON string) (string, error) {
+	var profile Profile
+	var set Settings
+	if err := json.Unmarshal([]byte(profileJSON), &profile); err != nil {
+		return "", fmt.Errorf("profile: %w", err)
+	}
+	if err := json.Unmarshal([]byte(settingsJSON), &set); err != nil {
+		return "", fmt.Errorf("settings: %w", err)
+	}
+
+	proxies, groups, servers := []any{}, []any{}, []string{}
+	chosen := false
+	for _, server := range profile.Servers {
+		names, only := []string{}, set.Protocols[server.ID]
+		for _, conn := range server.Connections {
+			if conn.State != "ready" || conn.Core == nil || (only != "" && only != conn.Proto) {
+				continue
+			}
+			proxy, ok := cleanConnection(conn.Core)
+			if !ok {
+				continue
+			}
+			set.tune(proxy)
+			proxy["name"] = server.ID + "/" + conn.Proto
+			names = append(names, server.ID+"/"+conn.Proto)
+			proxies = append(proxies, proxy)
+		}
+		if len(names) > 0 {
+			groups = append(groups, fallback(server.ID, names))
+			servers = append(servers, server.ID)
+			chosen = chosen || server.ID == set.Server
+		}
+	}
+	if len(servers) == 0 {
+		return "", errors.New("no server is ready")
+	}
+	if set.Server != "" && !chosen {
+		// never replace the choice silently: the person may need exactly that country
+		return "", errors.New("the chosen server is not ready")
+	}
+	members := append([]string{groupAuto}, servers...)
+	if set.Server != "" {
+		members = []string{set.Server}
+	}
+	groups = append([]any{map[string]any{"name": groupTop, "type": "select", "proxies": members}}, groups...)
+	if set.Server == "" {
+		groups = append(groups, fallback(groupAuto, servers))
+	}
+
+	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
+	rules := []string{"IP-CIDR,172.19.0.0/30,REJECT,no-resolve", "IP-CIDR6,::/0,REJECT,no-resolve"}
+	rules = append(rules, appRules(set.Apps, set.OnlyApps)...)
+	target, rest := "DIRECT", groupTop
+	sites := set.Sites
+	if set.OnlySites {
+		target, rest = groupTop, "DIRECT"
+	} else if set.HubSites {
+		sites = append(append([]string{}, sites...), profile.DirectSites...)
+	}
+	for _, site := range sites {
+		clean, err := NormalizeSite(site)
+		if err != nil {
+			continue // a bad line must not switch the VPN off; the app checks lines when they are entered
+		}
+		rules = append(rules, siteRule(clean, target)...)
+	}
+	if set.LAN {
+		for _, network := range privateNetworks {
+			rules = append(rules, "IP-CIDR,"+network+",DIRECT,no-resolve")
+		}
+	}
+	providers := map[string]any{}
+	if set.NoAds { // the lists below have whole zones, so it stands before them
+		providers["ads"] = map[string]any{"type": "inline", "behavior": "domain", "payload": strings.Fields(ads)}
+		rules = append(rules, "RULE-SET,ads,REJECT")
+	}
+	if !set.OnlySites {
+		for _, id := range set.Lists {
+			if payload, ok := siteLists[id]; ok {
+				providers[id] = map[string]any{"type": "inline", "behavior": "domain", "payload": payload}
+				rules = append(rules, "RULE-SET,"+id+",DIRECT")
+			}
+		}
+	}
+	rules = append(rules, orNothing("MATCH", rest, "")...)
+
+	nameservers := []string{"https://1.1.1.1/dns-query#" + groupTop, "https://1.0.0.1/dns-query#" + groupTop}
+	if set.DNS != "" {
+		own, err := NormalizeDNS(set.DNS)
+		if err != nil {
+			return "", err
+		}
+		nameservers = []string{own + "#" + groupTop}
+	}
+
+	out, err := json.Marshal(map[string]any{
+		"mode": "rule", "ipv6": false, "log-level": "error",
+		"profile": map[string]any{"store-selected": false, "store-fake-ip": false},
+		"dns": map[string]any{
+			"enable": true, "ipv6": false, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",
+			"default-nameserver": []string{"1.1.1.1", "1.0.0.1"},
+			"nameserver":         nameservers,
+			"direct-nameserver":  directDNS,
+		},
+		// Apps with their own encrypted DNS connect to bare addresses. The name inside the connection still
+		// tells which site it is, so the site lists keep working for them.
+		"sniffer": map[string]any{
+			"enable": true, "parse-pure-ip": true, "override-destination": false,
+			"sniff": map[string]any{
+				"TLS": map[string]any{"ports": []string{"443"}}, "QUIC": map[string]any{"ports": []string{"443"}},
+				"HTTP": map[string]any{"ports": []string{"80"}},
+			},
+		},
+		"proxies": proxies, "proxy-groups": groups, "rule-providers": providers, "rules": rules,
+	})
+	return string(out), err
+}
+
+// NormalizeDNS checks the address of a person's own DNS server: 9.9.9.9, https://dns.example/dns-query or
+// tls://dns.example.
+func NormalizeDNS(text string) (string, error) {
+	s := strings.TrimSpace(text)
+	if addr, err := netip.ParseAddr(s); err == nil && addr.Is4() {
+		return s, nil
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "tls") || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return "", fmt.Errorf("not a DNS server: %q", text)
+	}
+	return u.String(), nil
+}
+
+func fallback(name string, members []string) map[string]any {
+	return map[string]any{
+		"name": name, "type": "fallback", "proxies": members, "url": checkURL,
+		"interval": checkInterval, "timeout": checkTimeout, "max-failed-times": checkFailures,
+	}
+}
+
+// Folders that hold everything, not one program. Settings from a file may name them.
+var tooWide = regexp.MustCompile(`^/([^/]+/)?$|^/(usr|home)/[^/]+/$|^/usr/local/[^/]+/$`)
+
+func appRules(apps []string, only bool) (rules []string) {
+	names := []string{}
+	for _, app := range apps {
+		if app == "" || strings.ContainsAny(app, ",()\r\n") { // these would break the rule apart
+			continue
+		}
+		if !strings.HasPrefix(app, "/") {
+			names = append(names, "PROCESS-NAME,"+app)
+			continue
+		}
+		if !strings.HasSuffix(app, ".app") && !strings.HasSuffix(app, "/") {
+			// the second form is a program whose file was replaced by an update while it runs
+			names = append(names, "PROCESS-PATH,"+app, "PROCESS-PATH-REGEX,^"+regexp.QuoteMeta(app)+`\s`)
+			continue
+		}
+		if tooWide.MatchString(app) {
+			continue
+		}
+		names = append(names, "PROCESS-PATH-REGEX,^"+regexp.QuoteMeta(strings.TrimSuffix(app, "/"))+"/")
+		if strings.HasSuffix(app, "/Safari.app") { // a part of the system loads the pages for it
+			names = append(names, "PROCESS-NAME,com.apple.WebKit.Networking")
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	if only {
+		return []string{"NOT,((OR,((" + strings.Join(names, "),(") + ")))),DIRECT"}
+	}
+	for _, name := range names {
+		rules = append(rules, name+",DIRECT")
+	}
+	return rules
+}
+
+func siteRule(site, target string) []string {
+	if strings.Contains(site, "/") {
+		return orNothing("IP-CIDR,"+site, target, ",no-resolve")
+	}
+	return orNothing("DOMAIN-SUFFIX,"+site, target, "")
+}
+
+// orNothing closes a rule that leads to the VPN. The core skips such a rule for UDP when the server cannot carry
+// it, and what no rule wants goes past the VPN. Browsers then use TCP.
+func orNothing(rule, target, options string) []string {
+	rules := []string{rule + "," + target + options}
+	if target == groupTop {
+		rules = append(rules, rule+",REJECT"+options)
+	}
+	return rules
+}
+
+var label = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$`)
+
+// NormalizeSite turns what people type or paste (a link, *.site, a Cyrillic domain, an address, a network)
+// into a domain or an IPv4 network. The Hub does the same with its shared list.
+func NormalizeSite(text string) (string, error) {
+	bad := fmt.Errorf("not a site: %q", text)
+	s := strings.ToLower(strings.TrimSpace(text))
+	if prefix, err := netip.ParsePrefix(s); err == nil {
+		// IPv6 never enters the tunnel, and a wide network would quietly take most of the traffic with it
+		if !prefix.Addr().Is4() || prefix.Bits() < 8 {
+			return "", bad
+		}
+		return prefix.Masked().String(), nil
+	}
+	if i := strings.Index(s, "://"); i >= 0 {
+		s = s[i+3:]
+	}
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.LastIndex(s, "@"); i >= 0 {
+		s = s[i+1:]
+	}
+	if host, port, ok := strings.Cut(s, ":"); ok && !strings.Contains(port, ":") {
+		s = host
+	}
+	if addr, err := netip.ParseAddr(s); err == nil {
+		if !addr.Is4() {
+			return "", bad
+		}
+		return addr.String() + "/32", nil
+	}
+	s = strings.Trim(strings.TrimPrefix(s, "*."), ".")
+	ascii, err := idna.Lookup.ToASCII(s)
+	if err != nil {
+		ascii = s // underscores and similar are fine for a rule, checked below
+	}
+	labels := strings.Split(ascii, ".")
+	// "ru" is almost always a typo; a national zone written in full, such as "рф", is allowed
+	if len(ascii) > 253 || (len(labels) < 2 && !strings.HasPrefix(ascii, "xn--")) {
+		return "", bad
+	}
+	for _, part := range labels {
+		if len(part) > 63 || !label.MatchString(part) {
+			return "", bad
+		}
+	}
+	if strings.Trim(labels[len(labels)-1], "0123456789") == "" {
+		return "", bad // 1.2.3 is a mistyped address, not a domain
+	}
+	return ascii, nil
+}

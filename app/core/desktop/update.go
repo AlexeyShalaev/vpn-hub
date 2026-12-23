@@ -1,0 +1,282 @@
+package desktop
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The service installs new versions itself: a person gives one click, not the password of an administrator. It
+// runs with all rights, so where a file comes from proves nothing. It takes only a file that the authors have
+// signed (tool/publish.sh), and only a newer one than itself.
+var (
+	// A test build has its own key and place, see trial/update_test.go.
+	updateKey  = "aWMHSnVuzmesphMJVxWtIN4L2NeorOFoCIBZEbUVNu0="
+	updateFrom = "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest"
+)
+
+// UpdateFiles are the names of the installers on the page with the releases.
+var UpdateFiles = map[string]string{"windows": "vpn-hub-setup.exe", "darwin": "vpn-hub.pkg", "linux": "vpn-hub.deb"}
+
+// Build is a signed installer in app.json.
+type Build struct {
+	Version   string `json:"version"`
+	Size      int64  `json:"size"`
+	SHA256    string `json:"sha256"`
+	Signature string `json:"signature"`
+}
+
+// Signed is the text under the signature. The system is in it, or a file for one could be offered to another.
+func (b Build) Signed(system string) []byte {
+	return fmt.Appendf(nil, "vpn-hub update\n%s\n%s\n%d\n%s\n", system, b.Version, b.Size, b.SHA256)
+}
+
+// Check tells why this system, with this version of the app, must not install the build.
+func (b Build) Check(system, current string) error {
+	key, err := base64.StdEncoding.DecodeString(updateKey)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return errors.New("this build cannot check updates")
+	}
+	signature, err := base64.StdEncoding.DecodeString(b.Signature)
+	if err != nil || !ed25519.Verify(key, b.Signed(system), signature) {
+		return errors.New("the signature is wrong")
+	}
+	if !newer(b.Version, current) {
+		return errOld
+	}
+	if b.Size <= 0 || b.Size > 1<<30 {
+		return errors.New("the size is wrong")
+	}
+	return nil
+}
+
+var errOld = errors.New("not newer")
+
+func newer(offered, current string) bool {
+	a, b := numbers(offered), numbers(current)
+	if a == nil || b == nil {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] > b[i]
+		}
+	}
+	return false
+}
+
+func numbers(version string) []int {
+	parts := strings.Split(version, ".")
+	if len(parts) != 3 {
+		return nil
+	}
+	out := make([]int, 3)
+	for i, part := range parts {
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 {
+			return nil
+		}
+		out[i] = n
+	}
+	return out
+}
+
+// places are where new versions are, in the order of asking: GitHub is closed in some networks, and a hub since
+// 0.19 hands out the same files.
+func (v *VPN) places() []string {
+	places := []string{updateFrom}
+	if st, err := v.store.state(); err == nil {
+		if h, ok := st.hub(st.Active); ok {
+			places = append(places, h.URL+"/api/v1/client/files")
+		}
+	}
+	return places
+}
+
+// offer finds a newer version. Nothing but the request itself tells anything about the person.
+func (v *VPN) offer() (build Build, place string, err error) {
+	if runtime.GOOS == "linux" && runtime.GOARCH != "amd64" {
+		return build, "", errOld // there is only one package
+	}
+	err = errors.New("nobody answers")
+	for _, place := range v.places() {
+		var list struct {
+			Builds map[string]Build `json:"builds"`
+		}
+		text, e := loadText(place + "/app.json")
+		if e != nil {
+			continue
+		}
+		if e := json.Unmarshal(text, &list); e != nil {
+			continue
+		}
+		build, ok := list.Builds[system()]
+		if !ok {
+			return build, "", errOld
+		}
+		if err = build.Check(system(), v.Version); err == nil || errors.Is(err, errOld) {
+			return build, place, err
+		}
+		log.Printf("the list of versions: %v", err)
+	}
+	return build, "", err
+}
+
+// system is the name of this system in app.json, the same as in lib/update.dart.
+func system() string {
+	if runtime.GOOS == "darwin" {
+		return "macos"
+	}
+	return runtime.GOOS
+}
+
+func open(ctx context.Context, address string) (*http.Response, error) {
+	if !allowedAddress(address) {
+		return nil, errors.New("https is needed")
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	client := http.Client{Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second,
+		DisableKeepAlives: true,
+	}}
+	answer, err := client.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	if answer.StatusCode != http.StatusOK {
+		answer.Body.Close()
+		return nil, errors.New(answer.Status)
+	}
+	return answer, nil
+}
+
+func loadText(address string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	answer, err := open(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	defer answer.Body.Close()
+	return io.ReadAll(io.LimitReader(answer.Body, 64<<10))
+}
+
+// updateDir is as closed as the rest of the files of the service: nobody can change the file after the check.
+func (v *VPN) updateDir() string { return filepath.Join(filepath.Dir(v.home), "update") }
+
+// forgetInstaller deletes the installer that has brought this version. At the start it may still be running.
+func (v *VPN) forgetInstaller() {
+	if !v.updating.TryLock() {
+		return
+	}
+	defer v.updating.Unlock()
+	if v.ready == "" {
+		_ = os.RemoveAll(v.updateDir())
+	}
+}
+
+// update loads the new version and checks it. install then runs it, after the window has prepared for its end.
+func (v *VPN) update() error {
+	if !v.updating.TryLock() {
+		return errors.New("it is loading already")
+	}
+	defer v.updating.Unlock()
+	defer v.loaded.Store(-1)
+	v.loaded.Store(0)
+	v.ready = ""
+	build, place, err := v.offer()
+	if err != nil {
+		return err
+	}
+	dir := v.updateDir()
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return err
+	}
+	file := filepath.Join(dir, UpdateFiles[runtime.GOOS])
+	err = v.loadFile(place+"/"+UpdateFiles[runtime.GOOS], file, build)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		log.Printf("version %s is not loaded: %v", build.Version, err)
+		return err
+	}
+	log.Printf("version %s is loaded", build.Version)
+	v.ready = file
+	return nil
+}
+
+const silence = time.Minute // a connection that brings nothing for so long is dead
+
+func (v *VPN) loadFile(address, path string, build Build) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	answer, err := open(ctx, address)
+	if err != nil {
+		return err
+	}
+	defer answer.Body.Close()
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	quiet := time.AfterFunc(silence, cancel)
+	defer quiet.Stop()
+	hash, size, part := sha256.New(), int64(0), make([]byte, 128<<10)
+	for {
+		n, err := answer.Body.Read(part)
+		if size += int64(n); size > build.Size {
+			return errors.New("the file is too long")
+		}
+		hash.Write(part[:n])
+		if _, e := file.Write(part[:n]); e != nil {
+			return e
+		}
+		quiet.Reset(silence)
+		v.loaded.Store(size * 100 / build.Size)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if size != build.Size || hex.EncodeToString(hash.Sum(nil)) != build.SHA256 {
+		return errors.New("the file is not the one that was signed")
+	}
+	return file.Sync()
+}
+
+// install starts the installer, which ends this service and starts the new one.
+func (v *VPN) install() error {
+	if !v.updating.TryLock() {
+		return errors.New("it is loading")
+	}
+	defer v.updating.Unlock()
+	if v.ready == "" {
+		return errors.New("nothing is loaded")
+	}
+	file := v.ready
+	v.ready = ""
+	log.Printf("installing %s", filepath.Base(file))
+	return runInstaller(file)
+}

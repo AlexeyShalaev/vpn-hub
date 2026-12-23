@@ -277,8 +277,10 @@ async def test__profile__traffic_counter_does_not_reconnect_the_app(svc, uow, se
                 updated_at=time.time(),
             )
         )
+        (await s.get(m.Server, server.id)).name = "Амстердам 2"  # a new name is nothing for the core either
         await s.commit()
     after, etag2 = await svc.profile(ident)
+    assert after["servers"][0]["name"] == "Амстердам 2"
     assert after["servers"][0]["usage"] == {"used": 15, "limit": None}
     assert etag2 != etag
     assert after["revision"] == before["revision"]

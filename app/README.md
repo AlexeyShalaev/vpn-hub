@@ -1,0 +1,71 @@
+# VPN Hub app
+
+One switch for all servers of your hubs. The person connects the app to a hub once, by a QR code, a link or an
+address, and servers and keys then appear by themselves. It runs on Android, Windows, macOS and Linux; iOS comes later.
+
+- **Several hubs** in one app, each with its own token, keys and settings.
+- **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one.
+- **Past the VPN**: sites, apps, ready-made lists of Russian banks and government sites, and the list of the hub.
+- **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
+- **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
+- **No leaks**: DNS goes through the VPN, IPv6 is refused, and the core opens no local ports.
+
+## Parts
+
+| Folder | What it is |
+|---|---|
+| `core/` | Go library around [mihomo](https://github.com/MetaCubeX/mihomo). Turns the profile of a hub and the settings of a person into a config, and runs it |
+| `android/` | Kotlin: the VPN service, the tile, encrypted storage, refreshing the profile |
+| `core/desktop/` | Go: the same for a computer, as a system service (`core/cmd/vpnhub-service`). The window talks to it through a named pipe on Windows and a socket elsewhere |
+| `windows/` | C++: the window and the icon next to the clock; `setup.iss` is the installer |
+| `macos/` | Swift: the window and the icon in the menu bar; `setup/` is the installer |
+| `linux/` | C++: the window and the icon in the panel; `setup/` is the package |
+| `lib/` | Flutter: the screens |
+
+The API of the hub is in `backend/src/vpnhub/api/routers/client.py`.
+
+## Build
+
+Needs Flutter, Go, JDK 17, and the Android SDK with an NDK (`ANDROID_HOME`, `ANDROID_NDK_HOME`).
+
+```sh
+./tool/build_core.sh                                         # build/core.aar
+flutter build apk --release --target-platform android-arm64  # build/app/outputs/flutter-apk/app-release.apk
+```
+
+Without `android/key.properties` a release build is signed with the debug key. Android updates an app only when the
+key stays the same, so such a build cannot replace the published one.
+
+```sh
+(cd core && go vet ./... && go test -tags with_gvisor,no_easytier,no_tailscale,no_zerotier ./...)
+flutter analyze && flutter test
+```
+
+A computer has one VPN for everybody who uses it: any account on it can turn the VPN on and off and read its settings,
+keys included. On a computer shared with people you do not trust, do not connect a hub.
+
+The installer for Windows is built on Windows, in Git Bash, with Visual Studio and Inno Setup 6:
+`./tool/build_windows.sh`. `.github/workflows/app-windows.yml` does the same for every change, installs the result and
+tries it: the VPN itself, splitting by programs and sites, a silent server, a crash, an update, removal.
+
+The installer for macOS is built on a Mac with Xcode: `./tool/build_macos.sh`. `.github/workflows/app-macos.yml` builds and
+tries it in the same way. Both installers are not signed, so the systems warn about them once.
+
+The package for Linux is for Debian, Ubuntu and similar systems with systemd: `./tool/build_linux.sh`, tried by
+`.github/workflows/app-linux.yml`. The list of programs there leaves out Flatpak, AppImage and scripts, because a running
+one cannot be told from the others. The icon needs a panel that shows such icons; GNOME has them in Ubuntu, elsewhere with
+the extension AppIndicator. Without it the cross closes the window, and the VPN goes on.
+
+`.github/workflows/app-android.yml` goes the way of a person on an emulated phone, with the same VPN server and hub inside
+the test (`core/desktop/trial`). The published APK is built by hand, because the signing key is not on GitHub.
+
+`./tool/publish.sh` replaces the files that people download, and signs the installers for computers. The service of the
+app installs a new version itself, but only with this signature (`core/desktop/update.go`). The key is not on GitHub
+either.
+
+Debug and profile builds also accept `http://` addresses, so a hub on your computer is reachable from the emulator as
+`http://10.0.2.2:8000`.
+
+## Licence
+
+[GPL-3.0](LICENSE), because the core is GPL-3.0. The rest of the repository stays under Apache-2.0.

@@ -1,0 +1,320 @@
+// Package core runs mihomo inside the VPN Hub app. It is bound to Kotlin with gomobile.
+//
+// The Hub sends a profile with connections, the config is made here (see Build). Only the parts listed in
+// `allowed` reach the core, so nothing can open a port on the device, start a controller or load a file.
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	"github.com/metacubex/mihomo/config"
+	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/listener"
+	LC "github.com/metacubex/mihomo/listener/config"
+	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mihomo/tunnel/statistic"
+	"gopkg.in/yaml.v3"
+)
+
+// TunAddress and TunDNS are what the VPN interface must be created with. Its packets never leave the device, so they
+// may be larger than those of a network: with 1500 a computer spends its time on their number, and Windows loads
+// at 300 Mbit/s instead of 800.
+const (
+	TunAddress       = "172.19.0.1"
+	TunAddressPrefix = 30
+	TunDNS           = "172.19.0.2"
+	TunMTU           = 9000
+)
+
+// allowed lists the only parts of the received config that reach the core.
+var allowed = []string{"dns", "proxies", "proxy-groups", "rule-providers", "rules", "sniffer"}
+
+var (
+	mu      sync.Mutex
+	running bool
+	watched context.CancelFunc
+	// ends the watch over the routing, before the core changes it itself
+	leaveRoutes = func() {}
+	// the proxy for the programs of a computer, see door.go: "open", "busy" or empty
+	doorState atomic.Value
+	shutDoor  = func() {}
+)
+
+// Check reports whether the core can run the profile with these settings, without starting anything.
+func Check(home, profileJSON, settingsJSON string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	_, err := prepare(home, profileJSON, settingsJSON)
+	if err != nil {
+		note("cannot use the profile: %v", err)
+	}
+	return err
+}
+
+// run replaces the current run by the profile. The caller holds mu.
+func run(cfg *config.Config, tun LC.Tun) error {
+	tun.Enable = true
+	tun.Stack = C.TunGvisor
+	tun.DNSHijack = []string{"0.0.0.0:53"}
+	tun.Inet4Address = []netip.Prefix{netip.PrefixFrom(netip.MustParseAddr(TunAddress), TunAddressPrefix)}
+	tun.MTU = TunMTU
+	tun.DisableICMPForwarding = true // or pings would go past the VPN, whatever the rules say
+	cfg.General.Tun = tun
+	if tun.FileDescriptor != 0 {
+		forgetInterface() // also when the new one happens to have the same number
+	} // a computer keeps its interface, or everything would go past the VPN until the next one is ready
+	old := tunnel.Proxies()
+	kept := running && tun.Equal(listener.LastTunConf)
+	if !kept {
+		freeRoutes()
+	}
+	executor.ApplyConfig(cfg, true)
+	closeConnections()
+	closeProxies(old)
+	statistic.DefaultManager.ResetStatistic()
+	running = true
+	if !listener.LastTunConf.Enable {
+		stop()
+		note("the VPN interface could not be opened")
+		return errors.New("the VPN interface could not be opened")
+	}
+	if !kept {
+		leaveRoutes = keepRoutes()
+	}
+	note("started")
+	if watched != nil {
+		watched()
+	}
+	var ctx context.Context
+	ctx, watched = context.WithCancel(context.Background())
+	go watch(ctx)
+	keepDNS(ctx, tun)
+	return nil
+}
+
+// watch looks for a server that is back. The core itself does it every two minutes, too long for a person
+// without the internet.
+func watch(ctx context.Context) {
+	wait, last, loaded := firstWait, "", ""
+	reasons := map[string]string{}
+	var all sync.WaitGroup
+	var lock sync.Mutex
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		proxies := tunnel.Proxies()
+		chain, _, health := state(proxies)
+		if now := chain[len(chain)-1] + ": " + health; now != last {
+			note("%s", now)
+			last = now
+		}
+		if health == "ok" {
+			if here := fmt.Sprint(networks.Load(), chain); here != loaded {
+				leaveFrozen(ctx, proxies, chain[len(chain)-1])
+				loaded = here
+			}
+		}
+		if health != "down" {
+			clear(reasons)
+			wait = firstWait
+			continue
+		}
+		wait = min(2*wait, 30*time.Second) // spares the battery
+		test, cancel := context.WithTimeout(ctx, checkTimeout*time.Millisecond)
+		for name, proxy := range proxies {
+			if strings.Contains(name, "/") {
+				all.Go(func() {
+					_, err := proxy.URLTest(test, checkURL, nil)
+					lock.Lock()
+					defer lock.Unlock()
+					if reason := fmt.Sprint(err); err != nil && reasons[name] != reason {
+						note("%s: %v", name, err)
+						reasons[name] = reason
+					}
+				})
+			}
+		}
+		all.Wait()
+		cancel()
+	}
+}
+
+const firstWait = 5 * time.Second
+
+// The core skips an interface whose settings, its number included, did not change since the last run.
+func forgetInterface() {
+	listener.ReCreateTun(LC.Tun{}, tunnel.Tunnel)
+}
+
+// Stop closes the interface and all connections.
+func Stop() {
+	mu.Lock()
+	defer mu.Unlock()
+	if running {
+		stop()
+	}
+}
+
+func freeRoutes() {
+	leaveRoutes()
+	leaveRoutes = func() {}
+}
+
+func stop() {
+	if watched != nil {
+		watched()
+		watched = nil
+	}
+	freeRoutes()
+	shutDoor()
+	note("stopped")
+	closeConnections()
+	executor.Shutdown()
+	forgetInterface()
+	old, _ := tunnel.UpdateProxies(map[string]C.Proxy{}, nil)
+	closeProxies(old)
+	running = false
+}
+
+// closeProxies ends what the connections to the servers do on their own: WireGuard greets its server for as
+// long as it lives, and the hub would show the device online.
+func closeProxies(proxies map[string]C.Proxy) {
+	for _, proxy := range proxies {
+		_ = proxy.Close()
+	}
+}
+
+// Running tells whether the core holds the VPN interface.
+func Running() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return running
+}
+
+// NetworkChanged tells the core that the device moved to another network. Connections made through the old
+// one are dead, but apps would wait for them to time out. DNS servers are comma separated.
+func NetworkChanged(servers string) {
+	mu.Lock()
+	defer mu.Unlock()
+	setSystemDNS(dnsServers(servers))
+	networks.Add(1)
+	if running {
+		note("another network")
+		closeConnections()
+	}
+}
+
+func closeConnections() {
+	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
+		_ = c.Close()
+		return true
+	})
+}
+
+func prepare(home, profileJSON, settingsJSON string) (*config.Config, error) {
+	text, err := Build(profileJSON, settingsJSON)
+	if err != nil {
+		return nil, err
+	}
+	return parse(home, text)
+}
+
+func parse(home, text string) (*config.Config, error) {
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return nil, err
+	}
+	C.SetHomeDir(home)
+	var received map[string]any
+	if err := yaml.Unmarshal([]byte(text), &received); err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	kept := map[string]any{
+		"mode":      "rule",
+		"ipv6":      false,
+		"log-level": "error", // warnings name the sites that were visited
+		"profile":   map[string]any{"store-selected": false, "store-fake-ip": false},
+	}
+	for _, key := range allowed {
+		if value, ok := received[key]; ok {
+			kept[key] = value
+		}
+	}
+	dns, _ := kept["dns"].(map[string]any)
+	if dns == nil || kept["proxy-groups"] == nil || kept["rules"] == nil {
+		return nil, errors.New("config: dns, proxy-groups or rules are missing")
+	}
+	delete(dns, "listen")
+	clean, err := yaml.Marshal(kept)
+	if err != nil {
+		return nil, err
+	}
+	return executor.ParseWithBytes(clean)
+}
+
+// Status describes the current run for the main screen as JSON. The last two names in `chain` are the
+// server id and "server id/protocol id" of the connection in use.
+func Status() string {
+	up, down := statistic.DefaultManager.Now()
+	upTotal, downTotal := statistic.DefaultManager.Total()
+	chain, delays, health := state(tunnel.Proxies())
+	text, _ := json.Marshal(map[string]any{
+		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
+		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(),
+	})
+	return string(text)
+}
+
+func state(proxies map[string]C.Proxy) (chain []string, delays map[string]uint16, health string) {
+	chain = []string{}
+	for name := groupTop; name != "" && len(chain) < 8; {
+		chain = append(chain, name)
+		proxy, ok := proxies[name]
+		if !ok {
+			break
+		}
+		group, ok := proxy.Adapter().(outboundgroup.ProxyGroup)
+		if !ok {
+			break
+		}
+		name = group.Now()
+	}
+	// last measured delay of each connection, 0 when the last check failed
+	delays = map[string]uint16{}
+	for name, proxy := range proxies {
+		if strings.Contains(name, "/") {
+			if delay := proxy.LastDelayForTestUrl(checkURL); delay != 0xffff {
+				delays[name] = delay
+			} else if !proxy.AliveForTestUrl(checkURL) {
+				delays[name] = 0
+			}
+		}
+	}
+	// only the connection in use tells whether the internet works: another server may be fine, but the core
+	// does not go there when the person has chosen this one
+	health = "checking"
+	if delay, known := delays[chain[len(chain)-1]]; known && delay > 0 {
+		health = "ok"
+	} else if known {
+		health = "down"
+	}
+	return chain, delays, health
+}
+
+func init() {
+	log.SetLevel(log.ERROR)
+}

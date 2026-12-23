@@ -1,0 +1,97 @@
+# Builds the package of the app for Linux and tries it like app-windows.yml does.
+name: App for Linux
+
+on:
+  pull_request:
+    paths: ["app/**", ".github/workflows/app-linux.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TAGS: with_gvisor,no_easytier,no_tailscale,no_zerotier
+
+jobs:
+  linux:
+    name: Package & trial
+    runs-on: ubuntu-22.04 # the package works on this version and newer ones
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.1"
+          cache: true
+      - name: Libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq clang cmake ninja-build pkg-config libgtk-3-dev libayatana-appindicator3-dev \
+            xvfb openbox xdotool wmctrl imagemagick dbus-x11 python3-gi desktop-file-utils
+      - name: Build
+        run: |
+          tool/build_linux.sh
+          desktop-file-validate linux/setup/*.desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vpn-hub-deb
+          path: app/build/linux-setup/vpn-hub.deb
+      - name: Service tests
+        working-directory: app/core
+        run: |
+          go vet -tags $TAGS,trial ./cmd/... ./desktop/...
+          go test -tags $TAGS . ./desktop
+          go test -tags $TAGS -c -o core.test .
+          sudo unshare -n env OWN_NETWORK=1 ./core.test -test.v -test.run Routing
+      - name: Install
+        run: |
+          sudo apt-get install -yq ./build/linux-setup/vpn-hub.deb
+          sleep 2
+          systemctl status vpn-hub.service
+          systemd-analyze verify vpn-hub.service
+      - name: The version that people have now
+        shell: bash
+        run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub.deb" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub.deb
+      - name: Trial
+        working-directory: app/core/desktop/trial
+        env:
+          SETUP: ${{ github.workspace }}/app/build/linux-setup/vpn-hub.deb
+          PUBLISHED: ${{ runner.temp }}/published/vpn-hub.deb
+          SHOTS: ${{ github.workspace }}/shots
+          DISPLAY: ":9"
+          LANG: C.UTF-8
+        run: |
+          mkdir -p "$SHOTS"
+          go test -c -o trial.test -tags $TAGS,trial .
+          Xvfb :9 -screen 0 1280x1000x24 &
+          sleep 2
+          openbox &
+          # the VPN server lives in the test: a VPN left on without it would cut this machine off
+          (sleep 780; sudo systemctl stop vpn-hub.service) &
+          guard=$!
+          code=0
+          dbus-run-session -- bash -c 'python3 panel.py & sleep 1; ./trial.test -test.v -test.timeout=12m; code=$?; kill %1; exit $code' || code=$?
+          kill $guard || true
+          if [ $code != 0 ]; then
+            sudo tail -200 /var/lib/vpnhub/service.log || true
+            sudo systemctl stop vpn-hub.service || true
+          fi
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore

@@ -1,0 +1,92 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'native.dart';
+import 'web.dart';
+
+const _files = String.fromEnvironment(
+  'FILES', // for the trial on a phone
+  defaultValue: 'https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest',
+);
+const looksForUpdates = kReleaseMode || bool.hasEnvironment('FILES');
+
+final _file = switch (Platform.operatingSystem) {
+  'windows' => 'vpn-hub-setup.exe',
+  'macos' => 'vpn-hub.pkg',
+  'linux' => 'vpn-hub.deb',
+  _ => 'vpn-hub.apk',
+};
+
+/// A version offered for download, such as "0.2.0", and where its file is.
+typedef Offer = ({String version, String page});
+
+List<String> _places(String? hub) => [_files, if (hub != null) '$hub/api/v1/client/files'];
+
+/// Where the file of this system is.
+List<String> updateFiles(String? hub) => [for (final from in _places(hub)) '$from/$_file'];
+
+/// Asks GitHub, and where it does not open, the hub that the person uses: a hub since 0.19 hands out the same
+/// files. Null when nobody answers. Nothing about the person is sent.
+Future<Offer?> latestVersion(String? hub) async {
+  if (onComputer) {
+    try {
+      return (version: await Native.offer() ?? '', page: '$_files/$_file');
+    } on PlatformException catch (e) {
+      debugPrint('update: $e');
+      return null;
+    }
+  }
+  for (final from in _places(hub)) {
+    try {
+      final (:code, :text) = await web('GET', '$from/app.json', follow: from == _files);
+      if (code != 200) continue;
+      final version = (jsonDecode(text) as Map<String, dynamic>)[Platform.operatingSystem];
+      return version is String ? (version: version, page: '$from/$_file') : null;
+    } catch (e) {
+      debugPrint('update: $e');
+    }
+  }
+  return null;
+}
+
+/// Opens the window again after the installer has replaced it. A small script of the system waits for that: this
+/// program ends, and the service does not see the desktop of the person.
+Future<void> openAfterUpdate() async {
+  final me = Platform.resolvedExecutable;
+  if (Platform.isWindows) {
+    // the installer closes this program, so it is running by then
+    final wait =
+        'Wait-Process -Id $pid -Timeout 240 -ErrorAction SilentlyContinue; '
+        'if (Get-Process -Id $pid -ErrorAction SilentlyContinue) { exit }; '
+        "while (Get-Process 'vpn-hub-setup*' -ErrorAction SilentlyContinue) { Start-Sleep 1 }; Start-Sleep 1; ";
+    // in the mode "detached" PowerShell gets no console and never starts; this one outlives the program too
+    await Process.start('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', //
+      "${wait}Start-Process '${me.replaceAll("'", "''")}'",
+    ]);
+    return;
+  }
+  // an installer never writes into the old file, it puts a new one in its place
+  const wait =
+      r'v() { ls -di "$0" 2>/dev/null; }; old=$(v); i=0; while [ $i -lt 240 ]; do sleep 1; i=$((i+1)); new=$(v); '
+      r'[ -n "$new" ] && [ "${new%% *}" != "${old%% *}" ] && break; done; sleep 5; ';
+  final open = Platform.isMacOS ? 'open "/Applications/VPN Hub.app"' : r'exec "$0"';
+  await Process.start('/bin/sh', ['-c', '$wait$open', me], mode: ProcessStartMode.detached);
+}
+
+bool isNewer(String? offered, String current) {
+  List<int>? parts(String? text) {
+    final numbers = [for (final part in (text ?? '').split('.')) int.tryParse(part)];
+    return numbers.length != 3 || numbers.contains(null) ? null : numbers.cast<int>();
+  }
+
+  final a = parts(offered), b = parts(current);
+  if (a == null || b == null) return false;
+  for (var i = 0; i < 3; i++) {
+    if (a[i] != b[i]) return a[i] > b[i];
+  }
+  return false;
+}

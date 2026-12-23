@@ -1,0 +1,454 @@
+package desktop
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core"
+)
+
+const (
+	off        = "off"
+	connecting = "connecting"
+	on         = "on"
+)
+
+const (
+	refreshEvery = time.Hour
+	retryEvery   = 5 * time.Minute  // while the hub has nothing to connect to
+	firstRetry   = 5 * time.Second  // after a reconnect failed, then longer and longer
+	stuckAfter   = 90 * time.Second // switching takes a few seconds, on a slow computer up to twenty
+)
+
+// VPN is the switch, the same as HubVpnService on Android.
+type VPN struct {
+	Version string
+	store   store
+	home    string
+	// everything that starts or stops the core runs in one goroutine, one after another
+	jobs chan func()
+
+	mu       sync.Mutex
+	state    string
+	err      string // why it is off or closed although nobody switched it off: no_hub, no_server, failed
+	since    int64
+	hubID    string
+	wanted   bool   // what the person asked for last
+	revision string // of the profile that the core runs
+	broken   bool   // it was on and could not be connected again
+
+	updating sync.Mutex   // see update.go
+	ready    string       // the checked installer
+	loaded   atomic.Int64 // percent, -1 when nothing is loading
+}
+
+// Open prepares the service to keep its files in dir.
+func Open(dir, version string) (*VPN, error) {
+	v := &VPN{
+		Version: version, store: store{dir: filepath.Join(dir, "store")}, home: filepath.Join(dir, "core"),
+		jobs: make(chan func(), 64), state: off,
+	}
+	if err := os.MkdirAll(v.store.dir, 0o700); err != nil {
+		return nil, err
+	}
+	v.loaded.Store(-1)
+	time.AfterFunc(10*time.Minute, v.forgetInstaller)
+	go func() {
+		for job := range v.jobs {
+			late := time.AfterFunc(stuckAfter, startAgain)
+			job()
+			late.Stop()
+		}
+	}()
+	go v.keepFresh()
+	return v, nil
+}
+
+// startAgain ends a service that hangs: the computer would have no internet until a restart. The system starts
+// the service again, and the VPN with it.
+func startAgain() {
+	text := make([]byte, 1<<20)
+	log.Print("the service hangs, it starts again")
+	for line := range strings.Lines(string(text[:runtime.Stack(text, true)])) { // the log cuts long entries
+		log.Print(line)
+	}
+	os.Exit(3)
+}
+
+// Resume switches the VPN on again after a restart of the computer or of the service.
+func (v *VPN) Resume() {
+	st, err := v.store.state()
+	if err != nil || (st.AutoStart != nil && !*st.AutoStart) {
+		return
+	}
+	if text, err := v.store.read("on"); err != nil || text == "" {
+		return
+	}
+	v.setWanted(true)
+	if v.crashes() > 3 {
+		log.Print("the VPN stops the service again and again, it stays off")
+		v.shutDown("failed")
+		return
+	}
+	// right after the start of the computer there may be no network yet
+	for range 60 {
+		if !v.isWanted() {
+			return
+		}
+		v.wait(v.connect)
+		if state, why := v.now(); state == on || why == "no_hub" {
+			return
+		}
+		time.Sleep(5 * time.Second)
+	}
+}
+
+// crashes counts the starts of the service with the VPN on, since it last worked for a minute.
+func (v *VPN) crashes() int {
+	text, _ := v.store.read(startsFile)
+	count, _ := strconv.Atoi(text)
+	count++
+	if err := v.store.write(startsFile, strconv.Itoa(count)); err != nil {
+		log.Printf("cannot count the starts: %v", err)
+	}
+	return count
+}
+
+const startsFile = "starts"
+
+// Close stops the VPN because the service ends. The next start switches it on again.
+func (v *VPN) Close() {
+	v.wait(core.Stop)
+	_ = v.store.delete(startsFile)
+}
+
+func (v *VPN) start() {
+	v.setWanted(true)
+	v.mu.Lock()
+	if v.state == off {
+		v.state, v.err = connecting, ""
+	}
+	v.mu.Unlock()
+	v.jobs <- v.connect
+}
+
+func (v *VPN) stop() {
+	v.setWanted(false)
+	v.jobs <- func() { v.shutDown("") }
+}
+
+// restart applies new choices, but never turns on what the person has just turned off.
+func (v *VPN) restart() {
+	v.jobs <- func() {
+		if state, _ := v.now(); state != off {
+			v.connect()
+		}
+	}
+}
+
+func (v *VPN) wait(job func()) {
+	done := make(chan struct{})
+	v.jobs <- func() { defer close(done); job() }
+	<-done
+}
+
+func (v *VPN) connect() {
+	if !v.isWanted() {
+		return
+	}
+	defer func() {
+		if e := recover(); e != nil {
+			log.Printf("unexpected: %v", e)
+			v.shutDown("failed")
+		}
+	}()
+	p, err := v.store.plan()
+	if errors.Is(err, errNoHub) {
+		v.unusable("no_hub")
+		return
+	}
+	if err != nil { // the storage failed for a moment, a working connection is worth more
+		log.Printf("cannot read the choices: %v", err)
+		if state, _ := v.now(); state != on {
+			v.shutDown("failed")
+		}
+		return
+	}
+	if err := core.Check(v.home, p.profile, p.settings); err != nil { // before the working connection is replaced
+		log.Printf("the profile cannot be used: %v", err)
+		v.unusable("no_server")
+		return
+	}
+	if err := v.startCore(p); err != nil {
+		v.shutDown("failed")
+		return
+	}
+	v.mu.Lock()
+	if v.state != on {
+		v.since = time.Now().UnixMilli()
+	}
+	v.state, v.err, v.hubID, v.revision, v.broken = on, "", p.hubID, p.revision, false
+	v.mu.Unlock()
+	v.remember(true)
+}
+
+var (
+	startDesktop = core.StartDesktop
+	startPauses  = []time.Duration{time.Second, 3 * time.Second}
+)
+
+// startCore tries more than once: Windows sometimes refuses to make the network interface, right after an
+// installation or when the one before is still on its way out, and does it a moment later.
+func (v *VPN) startCore(p plan) error {
+	err := startDesktop(v.home, p.profile, p.settings)
+	for _, pause := range startPauses {
+		if err == nil || !v.isWanted() {
+			break
+		}
+		log.Printf("cannot start, one more try: %v", err)
+		time.Sleep(pause)
+		err = startDesktop(v.home, p.profile, p.settings)
+	}
+	if err != nil {
+		log.Printf("cannot start: %v", err)
+	}
+	return err
+}
+
+// unusable means that the hub has nothing to connect to. A running VPN stays closed and waits, so that
+// nothing goes past it until the person decides.
+func (v *VPN) unusable(why string) {
+	if state, _ := v.now(); state != on {
+		v.shutDown(why)
+		return
+	}
+	v.mu.Lock()
+	v.err = why
+	v.mu.Unlock()
+}
+
+func (v *VPN) shutDown(why string) {
+	core.Stop()
+	v.mu.Lock()
+	v.broken = why == "failed" && (v.broken || v.state == on)
+	v.state, v.err = off, why
+	v.mu.Unlock()
+	if why == "" {
+		v.remember(false)
+	}
+}
+
+func (v *VPN) remember(isOn bool) {
+	var err error
+	if isOn {
+		err = v.store.write("on", "1")
+	} else {
+		err = v.store.delete("on")
+	}
+	if err != nil {
+		log.Printf("cannot remember the switch: %v", err)
+	}
+}
+
+func (v *VPN) keepFresh() {
+	var last, lastTry time.Time
+	pause, counted := firstRetry, true
+	for range time.Tick(5 * time.Second) {
+		state, why := v.now()
+		if state == on {
+			pause = firstRetry
+			if counted && v.worksFor(time.Minute) {
+				counted = v.store.delete(startsFile) != nil
+			}
+		} else if v.isBroken() && time.Since(lastTry) >= pause {
+			v.wait(v.connect)
+			lastTry, pause = time.Now(), min(2*pause, retryEvery)
+			continue
+		}
+		if state == on && core.DNSMoved() {
+			v.restart()
+		}
+		wait := refreshEvery
+		if why != "" {
+			wait = retryEvery
+		}
+		if state != on || time.Since(last) < wait {
+			continue
+		}
+		last = time.Now()
+		hubID := v.chosen()
+		if result := v.refresh(hubID); result != offline {
+			v.apply(hubID, result)
+		}
+	}
+}
+
+// apply reconnects a running VPN when the profile it runs is not the saved one any more.
+func (v *VPN) apply(hubID, result string) {
+	v.jobs <- func() {
+		state, why := v.now()
+		if state != on || v.chosen() != hubID {
+			return
+		}
+		p, err := v.store.plan()
+		if result == revoked || why != "" || (err == nil && p.revision != v.runs()) {
+			v.connect()
+		}
+	}
+}
+
+func (v *VPN) now() (state, why string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.state, v.err
+}
+
+// isBroken tells that the person still waits for the VPN, which was on before a reconnect failed.
+func (v *VPN) isBroken() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.broken && v.wanted
+}
+
+func (v *VPN) worksFor(enough time.Duration) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.state == on && time.Now().UnixMilli()-v.since > enough.Milliseconds()
+}
+
+// chosen is the hub that the VPN should use. It still runs the one before when this one has nothing ready.
+func (v *VPN) chosen() string {
+	if st, err := v.store.state(); err == nil && st.Active != "" {
+		return st.Active
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.hubID
+}
+
+func (v *VPN) runs() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.revision
+}
+
+func (v *VPN) isWanted() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.wanted
+}
+
+func (v *VPN) setWanted(wanted bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.wanted = wanted
+}
+
+func (v *VPN) status() string {
+	v.mu.Lock()
+	out := map[string]any{"state": v.state, "error": v.err, "since": v.since, "hub": v.hubID, "core": map[string]any{}}
+	v.mu.Unlock()
+	if percent := v.loaded.Load(); percent >= 0 {
+		out["update"] = percent
+	}
+	if out["state"] == on {
+		out["core"] = json.RawMessage(core.Status())
+	}
+	text, _ := json.Marshal(out)
+	return string(text)
+}
+
+// Handle answers a request of the window. The methods are the ones of lib/native.dart.
+func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
+	text := ""
+	_ = json.Unmarshal(args, &text) // most methods take one text, "probe" takes an object
+	switch method {
+	case "device":
+		name, _ := os.Hostname()
+		return map[string]string{"name": name, "os": osVersion(), "version": v.Version}, nil
+	case "read":
+		if text != "state" && len(text) < 8 {
+			return nil, errors.New("no such file")
+		}
+		value, err := v.store.read(text)
+		if value == "" {
+			return nil, err
+		}
+		return value, err
+	case "save":
+		return nil, v.store.write("state", text)
+	case "forget":
+		return nil, v.store.delete("profile-" + text)
+	case "refresh":
+		result := v.refresh(text)
+		if result != offline {
+			v.apply(text, result)
+		}
+		return result, nil
+	case "start":
+		v.start()
+		return true, nil
+	case "restart":
+		v.restart()
+		return nil, nil
+	case "stop":
+		v.stop()
+		return nil, nil
+	case "offer":
+		build, _, err := v.offer()
+		if errors.Is(err, errOld) {
+			return "", nil
+		}
+		return build.Version, err
+	case "update":
+		return nil, v.update()
+	case "install":
+		return nil, v.install()
+	case "status":
+		return v.status(), nil
+	case "journal":
+		text := lastLines(filepath.Join(filepath.Dir(v.home), logName))
+		return core.Hide(strings.ToValidUTF8(text, "")) + "\n" + core.Journal(), nil
+	case "connections":
+		if state, _ := v.now(); state != on {
+			return "[]", nil
+		}
+		return core.Connections(), nil
+	case "probe":
+		var ask struct{ Hub, Name string }
+		if err := json.Unmarshal(args, &ask); err != nil {
+			return nil, err
+		}
+		last, err := v.store.saved(ask.Hub)
+		if err != nil {
+			return nil, err
+		}
+		chosen, err := v.store.state()
+		if err != nil {
+			return nil, err
+		}
+		tuning, _ := json.Marshal(chosen.Tuning)
+		return core.Probe(filepath.Join(filepath.Dir(v.home), "probe"), string(last.Profile), string(tuning), ask.Name), nil
+	case "site":
+		if clean, err := core.NormalizeSite(text); err == nil {
+			return clean, nil
+		}
+		return nil, nil
+	case "dns":
+		if clean, err := core.NormalizeDNS(text); err == nil {
+			return clean, nil
+		}
+		return nil, nil
+	}
+	return nil, fmt.Errorf("no such method: %s", method)
+}

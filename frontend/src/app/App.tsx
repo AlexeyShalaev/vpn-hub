@@ -15,6 +15,7 @@ import type { Me } from "../lib/types";
 import { conditionalMediationAvailable, isUserCancel, originMatches, passkeysSupported } from "../lib/webauthn";
 import { NAV_META, ROLE_HOME, type Screen, screenRole, useNav } from "../nav";
 import { AccessScreen } from "../screens/Access";
+import { AppDownloadScreen } from "../screens/AppDownload";
 import { AvailableScreen } from "../screens/Available";
 import { CatalogScreen } from "../screens/Catalog";
 import { DevicesScreen } from "../screens/Devices";
@@ -24,6 +25,7 @@ import { GroupDetailScreen } from "../screens/GroupDetail";
 import { GroupsScreen } from "../screens/Groups";
 import { HomeScreen } from "../screens/Home";
 import { MonitoringScreen } from "../screens/Monitoring";
+import { PairScreen } from "../screens/Pair";
 import { ProfileScreen } from "../screens/Profile";
 import { ServerDetailScreen } from "../screens/ServerDetail";
 import { ServerFormScreen } from "../screens/ServerForm";
@@ -214,6 +216,10 @@ function AuthScreen({ redirect = true, joinName }: { redirect?: boolean; joinNam
             {mode === "login" ? t("auth.createAccount") : t("auth.haveAccount")}
           </Btn>
         </div>
+        <a className="btn ghost sm" href="/app" style={{ display: "flex", marginTop: 4 }}>
+          <Icon name="download" size={15} />
+          {t("app.link")}
+        </a>
       </div>
     </div>
   );
@@ -723,6 +729,16 @@ export function App() {
     setMe(meQuery.data);
   }
 
+  // страница загрузки одинакова для всех, ждать ответа хаба ей незачем
+  if (nav.screen === "app") {
+    return (
+      <>
+        <AppDownloadScreen />
+        <Toast />
+      </>
+    );
+  }
+
   if (meQuery.isLoading) {
     return (
       <div className="auth-wrap">
@@ -732,6 +748,8 @@ export function App() {
   }
 
   const current = me ?? meQuery.data ?? null;
+
+  if (nav.screen === "pair") return <PairScreen />;
 
   // Присоединение по инвайт-ссылке /join/<token> — работает и до, и после входа.
   if (nav.screen === "join") {

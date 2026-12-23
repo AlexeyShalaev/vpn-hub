@@ -1,0 +1,35 @@
+//go:build trial
+
+package trial
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+)
+
+// speedSite exists only on the VPN servers of the trial: they give and take as fast as they can, so nothing but the
+// app itself sets the speed.
+const speedSite, speedSize = "speed.example.com", 200 << 20
+
+func speed(conn net.Conn) {
+	request, err := http.ReadRequest(bufio.NewReaderSize(conn, 64<<10))
+	if err != nil {
+		return
+	}
+	if request.Method == http.MethodPut {
+		_, _ = io.Copy(io.Discard, request.Body)
+		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+		return
+	}
+	fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", speedSize)
+	part := bytes.Repeat([]byte{7}, 256<<10)
+	for range speedSize / len(part) {
+		if _, err := conn.Write(part); err != nil {
+			return
+		}
+	}
+}

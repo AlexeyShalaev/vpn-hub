@@ -1,0 +1,39 @@
+# Clicks in the window of the app ("x,y" from its top left corner, "wheel:n") and saves its picture. The name "none" is for clicks alone.
+param([string]$Name, [Parameter(ValueFromRemainingArguments)][string[]]$Steps)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class W {
+  public struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out Rect r);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, int d, UIntPtr e);
+}
+'@
+$window = [W]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'VPN Hub')
+if ($window -eq [IntPtr]::Zero) { throw 'no window' }
+[void][W]::SetForegroundWindow($window)
+$r = New-Object W+Rect
+[void][W]::GetWindowRect($window, [ref]$r)
+foreach ($step in $Steps) {
+  if ($step -like 'wheel:*') {
+    [void][W]::SetCursorPos($r.Left + 220, $r.Top + 500)
+    Start-Sleep -Milliseconds 300
+    [W]::mouse_event(0x800, 0, 0, [int]$step.Substring(6), [UIntPtr]::Zero)
+  } else {
+    $x, $y = $step.Split(',')
+    [void][W]::SetCursorPos($r.Left + [int]$x, $r.Top + [int]$y)
+    [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  }
+  Start-Sleep -Milliseconds 1500
+}
+if ($Name -eq 'none') { exit }
+Start-Sleep -Milliseconds 1500
+$picture = New-Object Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
+[Drawing.Graphics]::FromImage($picture).CopyFromScreen($r.Left, $r.Top, 0, 0, $picture.Size)
+New-Item -ItemType Directory -Force $env:SHOTS | Out-Null
+$picture.Save("$env:SHOTS\$Name.png")

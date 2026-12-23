@@ -1,0 +1,36 @@
+package desktop
+
+import (
+	"net"
+	"os"
+	"strings"
+
+	"golang.org/x/sys/unix"
+)
+
+var socketPath = "/var/run/vpnhub.sock"
+
+// letPeopleIn allows every person of this Mac to use the switch: they all belong to the group staff.
+func letPeopleIn(path string) error {
+	const staff = 20
+	if os.Geteuid() == 0 {
+		if err := os.Chown(path, 0, staff); err != nil {
+			return err
+		}
+	}
+	return os.Chmod(path, 0o660)
+}
+
+func guarded(listener net.Listener) net.Listener { return listener }
+
+// DataDir is where the service keeps its files.
+func DataDir() (string, error) { return privateDir("/Library/Application Support/VPN Hub") }
+
+func osVersion() string {
+	version, err := unix.Sysctl("kern.osproductversion")
+	if err != nil {
+		return "macOS"
+	}
+	parts := strings.Split(version, ".")
+	return "macOS " + strings.Join(parts[:min(2, len(parts))], ".")
+}
