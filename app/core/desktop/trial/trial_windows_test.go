@@ -18,6 +18,7 @@ import (
 )
 
 var (
+	setupArgs  = []string{"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"}
 	program    = filepath.Join(os.Getenv("ProgramFiles"), "VPN Hub")
 	data       = filepath.Join(os.Getenv("ProgramData"), "VPN Hub")
 	helperPath = filepath.Join(program, "vpnhub-service.exe")
@@ -139,12 +140,47 @@ func network() string { return output("ipconfig", "/all") }
 
 func setup(t *testing.T) {
 	t.Helper()
-	run(t, os.Getenv("SETUP"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+	run(t, os.Getenv("SETUP"), setupArgs...)
+}
+
+// hold is another program that reads a file of the app. A kind one lets others move the file.
+func hold(t *testing.T, kind bool) (release func()) {
+	t.Helper()
+	name, err := windows.UTF16PtrFromString(filepath.Join(program, "flutter_windows.dll"))
+	must(t, err)
+	share := uint32(windows.FILE_SHARE_READ)
+	if kind {
+		share |= windows.FILE_SHARE_DELETE
+	}
+	file, err := windows.CreateFile(name, windows.GENERIC_READ, share, nil, windows.OPEN_EXISTING, 0, 0)
+	must(t, err)
+	return func() { windows.CloseHandle(file) }
+}
+
+// updateWhileFilesAreRead: when the setup cannot replace everything, the previous version stays and works.
+func updateWhileFilesAreRead(t *testing.T) bool {
+	t.Helper()
+	release := hold(t, false)
+	if out, err := exec.Command(os.Getenv("SETUP"), setupArgs...).CombinedOutput(); err == nil {
+		t.Error("the setup could not replace the file, but was content:", string(out))
+	}
+	release()
+	openWindow(t).until("on with the previous version", working)
+	if left, _ := filepath.Glob(filepath.Join(program, "before*")); len(left) > 0 {
+		t.Error("left behind:", left)
+	}
+	startWindow(t)
+	shot(t, "4-after-a-refused-update")
+	release = hold(t, true) // like an antivirus
+	setup(t)
+	release()
+	openWindow(t).until("on with the new version", working)
+	return true
 }
 
 func remove(t *testing.T) {
 	t.Helper()
-	run(t, filepath.Join(program, "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+	run(t, filepath.Join(program, "unins000.exe"), setupArgs...)
 	for range 30 { // it goes on in a copy of itself
 		if _, err := os.Stat(program); err != nil {
 			return

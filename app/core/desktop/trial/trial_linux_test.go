@@ -175,3 +175,5 @@ func loseDNS(t *testing.T) bool {
 	run(t, "sudo", "resolvectl", "revert", "vpnhub")
 	return true
 }
+
+func updateWhileFilesAreRead(*testing.T) bool { return false }

@@ -137,3 +137,5 @@ func asOrdinaryPerson(t *testing.T) string {
 }
 
 func loseDNS(*testing.T) bool { return false }
+
+func updateWhileFilesAreRead(*testing.T) bool { return false }

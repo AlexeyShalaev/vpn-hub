@@ -485,6 +485,13 @@ func TestInstalledApp(t *testing.T) {
 		shot(t, "4-settings-end", "wheel:-3000")
 	})
 
+	part("an update while another program reads the files", func(t *testing.T) {
+		if !updateWhileFilesAreRead(t) {
+			t.Skip("it disturbs only on Windows")
+		}
+		*w = *openWindow(whole)
+	})
+
 	part("an update by itself", func(t *testing.T) {
 		defer func() { *w = *openWindow(whole) }() // the service was another one
 		updateByItself(t)

@@ -32,9 +32,6 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
-[InstallDelete]
-Type: filesandordirs; Name: "{app}\data"
-
 [Files]
 Source: "{#Build}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
@@ -62,12 +59,18 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM vpnhub-service.exe"; Flags: 
 [UninstallDelete]
 ; keys and the addresses of hubs
 Type: filesandordirs; Name: "{commonappdata}\VPN Hub"
+Type: filesandordirs; Name: "{app}\before*"
 
 [CustomMessages]
 ru.ServiceFailed=Не удалось запустить службу VPN Hub. Перезагрузите компьютер и установите приложение ещё раз.
 en.ServiceFailed=The VPN Hub service did not start. Restart the computer and install the app again.
+ru.FilesBusy=Другая программа не отпускает файлы VPN Hub. Подождите минуту или перезагрузите компьютер и установите приложение ещё раз. Прежняя версия осталась и работает.
+en.FilesBusy=Another program does not release the files of VPN Hub. Wait a minute or restart the computer and install the app again. The previous version is still there and works.
 
 [Code]
+var
+  Before: String; { where the previous version waits until the new one is complete }
+
 function Service(Command: String): Boolean;
 var
   Code: Integer;
@@ -82,19 +85,100 @@ begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ' + Name, '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
-{ the old service holds its own file; an update that the service itself has started cannot close the windows of
-  people the usual way }
+function FilesOf(Dir: String): TStringList;
+var
+  Found: TFindRec;
+begin
+  Result := TStringList.Create;
+  if FindFirst(Dir + '\*', Found) then
+    try
+      repeat
+        if (Found.Name <> '.') and (Found.Name <> '..') and (Pos('unins', Found.Name) <> 1) and (Pos('before', Found.Name) <> 1) then
+          Result.Add(Found.Name);
+      until not FindNext(Found);
+    finally
+      FindClose(Found);
+    end;
+end;
+
+{ Another program, usually an antivirus, may be reading a file. Such a file can still be moved, but not always
+  replaced, and a setup that stops halfway would leave the person without any version. }
+function MoveAside: Boolean;
+var
+  App: String;
+  Names: TStringList;
+  I, Tries: Integer;
+begin
+  Result := True;
+  App := ExpandConstant('{app}');
+  if not DirExists(App) then
+    exit;
+  Before := App + '\before';
+  DelTree(Before + '*', False, True, True);
+  while DirExists(Before) do
+    Before := Before + '-';
+  Result := CreateDir(Before);
+  Names := FilesOf(App);
+  Tries := 0;
+  for I := 0 to Names.Count - 1 do
+    while Result and not RenameFile(App + '\' + Names[I], Before + '\' + Names[I]) do begin
+      Tries := Tries + 1;
+      Result := Tries < 75;
+      Log('busy: ' + Names[I]);
+      Sleep(200);
+    end;
+  Names.Free;
+end;
+
+procedure PutBack;
+var
+  App: String;
+  Names: TStringList;
+  I: Integer;
+begin
+  App := ExpandConstant('{app}');
+  Names := FilesOf(Before);
+  for I := 0 to Names.Count - 1 do begin
+    DelTree(App + '\' + Names[I], False, True, True);
+    if not RenameFile(Before + '\' + Names[I], App + '\' + Names[I]) then
+      Log('not put back: ' + Names[I]);
+  end;
+  Names.Free;
+  RemoveDir(Before);
+  Before := '';
+  Service('install');
+end;
+
+{ an update that the service itself has started cannot close the windows of people the usual way }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   EndProgram('vpnhub.exe');
-  if FileExists(ExpandConstant('{app}\vpnhub-service.exe')) and not Service('uninstall') then
+  if FileExists(ExpandConstant('{app}\vpnhub-service.exe')) and not Service('uninstall') then begin
+    Service('install'); { it tries once more, and brings the previous version back }
     Result := CustomMessage('ServiceFailed');
+  end;
   EndProgram('vpnhub-service.exe');
+  if (Result = '') and not MoveAside then begin
+    PutBack;
+    Result := CustomMessage('FilesBusy');
+  end;
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
 begin
-  if (Step = ssPostInstall) and not Service('install') then
+  if Step <> ssPostInstall then
+    exit;
+  if Before <> '' then
+    DelTree(Before, True, True, True);
+  Before := '';
+  if not Service('install') then
     SuppressibleMsgBox(CustomMessage('ServiceFailed'), mbError, MB_OK, IDOK);
+end;
+
+{ the setup was stopped, or the disk is full }
+procedure DeinitializeSetup;
+begin
+  if Before <> '' then
+    PutBack;
 end;
