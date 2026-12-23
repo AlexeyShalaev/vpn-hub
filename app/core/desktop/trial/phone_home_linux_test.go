@@ -120,7 +120,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		photo(t, name)
 		adb(t, "shell", "cmd", "statusbar", "collapse")
 	}
-	longPress := func(t *testing.T, line string) {
+	longPress := func(t *testing.T, line ...string) {
 		t.Helper()
 		press("HOME")
 		if android >= 31 {
@@ -143,7 +143,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		}
 		look(t, "Change city")
 		photo(t, "home-icon")
-		tap(t, line)
+		tap(t, line...)
 	}
 
 	inTheApp := func(t *testing.T, city string) { // its first screen names the same city
@@ -203,7 +203,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		through(t, amsterdam)
 		inTheApp(t, "Амстердам")
 		photo(t, "home-app")
-		touch(t, home(t, "Ещё"))
+		touch(t, home(t, "Ещё", "Сменить город"))
 		look(t, "Город")
 		photo(t, "home-more")
 	})
@@ -239,7 +239,14 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		tile := appID + "/." + "HubTile"
 		shell("cmd statusbar add-tile " + tile)
 		time.Sleep(3 * time.Second)
-		shell("cmd statusbar click-tile " + tile)
+		if android >= 30 {
+			shell("cmd statusbar click-tile " + tile)
+		} else { // the command does nothing here
+			shell("cmd statusbar expand-settings")
+			time.Sleep(2 * time.Second)
+			photo(t, "home-tile")
+			tap(t, "VPN Hub")
+		}
 		home(t, "VPN включён")
 		through(t, amsterdam)
 	})
@@ -251,10 +258,10 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		longPress(t, "What goes direct")
 		look(t, "Напрямую")
 		through(t, amsterdam)
-		longPress(t, "VPN on or off")
+		longPress(t, "VPN on or off", "Turn the VPN on or off")
 		past(t)
 		home(t, "VPN выключен")
-		longPress(t, "VPN on or off")
+		longPress(t, "VPN on or off", "Turn the VPN on or off")
 		through(t, amsterdam)
 	})
 
