@@ -127,6 +127,10 @@ func (o *Options) BuildAutoRouteRanges(underNetworkExtension bool) ([]netip.Pref
 				netip.PrefixFrom(netip.AddrFrom4([4]byte{0: 64}), 2),
 				netip.PrefixFrom(netip.AddrFrom4([4]byte{0: 128}), 1),
 			}
+			if runtime.GOOS == "darwin" { // VPN Hub: other VPNs have this very route, see README.md
+				inet4Ranges = append(inet4Ranges[:7],
+					netip.PrefixFrom(netip.AddrFrom4([4]byte{0: 128}), 2), netip.PrefixFrom(netip.AddrFrom4([4]byte{0: 192}), 2))
+			}
 		} else {
 			inet4Ranges = []netip.Prefix{netip.PrefixFrom(netip.IPv4Unspecified(), 0)}
 		}
@@ -168,6 +172,10 @@ func (o *Options) BuildAutoRouteRanges(underNetworkExtension bool) ([]netip.Pref
 				netip.PrefixFrom(netip.AddrFrom16([16]byte{0: 32}), 3),
 				netip.PrefixFrom(netip.AddrFrom16([16]byte{0: 64}), 2),
 				netip.PrefixFrom(netip.AddrFrom16([16]byte{0: 128}), 1),
+			}
+			if runtime.GOOS == "darwin" { // VPN Hub
+				inet6Ranges = append(inet6Ranges[:7],
+					netip.PrefixFrom(netip.AddrFrom16([16]byte{0: 128}), 2), netip.PrefixFrom(netip.AddrFrom16([16]byte{0: 192}), 2))
 			}
 		} else {
 			inet6Ranges = []netip.Prefix{netip.PrefixFrom(netip.IPv6Unspecified(), 0)}

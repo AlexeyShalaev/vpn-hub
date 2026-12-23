@@ -56,6 +56,8 @@ jobs:
       - name: The version that people have now
         shell: bash
         run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub.pkg" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub.pkg
+      - name: Another VPN for the trial
+        run: brew install --quiet wireguard-go wireguard-tools
       - name: Trial
         working-directory: app/core/desktop/trial
         env:

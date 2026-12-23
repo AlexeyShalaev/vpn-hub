@@ -183,6 +183,8 @@ func stop() {
 		watched = nil
 	}
 	freeRoutes()
+	leaveOthers()
+	leaveOthers = func() {}
 	shutDoor()
 	note("stopped")
 	closeConnections()
@@ -276,7 +278,7 @@ func Status() string {
 	chain, delays, health := state(tunnel.Proxies())
 	text, _ := json.Marshal(map[string]any{
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
-		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(),
+		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
 	})
 	return string(text)
 }

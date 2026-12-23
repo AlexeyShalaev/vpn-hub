@@ -27,7 +27,7 @@ var addressesSeen string
 
 // findDirectDNS is called before every start. The caller holds mu.
 func findDirectDNS() {
-	if servers := networkDNS(); len(servers) > 0 {
+	if servers := notTheirs(networkDNS()); len(servers) > 0 {
 		directDNS = servers
 	}
 }
@@ -41,7 +41,8 @@ func DNSMoved() bool {
 	if fmt.Sprint(list) == addressesSeen {
 		return false
 	}
-	servers := networkDNS()
+	lookAround(true)
+	servers := notTheirs(networkDNS())
 	if len(servers) == 0 {
 		return false // no network at the moment
 	}

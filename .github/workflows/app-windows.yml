@@ -67,7 +67,14 @@ jobs:
       - name: The version that people have now
         shell: bash
         run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub-setup.exe" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub-setup.exe
-      - name: Trial
+      - name: Another VPN for the trial
+        shell: pwsh
+        run: |
+          curl.exe -fsSL --retry 5 -o "$env:RUNNER_TEMP\wireguard.msi" https://download.wireguard.com/windows-client/wireguard-amd64-0.5.3.msi
+          $signed = Get-AuthenticodeSignature "$env:RUNNER_TEMP\wireguard.msi"
+          if ($signed.Status -ne "Valid" -or $signed.SignerCertificate.Subject -notmatch "WireGuard LLC") { throw "not from WireGuard: $($signed.Status)" }
+          Start-Process msiexec "/i `"$env:RUNNER_TEMP\wireguard.msi`" DO_NOT_LAUNCH=1 /qn" -Wait
+          Test-Path "$env:ProgramFiles\WireGuard\wireguard.exe" -ErrorAction Stop
         shell: pwsh
         working-directory: app/core/desktop/trial
         env:

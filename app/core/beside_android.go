@@ -1,0 +1,10 @@
+package core
+
+import "net/netip"
+
+// A phone has one VPN at a time.
+func otherCards() []neighbour           { return nil }
+func otherDNS([]neighbour) []netip.Addr { return nil }
+func systemPeers() []netip.AddrPort     { return nil }
+func letDNS([]netip.Addr)               {}
+func worthAsking() bool                 { return false }

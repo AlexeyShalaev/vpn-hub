@@ -177,3 +177,47 @@ func loseDNS(t *testing.T) bool {
 }
 
 func updateWhileFilesAreRead(*testing.T) bool { return false }
+
+const allTraffic = "0.0.0.0/0"
+
+func companyOn(t *testing.T, c *company, networks, zone string) {
+	t.Helper()
+	wg(t, "ip", "link", "add", companyCard, "type", "wireguard")
+	wg(t, "wg", "setconf", companyCard, c.settings(t, false, networks, zone))
+	wg(t, "ip", "address", "add", "10.77.0.2/32", "dev", companyCard)
+	wg(t, "ip", "link", "set", companyCard, "mtu", "1280", "up")
+	wg(t, "ip", "route", "add", "10.78.0.0/24", "dev", companyCard)
+	if networks == "0.0.0.0/0" { // as wg-quick does it
+		wg(t, "ip", "route", "add", "0.0.0.0/0", "dev", companyCard, "table", "51820")
+		wg(t, "ip", "rule", "add", "not", "fwmark", "51820", "table", "51820")
+	} else {
+		wg(t, "ip", "route", "add", networks, "dev", companyCard)
+	}
+	if exec.Command("resolvectl", "status").Run() != nil { // one list of servers for everything, the VPN puts its own first
+		if usualNames == nil {
+			usualNames, _ = os.ReadFile("/etc/resolv.conf")
+		}
+		names := "nameserver " + companyDNS + "\n"
+		if zone != "" {
+			names += "search " + zone + "\n"
+		}
+		must(t, os.WriteFile("/etc/resolv.conf", append([]byte(names), usualNames...), 0o644))
+		return
+	}
+	wg(t, "resolvectl", "dns", companyCard, companyDNS)
+	if zone != "" {
+		wg(t, "resolvectl", "domain", companyCard, "~"+zone)
+	}
+}
+
+var usualNames []byte // what /etc/resolv.conf was
+
+func companyOff(*testing.T) {
+	if usualNames != nil {
+		_ = os.WriteFile("/etc/resolv.conf", usualNames, 0o644)
+	}
+	_ = output("sudo", "ip", "link", "del", companyCard)
+	_ = output("sudo", "ip", "rule", "del", "not", "fwmark", "51820", "table", "51820")
+}
+
+func nameRule(*testing.T, string, bool) bool { return false }

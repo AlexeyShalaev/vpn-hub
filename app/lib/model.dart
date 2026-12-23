@@ -181,6 +181,10 @@ class Status {
   /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
   bool get proxyBusy => _core['proxy'] == 'busy';
 
+  /// Another VPN on this computer: "split" has its own networks only, "both" wants everything but the internet goes
+  /// through us, "theirs" has it. Empty without one, see core/beside.go.
+  String get beside => _core['beside'] as String? ?? '';
+
   /// "server id/protocol id" of the connection in use.
   String get connection => ((_core['chain'] as List?)?.lastOrNull as String?) ?? '';
 }

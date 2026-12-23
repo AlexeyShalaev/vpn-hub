@@ -200,3 +200,29 @@ func asOrdinaryPerson(t *testing.T) string {
 }
 
 func loseDNS(*testing.T) bool { return false }
+
+var wireguard = filepath.Join(os.Getenv("ProgramFiles"), "WireGuard", "wireguard.exe")
+
+// allTraffic is two halves: with 0.0.0.0/0 WireGuard for Windows blocks what goes past it, ours too
+const allTraffic = "0.0.0.0/1, 128.0.0.0/1"
+
+func companyOn(t *testing.T, c *company, networks, zone string) {
+	t.Helper()
+	run(t, wireguard, "/installtunnelservice", c.settings(t, true, networks, zone))
+	time.Sleep(4 * time.Second)
+}
+
+func companyOff(*testing.T) {
+	_ = output(wireguard, "/uninstalltunnelservice", companyCard)
+	time.Sleep(4 * time.Second)
+}
+
+func nameRule(t *testing.T, zone string, add bool) bool {
+	t.Helper()
+	command := "Get-DnsClientNrptRule | Where-Object Comment -eq trial | Remove-DnsClientNrptRule -Force"
+	if add {
+		command = "Add-DnsClientNrptRule -Namespace ." + zone + " -NameServers " + companyDNS + " -Comment trial"
+	}
+	run(t, "powershell", "-NoProfile", "-Command", command+"; Clear-DnsClientCache")
+	return true
+}

@@ -405,6 +405,9 @@ func (t *NativeTun) configure() error {
 			if err != nil {
 				return os.NewSyscallError("FwpmFilterAdd0", err)
 			}
+			if err = startDNS(engine, subLayerKey); err != nil { // VPN Hub
+				return os.NewSyscallError("FwpmFilterAdd0", err)
+			}
 		}
 	}
 
@@ -588,6 +591,7 @@ func (t *NativeTun) Close() error {
 		t.session.End()
 		t.adapter.Close()
 		if t.fwpmSession != 0 {
+			stopDNS(t.fwpmSession) // VPN Hub
 			winsys.FwpmEngineClose0(t.fwpmSession)
 		}
 		if t.options.AutoRoute {

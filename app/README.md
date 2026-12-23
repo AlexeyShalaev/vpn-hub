@@ -45,6 +45,9 @@ key stays the same, so such a build cannot replace the published one.
 flutter analyze && flutter test
 ```
 
+Computers may have another VPN on at the same time. `core/beside.go` leaves it its networks, its names and its own
+connection; the trials check this with a second WireGuard. The names of VPN programs are listed there.
+
 A computer has one VPN for everybody who uses it: any account on it can turn the VPN on and off and read its settings,
 keys included. On a computer shared with people you do not trust, do not connect a hub.
 
