@@ -126,7 +126,7 @@ class AutomaticScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = context.model;
     final hub = model.hubs.where((h) => h.id == hubId).firstOrNull;
-    final servers = hub?.inOrder(model.profile(hub)?.servers ?? const []) ?? const <Server>[];
+    final servers = [...?hub?.inOrder(model.profile(hub)?.servers ?? const []).where((s) => s.fits)];
     if (hub == null) return const Scaffold();
     final used = servers.where((s) => !hub.skipped.contains(s.id)).length;
     // a VPN that does not use this choice has nothing to reconnect for

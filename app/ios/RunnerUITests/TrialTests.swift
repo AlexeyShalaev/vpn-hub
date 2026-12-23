@@ -151,9 +151,12 @@ final class TrialTests: XCTestCase {
         let allow = safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Allow this phone")).firstMatch
         XCTAssertTrue(allow.waitForExistence(timeout: 60), "the page of the hub is not open")
         shot("10-safari")
-        allow.tap()
         let open = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "Открыть"])).firstMatch
-        if open.waitForExistence(timeout: 6) { open.tap() } else { answerTheSystem("Open", "Открыть") }
+        for _ in 0..<3 { // Safari drops a touch that comes before it has drawn the page
+            allow.tap()
+            if open.waitForExistence(timeout: 6) { open.tap() } else { answerTheSystem("Open", "Открыть") }
+            if app.wait(for: .runningForeground, timeout: 10) { break }
+        }
         look("Серверы готовы", 60)
         shot("10-back-in-the-app")
     }
