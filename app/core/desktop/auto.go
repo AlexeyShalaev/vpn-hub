@@ -33,6 +33,7 @@ func (v *VPN) keepNew() {
 	if err != nil || e != nil {
 		return
 	}
+	v.forgetTry()
 	time.Sleep(first)
 	var next time.Time
 	before := traffic(v.status())
@@ -105,6 +106,13 @@ func (v *VPN) triedLately(version string) bool {
 func (v *VPN) rememberTry(version string) {
 	if err := v.store.write(triedFile, version+" "+strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
 		log.Printf("cannot remember the installation: %v", err)
+	}
+}
+
+// forgetTry is for the start: when this is the version that was tried, its installer works.
+func (v *VPN) forgetTry() {
+	if text, _ := v.store.read(triedFile); strings.HasPrefix(text, v.Version+" ") {
+		_ = v.store.delete(triedFile)
 	}
 }
 

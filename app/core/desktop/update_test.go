@@ -165,6 +165,14 @@ func TestNewVersionsWaitForAQuietMoment(t *testing.T) {
 	if v.loadNew(); loads != 2 {
 		t.Error("a day later it tries again")
 	}
+	v.rememberTry("1.3.0")
+	if v.forgetTry(); !v.triedLately("1.3.0") {
+		t.Error("this is still the old version")
+	}
+	v.Version = "1.3.0"
+	if v.forgetTry(); v.triedLately("1.3.0") {
+		t.Error("the installer has worked")
+	}
 	server.Close()
 	if wait := v.loadNew(); wait != askAgain {
 		t.Error("nobody answers:", wait)

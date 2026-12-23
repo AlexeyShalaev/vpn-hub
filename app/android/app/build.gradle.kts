@@ -13,7 +13,7 @@ val signing = Properties().apply {
 }
 
 // where new versions are; a trial has its own place, the same as in lib/update.dart
-val files = (findProperty("dart-defines") as String?).orEmpty().split(",").filter { it.isNotEmpty() }
+val updates = (findProperty("dart-defines") as String?).orEmpty().split(",").filter { it.isNotEmpty() }
     .map { String(Base64.getDecoder().decode(it)) }.firstOrNull { it.startsWith("FILES=") }?.removePrefix("FILES=")
     ?: "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest"
 
@@ -33,7 +33,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        buildConfigField("String", "FILES", "\"$files\"")
+        buildConfigField("String", "FILES", "\"$updates\"")
     }
 
     buildFeatures {
