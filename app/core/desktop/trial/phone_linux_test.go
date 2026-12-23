@@ -73,7 +73,7 @@ func look(t *testing.T, texts ...string) node {
 			seen = append(seen, n.Text+n.About)
 		}
 	}
-	photo(t, "missing")
+	photo(t, "missing-"+strings.ReplaceAll(t.Name(), "/", "-"))
 	t.Fatalf("not on the screen: %q, but: %q", texts, seen)
 	return node{}
 }
@@ -93,6 +93,25 @@ func find(limit time.Duration, texts ...string) (found *node, nodes []node) {
 		}
 	}
 	return nil, nodes
+}
+
+// told waits for a notification. The screen cannot be read while the time in one of them runs.
+func told(t *testing.T, texts ...string) {
+	t.Helper()
+	for started := time.Now(); ; time.Sleep(time.Second) {
+		all, missing := output("adb", "shell", "dumpsys", "notification", "--noredact"), ""
+		for _, text := range texts {
+			if !strings.Contains(all, text) {
+				missing = text
+			}
+		}
+		if missing == "" {
+			return
+		}
+		if time.Since(started) > 40*time.Second {
+			t.Fatalf("no notification says %q:\n%s", missing, all)
+		}
+	}
 }
 
 var number = regexp.MustCompile(`\d+`)
@@ -396,7 +415,8 @@ func TestPhone(t *testing.T) {
 		background()
 		time.Sleep(5 * time.Second)
 		adb(t, "shell", "cmd", "statusbar", "expand-notifications")
-		look(t, "Version 99.0.0 is out. Tap to update")
+		told(t, "Version 99.0.0 is out. Tap to update")
+		time.Sleep(2 * time.Second)
 		photo(t, "8-told")
 		adb(t, "shell", "cmd", "statusbar", "collapse")
 		if installed() != first {
@@ -415,7 +435,8 @@ func TestPhone(t *testing.T) {
 			ask()
 			changed(before)
 			adb(t, "shell", "cmd", "statusbar", "expand-notifications")
-			look(t, "The app is updated. Tap to open it")
+			told(t, "The app is updated. Tap to open it")
+			time.Sleep(2 * time.Second)
 			photo(t, "8-updated")
 			adb(t, "shell", "cmd", "statusbar", "collapse")
 		}

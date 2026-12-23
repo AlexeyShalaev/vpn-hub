@@ -100,15 +100,21 @@ open class HubWidget : AppWidgetProvider() {
 
         private fun show(context: Context) {
             val manager = AppWidgetManager.getInstance(context) ?: return
-            val ids = all.values.flatMap { manager.getAppWidgetIds(ComponentName(context, it)).toList() }
-            if (ids.isEmpty()) return
+            val rows = mutableMapOf<Int, Int>()
+            for (kind in all.values) {
+                // one line of cities only where the person asked for them, the others keep "Change" at that height
+                val least = if (kind == HubWidgetLarge::class.java) 1 else 2
+                for (id in manager.getAppWidgetIds(ComponentName(context, kind))) rows[id] = least
+            }
+            if (rows.isEmpty()) return
             val now = Now.load(context)
             val ready = Vpn.state != Vpn.State.OFF || Vpn.ready(context)
-            for (id in ids) {
-                fun views(width: Float, height: Float) = draw(context, now, ready, width, height)
+            for ((id, least) in rows) {
+                fun views(width: Float, height: Float) =
+                    draw(context, now, ready, shape(width, height, least), ((height - HEAD) / LINE).toInt())
                 val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     // the home screen itself takes the largest that fits
-                    RemoteViews(SIZES.associateWith { views(it.width, it.height) })
+                    RemoteViews(sizes(least).associateWith { views(it.width, it.height) })
                 } else {
                     val size = manager.getAppWidgetOptions(id)
                     fun side(name: String) = size.getInt(name).toFloat()
@@ -121,22 +127,20 @@ open class HubWidget : AppWidgetProvider() {
             }
         }
 
-        private val SIZES by lazy {
+        private fun sizes(least: Int) =
             listOf(
                 SizeF(100f, 40f), SizeF(WIDE, 40f), SizeF(100f, TALL), SizeF(WIDE, TALL), // the last one is still wide
-            ) + (1..MOST_ROWS).map { SizeF(WIDE, HEAD + it * LINE) }
-        }
+            ) + (least..MOST_ROWS).map { SizeF(WIDE, HEAD + it * LINE) }
 
-        private fun shape(width: Float, height: Float) = when {
-            width >= WIDE && height >= HEAD + LINE -> Shape.LARGE
+        private fun shape(width: Float, height: Float, least: Int) = when {
+            width >= WIDE && height >= HEAD + least * LINE -> Shape.LARGE
             width >= WIDE -> Shape.WIDE
             height >= TALL -> Shape.SQUARE
             else -> Shape.ROW
         }
 
-        private fun draw(context: Context, now: Now, ready: Boolean, width: Float, height: Float): RemoteViews {
+        private fun draw(context: Context, now: Now, ready: Boolean, shape: Shape, rows: Int): RemoteViews {
             val words = Words.of(context)
-            val shape = shape(width, height)
             val views = RemoteViews(
                 context.packageName,
                 when (shape) {
@@ -170,7 +174,7 @@ open class HubWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.change, if (now.cities.isEmpty()) View.GONE else View.VISIBLE)
             }
             if (shape == Shape.LARGE) {
-                drawCities(context, words, views, now, rows = ((height - HEAD) / LINE).toInt().coerceAtMost(MOST_ROWS))
+                drawCities(context, words, views, now, rows.coerceAtMost(MOST_ROWS))
             }
             return views
         }

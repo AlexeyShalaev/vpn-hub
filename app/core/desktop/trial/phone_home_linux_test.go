@@ -21,7 +21,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	defer helsinki.close()
 	_, port, _ := net.SplitHostPort(address)
 	more := ""
-	for i, name := range []string{"Хельсинки", "Франкфурт", "Осло", "Лондон", "Рим", "Париж"} {
+	for i, name := range []string{"Хельсинки", "Франкфурт", "Осло", "Лондон", "Рим", "Париж", "Вена", "Прага"} {
 		more += fmt.Sprintf(`, {"id": "s%d", "name": %q, "location": "", "state": "ready", "connections": [{"proto": "outline", "state": "ready",
 			"core": {"type": "ss", "server": %q, "port": %s, "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}`,
 			i+2, name, computer, port, password)
@@ -104,26 +104,49 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		t.Helper()
 		adb(t, "shell", "cmd", "statusbar", "expand-notifications")
 		if found, _ := find(6*time.Second, "Сменить город"); found == nil { // it is folded
-			title := look(t, "VPN включён")
+			title := look(t, "Нет ответа")
 			at := number.FindAllString(title.Bounds, 4)
 			shell(fmt.Sprintf("input swipe 540 %s 540 1900 600", at[1]))
 			time.Sleep(time.Second)
 		}
 	}
+	shade := func(t *testing.T, name string) {
+		t.Helper()
+		adb(t, "shell", "cmd", "statusbar", "expand-notifications")
+		time.Sleep(3 * time.Second)
+		photo(t, name)
+		adb(t, "shell", "cmd", "statusbar", "collapse")
+	}
 	longPress := func(t *testing.T, line string) {
 		t.Helper()
 		press("HOME")
-		shell("input swipe 540 1900 540 500 300") // all apps
-		time.Sleep(time.Second)
-		icon := scroll(t, down, "VPN Hub")
+		if android >= 31 {
+			press("ALL_APPS")
+		} else {
+			shell("input swipe 540 1900 540 500 300")
+		}
+		scroll(t, down, "VPN Hub")
+		time.Sleep(2 * time.Second) // it may still move
+		icon := look(t, "VPN Hub")
 		at := number.FindAllString(icon.Bounds, 4)
 		x, _ := strconv.Atoi(at[0])
 		y, _ := strconv.Atoi(at[1])
-		shell(fmt.Sprintf("input swipe %d %d %d %d 1500", x+60, y+60, x+60, y+60))
+		shell(fmt.Sprintf("input swipe %d %d %d %d 1500", x+70, y+70, x+70, y+70))
 		time.Sleep(time.Second)
+		if found, _ := find(5*time.Second, "Change city"); found == nil {
+			shell(fmt.Sprintf("input swipe %d %d %d %d 2500", x+70, y+70, x+70, y+70))
+		}
 		look(t, "Change city")
 		photo(t, "home-icon")
 		tap(t, line)
+	}
+
+	inTheApp := func(t *testing.T, city string) { // its first screen names the same city
+		t.Helper()
+		open(t, "CITIES")
+		look(t, "Город")
+		press("BACK")
+		look(t, city)
 	}
 
 	open(t, "CITIES")
@@ -154,15 +177,13 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		look(t, "Хельсинки, выбран")
 		through(t, helsinki)
 		pages(t, "city")
-		openApp(t)
-		look(t, "Хельсинки")
+		inTheApp(t, "Хельсинки")
 		adb(t, "install", "-r", os.Getenv("APK")) // the app is not open now, and the widget must be there again
 		through(t, helsinki)
 		touch(t, home(t, "Амстердам"))
 		look(t, "Амстердам, выбран")
 		through(t, amsterdam)
-		openApp(t)
-		look(t, "Амстердам")
+		inTheApp(t, "Амстердам")
 		photo(t, "home-app")
 		touch(t, home(t, "Ещё"))
 		look(t, "Город")
@@ -171,9 +192,14 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 
 	t.Run("the notification", func(t *testing.T) {
 		press("HOME")
+		told(t, "VPN включён", "(Амстердам)", "Сменить город", "Выключить", "android.showChronometer=Boolean (true)")
+		shade(t, "home-notification")
+		// the time stands still when the server does not answer, and the buttons can be found
+		touch(t, home(t, "Осло"))
+		look(t, "Нет ответа")
+		pages(t, "trouble")
 		notifications(t)
-		look(t, "Амстердам")
-		photo(t, "home-notification")
+		photo(t, "home-notification-trouble")
 		tap(t, "Сменить город")
 		look(t, "Город")
 		press("HOME")
@@ -182,6 +208,9 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		adb(t, "shell", "cmd", "statusbar", "collapse")
 		past(t)
 		home(t, "VPN выключен")
+		touch(t, home(t, "Амстердам"))
+		look(t, "Амстердам, выбран")
+		look(t, "VPN выключен") // choosing does not switch
 	})
 
 	t.Run("switched by the tile", func(t *testing.T) {
@@ -236,9 +265,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		if android >= 30 {
 			shell("cmd uimode night yes")
 			pages(t, "dark")
-			notifications(t)
-			photo(t, "home-notification-dark")
-			adb(t, "shell", "cmd", "statusbar", "collapse")
+			shade(t, "home-notification-dark")
 			shell("cmd uimode night no")
 		}
 		for name, scale := range map[string]string{"large": "1.3", "largest": "2.0"} {

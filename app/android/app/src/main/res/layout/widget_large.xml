@@ -30,7 +30,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="28dp"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="9sp"
+                android:autoSizeMinTextSize="10dp"
                 android:autoSizeMaxTextSize="18sp"
                 android:autoSizeStepGranularity="0.5sp"
                 android:ellipsize="end"
@@ -45,7 +45,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="22dp"
                 android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="9sp"
+                android:autoSizeMinTextSize="10dp"
                 android:autoSizeMaxTextSize="14sp"
                 android:autoSizeStepGranularity="0.5sp"
                 android:ellipsize="end"
@@ -63,5 +63,67 @@
         android:layout_marginTop="2dp"
         android:layout_marginStart="-3dp"
         android:layout_marginEnd="-3dp"
-        android:orientation="vertical"/>
+        android:orientation="vertical">
+        <!-- only for the list of widgets, HubWidget puts the real cities here -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:orientation="horizontal"
+            android:paddingTop="6dp">
+            <TextView
+                style="@style/WidgetSampleCity"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_chip"
+                android:text="@string/auto"
+                android:textColor="@color/widget_text"/>
+            <TextView
+                style="@style/WidgetSampleCity"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_chip_chosen"
+                android:text="@string/sample_city"
+                android:textColor="@color/widget_over"/>
+            <TextView
+                style="@style/WidgetSampleCity"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_chip"
+                android:text="@string/sample_city2"
+                android:textColor="@color/widget_text"/>
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:orientation="horizontal"
+            android:paddingTop="6dp">
+            <TextView
+                style="@style/WidgetSampleCity"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_chip"
+                android:text="@string/sample_city3"
+                android:textColor="@color/widget_text"/>
+            <TextView
+                style="@style/WidgetSampleCity"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_chip"
+                android:text="@string/sample_city4"
+                android:textColor="@color/widget_text"/>
+            <TextView
+                style="@style/WidgetSampleCity"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/widget_chip"
+                android:text="@string/more"
+                android:textColor="@color/widget_text"/>
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

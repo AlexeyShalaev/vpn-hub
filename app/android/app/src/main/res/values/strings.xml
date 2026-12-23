@@ -36,4 +36,7 @@
     <string name="widget_wide">VPN and city</string>
     <string name="widget_large">VPN and list of cities</string>
     <string name="sample_city">Amsterdam</string>
+    <string name="sample_city2">Helsinki</string>
+    <string name="sample_city3">Frankfurt</string>
+    <string name="sample_city4">Oslo</string>
 </resources>

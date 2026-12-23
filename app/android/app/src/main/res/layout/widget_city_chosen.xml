@@ -7,7 +7,7 @@
     android:layout_marginEnd="3dp"
     android:layout_weight="1"
     android:autoSizeTextType="uniform"
-    android:autoSizeMinTextSize="9sp"
+    android:autoSizeMinTextSize="10dp"
     android:autoSizeMaxTextSize="14sp"
     android:autoSizeStepGranularity="0.5sp"
     android:background="@drawable/widget_chip_chosen"
@@ -17,5 +17,7 @@
     android:includeFontPadding="false"
     android:maxLines="1"
     android:paddingStart="6dp"
+    android:paddingTop="9dp"
     android:paddingEnd="6dp"
+    android:paddingBottom="9dp"
     android:textColor="@color/widget_over"/>

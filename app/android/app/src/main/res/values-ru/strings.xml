@@ -35,4 +35,7 @@
     <string name="widget_wide">VPN и город</string>
     <string name="widget_large">VPN и список городов</string>
     <string name="sample_city">Амстердам</string>
+    <string name="sample_city2">Хельсинки</string>
+    <string name="sample_city3">Франкфурт</string>
+    <string name="sample_city4">Осло</string>
 </resources>
