@@ -34,7 +34,17 @@ func TestSignInWithTheBrowser(t *testing.T) {
 	tap(t, "Sign in with the browser")
 	look(t, "Allow this phone")
 	photo(t, "8-browser")
-	tap(t, "Allow this phone")
+	defer func() {
+		if t.Failed() {
+			t.Log(output("adb", "logcat", "-d", "-t", "400", "-s", "ActivityTaskManager:*", "chromium:*", "cr_*", "cr_UrlHandler:*", "flutter:*"))
+		}
+	}()
+	for range 3 { // a browser drops a touch that comes before it has drawn the page
+		tap(t, "Allow this phone")
+		if look(t, "The servers are ready", "Going back", "Allow this phone", "VPN is off").Text != "Allow this phone" {
+			break
+		}
+	}
 	look(t, "The servers are ready") // the hub has checked that this app knows the secret, see hub_test.go
 	photo(t, "8-connected")
 }

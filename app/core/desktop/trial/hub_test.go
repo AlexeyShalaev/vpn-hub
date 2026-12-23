@@ -37,7 +37,7 @@ type fakeHub struct {
 // connectPage stands for the page where a person signs in. The code is what the app has shown of its secret, so the
 // hub can check the secret without remembering anything.
 const connectPage = `<!doctype html><meta name="viewport" content="width=device-width"><title>Hub</title>
-<button style="font-size: 2em" onclick="location.href = 'vpnhub://signin?url=' + encodeURIComponent(location.origin) +
+<button style="font-size: 2em" onclick="this.textContent = 'Going back'; location.href = 'vpnhub://signin?url=' + encodeURIComponent(location.origin) +
  '&code=' + new URLSearchParams(location.hash.slice(1)).get('challenge')">Allow this phone</button>`
 
 // openHub starts a hub whose only server is vpnHost:vpnPort.
