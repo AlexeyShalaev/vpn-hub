@@ -109,5 +109,4 @@ func updateByItself(t *testing.T) {
 	if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
 		t.Error(code, ip)
 	}
-	killProgram(t)
 }

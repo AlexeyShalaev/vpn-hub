@@ -52,10 +52,11 @@ Future<void> openAfterUpdate() async {
         'Wait-Process -Id $pid -Timeout 240 -ErrorAction SilentlyContinue; '
         'if (Get-Process -Id $pid -ErrorAction SilentlyContinue) { exit }; '
         "while (Get-Process 'vpn-hub-setup*' -ErrorAction SilentlyContinue) { Start-Sleep 1 }; Start-Sleep 1; ";
+    // in the mode "detached" PowerShell gets no console and never starts; this one outlives the program too
     await Process.start('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', //
       "${wait}Start-Process '${me.replaceAll("'", "''")}'",
-    ], mode: ProcessStartMode.detached);
+    ]);
     return;
   }
   // an installer never writes into the old file, it puts a new one in its place
