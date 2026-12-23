@@ -28,12 +28,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TunAddress and TunDNS are what the VPN interface must be created with.
+// TunAddress and TunDNS are what the VPN interface must be created with. Its packets never leave the device, so they
+// may be larger than those of a network: with 1500 a computer spends its time on their number, and Windows loads
+// at 300 Mbit/s instead of 800.
 const (
 	TunAddress       = "172.19.0.1"
 	TunAddressPrefix = 30
 	TunDNS           = "172.19.0.2"
-	TunMTU           = 1500
+	TunMTU           = 9000
 )
 
 // allowed lists the only parts of the received config that reach the core.

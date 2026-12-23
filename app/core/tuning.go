@@ -16,6 +16,7 @@ type Tuning struct {
 
 const (
 	minMTU   = 1000
+	maxMTU   = 1500 // of a network
 	maxSpeed = 10000
 )
 
@@ -32,7 +33,7 @@ func (t Tuning) tune(conn map[string]any) {
 	switch conn["type"] {
 	case "wireguard", "openvpn":
 		if given, ok := conn["mtu"].(float64); t.MTU >= minMTU && (!ok || given > float64(t.MTU)) {
-			conn["mtu"] = min(t.MTU, TunMTU)
+			conn["mtu"] = min(t.MTU, maxMTU)
 		}
 	case "vless":
 		if t.Browser != "" && in(browsers, t.Browser) {
