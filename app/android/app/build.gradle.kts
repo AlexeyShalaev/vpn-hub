@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -10,6 +11,11 @@ plugins {
 val signing = Properties().apply {
     rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
+
+// where new versions are; a trial has its own place, the same as in lib/update.dart
+val updates = (findProperty("dart-defines") as String?).orEmpty().split(",").filter { it.isNotEmpty() }
+    .map { String(Base64.getDecoder().decode(it)) }.firstOrNull { it.startsWith("FILES=") }?.removePrefix("FILES=")
+    ?: "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest"
 
 android {
     namespace = "io.github.alexeyshalaev.vpnhub"
@@ -27,6 +33,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        buildConfigField("String", "FILES", "\"$updates\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {

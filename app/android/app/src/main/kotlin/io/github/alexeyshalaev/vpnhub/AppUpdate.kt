@@ -95,9 +95,10 @@ object AppUpdate {
 
     /**
      * [done] gets null when the person said no, and otherwise whether it worked. After a success nobody hears it:
-     * Android ends the app to replace it. [ask] opens the question of Android.
+     * Android ends the app to replace it. [ask] opens the question of Android. A [quiet] one tells nothing to the
+     * person afterwards.
      */
-    fun install(context: Context, ask: (Intent) -> Unit, done: (Boolean?) -> Unit) {
+    fun install(context: Context, quiet: Boolean = false, ask: (Intent) -> Unit, done: (Boolean?) -> Unit) {
         val id = session
         session = -1
         if (id == -1) return done(false)
@@ -129,7 +130,7 @@ object AppUpdate {
         val answer = PendingIntent.getBroadcast(
             app, id, Intent(action).setPackage(app.packageName), PendingIntent.FLAG_UPDATE_CURRENT or change,
         )
-        notes(app).edit().putBoolean("asked", true).commit() // before Android ends this process
+        notes(app).edit().putBoolean("asked", !quiet).commit() // before Android ends this process
         try {
             app.packageManager.packageInstaller.openSession(id).use { it.commit(answer.intentSender) }
         } catch (e: Exception) {

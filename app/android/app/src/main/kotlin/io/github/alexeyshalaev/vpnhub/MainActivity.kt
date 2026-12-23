@@ -47,6 +47,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStart() {
         super.onStart()
+        AutoUpdate.plan(this)
         Vpn.watched = true
     }
 
@@ -119,7 +120,7 @@ class MainActivity : FlutterActivity() {
             "update" -> inBackground(result) {
                 AppUpdate.load(applicationContext, (call.arguments as List<*>).filterIsInstance<String>())
             }
-            "install" -> AppUpdate.install(this, { open(it) }) { done ->
+            "install" -> AppUpdate.install(this, ask = { open(it) }) { done ->
                 if (done == false) result.error("failed", "install", null) else result.success(done ?: false)
             }
             "exportFile" -> {

@@ -80,7 +80,7 @@ jobs:
           # the VPN server lives in the test: a VPN left on without it would cut this machine off, and so would
           # the network card that the test switches off and on
           $guard = Start-Process powershell '-NoProfile -Command "Start-Sleep 720; & .\rescue.ps1 *> rescue.log"' -PassThru -WindowStyle Hidden
-          .\trial.exe "-test.v" "-test.timeout=11m"
+          .\trial.exe "-test.v" "-test.timeout=14m"
           $code = $LASTEXITCODE
           if ($code) {
             if ($guard.HasExited -or (Test-Path rescue.log)) { Wait-Process -InputObject $guard; Get-Content rescue.log } else { .\rescue.ps1 }

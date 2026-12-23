@@ -11,4 +11,6 @@
     <string name="switch_off">Выключить</string>
     <string name="channel_updated">Новая версия установлена</string>
     <string name="updated">Приложение обновлено. Нажмите, чтобы открыть</string>
+    <string name="channel_new">Новые версии</string>
+    <string name="new_version">Вышла версия %s. Нажмите, чтобы обновить</string>
 </resources>

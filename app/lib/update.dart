@@ -53,27 +53,36 @@ Future<Offer?> latestVersion(String? hub) async {
 }
 
 /// Opens the window again after the installer has replaced it. A small script of the system waits for that: this
-/// program ends, and the service does not see the desktop of the person.
-Future<void> openAfterUpdate() async {
+/// program ends, and the service does not see the desktop of the person. A [hidden] one comes back as the icon
+/// next to the clock.
+Future<void> openAfterUpdate({bool hidden = false}) async {
   final me = Platform.resolvedExecutable;
   if (Platform.isWindows) {
-    // the installer closes this program, so it is running by then
+    // It must hold this program before the installer ends it: Windows soon gives the number of an ended program to
+    // another one, and the script would wait for that. By the end of this program the installer is running.
     final wait =
-        'Wait-Process -Id $pid -Timeout 240 -ErrorAction SilentlyContinue; '
-        'if (Get-Process -Id $pid -ErrorAction SilentlyContinue) { exit }; '
+        "\$me = Get-Process -Id $pid; [void]\$me.Handle; [Console]::Out.WriteLine('ready'); "
+        'if (-not \$me.WaitForExit(240000)) { exit }; '
         "while (Get-Process 'vpn-hub-setup*' -ErrorAction SilentlyContinue) { Start-Sleep 1 }; Start-Sleep 1; ";
     // in the mode "detached" PowerShell gets no console and never starts; this one outlives the program too
-    await Process.start('powershell.exe', [
+    final script = await Process.start('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', //
-      "${wait}Start-Process '${me.replaceAll("'", "''")}'",
+      "${wait}Start-Process '${me.replaceAll("'", "''")}'${hidden ? ' -ArgumentList --tray' : ''}",
     ]);
+    try {
+      await script.stdout.first.timeout(const Duration(seconds: 30));
+    } catch (e) {
+      debugPrint('update: $e'); // the new version matters more than its window
+    }
     return;
   }
   // an installer never writes into the old file, it puts a new one in its place
   const wait =
       r'v() { ls -di "$0" 2>/dev/null; }; old=$(v); i=0; while [ $i -lt 240 ]; do sleep 1; i=$((i+1)); new=$(v); '
       r'[ -n "$new" ] && [ "${new%% *}" != "${old%% *}" ] && break; done; sleep 5; ';
-  final open = Platform.isMacOS ? 'open "/Applications/VPN Hub.app"' : r'exec "$0"';
+  final open = Platform.isMacOS
+      ? 'open "/Applications/VPN Hub.app"${hidden ? ' --args --tray' : ''}'
+      : 'exec "\$0"${hidden ? ' --tray' : ''}';
   await Process.start('/bin/sh', ['-c', '$wait$open', me], mode: ProcessStartMode.detached);
 }
 

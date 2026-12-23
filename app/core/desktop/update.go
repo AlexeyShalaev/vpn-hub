@@ -193,15 +193,17 @@ func (v *VPN) forgetInstaller() {
 }
 
 // update loads the new version and checks it. install then runs it, after the window has prepared for its end.
+// When it is loading already, a click waits for that.
 func (v *VPN) update() error {
-	if !v.updating.TryLock() {
-		return errors.New("it is loading already")
-	}
+	v.updating.Lock()
 	defer v.updating.Unlock()
 	defer v.loaded.Store(-1)
 	v.loaded.Store(0)
-	v.ready = ""
 	build, place, err := v.offer()
+	if err == nil && v.ready != "" && v.readyVersion == build.Version {
+		return nil
+	}
+	v.ready = ""
 	if err != nil {
 		return err
 	}
@@ -220,7 +222,7 @@ func (v *VPN) update() error {
 		return err
 	}
 	log.Printf("version %s is loaded", build.Version)
-	v.ready = file
+	v.ready, v.readyVersion = file, build.Version
 	return nil
 }
 
@@ -266,6 +268,8 @@ func (v *VPN) loadFile(address, path string, build Build) error {
 	return file.Sync()
 }
 
+var startInstaller = runInstaller
+
 // install starts the installer, which ends this service and starts the new one.
 func (v *VPN) install() error {
 	if !v.updating.TryLock() {
@@ -277,6 +281,8 @@ func (v *VPN) install() error {
 	}
 	file := v.ready
 	v.ready = ""
+	v.suits.Store(false)
+	v.rememberTry(v.readyVersion)
 	log.Printf("installing %s", filepath.Base(file))
-	return runInstaller(file)
+	return startInstaller(file)
 }

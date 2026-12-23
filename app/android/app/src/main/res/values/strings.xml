@@ -12,4 +12,6 @@
     <string name="switch_off">Turn off</string>
     <string name="channel_updated">New version installed</string>
     <string name="updated">The app is updated. Tap to open it</string>
+    <string name="channel_new">New versions</string>
+    <string name="new_version">Version %s is out. Tap to update</string>
 </resources>

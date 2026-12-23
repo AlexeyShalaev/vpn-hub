@@ -12,7 +12,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
@@ -92,5 +94,99 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 	server.Close()
 	if _, err := v.Handle("offer", nil); err == nil || errors.Is(err, errOld) {
 		t.Error("nobody answers:", err)
+	}
+}
+
+func TestNewVersionsWaitForAQuietMoment(t *testing.T) {
+	if runtime.GOOS == "linux" && runtime.GOARCH != "amd64" {
+		t.Skip("there is no package for it")
+	}
+	public, private, _ := ed25519.GenerateKey(nil)
+	installer := []byte("the new version")
+	hash := sha256.Sum256(installer)
+	offered := Build{Version: "1.3.0", Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
+	offered.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(private, offered.Signed(system())))
+	loads := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/app.json" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"builds": map[string]Build{system(): offered}})
+			return
+		}
+		loads++
+		_, _ = w.Write(installer)
+	}))
+	defer server.Close()
+	started := 0
+	defer func(key, from string, run func(string) error) {
+		updateKey, updateFrom, startInstaller = key, from, run
+	}(updateKey, updateFrom, startInstaller)
+	updateKey, updateFrom = base64.StdEncoding.EncodeToString(public), server.URL
+	startInstaller = func(string) error { started++; return nil }
+	v := opened(t, server.URL)
+	says := func() bool { return strings.Contains(v.status(), `"install":true`) }
+
+	if !v.updatesItself() {
+		t.Error("it is on until the person switches it off")
+	}
+	if v.installs(true) {
+		t.Error("nothing is loaded yet")
+	}
+	if wait := v.loadNew(); wait != askEvery || loads != 1 {
+		t.Fatal(wait, loads)
+	}
+	if err := v.update(); err != nil || loads != 1 {
+		t.Error("a click loads the same file again:", err, loads)
+	}
+
+	if _, err := v.Handle("status", nil); err != nil { // there is a window
+		t.Fatal(err)
+	}
+	if !v.installs(false) || started != 0 || says() {
+		t.Error("something goes through the VPN:", started)
+	}
+	if !v.installs(true) || started != 0 || !says() {
+		t.Error("the window must do it:", started, v.status())
+	}
+	if !v.installs(false) || says() {
+		t.Error("the moment is over")
+	}
+	v.asked.Store(time.Now().Add(-2 * windowGone).UnixMilli())
+	if !v.installs(true) || started != 1 || says() {
+		t.Error("nobody else can do it:", started)
+	}
+
+	// the installer has not worked, or this version would not run any more
+	if v.loadNew(); loads != 1 {
+		t.Error("the same version again")
+	}
+	if err := v.store.write(triedFile, "1.3.0 1"); err != nil {
+		t.Fatal(err)
+	}
+	if v.loadNew(); loads != 2 {
+		t.Error("a day later it tries again")
+	}
+	v.rememberTry("1.3.0")
+	if v.forgetTry(); !v.triedLately("1.3.0") {
+		t.Error("this is still the old version")
+	}
+	v.Version = "1.3.0"
+	if v.forgetTry(); v.triedLately("1.3.0") {
+		t.Error("the installer has worked")
+	}
+	server.Close()
+	if wait := v.loadNew(); wait != askAgain {
+		t.Error("nobody answers:", wait)
+	}
+	if err := v.store.write("state", `{"autoUpdate": false}`); err != nil || v.updatesItself() {
+		t.Error("the person does not want it", err)
+	}
+}
+
+func TestTraffic(t *testing.T) {
+	if got := traffic(`{"state": "on", "core": {"upTotal": 5, "downTotal": 7}}`); got != 12 {
+		t.Error(got)
+	}
+	if got := traffic(`{"state": "off", "core": {}}`); got != 0 {
+		t.Error(got)
 	}
 }

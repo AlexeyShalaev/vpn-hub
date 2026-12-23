@@ -311,6 +311,31 @@ func TestPhone(t *testing.T) {
 		installed := func() string {
 			return regexp.MustCompile(`lastUpdateTime=.*`).FindString(output("adb", "shell", "dumpsys", "package", appID))
 		}
+		background := func() { adb(t, "shell", "cmd", "jobscheduler", "run", "-f", appID, "1") }
+		changed := func(before string) {
+			t.Helper()
+			for started := time.Now(); installed() == before; time.Sleep(time.Second) {
+				if time.Since(started) > time.Minute {
+					photo(t, "8-not-installed")
+					t.Fatal("not installed")
+				}
+			}
+			throughTheVPN(t, 45*time.Second)
+		}
+		// without the permission of the person it only tells about the version
+		first := installed()
+		adb(t, "shell", "input", "keyevent", "HOME")
+		time.Sleep(2 * time.Second)
+		background()
+		time.Sleep(5 * time.Second)
+		adb(t, "shell", "cmd", "statusbar", "expand-notifications")
+		look(t, "Version 99.0.0 is out. Tap to update")
+		photo(t, "8-told")
+		adb(t, "shell", "cmd", "statusbar", "collapse")
+		if installed() != first {
+			t.Error("installed without a permission")
+		}
+
 		change := func(ask func()) { // the file is the same version, so only the time tells
 			before := installed()
 			openApp(t)
@@ -319,13 +344,7 @@ func TestPhone(t *testing.T) {
 			photo(t, "8-question")
 			tap(t, "Update")
 			ask()
-			for started := time.Now(); installed() == before; time.Sleep(time.Second) {
-				if time.Since(started) > time.Minute {
-					photo(t, "8-not-installed")
-					t.Fatal("not installed")
-				}
-			}
-			throughTheVPN(t, 45*time.Second)
+			changed(before)
 			adb(t, "shell", "cmd", "statusbar", "expand-notifications")
 			look(t, "The app is updated. Tap to open it")
 			photo(t, "8-updated")
@@ -341,6 +360,20 @@ func TestPhone(t *testing.T) {
 			tap(t, "Update")
 		})
 		change(func() {}) // from now on without questions
+
+		// and without a click, when nobody uses the phone
+		openApp(t)
+		look(t, "VPN is on")
+		before := installed()
+		background()
+		time.Sleep(20 * time.Second)
+		if installed() != before {
+			t.Error("the app has closed under the eyes of the person")
+		}
+		adb(t, "shell", "input", "keyevent", "HOME")
+		time.Sleep(2 * time.Second)
+		background()
+		changed(before)
 	})
 
 	t.Run("the hub takes the keys away", func(t *testing.T) {
