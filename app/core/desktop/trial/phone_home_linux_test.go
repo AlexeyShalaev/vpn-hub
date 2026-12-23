@@ -92,6 +92,9 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	language := func(t *testing.T, settings, row, name string) {
 		t.Helper()
 		openApp(t)
+		if first, _ := find(5*time.Second, settings); first == nil { // it is where it was left
+			press("BACK")
+		}
 		tap(t, settings)
 		touch(t, scroll(t, down, row))
 		tap(t, name)
@@ -133,7 +136,9 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		y, _ := strconv.Atoi(at[1])
 		shell(fmt.Sprintf("input swipe %d %d %d %d 1500", x+70, y+70, x+70, y+70))
 		time.Sleep(time.Second)
-		if found, _ := find(5*time.Second, "Change city"); found == nil {
+		if found, _ := find(5*time.Second, "Change city", "Shortcuts"); found != nil && found.Text == "Shortcuts" {
+			touch(t, *found) // Android 17 folds them
+		} else if found == nil {
 			shell(fmt.Sprintf("input swipe %d %d %d %d 2500", x+70, y+70, x+70, y+70))
 		}
 		look(t, "Change city")
@@ -146,7 +151,20 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		open(t, "CITIES")
 		look(t, "Город")
 		press("BACK")
-		look(t, city)
+		look(t, "Сменить город\n"+city)
+	}
+	// ready brings the VPN to a known state, so that one failure does not become many
+	ready := func(t *testing.T) {
+		t.Helper()
+		adb(t, "shell", "cmd", "statusbar", "collapse")
+		home(t, "Включить VPN", "Выключить VPN")
+		if chosen, _ := find(2*time.Second, "Амстердам, выбран"); chosen == nil {
+			tap(t, "Амстердам")
+		}
+		if off, _ := find(2*time.Second, "Включить VPN"); off != nil {
+			touch(t, *off)
+		}
+		look(t, "VPN включён")
 	}
 
 	open(t, "CITIES")
@@ -191,6 +209,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	})
 
 	t.Run("the notification", func(t *testing.T) {
+		ready(t)
 		press("HOME")
 		told(t, "VPN включён", "(Амстердам)", "Сменить город", "Выключить", "android.showChronometer=Boolean (true)")
 		shade(t, "home-notification")
@@ -214,6 +233,9 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	})
 
 	t.Run("switched by the tile", func(t *testing.T) {
+		ready(t)
+		touch(t, home(t, "Выключить VPN"))
+		past(t)
 		tile := appID + "/." + "HubTile"
 		shell("cmd statusbar add-tile " + tile)
 		time.Sleep(3 * time.Second)
@@ -223,6 +245,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	})
 
 	t.Run("a long press on the icon", func(t *testing.T) {
+		ready(t)
 		longPress(t, "Change city")
 		look(t, "Город")
 		longPress(t, "What goes direct")
@@ -236,6 +259,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	})
 
 	t.Run("another app cannot switch", func(t *testing.T) {
+		ready(t)
 		for _, command := range []string{
 			"am start -n " + appID + "/.SwitchActivity",
 			"am broadcast -n " + appID + "/.HubWidget -a " + appID + ".OFF",
@@ -248,20 +272,22 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	})
 
 	t.Run("without the permission the button opens the app", func(t *testing.T) {
+		ready(t)
 		touch(t, home(t, "Выключить VPN"))
 		past(t)
 		shell("appops set " + appID + " ACTIVATE_VPN default")
 		touch(t, home(t, "Включить VPN"))
-		look(t, "Настройки") // only the app has it
+		look(t, "Настройки", "Напрямую", "Город") // only the app has these
 		shell("appops set " + appID + " ACTIVATE_VPN allow")
 		press("HOME")
 		openApp(t) // it looks again
-		look(t, "Настройки")
+		look(t, "Настройки", "Напрямую", "Город")
 		touch(t, home(t, "Включить VPN"))
 		through(t, amsterdam)
 	})
 
 	t.Run("dark and large", func(t *testing.T) {
+		ready(t)
 		if android >= 30 {
 			shell("cmd uimode night yes")
 			pages(t, "dark")
@@ -278,6 +304,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	})
 
 	t.Run("a restart of the phone", func(t *testing.T) {
+		ready(t)
 		adb(t, "reboot")
 		time.Sleep(10 * time.Second)
 		adb(t, "wait-for-device", "shell", `while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done`)
@@ -289,6 +316,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		through(t, amsterdam)
 	})
 
+	ready(t)
 	touch(t, home(t, "Авто"))
 	look(t, "Авто, выбран")
 	hub.more.Store("")
