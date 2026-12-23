@@ -15,6 +15,7 @@ from vpnhub.infra.provisioning import awg_params
 from vpnhub.infra.provisioning.awg_params import (
     PRESETS,
     AwgParams,
+    data_looks_like_greeting,
     generate,
     merge_editable,
     rewrite_interface_params,
@@ -43,6 +44,19 @@ def test__validate__generated_awg2__passes() -> None:
 
 def test__validate__generated_legacy__passes() -> None:
     validate(_valid_legacy(), is_awg2=False)
+
+
+@pytest.mark.parametrize("is_awg2", [True, False])
+def test__generate__data_never_looks_like_a_greeting(is_awg2: bool) -> None:
+    for seed in range(300):
+        p = generate(is_awg2, random.Random(seed))
+        validate(p, is_awg2)
+        assert not data_looks_like_greeting(int(p.s1), int(p.s2), int(p.s3), int(p.s4), is_awg2)
+    # проверено на настоящих серверах: терялись ответы с 133 и 109–121 байтами данных
+    assert data_looks_like_greeting(86, 25, 24, 10, is_awg2=True)
+    assert data_looks_like_greeting(60, 25, 0, 0, is_awg2=False)
+    for name in ("aggressive", "mobile"):
+        assert not data_looks_like_greeting(*(int(PRESETS[name][k]) for k in ("s1", "s2", "s3", "s4")), is_awg2)
 
 
 def test__validate__presets_are_valid() -> None:
