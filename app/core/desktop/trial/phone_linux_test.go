@@ -375,6 +375,8 @@ func TestPhone(t *testing.T) {
 		change := func(ask func()) { // the file is the same version, so only the time tells
 			before := installed()
 			openApp(t)
+			look(t, "VPN is on") // before that the button moves
+			time.Sleep(time.Second)
 			tap(t, "Update")
 			look(t, "Version 99.0.0")
 			photo(t, "8-question")

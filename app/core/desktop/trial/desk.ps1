@@ -31,4 +31,6 @@ if ($best -lt 0) { "no large screen among: $($sizes | Select-Object -Unique)" } 
   [void][Screen]::EnumDisplaySettings($usual, $best, [ref]$mode)
   "$($mode.Width) x $($mode.Height): $([Screen]::ChangeDisplaySettings([ref]$mode, 0))"
 }
-Start-Sleep 2
+Start-Sleep 5
+Stop-Process -Name StartMenuExperienceHost, SearchHost -Force -ErrorAction SilentlyContinue # its menu opens by itself then
+Start-Sleep 3
