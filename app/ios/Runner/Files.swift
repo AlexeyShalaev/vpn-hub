@@ -1,0 +1,45 @@
+import UIKit
+import UniformTypeIdentifiers
+
+/// Saves a text where the person wants it, and reads one that they choose.
+@MainActor
+final class Files: NSObject, UIDocumentPickerDelegate {
+    private var waiting: CheckedContinuation<URL?, Never>?
+
+    nonisolated override init() { super.init() }
+
+    func save(_ text: String, as name: String) async throws -> Bool {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        return await ask(UIDocumentPickerViewController(forExporting: [file], asCopy: true)) != nil
+    }
+
+    func open() async throws -> String? {
+        guard let file = await ask(UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)) else { return nil }
+        defer { try? FileManager.default.removeItem(at: file) } // a copy that iOS has made for the app
+        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= 1 << 20 else { return "" } // too long for settings, the interface says that it is another file
+        return String(decoding: try Data(contentsOf: file), as: UTF8.self)
+    }
+
+    private func ask(_ picker: UIDocumentPickerViewController) async -> URL? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard var top = windows.first(where: \.isKeyWindow)?.rootViewController else { return nil }
+        while let above = top.presentedViewController { top = above }
+        picker.delegate = self
+        waiting?.resume(returning: nil)
+        return await withCheckedContinuation {
+            waiting = $0
+            top.present(picker, animated: true)
+        }
+    }
+
+    private func answer(_ url: URL?) {
+        waiting?.resume(returning: url)
+        waiting = nil
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { answer(urls.first) }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { answer(nil) }
+}

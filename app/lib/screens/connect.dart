@@ -477,6 +477,11 @@ class PreparingScreen extends StatelessWidget {
             title: tr('Готово $ready из ${servers.length}', '$ready of ${servers.length} ready'),
             note: onComputer
                 ? null
+                : onIPhone
+                ? tr(
+                    'При первом включении iPhone спросит разрешение добавить VPN и код-пароль. Нажмите «Разрешить».',
+                    'The first time, the iPhone asks for permission to add a VPN and for the passcode. Tap "Allow".',
+                  )
                 : trDevice(
                     'При первом включении телефон спросит разрешение добавить VPN. Нажмите «ОК».',
                     'The first time, the phone asks for permission to add a VPN. Tap "OK".',

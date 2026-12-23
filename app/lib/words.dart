@@ -1,5 +1,6 @@
 import 'i18n.dart';
 import 'model.dart';
+import 'native.dart';
 
 /// Texts that several screens share.
 
@@ -28,6 +29,7 @@ String stateText(String state, String? reason) => switch ((state, reason)) {
   ('suspended', _) => tr('Трафик на этот месяц закончился', 'No traffic left for this month'),
   (_, 'config_limit') => tr('На сервере нет свободных мест', 'No free places on the server'),
   (_, 'protected') => tr('Владелец закрыл сервер для новых устройств', 'Closed for new devices by the owner'),
+  (_, 'iphone') => tr('На iPhone пока не работает', 'Does not work on an iPhone yet'),
   (_, 'unsupported') => tr('Сервер не поддерживает этот способ', 'Not supported by the server'),
   _ => tr('Не работает на сервере', 'Not working on the server'),
 };
@@ -40,7 +42,7 @@ String usageText(Server server) => server.limit == null
       );
 
 String bypassText(AppModel model) {
-  final apps = model.onlyApps ? model.vpnApps.length : model.apps.length;
+  final apps = onIPhone ? 0 : (model.onlyApps ? model.vpnApps.length : model.apps.length);
   final appsText = count(apps, ('приложение', 'приложения', 'приложений'), ('app', 'apps'));
   if (model.onlySites) {
     final sites = count(model.vpnSites.length, ('сайт', 'сайта', 'сайтов'), ('site', 'sites'));

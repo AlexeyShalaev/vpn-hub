@@ -63,10 +63,15 @@ class Hub {
 class Connection {
   Connection(Map<String, dynamic> j)
     : proto = j['proto'] as String,
-      state = j['state'] as String,
-      reason = j['reason'] as String?;
-  final String proto, state;
-  final String? reason;
+      _state = j['state'] as String,
+      _reason = j['reason'] as String?;
+  final String proto, _state;
+  final String? _reason;
+
+  /// Takes more memory than iOS gives to a VPN, see core/iphone/fit.go.
+  bool get _tooBig => onIPhone && proto == 'xray_xhttp' && _state == 'ready';
+  String get state => _tooBig ? 'unavailable' : _state;
+  String? get reason => _tooBig ? 'iphone' : _reason;
   bool get ready => state == 'ready';
 }
 
@@ -75,16 +80,19 @@ class Server {
     : id = j['id'] as String,
       name = j['name'] as String,
       location = j['location'] as String? ?? '',
-      state = j['state'] as String,
-      reason = j['reason'] as String?,
+      _state = j['state'] as String,
+      _reason = j['reason'] as String?,
       used = (j['usage'] as Map?)?['used'] as num? ?? 0,
       limit = (j['usage'] as Map?)?['limit'] as num?,
       connections = [for (final c in j['connections'] as List) Connection(c as Map<String, dynamic>)];
-  final String id, name, location, state;
-  final String? reason;
+  final String id, name, location, _state;
+  final String? _reason;
   final num used;
   final num? limit;
   final List<Connection> connections;
+  bool get _tooBig => _state == 'ready' && connections.any((c) => c._tooBig) && !connections.any((c) => c.ready);
+  String get state => _tooBig ? 'unavailable' : _state;
+  String? get reason => _tooBig ? 'iphone' : _reason;
   bool get ready => state == 'ready';
 }
 

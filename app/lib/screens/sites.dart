@@ -87,17 +87,18 @@ class SitesScreen extends StatelessWidget {
     return Page2(
       title: tr('Мимо VPN', 'Past the VPN'),
       children: [
-        Rows([
-          RowTile(
-            tr('Приложения', 'Apps'),
-            value: model.onlyApps && model.vpnApps.isNotEmpty
-                ? tr('Только ${model.vpnApps.length}', 'Only ${model.vpnApps.length}')
-                : model.onlyApps || model.apps.isEmpty
-                ? tr('Все через VPN', 'All in the VPN')
-                : '${model.apps.length}',
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppsScreen())),
-          ),
-        ]),
+        if (!onIPhone)
+          Rows([
+            RowTile(
+              tr('Приложения', 'Apps'),
+              value: model.onlyApps && model.vpnApps.isNotEmpty
+                  ? tr('Только ${model.vpnApps.length}', 'Only ${model.vpnApps.length}')
+                  : model.onlyApps || model.apps.isEmpty
+                  ? tr('Все через VPN', 'All in the VPN')
+                  : '${model.apps.length}',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppsScreen())),
+            ),
+          ]),
         Rows(title: tr('Сайты', 'Sites'), [
           ChoiceTile(
             tr('Всё через VPN, кроме списка', 'Everything in the VPN except the list'),
