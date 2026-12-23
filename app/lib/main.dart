@@ -63,10 +63,15 @@ class NoService extends StatelessWidget {
                 const Logo(size: 84),
                 const SizedBox(height: 28),
                 Text(
-                  tr(
-                    'Ждём службу VPN Hub. Если это надолго, перезагрузите компьютер или установите приложение заново.',
-                    'Waiting for the VPN Hub service. If this takes long, restart the computer or install the app again.',
-                  ),
+                  defaultTargetPlatform == TargetPlatform.macOS
+                      ? tr(
+                          'Ждём службу VPN Hub. Если это надолго, откройте «Системные настройки» → «Основные» → «Объекты входа» и проверьте, что vpn-hub-service включён. Не помогло — установите приложение заново.',
+                          'Waiting for the VPN Hub service. If this takes long, open System Settings → General → Login Items and check that vpn-hub-service is on. If that does not help, install the app again.',
+                        )
+                      : tr(
+                          'Ждём службу VPN Hub. Если это надолго, перезагрузите компьютер или установите приложение заново.',
+                          'Waiting for the VPN Hub service. If this takes long, restart the computer or install the app again.',
+                        ),
                   textAlign: TextAlign.center,
                   style: Styles.body(context),
                 ),

@@ -12,7 +12,8 @@ flutter build macos --release
 app="$root/Applications/VPN Hub.app"
 ditto "build/macos/Build/Products/Release/VPN Hub.app" "$app"
 
-service="$root/Library/PrivilegedHelperTools/$id.service"
+# macOS 27.2 kills every program whose file name ends with .service before it starts
+service="$root/Library/PrivilegedHelperTools/vpn-hub-service"
 for arch in arm64 amd64; do
   (cd core && CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath \
     -tags with_gvisor,no_easytier,no_tailscale,no_zerotier \
@@ -27,6 +28,10 @@ codesign --verify --deep --strict "$app"
 
 cp "macos/setup/$id.service.plist" "$root/Library/LaunchDaemons/"
 cp "macos/setup/$id.tray.plist" "$root/Library/LaunchAgents/"
+if find "$root" -type f -name '*.service' -perm +111 | grep .; then
+  echo "macOS does not run a program with such a name" >&2
+  exit 1
+fi
 mkdir build/macos-setup/parts
 pkgbuild --root "$root" --component-plist macos/setup/components.plist --scripts macos/setup/scripts \
   --identifier "$id" --version "$version" --ownership recommended build/macos-setup/parts/vpn-hub.pkg

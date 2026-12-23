@@ -7,6 +7,18 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   sleep 1
 done
 launchctl print system/io.github.alexeyshalaev.vpnhub.service >/dev/null || exit 1
+rm -f /Library/PrivilegedHelperTools/io.github.alexeyshalaev.vpnhub.service # its name until 0.7.2
+
+# launchd takes a program that the system then refuses to run: the installation is done when the service answers
+for _ in $(seq 60); do
+  [ -S /var/run/vpnhub.sock ] && break
+  sleep 0.5
+done
+if [ ! -S /var/run/vpnhub.sock ]; then
+  echo "the service does not start:"
+  launchctl print system/io.github.alexeyshalaev.vpnhub.service | grep -E "state =|runs =|last exit"
+  exit 1
+fi
 
 person=$(stat -f %u /dev/console)
 if [ "$person" -ge 500 ] && [ -z "$COMMAND_LINE_INSTALL" ]; then

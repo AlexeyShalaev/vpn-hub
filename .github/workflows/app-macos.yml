@@ -19,7 +19,12 @@ env:
 jobs:
   macos:
     name: Installer & trial
-    runs-on: macos-latest
+    # the newest macOS is only in the image for Xcode 27; people get a new macOS earlier than macos-latest does
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, xcode-27]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
       run:
@@ -39,7 +44,7 @@ jobs:
         run: tool/build_macos.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: vpn-hub-pkg
+          name: vpn-hub-pkg-${{ matrix.os }}
           path: app/build/macos-setup/vpn-hub.pkg
       - name: Service tests
         working-directory: app/core
@@ -74,6 +79,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.os }}
           path: shots
           if-no-files-found: ignore

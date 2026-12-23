@@ -37,7 +37,7 @@ func openURL(text string) error {
 
 // uninstall asks for the password of an administrator and removes the app.
 func uninstall() error {
-	const command = "/Library/PrivilegedHelperTools/io.github.alexeyshalaev.vpnhub.service uninstall"
+	const command = "/Library/PrivilegedHelperTools/vpn-hub-service uninstall"
 	return exec.Command("/usr/bin/osascript", "-e", `do shell script "`+command+`" with administrator privileges`).Run()
 }
 

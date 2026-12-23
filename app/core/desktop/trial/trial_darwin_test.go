@@ -16,7 +16,7 @@ import (
 const (
 	id         = "io.github.alexeyshalaev.vpnhub"
 	helperPath = "/Applications/VPN Hub.app/Contents/MacOS/vpnhub-service"
-	service    = "/Library/PrivilegedHelperTools/" + id + ".service"
+	service    = "/Library/PrivilegedHelperTools/vpn-hub-service"
 	data       = "/Library/Application Support/VPN Hub"
 	curlID     = "curl"
 	// places in the window

@@ -2,4 +2,5 @@
 # An update replaces files that are in use.
 launchctl bootout system/io.github.alexeyshalaev.vpnhub.service 2>/dev/null
 pkill -x "VPN Hub"
+rm -f /var/run/vpnhub.sock
 exit 0
