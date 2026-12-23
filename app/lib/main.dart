@@ -11,6 +11,8 @@ import 'native.dart';
 import 'pairing.dart';
 import 'screens/connect.dart';
 import 'screens/home.dart';
+import 'screens/servers.dart';
+import 'screens/sites.dart';
 import 'ui.dart';
 import 'update.dart';
 
@@ -111,7 +113,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Native.listen(onLink: _openLink, onToggle: model.toggle);
+    Native.listen(onLink: _openLink, onToggle: model.toggle, onOpen: _openScreen, onCity: _chooseCity);
     model.onProblem = (text) {
       final context = navigator.currentContext;
       if (context != null && context.mounted) say(context, text);
@@ -121,6 +123,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       _updateTray();
     }
     Native.firstLink().then((link) => link == null ? null : _openLink(link));
+    Native.firstScreen().then((screen) => screen == null ? null : _openScreen(screen));
     _wake();
   }
 
@@ -199,11 +202,38 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     }
     final invitation = parseInvitation(link);
     if (invitation == null) return;
-    WidgetsBinding.instance
-      ..addPostFrameCallback(
-        (_) => navigator.currentState?.push(MaterialPageRoute(builder: (_) => ConfirmScreen(invitation))),
-      )
-      ..ensureVisualUpdate(); // an idle window draws nothing by itself
+    _soon((navigator) => navigator.push(MaterialPageRoute(builder: (_) => ConfirmScreen(invitation))));
+  }
+
+  void _soon(void Function(NavigatorState navigator) go) => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      if (navigator.currentState case final state?) go(state);
+    })
+    ..ensureVisualUpdate(); // an idle window draws nothing by itself
+
+  /// Other apps can ask for this too, so it shows a screen and changes nothing.
+  void _openScreen(String name) {
+    if (model.hubs.isEmpty) return; // the screen for connecting is already there
+    final screen = switch (name) {
+      'cities' => const ServersScreen(),
+      'direct' => const SitesScreen(),
+      _ => null,
+    };
+    if (screen == null) return;
+    _soon(
+      (navigator) => navigator
+        ..popUntil((route) => route.isFirst)
+        ..push(MaterialPageRoute<void>(builder: (_) => screen)),
+    );
+  }
+
+  /// A tap on a city in the widget. The app is behind other apps then and has not looked at the VPN for a while.
+  Future<bool> _chooseCity(String hubId, String server) async {
+    final hub = model.hubs.where((h) => h.id == hubId).firstOrNull;
+    if (hub == null) return false;
+    await model.poll();
+    await model.choose(hub, server);
+    return true;
   }
 
   @override

@@ -124,6 +124,7 @@ func watch(ctx context.Context) {
 		if now := chain[len(chain)-1] + ": " + health; now != last {
 			note("%s", now)
 			last = now
+			tellListener()
 		}
 		if health == "ok" {
 			if here := fmt.Sprint(networks.Load(), chain); here != loaded {

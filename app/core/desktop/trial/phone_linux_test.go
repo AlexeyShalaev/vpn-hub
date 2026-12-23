@@ -372,6 +372,8 @@ func TestPhone(t *testing.T) {
 		adb(t, "shell", "input", "keyevent", "BACK")
 	})
 
+	t.Run("the home screen", func(t *testing.T) { homeScreen(t, android, hub, server, openApp) })
+
 	t.Run("an update by itself", func(t *testing.T) {
 		installed := func() string {
 			return regexp.MustCompile(`lastUpdateTime=.*`).FindString(output("adb", "shell", "dumpsys", "package", appID))

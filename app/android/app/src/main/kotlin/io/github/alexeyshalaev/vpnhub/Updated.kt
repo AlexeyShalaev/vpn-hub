@@ -16,6 +16,7 @@ class Updated : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (Vpn.wasOn(context) && VpnService.prepare(context) == null) Vpn.start(context)
         AutoUpdate.plan(context, again = true)
+        HubWidget.update(context)
         val asked = AppUpdate.wasAsked(context)
         if (asked) say(context)
         // Android clears the notifications of the previous version, sometimes only after these ones have appeared

@@ -14,6 +14,8 @@ bool onComputer = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 /// Apps for an iPhone come only from Apple or from the owner of the hub, and iOS does not tell one app from another.
 bool onIPhone = Platform.isIOS;
 
+bool get onAndroid => !onComputer && !onIPhone;
+
 /// Everything that only the operating system can do. The other side is MainActivity.kt on Android, Bridge.swift on an
 /// iPhone and core/desktop on a computer.
 class Native {
@@ -23,8 +25,16 @@ class Native {
   static Future<T?> _call<T>(String method, [Object? args]) async =>
       onComputer ? await service(method, args) as T? : await _channel.invokeMethod<T>(method, args);
 
-  static void listen({required void Function(String link) onLink, required void Function() onToggle}) {
+  /// [onOpen] and [onCity] come from the home screen of Android: a long press on the icon, a widget, the notification.
+  static void listen({
+    required void Function(String link) onLink,
+    required void Function() onToggle,
+    required void Function(String screen) onOpen,
+    required Future<bool> Function(String hub, String city) onCity,
+  }) {
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'open') onOpen(call.arguments as String);
+      if (call.method == 'city') return onCity(call.arguments['hub'] as String, call.arguments['city'] as String);
       if (call.method == 'link') onLink(call.arguments as String);
       if (call.method == 'toggle') onToggle(); // from the icon next to the clock
     });
@@ -52,6 +62,12 @@ class Native {
   static String? startLink;
   static Future<String?> firstLink() async =>
       Platform.isWindows || Platform.isLinux ? startLink : await _channel.invokeMethod('link');
+
+  /// The screen that the app was opened for: 'cities', 'direct' or null.
+  static Future<String?> firstScreen() async => onAndroid ? await _channel.invokeMethod('open') : null;
+
+  /// Puts a widget on the home screen: 'small', 'wide' or 'large'. False when the home screen cannot do it by itself.
+  static Future<bool> addWidget(String kind) async => await _call<bool>('addWidget', kind) ?? false;
 
   static Future<Map<String, String>> device() async => (await _call<Map>('device'))!.cast<String, String>();
 

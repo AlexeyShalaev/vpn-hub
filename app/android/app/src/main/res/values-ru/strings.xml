@@ -13,4 +13,26 @@
     <string name="updated">Приложение обновлено. Нажмите, чтобы открыть</string>
     <string name="channel_new">Новые версии</string>
     <string name="new_version">Вышла версия %s. Нажмите, чтобы обновить</string>
+    <string name="vpn_on">VPN включён</string>
+    <string name="no_answer">Нет ответа</string>
+    <string name="no_answer_about">Сервер не отвечает. VPN пробует дальше</string>
+    <string name="no_internet">Интернета нет</string>
+    <string name="disconnected">Отключён от хаба</string>
+    <string name="connect_hub">Подключите хаб</string>
+    <string name="auto">Авто</string>
+    <string name="turn_on">Включить VPN</string>
+    <string name="turn_off">Выключить VPN</string>
+    <string name="turning_on">Включаем VPN</string>
+    <string name="turning_off">Выключаем VPN</string>
+    <string name="switch_short">Вкл/выкл VPN</string>
+    <string name="switch_long">Включить или выключить VPN</string>
+    <string name="change">Сменить</string>
+    <string name="change_city">Сменить город</string>
+    <string name="direct">Что идёт напрямую</string>
+    <string name="more">Ещё</string>
+    <string name="chosen">%s, выбран</string>
+    <string name="widget_small">Кнопка VPN</string>
+    <string name="widget_wide">VPN и город</string>
+    <string name="widget_large">VPN и список городов</string>
+    <string name="sample_city">Амстердам</string>
 </resources>

@@ -138,6 +138,34 @@ class SettingsScreen extends StatelessWidget {
               (v) => model.change(() => chosenLanguage = v, reconnect: false),
             ),
           ),
+          if (onAndroid)
+            RowTile(
+              tr('Виджет на экран телефона', 'Widget for the home screen'),
+              subtitle: tr(
+                'Включать VPN и менять город, не открывая приложение',
+                'The switch and the city without opening the app',
+              ),
+              onTap: () => chooseOne(
+                context,
+                tr('Виджет', 'Widget'),
+                {
+                  'small': tr('Маленький: кнопка и город', 'Small: the button and the city'),
+                  'wide': tr('Широкий: кнопка и смена города', 'Wide: the button and changing the city'),
+                  'large': tr('Большой: кнопка и список городов', 'Large: the button and the list of cities'),
+                },
+                '',
+                (kind) async {
+                  if (await Native.addWidget(kind) || !context.mounted) return;
+                  say(
+                    context,
+                    tr(
+                      'Добавьте его сами: задержите палец на пустом месте экрана телефона и откройте «Виджеты»',
+                      'Add it yourself: hold a finger on an empty place of the home screen and open Widgets',
+                    ),
+                  );
+                },
+              ),
+            ),
         ]),
         Rows(
           title: tr('Перенос настроек', 'Moving the settings'),

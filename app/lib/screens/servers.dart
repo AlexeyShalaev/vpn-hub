@@ -37,10 +37,7 @@ class _HubServers extends StatelessWidget {
     final model = context.model;
     final profile = model.profile(hub);
     final active = model.activeId == hub.id;
-    void choose(String server) => model.change(() {
-      model.activeId = hub.id;
-      hub.server = server;
-    });
+    void choose(String server) => model.choose(hub, server);
 
     return Rows(
       title: hub.name == hostOf(hub.url) ? hub.name : '${hub.name}, ${hostOf(hub.url)}',

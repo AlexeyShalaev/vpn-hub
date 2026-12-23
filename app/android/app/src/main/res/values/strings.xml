@@ -14,4 +14,26 @@
     <string name="updated">The app is updated. Tap to open it</string>
     <string name="channel_new">New versions</string>
     <string name="new_version">Version %s is out. Tap to update</string>
+    <string name="vpn_on">The VPN is on</string>
+    <string name="no_answer">No answer</string>
+    <string name="no_answer_about">The server does not answer. The VPN keeps trying</string>
+    <string name="no_internet">No internet</string>
+    <string name="disconnected">Disconnected from the hub</string>
+    <string name="connect_hub">Connect a hub</string>
+    <string name="auto">Auto</string>
+    <string name="turn_on">Turn the VPN on</string>
+    <string name="turn_off">Turn the VPN off</string>
+    <string name="turning_on">Turning the VPN on</string>
+    <string name="turning_off">Turning the VPN off</string>
+    <string name="switch_short">VPN on or off</string>
+    <string name="switch_long">Turn the VPN on or off</string>
+    <string name="change">Change</string>
+    <string name="change_city">Change city</string>
+    <string name="direct">What goes direct</string>
+    <string name="more">More</string>
+    <string name="chosen">%s, chosen</string>
+    <string name="widget_small">VPN button</string>
+    <string name="widget_wide">VPN and city</string>
+    <string name="widget_large">VPN and list of cities</string>
+    <string name="sample_city">Amsterdam</string>
 </resources>

@@ -63,6 +63,7 @@ object Vpn {
         if (value != State.CONNECTING) remember(context, value == State.ON)
         // throws in a work profile on Android 13
         runCatching { TileService.requestListeningState(context, ComponentName(context, HubTile::class.java)) }
+        HubWidget.update(context)
     }
 
     @Volatile private var stopping = false
@@ -81,6 +82,10 @@ object Vpn {
     private fun notes(context: Context) = context.getSharedPreferences("vpn", Context.MODE_PRIVATE)
 
     private fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+
+    /** False when the permission or the hub is missing: only the app can ask for them. */
+    fun ready(context: Context) =
+        VpnService.prepare(context) == null && runCatching { Plan.load(context) }.getOrNull() != null
 
     fun start(context: Context) {
         stopping = false
@@ -102,7 +107,6 @@ class HubVpnService : VpnService(), Host {
     private val network = Executors.newSingleThreadScheduledExecutor()
     private var refreshing = false
     private var refreshedAt = 0L
-    private var title = ""
     private var revision = "" // of the profile that the core runs
     @Volatile private var command = 0 // the last one received
     private lateinit var watcher: NetworkWatcher
@@ -113,6 +117,10 @@ class HubVpnService : VpnService(), Host {
             setUnderlyingNetworks(network?.let { arrayOf(it) })
             worker.submitSafely { Core.networkChanged(dns) }
         }
+        Core.listen {
+            worker.submitSafely { tell() }
+            HubWidget.update(this)
+        }
     }
 
     // Android itself starts the service without our intent when "Always-on VPN" is on
@@ -122,7 +130,8 @@ class HubVpnService : VpnService(), Host {
             worker.submitSafely { shutDown(by = startId) }
             return START_NOT_STICKY
         }
-        showNotification(getString(R.string.connecting))
+        val before = shown
+        if (Vpn.state == Vpn.State.ON && before != null) show(before) else showNotification(Words.of(this).getString(R.string.connecting))
         if (Vpn.state == Vpn.State.OFF) Vpn.set(this, Vpn.State.CONNECTING)
         worker.submitSafely {
             connect(startId)
@@ -162,8 +171,8 @@ class HubVpnService : VpnService(), Host {
         revision = plan.revision
         Vpn.hubId = plan.hubId
         Vpn.set(this, Vpn.State.ON)
-        title = plan.title
-        showNotification(title)
+        tell()
+        settle()
         getSystemService(NotificationManager::class.java).cancel(OFF_NOTE)
     }
 
@@ -171,9 +180,29 @@ class HubVpnService : VpnService(), Host {
     private fun unusable(why: String, by: Int) {
         if (Vpn.state != Vpn.State.ON) return shutDown(why, by)
         Vpn.set(this, Vpn.State.ON, why)
-        // the person has just chosen another hub: the one before still works
-        if (Plan.chosenHub(this) != Vpn.hubId) return showNotification(title)
-        showNotification(getString(if (why == "no_hub") R.string.blocked_no_hub else R.string.blocked_no_server))
+        tell()
+    }
+
+    /** The core needs a moment to find a way that works. Later changes come from its listener. */
+    private fun settle(left: Int = 40) {
+        runCatching {
+            worker.schedule({
+                if (Vpn.state != Vpn.State.ON) return@schedule
+                if (left > 0 && Core.health() == "checking") return@schedule settle(left - 1)
+                worker.submitSafely { tell() }
+                HubWidget.update(this)
+            }, 250, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /**
+     * Says in the notification what the VPN does now. A city that has changed by itself only changes the text: the
+     * notification makes no sound, and there is nothing for the person to do.
+     */
+    private fun tell() {
+        if (Vpn.state != Vpn.State.ON) return
+        val now = runCatching { Now.load(this) }.getOrNull() ?: return
+        showNotification(now.text, now.about ?: now.city, since = if (now.look == Now.Look.ON) Vpn.since else 0)
     }
 
     private fun open(plan: Plan): ParcelFileDescriptor? {
@@ -227,6 +256,7 @@ class HubVpnService : VpnService(), Host {
         val result = HubApi(this).refresh(hubId)
         if (result == HubApi.Result.OFFLINE) return
         refreshedAt = now
+        if (result != HubApi.Result.SAME) HubWidget.update(this)
         worker.submitSafely {
             if (Vpn.state != Vpn.State.ON || Plan.chosenHub(this) != hubId) return@submitSafely
             // the interface may have saved a newer profile a moment before this VPN was started
@@ -279,26 +309,28 @@ class HubVpnService : VpnService(), Host {
 
     /** The VPN went off by itself. Without this the person would learn it only by opening the app. */
     private fun sayOff() {
+        val words = Words.of(this)
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel("off", getString(R.string.channel_off), NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel("off", words.getString(R.string.channel_off), NotificationManager.IMPORTANCE_HIGH),
         )
         manager.notify(
             OFF_NOTE,
             Notification.Builder(this, "off")
                 .setSmallIcon(R.drawable.ic_vpn)
-                .setContentTitle(getString(R.string.off_title))
-                .setContentText(getString(if (Vpn.lockdown) R.string.off_text_lockdown else R.string.off_text))
+                .setContentTitle(words.getString(R.string.off_title))
+                .setContentText(words.getString(if (Vpn.lockdown) R.string.off_text_lockdown else R.string.off_text))
                 .setContentIntent(openApp(this))
                 .setAutoCancel(true)
                 .build(),
         )
     }
 
-    private fun showNotification(text: String) {
+    private fun showNotification(title: String, text: String = "", since: Long = 0) {
+        val words = Words.of(this)
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel("vpn", getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel("vpn", words.getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
                 .apply { setShowBadge(false) },
         )
         val stop = PendingIntent.getService(
@@ -306,16 +338,28 @@ class HubVpnService : VpnService(), Host {
         )
         val notification = Notification.Builder(this, "vpn")
             .setSmallIcon(R.drawable.ic_vpn)
-            .setContentTitle(getString(R.string.app_name))
+            .setContentTitle(title)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(openApp(this))
             .setOngoing(true)
-            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(since > 0)
+            .setWhen(since)
+            .setUsesChronometer(since > 0)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(Notification.Action.Builder(null, getString(R.string.switch_off), stop).build())
+            .addAction(
+                Notification.Action.Builder(null, words.getString(R.string.change_city), MainActivity.open(this, MainActivity.CITIES))
+                    .build(),
+            )
+            .addAction(Notification.Action.Builder(null, words.getString(R.string.switch_off), stop).build())
             .build()
         shown = notification
+        show(notification)
+    }
+
+    private fun show(notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         } else {
