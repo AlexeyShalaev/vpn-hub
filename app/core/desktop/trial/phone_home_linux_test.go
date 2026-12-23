@@ -218,6 +218,20 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		through(t, amsterdam)
 	})
 
+	t.Run("without the permission the button opens the app", func(t *testing.T) {
+		touch(t, home(t, "Выключить VPN"))
+		past(t)
+		shell("appops set " + appID + " ACTIVATE_VPN default")
+		touch(t, home(t, "Включить VPN"))
+		look(t, "Настройки") // only the app has it
+		shell("appops set " + appID + " ACTIVATE_VPN allow")
+		press("HOME")
+		openApp(t) // it looks again
+		look(t, "Настройки")
+		touch(t, home(t, "Включить VPN"))
+		through(t, amsterdam)
+	})
+
 	t.Run("dark and large", func(t *testing.T) {
 		if android >= 30 {
 			shell("cmd uimode night yes")

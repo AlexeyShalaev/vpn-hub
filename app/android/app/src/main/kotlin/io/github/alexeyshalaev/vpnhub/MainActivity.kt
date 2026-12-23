@@ -61,6 +61,7 @@ class MainActivity : FlutterActivity() {
         super.onStart()
         AutoUpdate.plan(this)
         Vpn.watched = true
+        HubWidget.update(this) // the permission may have changed in the settings of the phone
     }
 
     override fun onStop() {
