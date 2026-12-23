@@ -74,7 +74,8 @@ jobs:
           $signed = Get-AuthenticodeSignature "$env:RUNNER_TEMP\wireguard.msi"
           if ($signed.Status -ne "Valid" -or $signed.SignerCertificate.Subject -notmatch "WireGuard LLC") { throw "not from WireGuard: $($signed.Status)" }
           Start-Process msiexec "/i `"$env:RUNNER_TEMP\wireguard.msi`" DO_NOT_LAUNCH=1 /qn" -Wait
-          Test-Path "$env:ProgramFiles\WireGuard\wireguard.exe" -ErrorAction Stop
+          if (!(Test-Path "$env:ProgramFiles\WireGuard\wireguard.exe")) { throw "WireGuard is not installed" }
+      - name: Trial
         shell: pwsh
         working-directory: app/core/desktop/trial
         env:

@@ -128,6 +128,7 @@ func tellAround(before, now *surroundings) {
 // watchOthers notices other VPNs that come and go, until the returned function is called.
 func watchOthers() (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
+	lookAround(false) // our routes are there only now, see theirs
 	letDNS(around.Load().ruled)
 	var ended sync.WaitGroup
 	ended.Go(func() {
