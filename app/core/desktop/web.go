@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+const answerLimit = 4 << 20
+
 type webRequest struct {
 	Method  string            `json:"method"`
 	URL     string            `json:"url"`

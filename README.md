@@ -27,7 +27,7 @@ PostgreSQL. И [приложение](#приложение) для телефо
 поэтому системы предупредят при установке. На Mac можно обойтись без предупреждения:
 [установка одной командой](https://AlexeyShalaev.github.io/vpn-hub/member/app/#mac-command). [Как установить и подключить](https://AlexeyShalaev.github.io/vpn-hub/member/app/).
 
-![Приложение VPN Hub: VPN включён, сайты мимо VPN, настройки](docs/assets/screenshots/app.png)
+![Приложение VPN Hub: VPN включён, порядок городов, что идёт напрямую](docs/assets/screenshots/app.png)
 
 ## Требования
 

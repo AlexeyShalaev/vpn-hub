@@ -39,6 +39,8 @@ class FlutterWindow : public Win32Window {
   void AddIcon();
   void ShowMenu();
   void Open();
+  // The icon was clicked: shows the window or puts it away.
+  void Clicked();
 
   // The project to run.
   flutter::DartProject project_;
@@ -55,6 +57,10 @@ class FlutterWindow : public Win32Window {
   bool added_ = false;
   UINT taskbar_created_ = 0;
   std::wstring open_, toggle_, exit_;
+  // The window was opened by a click on the icon, so a click anywhere else puts
+  // it away again, unless it shows more than its main screen.
+  bool from_icon_ = false, home_ = false;
+  ULONGLONG put_away_ = 0;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -9,6 +9,8 @@ class Tray: NSObject, UNUserNotificationCenterDelegate {
   private weak var window: MainFlutterWindow?
   private var channel: FlutterMethodChannel?
   private var item: NSStatusItem?
+  private var menu = NSMenu()
+  private(set) var home = false  // the window shows its main screen
   private var link: String?  // opened the app, or came before the Dart part was ready
   private var ready = false
 
@@ -52,8 +54,12 @@ class Tray: NSObject, UNUserNotificationCenterDelegate {
     item.button?.image = Tray.image(args["look"] ?? "off")
     item.button?.toolTip = args["tip"]
     item.button?.setAccessibilityLabel(args["tip"])
+    item.button?.target = self
+    item.button?.action = #selector(clicked)
+    item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    home = args["home"] == "yes"
 
-    let menu = NSMenu()
+    menu = NSMenu()
     func add(_ title: String?, _ action: Selector) {
       guard let title, !title.isEmpty else { return }
       menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
@@ -65,7 +71,18 @@ class Tray: NSObject, UNUserNotificationCenterDelegate {
     add(args["open"], #selector(openFromMenu))
     menu.addItem(.separator())
     add(args["exit"], #selector(exit))
-    item.menu = menu
+  }
+
+  @objc private func clicked() {
+    guard let item, let button = item.button else { return }
+    let event = NSApp.currentEvent
+    if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+      item.menu = menu  // only for this click, or the left one would open it too
+      button.performClick(nil)
+      item.menu = nil
+    } else {
+      window?.toggle(under: button.window?.frame)
+    }
   }
 
   @objc private func toggle() { channel?.invokeMethod("toggle", arguments: nil) }

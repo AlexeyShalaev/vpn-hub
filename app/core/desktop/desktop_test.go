@@ -29,92 +29,10 @@ func opened(t *testing.T, address string) *VPN {
 		t.Fatal(err)
 	}
 	text := fmt.Sprintf(`{"hubs": [{"id": "h1", "url": %q, "token": "secret", "protocols": {}}], "active": "h1"}`, address)
-	if err := v.store.write("state", text); err != nil {
+	if err := v.store.Write("state", text); err != nil {
 		t.Fatal(err)
 	}
 	return v
-}
-
-func TestOnlyTheHubTakesTheKeysAway(t *testing.T) {
-	code, body := 200, profile
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer secret" || r.Header.Get("X-App-Version") != "1.2.3" {
-			t.Error(r.Header)
-		}
-		if code == 200 && r.Header.Get("If-None-Match") == `"e1"` {
-			w.WriteHeader(304)
-			return
-		}
-		w.Header().Set("ETag", `"e1"`)
-		w.WriteHeader(code)
-		_, _ = io.WriteString(w, body)
-	}))
-	defer server.Close()
-	v := opened(t, server.URL)
-	step := func(newCode int, newBody, want string) {
-		t.Helper()
-		code, body = newCode, newBody
-		if got := v.refresh("h1"); got != want {
-			t.Errorf("%d %.30s: %s, want %s", newCode, newBody, got, want)
-		}
-	}
-	step(200, profile, updated)
-	step(200, profile, same)
-	step(401, "<html>Sign in to the Wi-Fi", offline)
-	step(401, `{"code": "OTHER"}`, offline)
-	step(503, "", offline)
-	if p, err := v.store.plan(); err != nil || p.revision != "r1" {
-		t.Error("the last profile is lost:", p, err)
-	}
-	step(401, `{"code": "UNAUTHORIZED"}`, revoked)
-	if _, err := v.store.plan(); err != errNoHub {
-		t.Error("the keys are still here:", err)
-	}
-	step(200, profile, updated) // the owner let the computer in again
-	step(200, "", same)
-	if got := v.refresh("gone"); got != revoked {
-		t.Error(got)
-	}
-	if text, _ := v.store.read("profile-gone"); text != "" {
-		t.Error("a removed hub came back")
-	}
-}
-
-func TestBrokenAnswerIsNotSaved(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"revision": "r2"}`)
-	}))
-	defer server.Close()
-	v := opened(t, server.URL)
-	if got := v.refresh("h1"); got != offline {
-		t.Error(got)
-	}
-}
-
-func TestAddressesForTheToken(t *testing.T) {
-	for address, want := range map[string]bool{
-		"https://hub.example.com": true, "http://127.0.0.1:8000": true,
-		"http://hub.example.com": false, "file:///etc/passwd": false, "http://127.0.0.1.example.com": false, "": false,
-	} {
-		if allowedAddress(address) != want {
-			t.Error(address)
-		}
-	}
-}
-
-func TestNamesOfFilesStayInTheStore(t *testing.T) {
-	v := opened(t, "https://hub.example.com")
-	for _, name := range []string{"../state", `..\state`, "a/b", "", "C:"} {
-		if err := v.store.write(name, "x"); err == nil {
-			t.Error("written:", name)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(v.store.dir, "profile-h1"), nil, 0o000); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := v.store.plan(); err == nil || err == errNoHub {
-		t.Error("a storage error looks like a computer without hubs:", err)
-	}
 }
 
 // the window → the helper → the service and back
@@ -209,7 +127,7 @@ func TestAServiceThatCrashesWithTheVPNStaysOff(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := v.store.write("on", "1"); err != nil {
+		if err := v.store.Write("on", "1"); err != nil {
 			t.Fatal(err)
 		}
 		want := "no_hub" // it was tried
@@ -282,7 +200,7 @@ func TestAStartThatFailsOnceIsTriedAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		must(v.store.write("profile-h1", `{"profile": `+profile+`}`))
+		must(v.store.Write("profile-h1", `{"profile": `+profile+`}`))
 		left := failures
 		startDesktop = func(_, _, _ string) error {
 			if left--; left >= 0 {
@@ -295,5 +213,23 @@ func TestAStartThatFailsOnceIsTriedAgain(t *testing.T) {
 		if state, why := v.now(); state != want || (why == "failed") != (want == off) {
 			t.Errorf("%d failures: %s %s", failures, state, why)
 		}
+	}
+}
+
+func TestTheOrderOfTheServersReachesTheVPN(t *testing.T) {
+	v := opened(t, "https://hub.example.com")
+	state, err := v.store.Read("state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state = strings.Replace(state, `"id"`, `"order": ["s2", "s1"], "skipped": ["s3"], "id"`, 1)
+	for name, text := range map[string]string{"state": state, "profile-h1": `{"profile": ` + profile + `}`} {
+		if err := v.store.Write(name, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan, err := v.store.Plan()
+	if err != nil || !strings.Contains(plan.Settings, `"order":["s2","s1"]`) || !strings.Contains(plan.Settings, `"skipped":["s3"]`) {
+		t.Error(plan.Settings, err)
 	}
 }

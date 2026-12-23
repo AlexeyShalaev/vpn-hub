@@ -89,6 +89,7 @@ class _TrafficScreenState extends State<TrafficScreen> {
               'Tap a site to change its way. The list is visible only now and is not saved anywhere.',
             ),
       children: [
+        if (!model.status.off) Rows([RowTile(tr('За сеанс', 'This session'), value: bytes(model.status.total))]),
         if (_visits.isNotEmpty)
           Rows([
             for (final v in _visits)
@@ -110,7 +111,7 @@ class _TrafficScreenState extends State<TrafficScreen> {
   }
 
   static String _way(AppModel model, String way) => switch (way) {
-    'DIRECT' => tr('Мимо VPN', 'Past the VPN'),
+    'DIRECT' => tr('Напрямую', 'Direct'),
     'REJECT' => tr('Заблокировано', 'Blocked'),
     _ =>
       tr('Через VPN', 'In the VPN') +
@@ -136,8 +137,8 @@ class _TrafficScreenState extends State<TrafficScreen> {
             ? tr('Так решает «$cause» в ваших сайтах', 'Because of $cause in your sites')
             : past
             ? tr(
-                'Мимо VPN из-за другой настройки: готовый список, приложение или домашняя сеть',
-                'Past the VPN because of another setting: a ready-made list, an app or the home network',
+                'Напрямую из-за другой настройки: готовый список, приложение или домашняя сеть',
+                'Directly because of another setting: a ready-made list, an app or the home network',
               )
             : v.way == 'REJECT'
             ? tr(
@@ -156,10 +157,10 @@ class _TrafficScreenState extends State<TrafficScreen> {
               'Open this site through the VPN? The VPN reconnects, it takes a couple of seconds.',
             )
           : tr(
-              'Открывать этот сайт мимо VPN? VPN переподключится, это займёт пару секунд.',
-              'Open this site past the VPN? The VPN reconnects, it takes a couple of seconds.',
+              'Открывать этот сайт напрямую, мимо VPN? VPN переподключится, это займёт пару секунд.',
+              'Open this site directly, past the VPN? The VPN reconnects, it takes a couple of seconds.',
             ),
-      action: toVpn ? tr('Через VPN', 'In the VPN') : tr('Мимо VPN', 'Past the VPN'),
+      action: toVpn ? tr('Через VPN', 'In the VPN') : tr('Напрямую', 'Direct'),
       danger: false,
     );
     if (sure) await model.change(() => listed ? list.remove(site) : list.insert(0, site));

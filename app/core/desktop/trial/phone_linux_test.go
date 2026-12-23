@@ -63,18 +63,9 @@ func screen() []node {
 // look waits for something that can be read on the screen: exactly this text, or a longer one that begins with it.
 func look(t *testing.T, texts ...string) node {
 	t.Helper()
-	var nodes []node
-	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
-		nodes = screen()
-		for _, same := range []func(a, b string) bool{strings.EqualFold, strings.HasPrefix} {
-			for _, text := range texts {
-				for _, n := range nodes {
-					if n.Enabled == "true" && (same(strings.TrimSpace(n.Text), text) || same(strings.TrimSpace(n.About), text)) {
-						return n
-					}
-				}
-			}
-		}
+	found, nodes := find(40*time.Second, texts...)
+	if found != nil {
+		return *found
 	}
 	seen := []string{}
 	for _, n := range nodes {
@@ -85,6 +76,23 @@ func look(t *testing.T, texts ...string) node {
 	photo(t, "missing")
 	t.Fatalf("not on the screen: %q, but: %q", texts, seen)
 	return node{}
+}
+
+// find gives nil and all that the screen shows when the text does not come in time.
+func find(limit time.Duration, texts ...string) (found *node, nodes []node) {
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
+		nodes = screen()
+		for _, same := range []func(a, b string) bool{strings.EqualFold, strings.HasPrefix} {
+			for _, text := range texts {
+				for _, n := range nodes {
+					if n.Enabled == "true" && (same(strings.TrimSpace(n.Text), text) || same(strings.TrimSpace(n.About), text)) {
+						return &n, nodes
+					}
+				}
+			}
+		}
+	}
+	return nil, nodes
 }
 
 var number = regexp.MustCompile(`\d+`)
@@ -222,12 +230,18 @@ func TestPhone(t *testing.T) {
 	look(t, "The servers are ready")
 	tap(t, "Continue")
 	look(t, "VPN is off")
-	tap(t, "VPN")
+	tap(t, "Turn the VPN on")
 	look(t, "OK") // the question of Android itself
 	photo(t, "3-permission")
 	tap(t, "OK")
 	if android >= 33 {
-		tap(t, "Allow") // notifications
+		// Android 13 once did not show its question about notifications; the app asks again at the next switching on
+		if question, _ := find(20*time.Second, "Allow"); question == nil {
+			t.Log("no question about notifications, once more")
+			tap(t, "Turn off")
+			tap(t, "Turn the VPN on")
+		}
+		tap(t, "Allow")
 	}
 	look(t, "VPN is on")
 	photo(t, "4-on")
@@ -241,7 +255,7 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("sites past the VPN", func(t *testing.T) {
-		tap(t, "Past the VPN")
+		tap(t, "Direct")
 		photo(t, "5-past")
 		tap(t, "Add")
 		time.Sleep(time.Second)
@@ -274,7 +288,7 @@ func TestPhone(t *testing.T) {
 		look(t, "python.org")
 		photo(t, "5-open")
 		tap(t, "example.com")
-		look(t, "Open this site past the VPN?")
+		look(t, "Open this site directly, past the VPN?")
 		photo(t, "5-change")
 		tap(t, "Cancel")
 		<-done
@@ -441,7 +455,7 @@ func TestPhone(t *testing.T) {
 		}
 	})
 
-	tap(t, "VPN")
+	tap(t, "Turn off")
 	look(t, "VPN is off")
 	time.Sleep(2 * time.Second)
 	if code, ip := visit("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {

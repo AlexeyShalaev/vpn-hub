@@ -29,14 +29,13 @@ static void make_window(MyApplication* self, char** arguments) {
   gtk_window_set_icon_name(self->window, APPLICATION_ID);
   g_signal_connect(self->window, "delete-event", G_CALLBACK(closed_cb), nullptr);
 
-  // the size of a large phone
   GdkRectangle screen = {0, 0, 1280, 900};
   GdkMonitor* monitor = gdk_display_get_monitor(gdk_display_get_default(), 0);
   if (monitor != nullptr) gdk_monitor_get_workarea(monitor, &screen);
-  gtk_window_set_default_size(self->window, 440, MIN(820, MAX(560, screen.height - 60)));
+  gtk_window_set_default_size(self->window, 340, MIN(560, MAX(440, screen.height - 60)));
   GdkGeometry smallest = {};
-  smallest.min_width = 360;
-  smallest.min_height = 560;
+  smallest.min_width = 320;
+  smallest.min_height = 440;
   gtk_window_set_geometry_hints(self->window, nullptr, &smallest, GDK_HINT_MIN_SIZE);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();

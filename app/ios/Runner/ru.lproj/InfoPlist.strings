@@ -1,0 +1,2 @@
+NSCameraUsageDescription = "Камера считывает код в панели вашего хаба.";
+NSLocalNetworkUsageDescription = "Ваш хаб или домашние устройства могут быть в этой сети.";

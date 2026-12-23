@@ -1,0 +1,2 @@
+NSCameraUsageDescription = "The camera reads the code in the panel of your hub.";
+NSLocalNetworkUsageDescription = "Your hub or the devices at home may be in this network.";

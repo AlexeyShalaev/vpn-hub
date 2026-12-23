@@ -21,9 +21,9 @@ const (
 	data       = "/Library/Application Support/VPN Hub"
 	curlID     = "curl"
 	// places in the window
-	pastTheVPN, settings, bigSwitch = "220,594", "400,60", "220,303"
-	confirm, proceed, back          = "220,551", "220,607", "28,58"
-	updateButton, updateConfirm     = "326,62", "330,429"
+	direct, settings, mainButton = "250,411", "306,62", "170,553"
+	confirm, proceed, back       = "170,497", "170,553", "28,58"
+	updateButton, updateConfirm  = "235,62", "239,404"
 )
 
 var everything = []string{
