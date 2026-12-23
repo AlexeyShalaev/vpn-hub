@@ -65,6 +65,8 @@ func (service) Execute(_ []string, requests <-chan svc.ChangeRequest, status cha
 			status <- request.CurrentStatus
 		case svc.Stop, svc.Shutdown:
 			status <- svc.Status{State: svc.StopPending, WaitHint: 10_000}
+			// Windows waits for a service that hangs for ever, and the computer has no internet meanwhile
+			time.AfterFunc(20*time.Second, func() { os.Exit(4) })
 			listener.Close()
 			vpn.Close()
 			return false, 0

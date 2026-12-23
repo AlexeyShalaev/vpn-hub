@@ -74,7 +74,7 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
           go test -c -o trial.exe -tags "$env:TAGS,trial" .
           # the VPN server lives in the test: a VPN left on without it would cut this machine off
-          $guard = Start-Job { Start-Sleep 480; taskkill /F /IM trial.exe; sc.exe stop VPNHub }
+          $guard = Start-Job { Start-Sleep 480; taskkill /F /IM trial.exe; sc.exe stop VPNHub; Start-Sleep 30; sc.exe failure VPNHub reset= 0 actions= none/0; taskkill /F /IM vpnhub-service.exe }
           .\trial.exe "-test.v" "-test.timeout=7m"
           $code = $LASTEXITCODE
           Stop-Job $guard

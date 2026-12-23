@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,8 +24,9 @@ const (
 
 const (
 	refreshEvery = time.Hour
-	retryEvery   = 5 * time.Minute // while the hub has nothing to connect to
-	firstRetry   = 5 * time.Second // after a reconnect failed, then longer and longer
+	retryEvery   = 5 * time.Minute  // while the hub has nothing to connect to
+	firstRetry   = 5 * time.Second  // after a reconnect failed, then longer and longer
+	stuckAfter   = 90 * time.Second // switching takes a few seconds, on a slow computer up to twenty
 )
 
 // VPN is the switch, the same as HubVpnService on Android.
@@ -56,11 +58,24 @@ func Open(dir, version string) (*VPN, error) {
 	}
 	go func() {
 		for job := range v.jobs {
+			late := time.AfterFunc(stuckAfter, startAgain)
 			job()
+			late.Stop()
 		}
 	}()
 	go v.keepFresh()
 	return v, nil
+}
+
+// startAgain ends a service that hangs: the computer would have no internet until a restart. The system starts
+// the service again, and the VPN with it.
+func startAgain() {
+	text := make([]byte, 1<<20)
+	log.Print("the service hangs, it starts again")
+	for line := range strings.Lines(string(text[:runtime.Stack(text, true)])) { // the log cuts long entries
+		log.Print(line)
+	}
+	os.Exit(3)
 }
 
 // Resume switches the VPN on again after a restart of the computer or of the service.
