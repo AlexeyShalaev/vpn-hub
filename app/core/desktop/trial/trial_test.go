@@ -500,6 +500,35 @@ func TestInstalledApp(t *testing.T) {
 			t.Error("the internet is not back:", code, ip)
 		}
 	})
+
+	// what people have now: its settings must stay good for the new version
+	part("an update of the published version", func(t *testing.T) {
+		fresh, published := os.Getenv("SETUP"), os.Getenv("PUBLISHED")
+		if published == "" {
+			t.Skip("no PUBLISHED")
+		}
+		t.Setenv("SETUP", published)
+		setup(t)
+		*w = *openWindow(whole)
+		w.t = t
+		t.Logf("before: %s", w.ask("device", nil))
+		save("active", "hub-trial")
+		w.ask("refresh", "hub-trial")
+		w.ask("start", nil)
+		w.until("on", working)
+		t.Setenv("SETUP", fresh)
+		setup(t)
+		*w = *openWindow(whole)
+		w.t = t
+		t.Logf("after: %s", w.ask("device", nil))
+		w.until("on again", working)
+		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+			t.Error(code, ip, serviceLog())
+		}
+		startWindow(t)
+		shot(t, "9-after-the-published")
+		remove(t)
+	})
 }
 
 func defaultCard(t *testing.T) int {

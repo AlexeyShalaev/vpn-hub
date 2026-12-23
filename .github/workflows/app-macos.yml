@@ -48,10 +48,14 @@ jobs:
         run: |
           sudo installer -pkg build/macos-setup/vpn-hub.pkg -target / -verboseR
           sudo launchctl print system/io.github.alexeyshalaev.vpnhub.service | head -20
+      - name: The version that people have now
+        shell: bash
+        run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub.pkg" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub.pkg
       - name: Trial
         working-directory: app/core/desktop/trial
         env:
           SETUP: ${{ github.workspace }}/app/build/macos-setup/vpn-hub.pkg
+          PUBLISHED: ${{ runner.temp }}/published/vpn-hub.pkg
           SHOTS: ${{ github.workspace }}/shots
         run: |
           mkdir -p "$SHOTS"
