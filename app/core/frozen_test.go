@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter/outbound"
 	"github.com/metacubex/mihomo/transport/shadowsocks/core"
 	"github.com/metacubex/mihomo/transport/socks5"
 	"github.com/metacubex/mihomo/tunnel"
@@ -64,9 +66,9 @@ func TestAFrozenConnectionIsLeft(t *testing.T) {
 		_, _ = w.Write(make([]byte, probeSize))
 	}))
 	defer site.Close()
-	oldURL, oldTimeout := probeURL, probeTimeout
-	probeURL, probeTimeout = site.URL, time.Second
-	defer func() { probeURL, probeTimeout = oldURL, oldTimeout }()
+	oldURLs, oldTimeout := probeURLs, probeTimeout
+	probeURLs, probeTimeout = []string{site.URL}, time.Second
+	defer func() { probeURLs, probeTimeout = oldURLs, oldTimeout }()
 
 	freezes, works := shadowsocks(t, 16<<10), shadowsocks(t, 0)
 	run := func(settings string, ports ...int) []string {
@@ -103,6 +105,42 @@ func TestAFrozenConnectionIsLeft(t *testing.T) {
 	} {
 		if got := run(one.settings, one.ports...); !reflect.DeepEqual(got, one.want) {
 			t.Errorf("%s: %v, want %v", name, got, one.want)
+		}
+	}
+}
+
+func TestASiteThatIsDownDoesNotSpoilTheCheck(t *testing.T) {
+	stop := make(chan struct{})
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/silent":
+			<-stop
+		case "/broken":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "/short":
+			_, _ = w.Write(make([]byte, 16<<10))
+		default:
+			_, _ = w.Write(make([]byte, probeSize))
+		}
+	}))
+	defer site.Close()
+	defer close(stop)
+	oldURLs, oldTimeout := probeURLs, probeTimeout
+	defer func() { probeURLs, probeTimeout = oldURLs, oldTimeout }()
+	probeTimeout = 900 * time.Millisecond
+	dial := outbound.NewDirect().DialContext
+	for sites, want := range map[string]string{
+		"/ok /ok": "", "/silent /ok": "", "/broken /ok": "", "/short /ok": "",
+		"/short /broken": "frozen", "/broken /short": "frozen", "/broken /broken": "status 503",
+		"/silent /silent": "context deadline exceeded",
+	} {
+		probeURLs = nil
+		for _, path := range strings.Fields(sites) {
+			probeURLs = append(probeURLs, site.URL+path)
+		}
+		_, err := load(dial)
+		if got := fmt.Sprint(err); (want == "") != (err == nil) || !strings.Contains(got, want) {
+			t.Errorf("%s: %v, want %q", sites, err, want)
 		}
 	}
 }
