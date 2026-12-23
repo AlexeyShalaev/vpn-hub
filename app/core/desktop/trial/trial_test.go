@@ -17,7 +17,9 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -248,6 +250,20 @@ func TestInstalledApp(t *testing.T) {
 	if got := string(w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s1/outline"})); !strings.Contains(got, "ms") {
 		t.Error("probe:", got)
 	}
+
+	part("speed", func(t *testing.T) {
+		big := filepath.Join(t.TempDir(), "big")
+		must(t, os.WriteFile(big, make([]byte, speedSize), 0o600))
+		for _, way := range [][]string{{"download"}, {"upload", "-H", "Expect:", "-T", big}} {
+			args := append([]string{"-4", "-s", "-m", "40", "-o", os.DevNull, "-w", "%{speed_" + way[0] + "}"}, way[1:]...)
+			out, err := exec.Command("curl", append(args, "http://"+speedSite+"/")...).Output()
+			rate, _ := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+			t.Logf("%s: %.0f Mbit/s", way[0], rate*8/1e6)
+			if err != nil || rate*8 < 200e6 { // the slowest machine gave more than twice as much
+				t.Error("too slow:", err)
+			}
+		}
+	})
 
 	part("programs", func(t *testing.T) {
 		save("apps", []string{curlID})

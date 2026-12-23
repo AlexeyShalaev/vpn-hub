@@ -81,6 +81,10 @@ func (s *vpnServer) forward(raw, conn net.Conn, target string) {
 	defer raw.Close()
 	host, _, _ := net.SplitHostPort(target)
 	s.note(host)
+	if host == speedSite {
+		speed(conn)
+		return
+	}
 	out, err := s.dial(target)
 	if err != nil {
 		return

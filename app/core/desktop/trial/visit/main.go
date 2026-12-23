@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -17,7 +18,11 @@ func main() {
 			var any net.Dialer
 			return any.DialContext(ctx, "udp4", "8.8.8.8:53") // the VPN answers instead when it is on
 		}}}
-	client := http.Client{Timeout: 12 * time.Second, Transport: &http.Transport{
+	wait := 12 * time.Second
+	if len(os.Args) > 2 {
+		wait = time.Minute
+	}
+	client := http.Client{Timeout: wait, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {
 			return dialer.DialContext(ctx, "tcp4", address)
 		}}}
@@ -35,7 +40,15 @@ func main() {
 		return
 	}
 	fmt.Println(answer.StatusCode, address)
-	if len(os.Args) > 2 { // stay connected for a while
+	if len(os.Args) < 3 {
+		return
+	}
+	switch os.Args[2] {
+	case "stay": // connected for a while
 		time.Sleep(5 * time.Second)
+	case "load":
+		started := time.Now()
+		n, err := io.Copy(io.Discard, answer.Body)
+		fmt.Printf("%.0f Mbit/s %v\n", float64(n)*8/1e6/time.Since(started).Seconds(), err)
 	}
 }

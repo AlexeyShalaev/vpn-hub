@@ -208,6 +208,13 @@ func TestPhone(t *testing.T) {
 	photo(t, "4-on")
 	throughTheVPN(t, 10*time.Second)
 
+	t.Run("speed", func(t *testing.T) { // an emulated phone is slow by itself, so this is only for the log
+		_, got := visit("http://" + speedSite + "/ load")
+		if t.Log(got); !strings.Contains(got, "Mbit/s <nil>") {
+			t.Error("not loaded")
+		}
+	})
+
 	t.Run("sites past the VPN", func(t *testing.T) {
 		tap(t, "Past the VPN")
 		photo(t, "5-past")
