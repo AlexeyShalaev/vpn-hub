@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 
 import 'native.dart';
 
-/// One request. Throws [HandshakeException] for a bad certificate, and [IOException] or [TimeoutException]
+/// What the exceptions for a bad certificate have in their text. A connection that was cut has another one.
+const badCertificate = 'CERTIFICATE_VERIFY_FAILED';
+
+/// One request. Throws [HandshakeException] with [badCertificate] for a bad certificate, and [IOException] or [TimeoutException]
 /// when there is no answer. Redirects are followed only with [follow]: a password must not travel to
 /// another address.
 Future<({int code, String text})> web(
@@ -45,6 +48,6 @@ Future<({int code, String text})> _throughHelper(
     final got = await Native.web({'method': method, 'url': url, 'headers': headers, 'body': body, 'follow': follow});
     return (code: got['code'] as int, text: got['body'] as String);
   } on PlatformException catch (e) {
-    throw e.message == 'certificate' ? const HandshakeException() : const SocketException('no answer');
+    throw e.message == 'certificate' ? const HandshakeException(badCertificate) : const SocketException('no answer');
   }
 }

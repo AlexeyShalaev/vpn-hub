@@ -98,6 +98,17 @@ class _AppsScreenState extends State<AppsScreen> {
                       ),
                     ],
                   ),
+                  if (model.status.lockdown && (model.onlyApps || model.apps.isNotEmpty))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Text(
+                        tr(
+                          'В настройках телефона запрещён интернет без VPN. Поэтому приложения, которые идут мимо VPN, останутся без интернета. Выключить запрет: «Настройки → Держать VPN включённым».',
+                          'The phone settings forbid the internet without the VPN, so apps that go past the VPN have no internet. To allow it: Settings → Keep the VPN on.',
+                        ),
+                        style: Styles.small(context).copyWith(color: context.c.danger),
+                      ),
+                    ),
                   TextField(
                     onChanged: (text) => setState(() => _filter = text.trim().toLowerCase()),
                     decoration: InputDecoration(

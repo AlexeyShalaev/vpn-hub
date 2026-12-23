@@ -13,12 +13,13 @@ import (
 	"github.com/metacubex/mihomo/tunnel"
 )
 
-const (
+const probeSize = 65536
+
+// Some networks let the connection start and then freeze it after about 16 KB, so a check that only opens a page
+// would call such a connection healthy. Tests replace both.
+var (
+	probeURL     = "https://speed.cloudflare.com/__down?bytes=65536"
 	probeTimeout = 12 * time.Second
-	// Some networks let the connection start and then freeze it after about 16 KB, so a check that only
-	// opens a page would call such a connection healthy.
-	probeURL  = "https://speed.cloudflare.com/__down?bytes=65536"
-	probeSize = 65536
 )
 
 // Probe tries one connection ("server id/protocol id") by loading 64 KB through it and answers with JSON:

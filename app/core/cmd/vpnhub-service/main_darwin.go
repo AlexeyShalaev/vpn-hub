@@ -9,10 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 
-	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
 )
 
@@ -45,14 +43,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, "service.log")
-	if info, err := os.Stat(path); err == nil && info.Size() > 1<<20 {
-		_ = os.Rename(path, path+".old")
-	}
-	if file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-		log.SetOutput(file)
-		_ = syscall.Dup2(int(file.Fd()), 2) // a crash of the runtime and the errors of the core are written there too
-		core.LogTo(file)
+	if file, err := desktop.LogTo(dir); err == nil {
+		_ = syscall.Dup2(int(file.Fd()), 2) // a crash of the runtime is written there too
 	}
 	log.Printf("version %s", version)
 	vpn, err := desktop.Open(dir, version)

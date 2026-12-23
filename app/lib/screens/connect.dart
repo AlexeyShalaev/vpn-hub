@@ -198,7 +198,7 @@ class _AddressScreenState extends State<AddressScreen> {
         if (mounted) openPreparing(context, hub);
       }
     } on ApiError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = _explained(context.model, _url, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -301,6 +301,11 @@ class _AddressScreenState extends State<AddressScreen> {
   );
 }
 
+/// The hub counts the connection that this phone already has, so a full account refuses to connect it again.
+String _explained(AppModel model, String? url, ApiError e) => !e.refused || !model.hubs.any((h) => h.url == url)
+    ? e.message
+    : '${e.message}\n\n${tr('Этот хаб здесь уже подключён. Чтобы подключить его заново, сначала отключите его в «Настройки → Хабы».', 'This hub is already connected here. To connect it again, first disconnect it in Settings → Hubs.')}';
+
 class ErrorText extends StatelessWidget {
   const ErrorText(this.text, {super.key});
   final String text;
@@ -359,7 +364,7 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
     } on ApiError catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.message;
+          _error = _explained(model, widget.invitation.url, e);
           _busy = false;
         });
       }
@@ -424,18 +429,32 @@ class PreparingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final servers = context.model.profile(hub)?.servers;
+    final profile = context.model.profile(hub), servers = profile?.servers;
     final ready = servers?.where((s) => s.ready).length ?? 0;
+    final silent = servers == null && context.model.offline.contains(hub.id);
+    final stuck = servers != null && servers.isNotEmpty && ready == 0 && !profile!.preparing;
     return Page2(
       title: servers?.isEmpty == true
           ? tr('Серверов пока нет', 'No servers yet')
           : ready == servers?.length
           ? tr('Серверы готовы', 'The servers are ready')
+          : stuck
+          ? tr('Готовых серверов нет', 'No server is ready')
           : tr('Готовим серверы', 'Preparing the servers'),
       intro: servers?.isEmpty == true
           ? tr(
               'Хаб подключён, но доступных серверов у вас нет. Попросите владельца открыть доступ, серверы появятся сами.',
               'The hub is connected, but you have no access to servers. Ask the owner, and they will appear by themselves.',
+            )
+          : silent
+          ? tr(
+              'Хаб подключён, но сейчас не отвечает. Пробуем снова, ждать здесь не обязательно.',
+              'The hub is connected but does not answer now. Trying again, you do not have to wait here.',
+            )
+          : stuck
+          ? tr(
+              'Хаб подключён, а причина указана у каждого сервера. Когда сервер заработает, он включится сам.',
+              'The hub is connected, and every server below tells its reason. It will work here as soon as it is back.',
             )
           : trDevice(
               'Хаб создаёт для этого телефона отдельные ключи. Включить VPN можно, как только готов первый сервер.',
@@ -443,7 +462,7 @@ class PreparingScreen extends StatelessWidget {
             ),
       bottom: BigButton(
         tr('Продолжить', 'Continue'),
-        onPressed: servers != null && (ready > 0 || servers.isEmpty)
+        onPressed: silent || (servers != null && (ready > 0 || !profile!.preparing))
             ? () => Navigator.popUntil(context, (r) => r.isFirst)
             : null,
       ),

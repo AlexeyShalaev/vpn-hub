@@ -62,10 +62,16 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	tun.DNSHijack = []string{"0.0.0.0:53"}
 	tun.Inet4Address = []netip.Prefix{netip.PrefixFrom(netip.MustParseAddr(TunAddress), TunAddressPrefix)}
 	tun.MTU = TunMTU
+	tun.DisableICMPForwarding = true // or pings would go past the VPN, whatever the rules say
 	cfg.General.Tun = tun
-	statistic.DefaultManager.ResetStatistic()
-	forgetInterface() // also when the new one happens to have the same number
+	if tun.FileDescriptor != 0 {
+		forgetInterface() // also when the new one happens to have the same number
+	} // a computer keeps its interface, or everything would go past the VPN until the next one is ready
+	old := tunnel.Proxies()
 	executor.ApplyConfig(cfg, true)
+	closeConnections()
+	closeProxies(old)
+	statistic.DefaultManager.ResetStatistic()
 	running = true
 	if !listener.LastTunConf.Enable {
 		stop()
@@ -85,7 +91,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 // watch looks for a server that is back. The core itself does it every two minutes, too long for a person
 // without the internet.
 func watch(ctx context.Context) {
-	wait, last := firstWait, ""
+	wait, last, loaded := firstWait, "", ""
 	reasons := map[string]string{}
 	var all sync.WaitGroup
 	var lock sync.Mutex
@@ -100,6 +106,12 @@ func watch(ctx context.Context) {
 		if now := chain[len(chain)-1] + ": " + health; now != last {
 			note("%s", now)
 			last = now
+		}
+		if health == "ok" {
+			if here := fmt.Sprint(networks.Load(), chain); here != loaded {
+				leaveFrozen(ctx, proxies, chain[len(chain)-1])
+				loaded = here
+			}
 		}
 		if health != "down" {
 			clear(reasons)
@@ -151,7 +163,17 @@ func stop() {
 	closeConnections()
 	executor.Shutdown()
 	forgetInterface()
+	old, _ := tunnel.UpdateProxies(map[string]C.Proxy{}, nil)
+	closeProxies(old)
 	running = false
+}
+
+// closeProxies ends what the connections to the servers do on their own: WireGuard greets its server for as
+// long as it lives, and the hub would show the device online.
+func closeProxies(proxies map[string]C.Proxy) {
+	for _, proxy := range proxies {
+		_ = proxy.Close()
+	}
 }
 
 // Running tells whether the core holds the VPN interface.
@@ -167,6 +189,7 @@ func NetworkChanged(servers string) {
 	mu.Lock()
 	defer mu.Unlock()
 	setSystemDNS(dnsServers(servers))
+	networks.Add(1)
 	if running {
 		note("another network")
 		closeConnections()

@@ -9,8 +9,11 @@ import 'web.dart';
 
 /// Has a text for the person.
 class ApiError implements Exception {
-  ApiError(this.message);
+  ApiError(this.message, {this.refused = false});
   final String message;
+
+  /// The hub understood the request and said no.
+  final bool refused;
 }
 
 /// Connecting to a hub and leaving it. Profiles are loaded by the system part, because it also has to do
@@ -76,7 +79,9 @@ class Api {
     return Hub(url: url, name: hostOf(url), user: user, token: token);
   }
 
-  static Future<void> disconnect(Hub hub) => _send('DELETE', '${hub.url}/api/v1/client/device', token: hub.token);
+  static Future<void> disconnect(Hub hub) async {
+    await _send('DELETE', '${hub.url}/api/v1/client/device', token: hub.token);
+  }
 
   /// Whether the hub answers at all, for the connection check.
   static Future<bool> answers(String url) async {
@@ -111,26 +116,31 @@ class Api {
       try {
         json = jsonDecode(text);
       } on FormatException {
-        throw _NotAHub();
+        json = null;
       }
-      if (json is! Map<String, dynamic>) throw _NotAHub();
-      if (code >= 200 && code < 300) return json;
-      final message = json['message'];
-      if (message is String && message.isNotEmpty) throw ApiError(message);
+      final message = json is Map<String, dynamic> ? json['message'] : null;
+      if (json is Map<String, dynamic> && code >= 200 && code < 300) return json;
+      if (message is String && message.isNotEmpty) throw ApiError(message, refused: code == 400);
+      if (code >= 500) {
+        throw ApiError(
+          tr(
+            'Хаб сейчас не работает. Попробуйте через пару минут',
+            'The hub is not working right now. Try again in a few minutes',
+          ),
+        );
+      }
       throw _NotAHub();
-    } on HandshakeException {
+    } on IOException catch (e) {
       throw ApiError(
-        tr(
-          'У хаба недействительный сертификат, подключаться опасно',
-          'The hub has an invalid certificate, connecting is not safe',
-        ),
-      );
-    } on IOException {
-      throw ApiError(
-        tr(
-          'Хаб не отвечает. Проверьте адрес и интернет',
-          'The hub does not answer. Check the address and your internet',
-        ),
+        '$e'.contains(badCertificate)
+            ? trDevice(
+                'У хаба недействительный сертификат, подключаться опасно. Проверьте и дату на телефоне: с неверной датой сертификаты не подходят',
+                'The hub has an invalid certificate, connecting is not safe. Check the date of the phone too: certificates do not fit a wrong date',
+              )
+            : tr(
+                'Хаб не отвечает. Проверьте адрес и интернет',
+                'The hub does not answer. Check the address and your internet',
+              ),
       );
     } on TimeoutException {
       throw ApiError(tr('Хаб отвечает слишком долго', 'The hub takes too long to answer'));

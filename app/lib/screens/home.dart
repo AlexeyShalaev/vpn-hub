@@ -33,12 +33,12 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(width: 10),
                   const Text('VPN Hub', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                   Expanded(
-                    child: model.update.isEmpty
+                    child: model.update == null
                         ? const SizedBox()
                         : Align(
                             alignment: Alignment.centerRight,
                             child: TextButton(
-                              onPressed: () => offerUpdate(context, model.update),
+                              onPressed: () => offerUpdate(context, model.update!),
                               child: Text(tr('Обновить', 'Update'), maxLines: 1),
                             ),
                           ),
@@ -184,6 +184,19 @@ class SwitchView {
         'failed' => tr('Включить не получилось. Попробуйте ещё раз', 'It did not turn on. Try again'),
         _ => tr('Нажмите, чтобы включить', 'Tap to turn it on'),
       });
+    }
+    if (status.state == 'on' && status.error.isNotEmpty && status.health == 'ok' && status.hub != model.activeId) {
+      final before = model.hubs.where((h) => h.id == status.hub).firstOrNull?.name;
+      return SwitchView(
+        Look.on,
+        tr('VPN включён', 'VPN is on'),
+        before == null
+            ? _noServer(model)
+            : tr(
+                'У «${model.active?.name}» пока нет готовых серверов, интернет идёт через «$before»',
+                '${model.active?.name} has no server ready yet, your internet goes through $before',
+              ),
+      );
     }
     if (status.state == 'on' && status.error == 'no_hub') {
       return SwitchView(

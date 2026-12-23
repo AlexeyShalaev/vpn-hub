@@ -128,9 +128,13 @@ class _TrafficScreenState extends State<TrafficScreen> {
     final listed = list.contains(site), past = v.way == 'DIRECT';
     final toVpn = model.onlySites != listed; // where the change leads
     if (!listed && (v.way == 'REJECT' || past != toVpn)) {
+      // the rows show whole sites, and the list may have a part of this one or a zone around it
+      final cause = list.where((e) => e.endsWith('.$site') || site.endsWith('.$e')).firstOrNull;
       return say(
         context,
-        past
+        cause != null && v.way != 'REJECT'
+            ? tr('Так решает «$cause» в ваших сайтах', 'Because of $cause in your sites')
+            : past
             ? tr(
                 'Мимо VPN из-за другой настройки: готовый список, приложение или домашняя сеть',
                 'Past the VPN because of another setting: a ready-made list, an app or the home network',

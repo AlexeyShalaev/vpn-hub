@@ -7,6 +7,7 @@ package trial
 
 import (
 	"bufio"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -122,6 +123,16 @@ func own(site string) string {
 	}
 	answer.Body.Close()
 	return fmt.Sprint(answer.StatusCode)
+}
+
+// reaches tells whether something answers there. A connection alone proves nothing: the VPN accepts it itself.
+func reaches(address string) bool {
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp4", address, &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
 }
 
 func TestInstalledApp(t *testing.T) {
@@ -248,6 +259,25 @@ func TestInstalledApp(t *testing.T) {
 		}
 		save("sites", []string{})
 		again()
+	})
+
+	// 9.9.9.9 is not used by anything else here, so every answer must have come through the server
+	part("nothing leaks while it connects again", func(t *testing.T) {
+		before, answers, end := server.count("9.9.9.9"), 0, time.Now().Add(9*time.Second)
+		for i := 0; time.Now().Before(end); i++ {
+			if i%8 == 0 {
+				w.ask("restart", nil)
+			}
+			if reaches("9.9.9.9:443") {
+				answers++
+			}
+		}
+		through := server.count("9.9.9.9") - before
+		t.Logf("%d answers, %d connections through the server", answers, through)
+		if answers == 0 || through < answers {
+			t.Errorf("%d of %d went past the VPN", answers-through, answers)
+		}
+		w.until("on", working)
 	})
 
 	part("nothing leaks when the server is silent", func(t *testing.T) {

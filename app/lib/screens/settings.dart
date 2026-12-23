@@ -49,8 +49,8 @@ class SettingsScreen extends StatelessWidget {
             RowTile(
               tr('Держать VPN включённым', 'Keep the VPN on'),
               subtitle: trDevice(
-                'В настройках телефона: шестерёнка рядом с VPN Hub → «Постоянная VPN». Там же запрещается интернет без VPN',
-                'In the phone settings: the gear next to VPN Hub → "Always-on VPN". You can also forbid the internet without the VPN there',
+                'В настройках телефона: шестерёнка рядом с VPN Hub → «Постоянная VPN». Запрет интернета без VPN там же, но он отключит и приложения, которые идут мимо VPN',
+                'In the phone settings: the gear next to VPN Hub → "Always-on VPN". Forbidding the internet without the VPN there also stops the apps that go past the VPN',
               ),
               onTap: Native.openVpnSettings,
             ),
@@ -124,10 +124,10 @@ class SettingsScreen extends StatelessWidget {
         ]),
         Rows(title: tr('О приложении', 'About'), [
           RowTile(tr('Версия', 'Version'), value: model.device['version']),
-          if (model.update.isNotEmpty)
+          if (model.update case final offer?)
             RowTile(
-              tr('Обновить до ${model.update}', 'Update to ${model.update}'),
-              onTap: () => offerUpdate(context, model.update),
+              tr('Обновить до ${offer.version}', 'Update to ${offer.version}'),
+              onTap: () => offerUpdate(context, offer),
             ),
           RowTile(tr('Исходный код, GPL-3.0', 'Source code, GPL-3.0'), onTap: () => Native.openUrl(_source)),
           RowTile(
@@ -196,10 +196,10 @@ class SettingsScreen extends StatelessWidget {
   );
 }
 
-Future<void> offerUpdate(BuildContext context, String version) async {
+Future<void> offerUpdate(BuildContext context, Offer offer) async {
   final sure = await confirm(
     context,
-    title: tr('Версия $version', 'Version $version'),
+    title: tr('Версия ${offer.version}', 'Version ${offer.version}'),
     text: tr(
       'Скачается файл. Откройте его, и приложение обновится. Хабы и настройки останутся.',
       'A file will be downloaded. Open it to update the app. Hubs and settings stay.',
@@ -207,7 +207,7 @@ Future<void> offerUpdate(BuildContext context, String version) async {
     action: tr('Скачать', 'Download'),
     danger: false,
   );
-  if (sure) await Native.openUrl(downloadPage);
+  if (sure) await Native.openUrl(offer.page);
 }
 
 class HubsScreen extends StatelessWidget {

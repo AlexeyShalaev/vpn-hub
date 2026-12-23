@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -249,6 +250,36 @@ func TestHubCannotUseOtherTypesOrOptions(t *testing.T) {
 	}
 	if !ok || !reflect.DeepEqual(got, want) {
 		t.Error(got)
+	}
+}
+
+func TestValuesThatWouldCrashOrOpenTheVPN(t *testing.T) {
+	wireguard := `{"type": "wireguard", "server": "192.0.2.1", "port": 1, "mtu": 1280, "amnezia-wg-option": %s}`
+	for text, want := range map[string]bool{
+		`{"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "none", "password": "x"}`:                    false,
+		`{"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "rc4-md5", "password": "x"}`:                 false,
+		`{"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "x"}`:  true,
+		`{"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "2022-blake3-aes-128-gcm", "password": "x"}`: true,
+		`{"type": "openvpn", "server": "192.0.2.1", "port": 1, "cipher": "none"}`:                                false,
+		`{"type": "openvpn", "server": "192.0.2.1", "port": 1, "cipher": "AES-256-GCM", "mtu": 9e15}`:            false,
+		fmt.Sprintf(wireguard, `{}`): true,
+		fmt.Sprintf(wireguard, `[]`): false,
+		fmt.Sprintf(wireguard, `{"jc": 4, "jmin": 10, "jmax": 50, "s1": 70, "s4": 12, "h1": "5-9", "i1": "<b 0xc7000000010><rc 8><t><r 100>"}`): true,
+		fmt.Sprintf(wireguard, `{"jc": 1000000000000000000}`):        false,
+		fmt.Sprintf(wireguard, `{"jc": -1}`):                         false,
+		fmt.Sprintf(wireguard, `{"jc": "4"}`):                        false,
+		fmt.Sprintf(wireguard, `{"jc": 4, "jmin": 50, "jmax": 10}`):  false,
+		fmt.Sprintf(wireguard, `{"s1": 1e9}`):                        false,
+		fmt.Sprintf(wireguard, `{"i1": "<r 99999999999999999999>"}`): false,
+		fmt.Sprintf(wireguard, `{"i1": "<r 100000000>"}`):            false,
+	} {
+		var received map[string]any
+		if err := json.Unmarshal([]byte(text), &received); err != nil {
+			t.Fatal(text, err)
+		}
+		if _, got := cleanConnection(received); got != want {
+			t.Errorf("%s: %v", text, got)
+		}
 	}
 }
 

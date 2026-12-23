@@ -19,7 +19,7 @@ class HubTile : TileService() {
         when {
             Vpn.state != Vpn.State.OFF -> Vpn.stop(this)
             // the permission or the hub is missing: only the app can ask for them
-            VpnService.prepare(this) != null || Plan.load(this) == null -> openMain()
+            VpnService.prepare(this) != null || runCatching { Plan.load(this) }.getOrNull() == null -> openMain()
             else -> Vpn.start(this)
         }
     }

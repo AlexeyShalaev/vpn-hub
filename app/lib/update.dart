@@ -6,27 +6,29 @@ import 'package:flutter/foundation.dart';
 import 'web.dart';
 
 const _files = 'https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest';
-
-/// Where the latest app for this device is. The address is written here, so nobody can send a person to
-/// another file.
-final downloadPage = switch (Platform.operatingSystem) {
-  'windows' => '$_files/vpn-hub-setup.exe',
-  'macos' => '$_files/vpn-hub.pkg',
-  _ => '$_files/vpn-hub.apk',
+final _file = switch (Platform.operatingSystem) {
+  'windows' => 'vpn-hub-setup.exe',
+  'macos' => 'vpn-hub.pkg',
+  _ => 'vpn-hub.apk',
 };
 
-/// The version offered for download, such as "0.2.0", or null when it cannot be learned. Nothing about the
-/// person or the hub is sent.
-Future<String?> latestVersion() async {
-  try {
-    final (:code, :text) = await web('GET', '$_files/app.json', follow: true);
-    if (code != 200) return null;
-    final version = (jsonDecode(text) as Map<String, dynamic>)[Platform.operatingSystem];
-    return version is String ? version : null;
-  } catch (e) {
-    debugPrint('update: $e');
-    return null;
+/// A version offered for download, such as "0.2.0", and where its file is.
+typedef Offer = ({String version, String page});
+
+/// Asks GitHub, and where it does not open, the hub that the person uses: a hub since 0.19 hands out the same
+/// files. Null when nobody answers. Nothing about the person is sent.
+Future<Offer?> latestVersion(String? hub) async {
+  for (final from in [_files, if (hub != null) '$hub/api/v1/client/files']) {
+    try {
+      final (:code, :text) = await web('GET', '$from/app.json', follow: from == _files);
+      if (code != 200) continue;
+      final version = (jsonDecode(text) as Map<String, dynamic>)[Platform.operatingSystem];
+      return version is String ? (version: version, page: '$from/$_file') : null;
+    } catch (e) {
+      debugPrint('update: $e');
+    }
   }
+  return null;
 }
 
 bool isNewer(String? offered, String current) {

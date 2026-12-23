@@ -13,6 +13,10 @@ class Plan(
     val apps = state.optJSONArray(if (onlyApps) "vpnApps" else "apps").strings()
 
     companion object {
+        /** The hub that the VPN should use. It still runs the one before when this one has nothing ready. */
+        fun chosenHub(context: Context): String? =
+            runCatching { Store(context).read("state")?.let(::JSONObject)?.optString("active") }.getOrNull()
+
         /** Null when there is no hub or its keys were taken away. */
         fun load(context: Context): Plan? {
             val store = Store(context)

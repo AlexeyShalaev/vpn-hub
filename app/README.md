@@ -6,6 +6,7 @@ address, and servers and keys then appear by themselves. It runs on Android, Win
 - **Several hubs** in one app, each with its own token, keys and settings.
 - **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one.
 - **Past the VPN**: sites, apps, ready-made lists of Russian banks and government sites, and the list of the hub.
+- **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
 - **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
 - **No leaks**: DNS goes through the VPN, IPv6 is refused, and the core opens no local ports.
 
@@ -39,12 +40,18 @@ key stays the same, so such a build cannot replace the published one.
 flutter analyze && flutter test
 ```
 
+A computer has one VPN for everybody who uses it: any account on it can turn the VPN on and off and read its settings,
+keys included. On a computer shared with people you do not trust, do not connect a hub.
+
 The installer for Windows is built on Windows, in Git Bash, with Visual Studio and Inno Setup 6:
 `./tool/build_windows.sh`. `.github/workflows/app-windows.yml` does the same for every change, installs the result and
 tries it: the VPN itself, splitting by programs and sites, a silent server, a crash, an update, removal.
 
 The installer for macOS is built on a Mac with Xcode: `./tool/build_macos.sh`. `.github/workflows/app-macos.yml` builds and
 tries it in the same way. Both installers are not signed, so the systems warn about them once.
+
+`.github/workflows/app-android.yml` goes the way of a person on an emulated phone, with the same VPN server and hub inside
+the test (`core/desktop/trial`). The published APK is built by hand, because the signing key is not on GitHub.
 
 `./tool/publish.sh` replaces the files that people download.
 

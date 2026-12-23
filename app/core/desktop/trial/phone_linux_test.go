@@ -160,8 +160,15 @@ func TestPhone(t *testing.T) {
 		t.Fatal(err, string(out))
 	}
 	adb(t, "push", program, visitor)
-	if code, ip := visit("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
-		t.Fatal("the internet of the phone does not work before the test:", code, ip)
+	for started := time.Now(); ; time.Sleep(2 * time.Second) { // the phone has just been switched on
+		code, ip := visit("https://example.com")
+		if code == "200" && !strings.HasPrefix(ip, "198.18.") {
+			break
+		}
+		if time.Since(started) > 90*time.Second {
+			t.Fatalf("the internet of the phone does not work before the test: %s %s\n%s", code, ip,
+				output("adb", "shell", "ip addr; ip route show table all; dumpsys wifi | head -30"))
+		}
 	}
 	adb(t, "install", "-r", os.Getenv("APK"))
 	openApp(t)

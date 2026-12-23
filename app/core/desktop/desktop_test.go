@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core"
 )
 
 const profile = `{"schema": 1, "revision": "r1", "device": {"name": "PC"}, "servers": [{"id": "s1", "name": "A", "state": "ready",
@@ -193,5 +197,73 @@ func TestRequestsOfTheWindow(t *testing.T) {
 	}
 	if _, err := ask("http://127.0.0.1:1", false); err == nil || err.Error() != "offline" {
 		t.Error(err)
+	}
+}
+
+func TestAServiceThatCrashesWithTheVPNStaysOff(t *testing.T) {
+	dir := t.TempDir()
+	for start := 1; start <= 5; start++ {
+		v, err := Open(dir, "1") // every start is a new process that never comes to Close
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := v.store.write("on", "1"); err != nil {
+			t.Fatal(err)
+		}
+		want := "no_hub" // it was tried
+		if start > 3 {
+			want = "failed"
+		}
+		v.Resume()
+		if state, why := v.now(); state != off || why != want {
+			t.Errorf("start %d: %s %s", start, state, why)
+		}
+	}
+	v, err := Open(dir, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Close() // a proper end
+	if got := v.crashes(); got != 1 {
+		t.Error("still counted:", got)
+	}
+}
+
+func TestOnlyAVPNThatWasOnIsTriedAgain(t *testing.T) {
+	v := opened(t, "https://hub.example")
+	v.setWanted(true)
+	v.shutDown("failed")
+	if v.isBroken() {
+		t.Error("it has never been on")
+	}
+	v.state = on
+	v.shutDown("failed")
+	v.shutDown("failed") // the next try failed too
+	if !v.isBroken() {
+		t.Error("the person still waits for it")
+	}
+	v.setWanted(false)
+	if v.isBroken() {
+		t.Error("switched off by the person")
+	}
+}
+
+func TestTheLogDoesNotGrow(t *testing.T) {
+	dir := t.TempDir()
+	file, err := LogTo(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { log.SetOutput(os.Stderr); core.LogTo(os.Stderr); file.Close() }()
+	for range 3000 {
+		log.Print(strings.Repeat("x", 5000))
+	}
+	log.Print("the last line")
+	path := filepath.Join(dir, logName)
+	if info, err := os.Stat(path); err != nil || info.Size() > logLimit+2*logLine {
+		t.Error(info.Size(), err)
+	}
+	if text := lastLines(path); !strings.HasSuffix(text, "the last line\n") || len(text) > 16<<10 {
+		t.Error(len(text), text[max(0, len(text)-100):])
 	}
 }

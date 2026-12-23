@@ -1,6 +1,10 @@
 package core
 
-import "strings"
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
 
 // fields lists what a hub may set for each type of connection (see backend core_config.py). The core knows
 // many more types and options: some open ports on the phone, lead into the home network, use files or do not
@@ -44,5 +48,64 @@ func cleanConnection(received map[string]any) (map[string]any, bool) {
 			out[outer].(map[string]any)[inner] = value
 		}
 	}
-	return out, true
+	return out, sane(out)
+}
+
+// AEAD ciphers of Shadowsocks. The core also knows old ones that are easy to read, and "none".
+var ciphers = regexp.MustCompile(`^(?i:(aes-(128|192|256)-gcm)|(chacha20-ietf-poly1305)|(2022-blake3-.+))$`)
+
+// The size of random data inside a packet of AmneziaWG 2: <r 100>, <rc 10>, <rd 10>.
+var randomSize = regexp.MustCompile(`<\s*[a-z]+\s+([0-9]+)\s*>`)
+
+// sane stops values that would crash the core or leave the traffic open. The core meets most of them only when
+// the connection starts, and a crash there would come back after every restart.
+func sane(conn map[string]any) bool {
+	within := func(value any, low, high float64) bool {
+		n, ok := value.(float64)
+		return value == nil || (ok && n >= low && n <= high)
+	}
+	if !within(conn["mtu"], 576, 1500) || !within(conn["persistent-keepalive"], 0, 65535) {
+		return false
+	}
+	switch cipher, _ := conn["cipher"].(string); conn["type"] {
+	case "ss":
+		if !ciphers.MatchString(cipher) {
+			return false
+		}
+	case "openvpn":
+		if cipher == "" || strings.EqualFold(cipher, "none") {
+			return false
+		}
+	}
+	options, given := conn["amnezia-wg-option"]
+	if !given {
+		return true
+	}
+	awg, ok := options.(map[string]any)
+	if !ok {
+		return false
+	}
+	for name, value := range awg {
+		switch {
+		case name == "jc":
+			ok = within(value, 0, 128)
+		case name == "jmin" || name == "jmax" || (len(name) == 2 && name[0] == 's'):
+			ok = within(value, 0, 1500)
+		case len(name) == 2 && strings.Contains("hij", name[:1]):
+			text, isText := value.(string)
+			ok = isText && len(text) < 16<<10
+			for _, size := range randomSize.FindAllStringSubmatch(text, -1) {
+				n, err := strconv.Atoi(size[1])
+				ok = ok && err == nil && n <= 1500
+			}
+		default: // "version" and "itime"
+			ok = within(value, 0, 1<<31)
+		}
+		if !ok {
+			return false
+		}
+	}
+	low, _ := awg["jmin"].(float64)
+	high, _ := awg["jmax"].(float64)
+	return low <= high
 }

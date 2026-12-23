@@ -81,7 +81,7 @@ class MainActivity : FlutterActivity() {
             "refresh" -> inBackground(result) {
                 val outcome = HubApi(applicationContext).refresh(text)
                 val changed = outcome == HubApi.Result.UPDATED || outcome == HubApi.Result.REVOKED
-                if (changed && Vpn.hubId == text) Vpn.restart(applicationContext)
+                if (changed && Plan.chosenHub(this) == text) Vpn.restart(applicationContext)
                 outcome.name.lowercase()
             }
             "start" -> askAndStart(result)
@@ -95,7 +95,7 @@ class MainActivity : FlutterActivity() {
             }
             "status" -> inBackground(result) {
                 JSONObject().put("state", Vpn.state.name.lowercase()).put("error", Vpn.error)
-                    .put("since", Vpn.since).put("hub", Vpn.hubId)
+                    .put("since", Vpn.since).put("hub", Vpn.hubId).put("lockdown", Vpn.lockdown)
                     .put("core", if (Vpn.state == Vpn.State.ON) JSONObject(Core.status()) else JSONObject())
                     .toString()
             }

@@ -50,6 +50,9 @@ object Vpn {
 
     @Volatile var hubId = ""
 
+    /** The phone lets nothing out without the VPN, not even the apps that go past it. */
+    @Volatile var lockdown = false
+
     /** The app is on the screen and tells everything itself. */
     @Volatile var watched = false
 
@@ -99,6 +102,7 @@ class HubVpnService : VpnService(), Host {
     private val network = Executors.newSingleThreadScheduledExecutor()
     private var refreshing = false
     private var refreshedAt = 0L
+    private var title = ""
     private var revision = "" // of the profile that the core runs
     @Volatile private var command = 0 // the last one received
     private lateinit var watcher: NetworkWatcher
@@ -134,6 +138,7 @@ class HubVpnService : VpnService(), Host {
             Log.w(TAG, "cannot read the choices: ${e.message}")
             return if (Vpn.state == Vpn.State.ON) Unit else shutDown("failed", by)
         } ?: return unusable("no_hub", by)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Vpn.lockdown = isLockdownEnabled
         val home = filesDir.resolve("core").path
         try {
             Core.check(home, plan.profile, plan.settings) // before the working connection is replaced
@@ -157,7 +162,8 @@ class HubVpnService : VpnService(), Host {
         revision = plan.revision
         Vpn.hubId = plan.hubId
         Vpn.set(this, Vpn.State.ON)
-        showNotification(plan.title)
+        title = plan.title
+        showNotification(title)
         getSystemService(NotificationManager::class.java).cancel(OFF_NOTE)
     }
 
@@ -165,6 +171,8 @@ class HubVpnService : VpnService(), Host {
     private fun unusable(why: String, by: Int) {
         if (Vpn.state != Vpn.State.ON) return shutDown(why, by)
         Vpn.set(this, Vpn.State.ON, why)
+        // the person has just chosen another hub: the one before still works
+        if (Plan.chosenHub(this) != Vpn.hubId) return showNotification(title)
         showNotification(getString(if (why == "no_hub") R.string.blocked_no_hub else R.string.blocked_no_server))
     }
 
@@ -215,12 +223,12 @@ class HubVpnService : VpnService(), Host {
         if (Vpn.state != Vpn.State.ON) return
         val now = SystemClock.elapsedRealtime()
         if (Vpn.error.isEmpty() && refreshedAt != 0L && now - refreshedAt < 3_500_000) return
-        val hubId = Vpn.hubId
+        val hubId = Plan.chosenHub(this) ?: return
         val result = HubApi(this).refresh(hubId)
         if (result == HubApi.Result.OFFLINE) return
         refreshedAt = now
         worker.submitSafely {
-            if (Vpn.state != Vpn.State.ON || Vpn.hubId != hubId) return@submitSafely
+            if (Vpn.state != Vpn.State.ON || Plan.chosenHub(this) != hubId) return@submitSafely
             // the interface may have saved a newer profile a moment before this VPN was started
             val changed = result == HubApi.Result.REVOKED || Plan.load(this)?.revision != revision
             if (changed || Vpn.error.isNotEmpty()) connect()
@@ -280,7 +288,7 @@ class HubVpnService : VpnService(), Host {
             Notification.Builder(this, "off")
                 .setSmallIcon(R.drawable.ic_vpn)
                 .setContentTitle(getString(R.string.off_title))
-                .setContentText(getString(R.string.off_text))
+                .setContentText(getString(if (Vpn.lockdown) R.string.off_text_lockdown else R.string.off_text))
                 .setContentIntent(openApp(this))
                 .setAutoCancel(true)
                 .build(),

@@ -111,6 +111,7 @@ class Profile {
   final String device;
   final List<String> sites;
   final List<Server> servers;
+  bool get preparing => servers.any((s) => s.state == 'preparing');
 }
 
 /// What the VPN is doing right now.
@@ -120,8 +121,12 @@ class Status {
       state = j['state'] as String? ?? 'off',
       error = j['error'] as String? ?? '',
       hub = j['hub'] as String? ?? '',
+      lockdown = j['lockdown'] == true,
       _core = j['core'] as Map<String, dynamic>? ?? const {};
   final String state, error, hub;
+
+  /// The phone forbids the internet without the VPN, also to the apps that go past it.
+  final bool lockdown;
   final Map<String, dynamic> _core;
   final String _text;
 
@@ -158,17 +163,17 @@ class AppModel extends ChangeNotifier {
   Profile? profile(Hub? hub) => profiles[hub?.id];
   Server? server(Hub? hub, String id) => profile(hub)?.servers.where((s) => s.id == id).firstOrNull;
 
-  /// A newer version of the app, empty when there is none.
-  String update = '';
+  /// A newer version of the app, null when there is none.
+  Offer? update;
   DateTime _askedForUpdate = DateTime(0);
 
-  Future<void> checkUpdate([Future<String?> Function() ask = latestVersion]) async {
+  Future<void> checkUpdate([Future<Offer?> Function(String? hub) ask = latestVersion]) async {
     if (DateTime.now().difference(_askedForUpdate).inHours < 12) return;
     _askedForUpdate = DateTime.now();
-    final offered = await ask();
+    final offered = await ask(active?.url);
     if (offered == null) {
       _askedForUpdate = _askedForUpdate.subtract(const Duration(hours: 11)); // try again in an hour
-    } else if (isNewer(offered, device['version'] ?? '')) {
+    } else if (isNewer(offered.version, device['version'] ?? '')) {
       update = offered;
       notifyListeners();
     }
@@ -233,16 +238,35 @@ class AppModel extends ChangeNotifier {
 
   /// Saves the choices. With [reconnect] a running VPN picks them up, a moment later so that several quick
   /// changes cause one reconnect.
-  Future<void> change(void Function() edit, {bool reconnect = true}) {
+  Future<void> change(void Function() edit, {bool reconnect = true}) async {
     edit();
     notifyListeners();
-    final text = jsonEncode(toJson());
-    _saving = _saving.catchError((_) {}).then((_) => Native.save(text)); // one after another, or an older one could win
+    final saving = _save();
     if (reconnect && !status.off) {
       _restart?.cancel();
       _restart = Timer(const Duration(milliseconds: 900), () => _saving.then((_) => Native.restart()));
     }
-    return _saving;
+    try {
+      await saving;
+    } on PlatformException catch (e) {
+      debugPrint('save: $e');
+      onProblem?.call(notSaved);
+    }
+  }
+
+  static String get notSaved => trDevice(
+    'Телефон не смог сохранить изменения. Освободите место и попробуйте ещё раз',
+    'The phone could not save the changes. Free some space and try again',
+  );
+
+  /// Shows a text to the person.
+  void Function(String text)? onProblem;
+
+  Future<void> _save() {
+    final text = jsonEncode(toJson());
+    final saving = _saving.then((_) => Native.save(text)); // one after another, or an older one could win
+    _saving = saving.catchError((_) {});
+    return saving;
   }
 
   // --- hubs ---
@@ -252,11 +276,18 @@ class AppModel extends ChangeNotifier {
   Future<void> add(Hub hub, {bool keepSites = false}) async {
     final older = hubs.where((h) => h.url == hub.url).toList();
     if (older.firstOrNull case final same?) hub.takeSettings(same, sites: keepSites);
-    final busy = !status.off && !older.any((h) => h.id == status.hub);
-    await change(() {
-      hubs.add(hub);
-      if (!busy) activeId = hub.id;
-    }, reconnect: false);
+    final busy = !status.off && !older.any((h) => h.id == status.hub), before = activeId;
+    hubs.add(hub);
+    if (!busy) activeId = hub.id;
+    try {
+      await _save();
+    } on PlatformException {
+      hubs.remove(hub);
+      activeId = before;
+      unawaited(Api.disconnect(hub).catchError((_) {})); // or the hub would keep a device that nobody uses
+      throw ApiError(notSaved);
+    }
+    notifyListeners();
     await refresh(hub);
     for (final h in older) {
       await remove(h);

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:vpnhub/api.dart';
 import 'package:vpnhub/i18n.dart';
 import 'package:vpnhub/main.dart';
 import 'package:vpnhub/model.dart';
@@ -41,6 +42,7 @@ class Phone {
             final value = name == 'state' ? state : profiles[name.substring(8)];
             return value == null ? null : jsonEncode(value);
           case 'save':
+            if (full) throw PlatformException(code: 'no space');
             state = jsonDecode(call.arguments as String) as Map<String, dynamic>;
           case 'refresh':
             return refresh;
@@ -75,6 +77,7 @@ class Phone {
   String refresh = 'same';
   List<Map<String, Object>> connections = [];
   String? saved;
+  bool full = false;
   final calls = <String>[];
 }
 
@@ -268,6 +271,40 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('the reason of a way is found in the own list', (tester) async {
+    final phone =
+        Phone(
+            {
+              'hubs': [hub('a', 'Дом')],
+              'active': 'a',
+              'sites': ['mail.shop.com'],
+            },
+            {
+              'a': profile([server('s1', 'Амстердам')]),
+            },
+          )
+          ..status = {'state': 'on', 'hub': 'a', 'lockdown': true, 'core': <String, dynamic>{}}
+          ..connections = [
+            {'id': '1', 'site': 'shop.com', 'way': 'DIRECT', 'bytes': 1},
+          ];
+    final model = await open(tester, phone);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Что идёт через VPN'));
+    await tap(tester, find.text('shop.com'));
+    expect(find.text('Так решает «mail.shop.com» в ваших сайтах'), findsOneWidget);
+    navigator.currentState!.popUntil((r) => r.isFirst);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1)); // the closed screens slide away only now
+    await tester.pump();
+
+    model.change(() => model.apps.add('ru.bank'), reconnect: false);
+    await tap(tester, find.text('Мимо VPN'));
+    await tap(tester, find.text('Приложения'));
+    expect(find.textContaining('запрещён интернет без VPN'), findsOneWidget);
+    navigator.currentState!.popUntil((r) => r.isFirst);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('changes reach a running VPN once', (tester) async {
     final phone = Phone(
       {
@@ -301,6 +338,75 @@ void main() {
       ),
     );
     expect(find.textContaining('отключён от хаба'), findsOneWidget);
+  });
+
+  testWidgets('a change that could not be saved is not silent', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    )..full = true;
+    final model = await open(tester, phone);
+    await model.change(() => model.lan = false);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('не смог сохранить'), findsOneWidget);
+    await expectLater(model.add(Hub(url: 'https://127.0.0.1:1', name: 'Дача', token: 't')), throwsA(isA<ApiError>()));
+    expect(model.hubs, hasLength(1));
+    phone.full = false; // and later ones are saved again
+    await model.change(() => model.lan = true);
+    expect(phone.state!['lan'], isTrue);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('another hub without ready servers: the VPN tells who it really uses', (tester) async {
+    await open(
+      tester,
+      Phone(
+          {
+            'hubs': [hub('a', 'Дом'), hub('b', 'Дача')],
+            'active': 'b',
+          },
+          {
+            'a': profile([server('s1', 'Амстердам')]),
+            'b': profile([server('s2', 'Варшава', state: 'preparing')]),
+          },
+        )
+        ..status = {
+          'state': 'on',
+          'hub': 'a',
+          'error': 'no_server',
+          'core': {
+            'health': 'ok',
+            'chain': ['VPN', 's1', 's1/xray'],
+          },
+        },
+    );
+    expect(find.text('У «Дача» пока нет готовых серверов, интернет идёт через «Дом»'), findsOneWidget);
+  });
+
+  testWidgets('waiting for servers always has a way out', (tester) async {
+    final phone = Phone({
+      'hubs': [hub('a', 'Дом')],
+      'active': 'a',
+    }, {})..refresh = 'offline';
+    final model = await open(tester, phone);
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => PreparingScreen(model.hubs.first)));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('сейчас не отвечает'), findsOneWidget);
+    phone
+      ..refresh = 'updated'
+      ..profiles['a'] = profile([server('s1', 'Амстердам', state: 'suspended')]);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 1)); // asks again soon, not in five minutes
+    }
+    expect(find.text('Готовых серверов нет'), findsOneWidget);
+    await tap(tester, find.text('Продолжить'));
+    expect(find.text('VPN выключен'), findsOneWidget);
   });
 
   testWidgets('connections taken away by the hub are not shown as a working VPN', (tester) async {
@@ -480,7 +586,7 @@ void main() {
     );
     final model = await open(tester, phone);
     expect(find.text('Обновить'), findsNothing);
-    await model.checkUpdate(() async => '0.2.0');
+    await model.checkUpdate((_) async => (version: '0.2.0', page: 'https://a.example/f'));
     await tester.pump();
     await tap(tester, find.text('Обновить'));
     expect(find.text('Версия 0.2.0'), findsOneWidget);

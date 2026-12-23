@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +24,7 @@ const (
 const (
 	refreshEvery = time.Hour
 	retryEvery   = 5 * time.Minute // while the hub has nothing to connect to
+	firstRetry   = 5 * time.Second // after a reconnect failed, then longer and longer
 )
 
 // VPN is the switch, the same as HubVpnService on Android.
@@ -40,6 +42,7 @@ type VPN struct {
 	hubID    string
 	wanted   bool   // what the person asked for last
 	revision string // of the profile that the core runs
+	broken   bool   // it was on and could not be connected again
 }
 
 // Open prepares the service to keep its files in dir.
@@ -70,6 +73,11 @@ func (v *VPN) Resume() {
 		return
 	}
 	v.setWanted(true)
+	if v.crashes() > 3 {
+		log.Print("the VPN stops the service again and again, it stays off")
+		v.shutDown("failed")
+		return
+	}
 	// right after the start of the computer there may be no network yet
 	for range 60 {
 		if !v.isWanted() {
@@ -83,8 +91,24 @@ func (v *VPN) Resume() {
 	}
 }
 
+// crashes counts the starts of the service with the VPN on, since it last worked for a minute.
+func (v *VPN) crashes() int {
+	text, _ := v.store.read(startsFile)
+	count, _ := strconv.Atoi(text)
+	count++
+	if err := v.store.write(startsFile, strconv.Itoa(count)); err != nil {
+		log.Printf("cannot count the starts: %v", err)
+	}
+	return count
+}
+
+const startsFile = "starts"
+
 // Close stops the VPN because the service ends. The next start switches it on again.
-func (v *VPN) Close() { v.wait(core.Stop) }
+func (v *VPN) Close() {
+	v.wait(core.Stop)
+	_ = v.store.delete(startsFile)
+}
 
 func (v *VPN) start() {
 	v.setWanted(true)
@@ -152,7 +176,7 @@ func (v *VPN) connect() {
 	if v.state != on {
 		v.since = time.Now().UnixMilli()
 	}
-	v.state, v.err, v.hubID, v.revision = on, "", p.hubID, p.revision
+	v.state, v.err, v.hubID, v.revision, v.broken = on, "", p.hubID, p.revision, false
 	v.mu.Unlock()
 	v.remember(true)
 }
@@ -172,6 +196,7 @@ func (v *VPN) unusable(why string) {
 func (v *VPN) shutDown(why string) {
 	core.Stop()
 	v.mu.Lock()
+	v.broken = why == "failed" && (v.broken || v.state == on)
 	v.state, v.err = off, why
 	v.mu.Unlock()
 	if why == "" {
@@ -192,9 +217,20 @@ func (v *VPN) remember(isOn bool) {
 }
 
 func (v *VPN) keepFresh() {
-	var last time.Time
+	var last, lastTry time.Time
+	pause, counted := firstRetry, true
 	for range time.Tick(5 * time.Second) {
 		state, why := v.now()
+		if state == on {
+			pause = firstRetry
+			if counted && v.worksFor(time.Minute) {
+				counted = v.store.delete(startsFile) != nil
+			}
+		} else if v.isBroken() && time.Since(lastTry) >= pause {
+			v.wait(v.connect)
+			lastTry, pause = time.Now(), min(2*pause, retryEvery)
+			continue
+		}
 		if state == on && core.DNSMoved() {
 			v.restart()
 		}
@@ -206,7 +242,7 @@ func (v *VPN) keepFresh() {
 			continue
 		}
 		last = time.Now()
-		hubID := v.hub()
+		hubID := v.chosen()
 		if result := v.refresh(hubID); result != offline {
 			v.apply(hubID, result)
 		}
@@ -217,7 +253,7 @@ func (v *VPN) keepFresh() {
 func (v *VPN) apply(hubID, result string) {
 	v.jobs <- func() {
 		state, why := v.now()
-		if state != on || v.hub() != hubID {
+		if state != on || v.chosen() != hubID {
 			return
 		}
 		p, err := v.store.plan()
@@ -233,7 +269,24 @@ func (v *VPN) now() (state, why string) {
 	return v.state, v.err
 }
 
-func (v *VPN) hub() string {
+// isBroken tells that the person still waits for the VPN, which was on before a reconnect failed.
+func (v *VPN) isBroken() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.broken && v.wanted
+}
+
+func (v *VPN) worksFor(enough time.Duration) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.state == on && time.Now().UnixMilli()-v.since > enough.Milliseconds()
+}
+
+// chosen is the hub that the VPN should use. It still runs the one before when this one has nothing ready.
+func (v *VPN) chosen() string {
+	if st, err := v.store.state(); err == nil && st.Active != "" {
+		return st.Active
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.hubID
@@ -307,9 +360,8 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 	case "status":
 		return v.status(), nil
 	case "journal":
-		text, _ := os.ReadFile(filepath.Join(filepath.Dir(v.home), "service.log"))
-		text = text[max(0, len(text)-16<<10):]
-		return core.Hide(strings.ToValidUTF8(string(text), "")) + "\n" + core.Journal(), nil
+		text := lastLines(filepath.Join(filepath.Dir(v.home), logName))
+		return core.Hide(strings.ToValidUTF8(text, "")) + "\n" + core.Journal(), nil
 	case "connections":
 		if state, _ := v.now(); state != on {
 			return "[]", nil

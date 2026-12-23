@@ -4,13 +4,10 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
-	"path/filepath"
 	"time"
 
-	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -81,16 +78,10 @@ func open() (*desktop.VPN, error) {
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, "service.log")
-	if info, err := os.Stat(path); err == nil && info.Size() > 1<<20 {
-		_ = os.Rename(path, path+".old")
-	}
-	if file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-		log.SetOutput(io.Writer(file))
-		// a crash of the runtime and the errors of the core are written there too
+	if file, err := desktop.LogTo(dir); err == nil {
+		// a crash of the runtime is written there too
 		_ = windows.SetStdHandle(windows.STD_ERROR_HANDLE, windows.Handle(file.Fd()))
 		os.Stdout, os.Stderr = file, file
-		core.LogTo(file)
 	}
 	log.Printf("version %s", version)
 	return desktop.Open(dir, version)

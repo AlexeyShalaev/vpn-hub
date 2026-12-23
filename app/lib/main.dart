@@ -97,6 +97,10 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Native.listen(onLink: _openLink, onToggle: model.toggle);
+    model.onProblem = (text) {
+      final context = navigator.currentContext;
+      if (context != null && context.mounted) say(context, text);
+    };
     if (onComputer) {
       model.addListener(_updateTray);
       _updateTray();
@@ -157,7 +161,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     _ticks++;
     if (kReleaseMode && _ticks % 3600 == 0) model.checkUpdate();
     for (final hub in [...model.hubs]) {
-      final preparing = model.profile(hub)?.servers.any((s) => s.state == 'preparing') ?? false;
+      final preparing = model.profile(hub)?.preparing ?? true;
       // new keys take seconds on the server, everything else can wait
       if (preparing ? _ticks % 5 == 0 : _ticks % 300 == 0) model.refresh(hub);
     }
