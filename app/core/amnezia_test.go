@@ -98,9 +98,6 @@ func TestFirstPacketOfAmnezia(t *testing.T) {
 	<-card.waiting // for a packet, and the settings are not there yet
 	set(client, fmt.Sprintf("private_key=%s\n%spublic_key=%s\nendpoint=127.0.0.1:%d\nallowed_ip=0.0.0.0/0\n",
 		clientKey, sizes, serverPublic, port))
-	if err := client.Up(); err != nil {
-		t.Fatal(err)
-	}
 
 	packet := make([]byte, 60)
 	packet[0] = 0x45
@@ -109,6 +106,10 @@ func TestFirstPacketOfAmnezia(t *testing.T) {
 	copy(packet[16:], net.IPv4(10, 0, 0, 1).To4())
 	copy(packet[20:], "the first question")
 	card.out <- packet
+	time.Sleep(20 * time.Millisecond) // the core does not wait for the device either
+	if err := client.Up(); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case got := <-inside.in:
 		if !bytes.Equal(got, packet) {

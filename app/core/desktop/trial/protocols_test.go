@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -131,8 +132,12 @@ func (s *vpnServer) openOthers(t *testing.T) map[string]map[string]any {
 
 	const uuid, cover, shortID, path = "6a2f4d0e-6d3b-4f0e-9c51-0d3f3a1f6c11", "www.python.org", "10f897e26c4b9478", "/files"
 	private, public := keys(t)
+	site := httptest.NewUnstartedServer(http.NotFoundHandler()) // the servers ask it at every start
+	site.EnableHTTP2 = true
+	site.StartTLS()
+	t.Cleanup(site.Close)
 	reality := inbound.RealityConfig{
-		Dest: cover + ":443", PrivateKey: base64.RawURLEncoding.EncodeToString(private),
+		Dest: site.Listener.Addr().String(), PrivateKey: base64.RawURLEncoding.EncodeToString(private),
 		ShortID: []string{shortID}, ServerNames: []string{cover},
 	}
 	vless := func(network string) map[string]any {
