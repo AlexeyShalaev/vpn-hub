@@ -319,6 +319,7 @@ func TestInstalledApp(t *testing.T) {
 		for { // the address of the network card comes back in a few seconds
 			if code, ip := curl("https://example.com"); code == "200" && strings.HasPrefix(ip, "198.18.") {
 				t.Logf("the internet is back after %.1f s", time.Since(started).Seconds())
+				t.Log("the service: ", serviceLog())
 				break
 			}
 			if time.Since(started) > 60*time.Second {
