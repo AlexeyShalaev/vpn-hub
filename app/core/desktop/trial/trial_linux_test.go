@@ -140,9 +140,8 @@ func asOrdinaryPerson(t *testing.T) string {
 	return string(out)
 }
 
-// TestIcon uses the icon in the panel like a person does. It runs after the other test has removed the app.
+// TestIcon uses the icon in the panel like a person does. It runs before the test that removes the app.
 func TestIcon(t *testing.T) {
-	setup(t)
 	launch(t, "/opt/vpn-hub/vpnhub", "--tray")
 	time.Sleep(6 * time.Second)
 	if out, _ := exec.Command("xdotool", "search", "--onlyvisible", "--name", "^VPN Hub$").Output(); len(out) > 0 {
@@ -157,5 +156,4 @@ func TestIcon(t *testing.T) {
 		t.Error("still runs")
 		killProgram(t)
 	}
-	remove(t)
 }
