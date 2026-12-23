@@ -897,4 +897,22 @@ void main() {
     }
     expect(find.byType(ConfirmScreen), findsOneWidget);
   });
+
+  Future<void> link(WidgetTester tester, String text) async {
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'vpnhub',
+      const StandardMethodCodec().encodeMethodCall(MethodCall('link', text)),
+      (_) {},
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+  }
+
+  testWidgets('a link from the browser that nobody waits for connects nothing', (tester) async {
+    await open(tester, Phone(null, {}));
+    await link(tester, 'vpnhub://signin?url=https%3A%2F%2Fevil.example&code=abc');
+    expect(find.byType(ConfirmScreen), findsNothing);
+    expect(find.textContaining('Этот вход уже не действует'), findsOneWidget);
+  });
 }

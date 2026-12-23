@@ -33,7 +33,7 @@ from vpnhub.infra.security import encrypt_secret
 from vpnhub.services import app_provisioning
 from vpnhub.services.app_provisioning import AppProvisioner
 from vpnhub.services.auth import Identity
-from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppInfo, ClientAppService
+from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppInfo, ClientAppService, challenge_of
 from vpnhub.services.client_gate import container_swap
 from vpnhub.services.configs import ConfigService
 from vpnhub.services.server_access import ServerAccessService
@@ -170,6 +170,72 @@ async def test__pair__device_limit__code_stays_valid(svc, settings, session_make
         await s.delete(await s.get(m.Device, extra[0].id))
         await s.commit()
     assert (await svc.pair(code, PHONE))["token"]
+
+
+async def _from_browser(svc, user, verifier: str = "v" * 43, **values) -> str:
+    asked = {"challenge": challenge_of(verifier), "name": "Телефон мамы", "platform": "android", **values}
+    return (await svc.authorize(_ident(user), **asked))["code"]
+
+
+def test__challenge__is_the_one_of_the_standard():
+    # the example of RFC 7636, the app has the same one in its tests
+    assert challenge_of("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+
+async def test__code_from_the_browser__works_once_for_the_app_that_asked(svc, settings, session_maker):
+    _owner, member, _server = await _world(session_maker, settings)
+    code = await _from_browser(svc, member)
+    result = await svc.pair(code, PHONE, "v" * 43)
+    async with session_maker() as s:
+        device = await s.get(m.Device, result["deviceId"])
+        event = (await s.scalars(select(m.AuditEvent).where(m.AuditEvent.type == "device.connect"))).one()
+    assert (device.name, device.user_id) == ("Телефон мамы", member.id)
+    assert '"browser"' in event.meta_json
+    with pytest.raises(Unauthorized) as error:
+        await svc.pair(code, PHONE, "v" * 43)
+    assert error.value.key == "client.browser_code_invalid"
+
+
+async def test__code_from_the_browser__caught_by_another_app__useless_and_not_spent(svc, settings, session_maker):
+    _owner, member, _server = await _world(session_maker, settings)
+    code = await _from_browser(svc, member)
+    for call in (svc.pair(code, PHONE), svc.pair(code, PHONE, "x" * 43), svc.preview(code)):
+        with pytest.raises(Unauthorized):
+            await call
+    assert (await svc.pair(code, PHONE, "v" * 43))["token"]
+
+
+async def test__code_from_the_panel__does_not_take_a_secret(svc, settings, session_maker):
+    _owner, member, _server = await _world(session_maker, settings)
+    code = (await svc.create_pairing(_ident(member), user_id=None, name=""))["code"]
+    with pytest.raises(Unauthorized):
+        await svc.pair(code, PHONE, "v" * 43)
+    assert (await svc.pair(code, PHONE))["token"]
+
+
+async def test__code_from_the_browser__lives_for_minutes(svc, settings, session_maker):
+    _owner, member, _server = await _world(session_maker, settings)
+    code = await _from_browser(svc, member)
+    async with session_maker() as s:
+        pairing = (await s.scalars(select(m.DevicePairing))).one()
+    assert code not in pairing.code_hash
+    assert pairing.expires_at < time.time() + 5 * 60
+    await _set(session_maker, m.DevicePairing, m.DevicePairing.user_id == member.id, expires_at=time.time() - 1)
+    with pytest.raises(Unauthorized):
+        await svc.pair(code, PHONE, "v" * 43)
+
+
+async def test__authorize__damaged_request_or_blocked_person__refused(svc, settings, session_maker):
+    _owner, member, _server = await _world(session_maker, settings)
+    for values in ({"challenge": ""}, {"challenge": "a b" * 14 + "c"}, {"platform": "toaster"}):
+        with pytest.raises(BadRequest):
+            await _from_browser(svc, member, **values)
+    code = await _from_browser(svc, member)
+    await _set(session_maker, m.User, m.User.id == member.id, status="blocked")
+    with pytest.raises(BadRequest):
+        await _from_browser(svc, member)
+    with pytest.raises(Unauthorized):  # blocked between the browser and the app
+        await svc.pair(code, PHONE, "v" * 43)
 
 
 async def test__pairing_for_another_person__admin_only(svc, settings, session_maker):

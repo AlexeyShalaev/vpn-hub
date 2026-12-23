@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -117,6 +118,13 @@ class MainActivity : FlutterActivity() {
             "icon" -> inBackground(result) { icon(text) }
             "alwaysOn" -> result.success(open(Intent(Settings.ACTION_VPN_SETTINGS)))
             "url" -> result.success(open(Intent(Intent.ACTION_VIEW, Uri.parse(text))))
+            // The empty session makes it a Custom Tab: the browser of the person, with their passkeys, over this app.
+            // It closes by itself when the link of the answer opens this activity.
+            "signIn" -> {
+                val page = Intent(Intent.ACTION_VIEW, Uri.parse(text))
+                    .putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
+                if (open(page)) result.success(null) else result.error("failed", "no browser", null)
+            }
             "update" -> inBackground(result) {
                 AppUpdate.load(applicationContext, (call.arguments as List<*>).filterIsInstance<String>())
             }
