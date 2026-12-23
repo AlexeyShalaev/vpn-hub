@@ -40,6 +40,7 @@ export function GroupsScreen() {
     mutationFn: (b: { name: string }) => q.createGroup(b),
     onSuccess: (g) => {
       qc.invalidateQueries({ queryKey: ["groups"] });
+      qc.invalidateQueries({ queryKey: ["me"] }); // первая группа делает владельцем
       setCreating(false);
       setName("");
       toast(t("groups.groupSaved"));
