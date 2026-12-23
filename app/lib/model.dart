@@ -310,7 +310,8 @@ class AppModel extends ChangeNotifier {
   /// The service has a new version ready and nothing uses the VPN now. A window that somebody looks at stays: it
   /// would close under the eyes of the person.
   Future<void> installQuietly() async {
-    final look = WidgetsBinding.instance.lifecycleState;
+    if (updating) return;
+    final look = await Native.look();
     if (updating || look == AppLifecycleState.resumed) return;
     updating = true;
     try {
