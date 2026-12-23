@@ -503,6 +503,7 @@ export function ServerFormScreen() {
     onSuccess: async (res) => {
       qc.invalidateQueries({ queryKey: ["servers"] });
       qc.invalidateQueries({ queryKey: ["server", res.id] });
+      if (!serverId) qc.invalidateQueries({ queryKey: ["me"] }); // первый сервер делает владельцем
       try {
         await applyBillingToServer(res.id);
         qc.invalidateQueries({ queryKey: ["server", res.id] });

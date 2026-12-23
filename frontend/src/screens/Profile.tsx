@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { PasskeysSection } from "../components/PasskeysSection";
-import { Avatar, Btn, Field, Icon, Modal, ScreenHeader, Segmented, Spinner } from "../components/ui";
+import { Avatar, Btn, Field, Icon, Modal, ScreenHeader, Segmented, Spinner, Switch } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { LANG_LABEL, LANGS, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import type { Session } from "../lib/types";
-import { ROLE_HOME, useNav, type ViewRole } from "../nav";
+import { canSwitchRole, ROLE_HOME, useNav, type ViewRole } from "../nav";
 import { useStore } from "../store";
 
 const THEMES = ["system", "dark", "light"] as const;
@@ -21,6 +21,8 @@ export function ProfileScreen() {
   const t = useT();
   const viewRole = useStore((s) => s.viewRole);
   const setViewRole = useStore((s) => s.setViewRole);
+  const switchInMenu = useStore((s) => s.roleSwitchInMenu);
+  const setSwitchInMenu = useStore((s) => s.setRoleSwitchInMenu);
   const setMe = useStore((s) => s.setMe);
   const toast = useStore((s) => s.toast);
   const go = useNav((s) => s.go);
@@ -167,39 +169,66 @@ export function ProfileScreen() {
         </div>
       )}
 
-      {/* Режим работы */}
-      <div className="card stack" style={{ gap: 12 }}>
-        <div className="section-label">{t("profile.mode")}</div>
-        <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-          {t("profile.modeHint")}
-        </p>
-        <div style={{ display: "flex", gap: 9 }}>
-          {ROLE_OPTIONS.map((opt) => {
-            const active = viewRole === opt.role;
-            return (
-              <button
-                key={opt.role}
-                onClick={() => selectRole(opt.role)}
-                style={{
-                  flex: 1,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 5,
-                  padding: 14,
-                  borderRadius: 13,
-                  cursor: "pointer",
-                  textAlign: "left",
-                  border: `1.5px solid ${active ? "var(--accent)" : "var(--border)"}`,
-                  background: active ? "var(--accent-soft)" : "var(--surface)",
-                }}
-              >
-                <span style={{ fontWeight: 700, fontSize: 14.5, color: "var(--text)" }}>{opt.title}</span>
-                <span style={{ fontSize: 12, color: "var(--text-3)" }}>{opt.sub}</span>
-              </button>
-            );
-          })}
+      {/* Режим работы: участнику без своих серверов выбирать не из чего */}
+      {me && canSwitchRole(me) && (
+        <div className="card stack" style={{ gap: 12 }}>
+          <div className="section-label">{t("profile.mode")}</div>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+            {t("profile.modeHint")}
+          </p>
+          <div style={{ display: "flex", gap: 9 }}>
+            {ROLE_OPTIONS.map((opt) => {
+              const active = viewRole === opt.role;
+              return (
+                <button
+                  key={opt.role}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => selectRole(opt.role)}
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 5,
+                    padding: 14,
+                    borderRadius: 13,
+                    cursor: "pointer",
+                    textAlign: "left",
+                    border: `1.5px solid ${active ? "var(--accent)" : "var(--border)"}`,
+                    background: active ? "var(--accent-soft)" : "var(--surface)",
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: 14.5, color: "var(--text)" }}>{opt.title}</span>
+                  <span style={{ fontSize: 12, color: "var(--text-3)" }}>{opt.sub}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="card-row" style={{ paddingTop: 4 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 14.5 }}>{t("profile.modeInMenu")}</div>
+              <div className="muted-3" style={{ fontSize: 12.5 }}>
+                {t("profile.modeInMenuHint")}
+              </div>
+            </div>
+            <Switch on={switchInMenu} label={t("profile.modeInMenu")} onClick={() => setSwitchInMenu(!switchInMenu)} />
+          </div>
         </div>
-      </div>
+      )}
+      {me && !canSwitchRole(me) && (
+        <div className="card">
+          <button type="button" className="link-row" onClick={() => go("servers")}>
+            <Icon name="servers" size={18} />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontWeight: 600, fontSize: 14.5 }}>{t("profile.ownServer")}</span>
+              <span className="muted-3" style={{ display: "block", fontSize: 12.5 }}>
+                {t("profile.ownServerHint")}
+              </span>
+            </span>
+            <Icon name="chevron" size={16} />
+          </button>
+        </div>
+      )}
 
       {/* Настройки */}
       <div className="card stack" style={{ gap: 0 }}>
