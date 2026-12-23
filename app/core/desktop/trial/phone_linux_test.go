@@ -99,7 +99,12 @@ var number = regexp.MustCompile(`\d+`)
 
 func tap(t *testing.T, texts ...string) {
 	t.Helper()
-	at := number.FindAllString(look(t, texts...).Bounds, 4)
+	touch(t, look(t, texts...))
+}
+
+func touch(t *testing.T, what node) {
+	t.Helper()
+	at := number.FindAllString(what.Bounds, 4)
 	middle := func(a, b string) string {
 		from, _ := strconv.Atoi(a)
 		to, _ := strconv.Atoi(b)
@@ -196,7 +201,8 @@ func TestPhone(t *testing.T) {
 	}
 	defer func() {
 		if t.Failed() {
-			t.Logf("log of the phone:\n%s", output("adb", "logcat", "-d", "-s", "VpnHub:*", "AndroidRuntime:E", "flutter:*", "GoLog:*"))
+			t.Logf("log of the phone:\n%s", output("adb", "logcat", "-d", "-s", "VpnHub:*", "AndroidRuntime:E", "flutter:*", "GoLog:*",
+				"ActivityTaskManager:*", "GrantPermissionsActivity:*", "GrantPermissionsViewModel:*"))
 		}
 	}()
 
@@ -235,13 +241,17 @@ func TestPhone(t *testing.T) {
 	photo(t, "3-permission")
 	tap(t, "OK")
 	if android >= 33 {
-		// Android 13 once did not show its question about notifications; the app asks again at the next switching on
-		if question, _ := find(20*time.Second, "Allow"); question == nil {
-			t.Log("no question about notifications, once more")
+		// Android 13 now and then does not show its question about notifications
+		if question, _ := find(20*time.Second, "Allow"); question != nil {
+			touch(t, *question)
+		} else if state := adb(t, "shell", "dumpsys package "+appID+" | grep POST_NOTIFICATIONS"); strings.Contains(state, "granted=true") {
+			t.Log("notifications are allowed without a question")
+		} else {
+			t.Log("no question about notifications, the app must ask again: ", state)
 			tap(t, "Turn off")
 			tap(t, "Turn the VPN on")
+			tap(t, "Allow")
 		}
-		tap(t, "Allow")
 	}
 	look(t, "VPN is on")
 	photo(t, "4-on")
@@ -287,8 +297,13 @@ func TestPhone(t *testing.T) {
 		}()
 		look(t, "python.org")
 		photo(t, "5-open")
+		const question = "Open this site directly, past the VPN?"
 		tap(t, "example.com")
-		look(t, "Open this site directly, past the VPN?")
+		if found, _ := find(5*time.Second, question); found == nil { // the list has moved, and it was another site
+			tap(t, "Cancel")
+			tap(t, "example.com")
+		}
+		look(t, question)
 		photo(t, "5-change")
 		tap(t, "Cancel")
 		<-done
