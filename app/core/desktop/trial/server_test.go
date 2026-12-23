@@ -37,7 +37,7 @@ func (s *vpnServer) open(address string) (string, error) {
 		return "", err
 	}
 	s.mu.Lock()
-	s.listener, s.conns, s.seen = listener, map[net.Conn]bool{}, map[string]int{}
+	s.listener, s.conns = listener, map[net.Conn]bool{}
 	s.mu.Unlock()
 	cipher, err := core.PickCipher("chacha20-ietf-poly1305", nil, password)
 	if err != nil {
@@ -64,11 +64,24 @@ func (s *vpnServer) relay(raw, conn net.Conn) {
 	if err != nil {
 		return
 	}
-	host, _, _ := net.SplitHostPort(target.String())
+	s.forward(raw, conn, target.String())
+}
+
+func (s *vpnServer) note(what string) {
 	s.mu.Lock()
-	s.seen[host]++
-	s.mu.Unlock()
-	out, err := s.dial(target.String())
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = map[string]int{}
+	}
+	s.seen[what]++
+}
+
+// forward joins a connection of a client with its target. raw is what it arrived through.
+func (s *vpnServer) forward(raw, conn net.Conn, target string) {
+	defer raw.Close()
+	host, _, _ := net.SplitHostPort(target)
+	s.note(host)
+	out, err := s.dial(target)
 	if err != nil {
 		return
 	}
@@ -80,14 +93,16 @@ func (s *vpnServer) relay(raw, conn net.Conn) {
 	_, _ = io.Copy(conn, out)
 }
 
+// pastTheVPN binds a connection to the network card. A server without a card is tried without a VPN.
+func (s *vpnServer) pastTheVPN(_, _ string, c syscall.RawConn) (err error) {
+	if s.card != 0 {
+		_ = c.Control(func(fd uintptr) { err = bindTo(fd, s.card) })
+	}
+	return err
+}
+
 func (s *vpnServer) dial(target string) (net.Conn, error) {
-	dialer := net.Dialer{Timeout: 10 * time.Second, Control: func(_, _ string, c syscall.RawConn) error {
-		var err error
-		_ = c.Control(func(fd uintptr) {
-			err = bindTo(fd, s.card)
-		})
-		return err
-	}}
+	dialer := net.Dialer{Timeout: 10 * time.Second, Control: s.pastTheVPN}
 	host, port, err := net.SplitHostPort(target)
 	if err != nil {
 		return nil, err
@@ -140,6 +155,15 @@ func (s *vpnServer) count(host string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.seen[host]
+}
+
+func (s *vpnServer) countAll() (all int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, count := range s.seen {
+		all += count
+	}
+	return all
 }
 
 func must(t *testing.T, err error) {

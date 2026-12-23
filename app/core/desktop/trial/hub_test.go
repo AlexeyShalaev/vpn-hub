@@ -28,6 +28,7 @@ import (
 type fakeHub struct {
 	*httptest.Server
 	revoked atomic.Bool
+	more    atomic.Value // text of further servers for the profile
 }
 
 // openHub starts a hub whose only server is vpnHost:vpnPort.
@@ -47,10 +48,11 @@ func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 			_, _ = io.WriteString(w, `{"code": "UNAUTHORIZED"}`)
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"schema": 1, "revision": "r1", "device": {"id": "d1", "name": "Ноутбук мамы"}, "directSites": [], "servers": [
+		more, _ := hub.more.Load().(string)
+		_, _ = fmt.Fprintf(w, `{"schema": 1, "revision": "r%d", "device": {"id": "d1", "name": "Ноутбук мамы"}, "directSites": [], "servers": [
 			{"id": "s1", "name": "Амстердам", "location": "Нидерланды", "state": "ready", "usage": {"used": 0, "limit": null}, "connections": [
 			{"proto": "outline", "state": "ready", "core": {"type": "ss", "server": %q, "port": %s,
-			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}]}`, vpnHost, vpnPort, password)
+			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}%s]}`, len(more), vpnHost, vpnPort, password, more)
 	})
 
 	authority, authorityKey := certificate(t, "VPN Hub trial", nil, nil)

@@ -11,11 +11,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -279,6 +281,36 @@ func TestInstalledApp(t *testing.T) {
 			t.Error("the site must go past the VPN:", code)
 		}
 		save("sites", []string{})
+		again()
+	})
+
+	// the protocols that the servers of people really have, each with a site, 64 KB and UDP
+	part("other protocols", func(t *testing.T) {
+		connections := server.openOthers(t)
+		hub.more.Store(secondServer(t, connections))
+		w.ask("refresh", "hub-trial")
+		hubs := choices["hubs"].([]any)
+		for proto := range connections {
+			mine := maps.Clone(hubs[0].(map[string]any))
+			mine["server"], mine["protocols"] = "s2", map[string]string{"s2": proto}
+			save("hubs", []any{mine})
+			again()
+			before := server.countAll()
+			if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") || server.countAll() == before {
+				t.Errorf("%s: %s %s, %d connections", proto, code, ip, server.countAll()-before)
+			}
+			t.Logf("%s: %s", proto, w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s2/" + proto}))
+			before = server.count("udp 162.159.200.1:123")
+			if answered := clock(); answered != udp || server.count("udp 162.159.200.1:123") == before {
+				t.Errorf("%s: UDP answered: %v, %d packets", proto, answered, server.count("udp 162.159.200.1:123")-before)
+			}
+			if chain := w.status().Core.Chain; !slices.Contains(chain, "s2/"+proto) {
+				t.Error(proto, chain)
+			}
+		}
+		hub.more.Store("")
+		save("hubs", hubs)
+		w.ask("refresh", "hub-trial")
 		again()
 	})
 
