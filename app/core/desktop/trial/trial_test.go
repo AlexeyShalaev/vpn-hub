@@ -552,6 +552,10 @@ func TestInstalledApp(t *testing.T) {
 		for range 25 {
 			w.ask("start", nil)
 			w.until("on", working)
+			// "on" is a promise: the very first site goes through the VPN
+			if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+				t.Error("on, but past the VPN:", code, ip, network(), serviceLog())
+			}
 			w.ask("stop", nil)
 			w.until("off", func(s status) bool { return s.State == "off" && s.Error == "" })
 		}
