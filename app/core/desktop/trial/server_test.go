@@ -107,7 +107,9 @@ func (s *vpnServer) dial(target string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if net.ParseIP(host) == nil {
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() { // the cover site of the trial, see openOthers
+		dialer.Control = nil
+	} else if ip == nil {
 		if host, err = resolve(&dialer, host); err != nil {
 			return nil, err
 		}
