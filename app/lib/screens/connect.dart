@@ -46,8 +46,8 @@ class ConnectScreen extends StatelessWidget {
                                 'Enter the address of the panel and sign in. Servers and keys will appear here by themselves.',
                               )
                             : tr(
-                                'Откройте в панели «Устройства» → «Добавить устройство» и отсканируйте код. Серверы и ключи появятся здесь сами.',
-                                'Open "Devices" → "Add device" in the panel and scan the code. Servers and keys will appear here by themselves.',
+                                'Нажмите в панели «Добавить устройство» и отсканируйте код. Серверы и ключи появятся здесь сами.',
+                                'Tap "Add device" in the panel and scan the code. Servers and keys will appear here by themselves.',
                               ),
                         textAlign: TextAlign.center,
                         style: Styles.body(context),
