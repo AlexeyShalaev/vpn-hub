@@ -393,6 +393,10 @@ func (device *Device) RoutineReadFromTUN() {
 		}
 
 		for peer, elemsForPeer := range elemsByPeer {
+			// VPN Hub: the first packet may come while the device is still going up
+			for i := 0; i < 1000 && !peer.isRunning.Load() && !device.isClosed(); i++ {
+				time.Sleep(time.Millisecond)
+			}
 			if peer.isRunning.Load() {
 				peer.StagePackets(elemsForPeer)
 				peer.SendStagedPackets()
