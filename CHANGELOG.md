@@ -5,19 +5,10 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.20.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.19.0...v0.20.0) (2026-12-23)
+## [0.20.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.19.0...v0.20.0) - 2026-12-23
 
-
-### Features
-
-* **devices:** connect the app to a device that is already there ([2952446](https://github.com/AlexeyShalaev/vpn-hub/commit/2952446eaf62957bc5516ff0c31b12e5a2105bcf))
-* **devices:** connect the app to a device that is already there ([e8494b8](https://github.com/AlexeyShalaev/vpn-hub/commit/e8494b807d0ece8f2a6e5ea296b66aa7c771ba70))
-
-
-### Bug Fixes
-
-* **panel:** a browser shows the new panel right after an update ([2fa6226](https://github.com/AlexeyShalaev/vpn-hub/commit/2fa6226f55e82bcfe0c6864261d70f4f6eca00fc))
-* **panel:** a browser shows the new panel right after an update ([68933f2](https://github.com/AlexeyShalaev/vpn-hub/commit/68933f2d771448197350b0ae87c6caf15caa512f))
+- The VPN Hub app or a link can be connected to a device that is already added: Connect the app on its card. The name, the keys and the place in the limit stay. After the app was installed again or the phone was replaced, use Connect again there
+- Fixed: after an update of the hub a browser could keep showing the previous panel for hours
 
 ## [0.19.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.18.0...v0.19.0) - 2026-12-23
 
