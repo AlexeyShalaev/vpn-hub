@@ -58,16 +58,22 @@ Future<Offer?> latestVersion(String? hub) async {
 Future<void> openAfterUpdate({bool hidden = false}) async {
   final me = Platform.resolvedExecutable;
   if (Platform.isWindows) {
-    // the installer closes this program, so it is running by then
+    // It must hold this program before the installer ends it: Windows soon gives the number of an ended program to
+    // another one, and the script would wait for that. By the end of this program the installer is running.
     final wait =
-        'Wait-Process -Id $pid -Timeout 240 -ErrorAction SilentlyContinue; '
-        'if (Get-Process -Id $pid -ErrorAction SilentlyContinue) { exit }; '
+        "\$me = Get-Process -Id $pid; [void]\$me.Handle; [Console]::Out.WriteLine('ready'); "
+        'if (-not \$me.WaitForExit(240000)) { exit }; '
         "while (Get-Process 'vpn-hub-setup*' -ErrorAction SilentlyContinue) { Start-Sleep 1 }; Start-Sleep 1; ";
     // in the mode "detached" PowerShell gets no console and never starts; this one outlives the program too
-    await Process.start('powershell.exe', [
+    final script = await Process.start('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', //
       "${wait}Start-Process '${me.replaceAll("'", "''")}'${hidden ? ' -ArgumentList --tray' : ''}",
     ]);
+    try {
+      await script.stdout.first.timeout(const Duration(seconds: 30));
+    } catch (e) {
+      debugPrint('update: $e'); // the new version matters more than its window
+    }
     return;
   }
   // an installer never writes into the old file, it puts a new one in its place

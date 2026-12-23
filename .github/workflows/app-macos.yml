@@ -69,7 +69,7 @@ jobs:
           (sleep 720; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
           guard=$!
           code=0
-          ./trial.test -test.v -test.timeout=11m || code=$?
+          ./trial.test -test.v -test.timeout=14m || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 "/Library/Application Support/VPN Hub/service.log" || true

@@ -132,6 +132,7 @@ func updateByItself(t *testing.T) {
 	wait("without a click: the window is closed", 4*time.Minute, func() bool { return !programRuns() })
 	wait("without a click: the window is open again", 7*time.Minute, programRuns)
 	time.Sleep(5 * time.Second)
+	startWindow(t) // it has come back as the icon
 	shot(t, "8-updated-without-a-click")
 	installed()
 }
