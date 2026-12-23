@@ -5,6 +5,11 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.20.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.19.0...v0.20.0) - 2026-12-23
+
+- The VPN Hub app or a link can be connected to a device that is already added: Connect the app on its card. The name, the keys and the place in the limit stay. After the app was installed again or the phone was replaced, use Connect again there
+- Fixed: after an update of the hub a browser could keep showing the previous panel for hours
+
 ## [0.19.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.18.0...v0.19.0) - 2026-12-23
 
 - VPN Hub now has its own app for Android, Windows, macOS and Linux (a trial version). Its servers and keys are always up to date. Download it from the panel: Download the app on the sign-in screen and in Devices, or the address of the hub with /app at the end. The app needs a hub with https

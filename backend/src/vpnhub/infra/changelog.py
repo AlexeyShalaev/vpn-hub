@@ -27,6 +27,20 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.20.0",
+        "date": "2026-12-23",
+        "notes": [
+            {
+                "ru": "Приложение VPN Hub или ссылку можно подключить к уже добавленному устройству: кнопка «Подключить приложение» на его карточке. Имя, ключи и место в лимите остаются прежними. После переустановки приложения или смены телефона там же есть «Подключить заново»",  # noqa: E501
+                "en": "The VPN Hub app or a link can be connected to a device that is already added: Connect the app on its card. The name, the keys and the place in the limit stay. After the app was installed again or the phone was replaced, use Connect again there",  # noqa: E501
+            },
+            {
+                "ru": "Исправлено: после обновления хаба браузер мог ещё несколько часов показывать прежнюю панель",
+                "en": "Fixed: after an update of the hub a browser could keep showing the previous panel for hours",
+            },
+        ],
+    },
+    {
         "v": "0.19.0",
         "date": "2026-12-23",
         "notes": [
