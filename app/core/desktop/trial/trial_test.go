@@ -466,8 +466,16 @@ func TestInstalledApp(t *testing.T) {
 		killService(t)
 		time.Sleep(time.Second)
 		w.until("on again", working)
-		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
-			t.Error(code, ip)
+		// a question to DNS that was on its way in that second is lost, and Windows waits before it asks again
+		for started := time.Now(); ; {
+			code, ip := curl("https://example.com")
+			if code == "200" && strings.HasPrefix(ip, "198.18.") {
+				t.Logf("a site opens after %.1f s", time.Since(started).Seconds())
+				break
+			}
+			if ip != "" || time.Since(started) > 20*time.Second {
+				t.Fatal(code, ip, network(), serviceLog())
+			}
 		}
 	})
 
