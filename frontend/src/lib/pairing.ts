@@ -8,15 +8,18 @@ export const APP_DOWNLOAD: Partial<Record<Device["platform"], string>> = {
   android: `${FILES}/vpn-hub.apk`,
   windows: `${FILES}/vpn-hub-setup.exe`,
   mac: `${FILES}/vpn-hub.pkg`,
+  linux: `${FILES}/vpn-hub.deb`,
 };
 
 /** На чём открыта страница: `null` — для этой системы приложения ещё нет или её не узнать. */
-export function visitorPlatform(userAgent: string, touchPoints = 0): "ios" | "android" | "windows" | "mac" | null {
+export function visitorPlatform(userAgent: string, touchPoints = 0): Exclude<Device["platform"], "router"> | null {
   // iPad называет себя Маком, но у Мака нет сенсорного экрана
   if (/iPhone|iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1)) return "ios";
   if (/Android/.test(userAgent)) return "android";
   if (/Macintosh/.test(userAgent)) return "mac";
-  return /Windows NT/.test(userAgent) ? "windows" : null;
+  if (/Windows NT/.test(userAgent)) return "windows";
+  // сборка есть только для обычных 64-битных компьютеров
+  return /Linux x86_64/.test(userAgent) ? "linux" : null;
 }
 
 /** Содержимое QR. Код стоит после `#`, поэтому не попадает в журналы сервера и прокси. */

@@ -20,6 +20,7 @@ APP_FILES = {
     "vpn-hub.apk": "application/vnd.android.package-archive",
     "vpn-hub-setup.exe": "application/vnd.microsoft.portable-executable",
     "vpn-hub.pkg": "application/octet-stream",
+    "vpn-hub.deb": "application/vnd.debian.binary-package",
     "app.json": "application/json",  # the latest versions, an installed app asks for them
 }
 _CHUNK = 256 * 1024

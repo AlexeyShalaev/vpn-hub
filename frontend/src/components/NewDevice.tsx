@@ -65,6 +65,8 @@ function MethodCard({
   );
 }
 
+const SYSTEM: Record<string, string> = { mac: "macOS", windows: "Windows", linux: "Linux" };
+
 /** Одноразовый код для нашего приложения: QR для другого телефона, кнопка для этого. Компьютеру QR не показать. */
 export function CodeReady({ code, platform, owner }: { code: string; platform: Platform; owner?: string }) {
   const t = useT();
@@ -83,9 +85,7 @@ export function CodeReady({ code, platform, owner }: { code: string; platform: P
         <li>
           {t(phone ? "newDevice.codeStepInstall" : "newDevice.codeStepInstallPc")}{" "}
           <a href={APP_DOWNLOAD[platform]} style={{ fontWeight: 600 }}>
-            {phone
-              ? t("newDevice.codeDownload")
-              : t("newDevice.codeDownloadPc", { system: platform === "mac" ? "macOS" : "Windows" })}
+            {phone ? t("newDevice.codeDownload") : t("newDevice.codeDownloadPc", { system: SYSTEM[platform] })}
           </a>
         </li>
         <li>{phone ? t("newDevice.codeStepScan") : t("newDevice.codeStepEnter", { host })}</li>

@@ -9,6 +9,7 @@ const SYSTEMS = [
   ["android", "Android"],
   ["windows", "Windows"],
   ["mac", "macOS"],
+  ["linux", "Linux"],
 ] as const;
 
 /** Страница из QR-кода, `/pair#КОД`. Открывается обычной камерой телефона, вход в панель не нужен. */

@@ -870,6 +870,8 @@ const ru = {
     "Windows предупредит о неизвестном приложении: нажмите «Подробнее», затем «Выполнить в любом случае».",
   "pair.macSub":
     "Mac не откроет файл с первого раза: зайдите в «Системные настройки» → «Конфиденциальность и безопасность» и нажмите «Всё равно открыть».",
+  "pair.linuxSub":
+    "Для Ubuntu, Debian и похожих систем. Файл откроется в центре приложений. В терминале: sudo apt install ./vpn-hub.deb",
   "pair.download": "Скачать для {system}",
   "pair.fromHub": "Не скачивается? Взять файл с хаба",
   "pair.stepOpen": "Вернитесь сюда и откройте его",
@@ -2758,6 +2760,8 @@ const en = {
   "pair.windowsSub": "Windows warns about an unknown app: choose “More info”, then “Run anyway”.",
   "pair.macSub":
     "The Mac refuses the file at first: go to System Settings → Privacy & Security and choose “Open Anyway”.",
+  "pair.linuxSub":
+    "For Ubuntu, Debian and similar systems. The file opens in the software centre. In a terminal: sudo apt install ./vpn-hub.deb",
   "pair.download": "Download for {system}",
   "pair.fromHub": "Download does not start? Get the file from the hub",
   "pair.stepOpen": "Come back here and open it",
