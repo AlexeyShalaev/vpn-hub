@@ -62,11 +62,11 @@ hadolint: ##@ Линт Dockerfile (тот же .hadolint.yaml, что и в CI)
 
 ## ---- docs ----
 docs-serve: ##@ Локальный предпросмотр документации (zensical serve)
-	cp CHANGELOG.md docs/changelog.md
+	cd backend && uv run python ../scripts/gen_changelog.py --site
 	uv run --project backend --no-dev --group docs zensical serve
 
 docs-build: ##@ Собрать сайт документации в site/ (zensical build)
-	cp CHANGELOG.md docs/changelog.md
+	cd backend && uv run python ../scripts/gen_changelog.py --site
 	uv run --project backend --no-dev --group docs zensical build --clean
 
 ## ---- demo media (скриншоты и промо-ролик; см. tools/demo/README.md) ----

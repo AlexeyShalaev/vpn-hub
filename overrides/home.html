@@ -1,0 +1,169 @@
+{% extends "main.html" %}
+{% set files = "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/" %}
+{% set shots = "assets/screenshots/" %}
+
+{% block htmltitle %}<title>VPN Hub: свой VPN для семьи и друзей</title>{% endblock %}
+
+{% block extrahead %}
+<meta property="og:title" content="VPN Hub: свой VPN для семьи и друзей">
+<meta property="og:description" content="{{ page.meta.description }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ config.site_url }}">
+<meta property="og:image" content="{{ config.site_url }}assets/screenshots/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="{{ 'assets/site/golos.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+{% endblock %}
+
+{% block site_nav %}{% endblock %}
+
+{% block container %}
+<div class="home" data-md-component="content">
+  <a id="__skip" tabindex="-1"></a>
+
+  <section class="hero">
+    <div class="hero-text">
+      <h1>Свой VPN для&nbsp;семьи и&nbsp;друзей</h1>
+      <p class="lead">Вы арендуете сервер. Панель сама ставит на него VPN. Близкие нажимают одну кнопку.</p>
+      <div class="buttons">
+        <a class="btn main" href="{{ 'deploy/' | url }}">Поставить панель</a>
+        <a class="btn" href="#download"><os-name>Скачать приложение</os-name></a>
+      </div>
+      <p class="small">Бесплатно, код открыт. Ключи, трафик и список устройств остаются на ваших серверах.</p>
+    </div>
+
+    <vpn-demo class="demo">
+      <div class="win" data-state="on">
+        <div class="win-head">
+          <img src="{{ 'assets/site/logo.svg' | url }}" alt="" width="24" height="24"><b>VPN Hub</b>
+        </div>
+        <div class="win-title" role="status"><strong data-title>VPN включён</strong><span data-note></span></div>
+        <div class="way">
+          <svg viewBox="0 0 300 330" preserveAspectRatio="none" aria-hidden="true">
+            <path class="past" d="M22 34C34 62 258 44 258 96V226C258 282 40 268 22 300"/>
+            <path class="through" d="M22 30V300"/>
+          </svg>
+          <div class="stop you"><i><svg viewBox="0 0 24 24"><path d="M5 5h14v10H5zM3 19h18"/></svg></i><span><b>Вы</b><small data-you>Ноутбук мамы</small></span></div>
+          <button class="stop city" type="button" aria-expanded="false" data-city>
+            <i><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></i>
+            <span><b><em data-name>Амстердам</em><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></b><small data-about>Авто · 48 мс</small></span>
+          </button>
+          <div class="stop net"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></i><span><b>Интернет</b><small data-net>Сайты видят адрес: Нидерланды</small></span></div>
+          <span class="tag" data-tag>Банки, госуслуги напрямую</span>
+        </div>
+        <button class="win-btn" type="button" data-power>Выключить</button>
+        <div class="cities" data-cities hidden></div>
+      </div>
+      <div class="try">
+        <p>Это живой пример. Нажимайте.</p>
+        <label><input type="checkbox" data-break><span>Сервер в Амстердаме сломался</span></label>
+        <label><input type="checkbox" data-bank checked><span>Банки и госуслуги напрямую</span></label>
+      </div>
+    </vpn-demo>
+  </section>
+
+  <section>
+    <h2>С чего начать</h2>
+    <div class="doors">
+      <a class="door" href="{{ 'member/join/' | url }}">
+        <h3>Меня пригласили</h3>
+        <p>Откройте ссылку или QR-код, который вам прислали, поставьте приложение и включите VPN. Настраивать ничего не нужно.</p>
+        <span>Как подключиться</span>
+      </a>
+      <a class="door" href="{{ 'guide/quickstart/' | url }}">
+        <h3>Хочу VPN для своих</h3>
+        <p>Понадобится арендованный сервер. Панель подскажет, где его взять, сама поставит VPN и сделает приглашения.</p>
+        <span>Путь от сервера до приглашения</span>
+      </a>
+      <a class="door" href="{{ 'admin/system/' | url }}">
+        <h3>Отвечаю за панель</h3>
+        <p>Обновления, резервные копии, мастер-ключ, пользователи, своя база данных и Kubernetes.</p>
+        <span>Администрирование</span>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>Три шага до работающего VPN</h2>
+    <ol class="steps">
+      <li>
+        <h3>Поставьте панель</h3>
+        <p>Одна команда на машине с Docker. Скрипт сам создаст секреты и запустит базу.</p>
+        <copy-line><code>curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh | bash</code></copy-line>
+        <p class="small">Есть домен? Добавьте <code>-s -- --domain vpn.example.com</code> после <code>bash</code>, и HTTPS настроится сам. <a href="{{ 'deploy/' | url }}">Другие способы</a></p>
+      </li>
+      <li>
+        <h3>Добавьте сервер</h3>
+        <p>Вставьте письмо от хостера целиком: адрес, логин и пароль подставятся. Выберите VPN и нажмите «Установить».</p>
+        <p class="small"><a href="{{ 'owner/vpn/' | url }}">Какой VPN выбрать</a></p>
+      </li>
+      <li>
+        <h3>Позовите близких</h3>
+        <p>Покажите QR-код или отправьте ссылку. Новые серверы и ключи потом появятся в приложении сами.</p>
+        <p class="small"><a href="{{ 'owner/groups/' | url }}#invite">Как пригласить</a></p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="see">
+    <div class="see-text">
+      <h2>Сначала то, что требует внимания</h2>
+      <p>Владелец открывает панель и сразу видит, какой сервер не отвечает, что сломалось и где кнопка «Починить». Ниже серверы, расход трафика и кто сейчас в сети.</p>
+      <p><a href="{{ 'owner/overview/' | url }}">Об обзоре владельца</a></p>
+    </div>
+    <a class="shot" href="{{ 'owner/overview/' | url }}"><img class="day" src="{{ (shots ~ 'home.png') | url }}" width="1440" height="900" loading="lazy" alt="Обзор владельца: два предупреждения, список серверов и люди в сети"><img class="night" src="{{ 'assets/site/home-dark.png' | url }}" width="1440" height="900" loading="lazy" alt="Обзор владельца: два предупреждения, список серверов и люди в сети"></a>
+  </section>
+
+  <section class="see turn">
+    <div class="see-text">
+      <h2>А близкие видят только своё</h2>
+      <p>Участнику не нужны протоколы и ключи. Перед ним его устройства, сервер, через который идёт каждое, и ответ на главный вопрос: работает или нет.</p>
+      <p><a href="{{ 'member/devices/' | url }}">Об экране «Мой VPN»</a></p>
+    </div>
+    <a class="shot" href="{{ 'member/devices/' | url }}"><img class="day" src="{{ (shots ~ 'devices.png') | url }}" width="1440" height="900" loading="lazy" alt="Мой VPN: устройства слева, серверы справа, между ними линии маршрута"><img class="night" src="{{ 'assets/site/devices-dark.png' | url }}" width="1440" height="900" loading="lazy" alt="Мой VPN: устройства слева, серверы справа, между ними линии маршрута"></a>
+  </section>
+
+  <section>
+    <h2>Что внутри</h2>
+    <dl class="facts">
+      <div><dt>700+ хостеров в каталоге</dt><dd>Отбор по стране, цене и способу оплаты. Больше ста принимают российские карты, СБП или кошельки. <a href="{{ 'admin/catalog/' | url }}">Каталог</a></dd></div>
+      <div><dt>Шесть способов подключения</dt><dd>AmneziaWG, Xray Reality, Xray XHTTP, Hysteria2, OpenVPN и Outline. Приложение само находит тот, который работает. <a href="{{ 'owner/vpn/' | url }}">Сравнение</a></dd></div>
+      <div><dt>Доступ каждому свой</dt><dd>Группы, наборы серверов, лимиты устройств и трафика. Убрали человека из группы, и его ключи перестали работать. <a href="{{ 'owner/access/' | url }}">Доступы</a></dd></div>
+      <div><dt>Расходы под контролем</dt><dd>Сколько стоят серверы, кто сколько трафика тратит и во что обходится одно устройство. <a href="{{ 'owner/finance/' | url }}">Финансы</a></dd></div>
+      <div><dt>Подсказки при сбоях</dt><dd>Панель объясняет, что сломалось, и часть проблем исправляет по кнопке. <a href="{{ 'owner/diagnostics/' | url }}">Диагностика</a></dd></div>
+      <div><dt>Секреты зашифрованы</dt><dd>Доступы к серверам и резервные копии закрыты мастер-ключом. Он есть только у вас. <a href="{{ 'admin/backups/' | url }}">Мастер-ключ</a></dd></div>
+    </dl>
+  </section>
+
+  <section id="download">
+    <h2>Приложение</h2>
+    <p class="lead">Подключается к вашей панели один раз, дальше обновляет серверы, ключи и само себя. Пробная версия.</p>
+    <div class="files">
+      <a href="{{ files }}vpn-hub.apk" data-os="android"><b>Android</b><span>8 и новее, ARM64</span></a>
+      <a href="{{ files }}vpn-hub-setup.exe" data-os="windows"><b>Windows</b><span>10 и 11, 64-битные</span></a>
+      <a href="{{ files }}vpn-hub.pkg" data-os="mac"><b>macOS</b><span>12 и новее, Apple и Intel</span></a>
+      <a href="{{ files }}vpn-hub.deb" data-os="linux"><b>Linux</b><span>Ubuntu 22.04, Debian 12 и новее</span></a>
+    </div>
+    <p class="small">Система предупредит, что не знает разработчика: приложение не подписано в Microsoft и Apple. <a href="{{ 'member/app/' | url }}#download">Что нажать в каждой системе</a>. Для iPhone приложения пока нет, там подойдёт <a href="{{ 'member/devices/' | url }}#link">одна ссылка на все серверы</a> в другом приложении.</p>
+  </section>
+
+  <section class="ask">
+    <h2>Частые вопросы</h2>
+    <div>
+      <details><summary>Сколько это стоит?</summary><p>Панель и приложение бесплатные. Платите только хостеру за сервер, цены видны в каталоге панели.</p></details>
+      <details><summary>Нужно ли уметь программировать?</summary><p>Нет, но при установке панели понадобится один раз вставить команду в терминал. Серверы и людей вы дальше добавляете мышкой. Тем, кого вы пригласили, не нужно и этого.</p></details>
+      <details><summary>Что будет, если сервер перестанет отвечать?</summary><p>Приложение в режиме «Авто» само перейдёт на следующий сервер, обычно в пределах минуты. Пока связи нет, интернет не идёт в обход VPN. Для этого нужны хотя бы два сервера.</p></details>
+      <details><summary>Могу ли я пользоваться привычным приложением?</summary><p>Да. Панель выдаёт файл, ссылку или QR-код для AmneziaVPN, OpenVPN Connect, Outline и других. <a href="{{ 'member/get-config/' | url }}">Настроить вручную</a>.</p></details>
+      <details><summary>Кто видит мой трафик?</summary><p>Авторы VPN Hub его не видят: он идёт прямо от вас на ваш сервер. В панели виден объём трафика и время подключения, списка сайтов там нет. Но тот, у кого есть доступ к самому серверу, технически может узнать, с какими адресами он соединяется. Поэтому подключайтесь к тем, кому доверяете.</p></details>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block footer %}
+<footer class="md-footer home-foot">
+  <div class="md-grid">
+    <p><a href="{{ 'help/faq/' | url }}">Решение проблем</a><a href="{{ 'changelog/' | url }}">Что нового</a><a href="{{ config.repo_url }}">Исходный код</a><a href="{{ config.repo_url }}/issues">Сообщить об ошибке</a></p>
+    <p>Панель под лицензией Apache 2.0, приложение под GPL 3.0.</p>
+  </div>
+</footer>
+{% endblock %}
