@@ -290,6 +290,12 @@ func TestInstalledApp(t *testing.T) {
 		hub.more.Store(secondServer(t, connections))
 		w.ask("refresh", "hub-trial")
 		hubs := choices["hubs"].([]any)
+		defer func() { // the next parts need the first server, also when this one fails
+			hub.more.Store("")
+			save("hubs", hubs)
+			w.ask("refresh", "hub-trial")
+			again()
+		}()
 		for proto := range connections {
 			mine := maps.Clone(hubs[0].(map[string]any))
 			mine["server"], mine["protocols"] = "s2", map[string]string{"s2": proto}
@@ -308,10 +314,6 @@ func TestInstalledApp(t *testing.T) {
 				t.Error(proto, chain)
 			}
 		}
-		hub.more.Store("")
-		save("hubs", hubs)
-		w.ask("refresh", "hub-trial")
-		again()
 	})
 
 	// 9.9.9.9 is not used by anything else here, so every answer must have come through the server
