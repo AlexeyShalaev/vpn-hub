@@ -41,11 +41,12 @@ func adapters(use func(*windows.IpAdapterAddresses)) {
 	}
 }
 
-func otherCards() (cards []neighbour) {
+// otherCards are those that may belong to another VPN. ordinary tells that a usual card has a default route.
+func otherCards() (cards []neighbour, ordinary bool) {
 	networks := map[uint64][]netip.Prefix{}
 	var table *windows.MibIpForwardTable2
 	if err := windows.GetIpForwardTable2(windows.AF_INET, &table); err != nil {
-		return nil
+		return nil, true
 	}
 	for _, row := range unsafe.Slice(&table.Table[0], table.NumEntries) {
 		to := (*windows.RawSockaddrInet4)(unsafe.Pointer(&row.DestinationPrefix.Prefix))
@@ -62,29 +63,33 @@ func otherCards() (cards []neighbour) {
 			return
 		}
 		routes := networks[one.Luid]
+		everything := slices.ContainsFunc(routes, func(network netip.Prefix) bool { return network.Bits() == 0 })
 		switch one.IfType {
 		case propVirtual, windows.IF_TYPE_PPP, windows.IF_TYPE_TUNNEL:
 		case windows.IF_TYPE_ETHERNET_CSMACD:
 			// Some VPNs look like a usual network card. The cards of virtual machines have only their own network.
 			row := windows.MibIfRow2{InterfaceLuid: one.Luid}
 			if windows.GetIfEntry2Ex(windows.MibIfEntryNormal, &row) != nil || row.InterfaceAndOperStatusFlags&hardwareCard != 0 {
+				ordinary = ordinary || everything
 				return
 			}
 			own := ownNetworks(one)
 			far := func(network netip.Prefix) bool {
 				return !slices.ContainsFunc(own, func(mine netip.Prefix) bool { return mine.Bits() <= network.Bits() && mine.Contains(network.Addr()) })
 			}
-			if slices.ContainsFunc(routes, func(network netip.Prefix) bool { return network.Bits() == 0 }) || !slices.ContainsFunc(routes, far) {
+			if everything || !slices.ContainsFunc(routes, far) {
+				ordinary = ordinary || everything
 				return
 			}
 		default:
+			ordinary = ordinary || everything
 			return
 		}
 		if len(routes) > 0 {
-			cards = append(cards, neighbour{Card: name, Networks: inLine(slices.Clone(routes))})
+			cards = append(cards, neighbour{Card: name, Networks: inLine(slices.Clone(routes)), Dialled: one.IfType == windows.IF_TYPE_PPP})
 		}
 	})
-	return cards
+	return cards, ordinary
 }
 
 func ownNetworks(one *windows.IpAdapterAddresses) (own []netip.Prefix) {
@@ -157,15 +162,10 @@ func nameRules() map[string][]netip.Addr {
 	return rules
 }
 
-// letDNS opens these servers for Windows, and then keeps all other names away from them.
+// letDNS opens these servers for Windows, or closes all.
 func letDNS(servers []netip.Addr) {
-	if len(servers) > 0 {
-		keepNames()
-	} else {
-		FreeNames()
-	}
-	if err := tun.AllowDNS(servers); err != nil {
-		note("cannot open the DNS servers of the other VPN: %v", err)
+	if err := openServers(servers, keepNames, FreeNames, tun.AllowDNS); err != nil {
+		note("the DNS servers of the other VPN stay closed: %v", err)
 	}
 }
 

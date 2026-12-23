@@ -43,16 +43,25 @@ func worthAsking() bool {
 	return false
 }
 
-func otherCards() (cards []neighbour) {
+// otherCards are those that may belong to another VPN. ordinary tells that a usual card has a default route.
+func otherCards() (cards []neighbour, ordinary bool) {
 	links, _ := netlink.LinkList()
 	routes, _ := netlink.RouteListFiltered(unix.AF_INET, &netlink.Route{}, netlink.RT_FILTER_TABLE)
 	for _, link := range links {
 		about := link.Attrs()
 		_, tunnel := link.(*netlink.Tuntap)
-		if about.EncapType != "none" && about.EncapType != "ppp" && !tunnel || about.Name == ownCard || about.Flags&net.FlagUp == 0 {
+		if about.Name == ownCard || about.Flags&net.FlagUp == 0 {
 			continue
 		}
-		card := neighbour{Card: about.Name}
+		if about.EncapType != "none" && about.EncapType != "ppp" && !tunnel {
+			ordinary = ordinary || slices.ContainsFunc(routes, func(route netlink.Route) bool {
+				all := route.Dst == nil || route.Dst.IP.IsUnspecified() && slices.Max(route.Dst.Mask) == 0
+				return all && route.Type == unix.RTN_UNICAST && (route.LinkIndex == about.Index ||
+					slices.ContainsFunc(route.MultiPath, func(hop *netlink.NexthopInfo) bool { return hop.LinkIndex == about.Index }))
+			})
+			continue
+		}
+		card := neighbour{Card: about.Name, Dialled: about.EncapType == "ppp"}
 		for _, route := range routes {
 			if route.LinkIndex != about.Index || route.Type != unix.RTN_UNICAST {
 				continue
@@ -70,7 +79,7 @@ func otherCards() (cards []neighbour) {
 			cards = append(cards, card)
 		}
 	}
-	return cards
+	return cards, ordinary
 }
 
 func otherDNS(cards []neighbour) []netip.Addr {

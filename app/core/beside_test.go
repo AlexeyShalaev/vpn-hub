@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
 	D "github.com/miekg/dns"
 )
@@ -179,7 +180,86 @@ func TestDNSServersOfTheOtherVPN(t *testing.T) {
 	kept := around.Load()
 	defer around.Store(kept)
 	around.Store(&surroundings{cards: cards})
-	if got := notTheirs([]string{"192.168.1.1", "10.77.0.53", "9.9.9.9", "8.8.8.8", "system"}); !slices.Equal(got, []string{"192.168.1.1", "8.8.8.8", "system"}) {
-		t.Error("for the sites past the VPN:", got)
+	for _, one := range [][2][]string{ // for the sites past the VPN
+		{{"192.168.1.1", "10.77.0.53", "9.9.9.9", "system"}, {"192.168.1.1", "9.9.9.9#utun10", "system"}},
+		{{"9.9.9.9"}, {"9.9.9.9#utun10"}}, // it may be the internet provider
+		{{"10.77.0.53"}, {"10.77.0.53#utun9"}},
+		{{}, {}},
+	} {
+		if got := notTheirs(one[0]); !slices.Equal(got, one[1]) {
+			t.Error(one[0], "gives", got, "instead of", one[1])
+		}
+	}
+}
+
+func TestTheInternetIsNotAnotherVPN(t *testing.T) {
+	all, work := []netip.Prefix{network("0.0.0.0/0")}, []netip.Prefix{network("10.77.0.0/16")}
+	line, modem := neighbour{Card: "ppp0", Networks: all, Dialled: true}, neighbour{Card: "wwan0", Networks: all}
+	company, full := neighbour{Card: "corp0", Networks: work}, neighbour{Card: "wg0", Networks: all}
+	for name, one := range map[string]struct {
+		cards    []neighbour
+		ordinary bool
+		want     []neighbour
+	}{
+		"a provider with PPPoE":              {[]neighbour{line}, false, nil},
+		"a modem without PPP":                {[]neighbour{modem}, false, nil},
+		"a company beside a provider's line": {[]neighbour{line, company}, false, []neighbour{company}},
+		"a full VPN over a provider's line":  {[]neighbour{line, full}, false, []neighbour{full}},
+		"a full VPN over a usual card":       {[]neighbour{full}, true, []neighbour{full}},
+		"a VPN of the system":                {[]neighbour{line}, true, []neighbour{line}}, // or L2TP of a provider
+		"a company, and no network":          {[]neighbour{company}, false, []neighbour{company}},
+	} {
+		got := neighbours(one.cards, one.ordinary)
+		if !slices.EqualFunc(got, one.want, func(a, b neighbour) bool { return a.Card == b.Card }) {
+			t.Error(name, got)
+		}
+	}
+}
+
+func TestServersOpenOnlyWithTheNamesKept(t *testing.T) {
+	servers := []netip.Addr{netip.MustParseAddr("10.77.0.53")}
+	broken := errors.New("broken")
+	for name, one := range map[string]struct {
+		servers    []netip.Addr
+		keep, open error
+		want       string
+	}{
+		"all is well":               {servers, nil, nil, "keep open"},
+		"the rule is not in force":  {servers, broken, nil, "keep close free"},
+		"the port does not open":    {servers, nil, broken, "keep open close free"},
+		"the other VPN is off":      {nil, nil, nil, "close free"},
+		"nothing works, even close": {servers, broken, broken, "keep close free"},
+	} {
+		steps := []string{}
+		err := openServers(one.servers, func() error { steps = append(steps, "keep"); return one.keep }, func() { steps = append(steps, "free") },
+			func(list []netip.Addr) error {
+				if len(list) == 0 {
+					steps = append(steps, "close")
+				} else {
+					steps = append(steps, "open")
+				}
+				return one.open
+			})
+		if got := strings.Join(steps, " "); got != one.want || (err != nil) != (one.keep != nil || one.open != nil) {
+			t.Error(name, got, err)
+		}
+	}
+}
+
+func TestOneNameServiceAfterAnother(t *testing.T) {
+	kept := resolver.DefaultService
+	defer func() { resolver.DefaultService = kept }()
+	for range 2 { // the settings change with the VPN on: the core brings a new service
+		resolver.DefaultService = usualDNS{}
+		besideDNS{}.stand()
+		besideDNS{}.stand()
+		if now, ok := resolver.DefaultService.(besideDNS); !ok || now.usual != (usualDNS{}) {
+			t.Errorf("%#v", resolver.DefaultService)
+		}
+	}
+	resolver.DefaultService = nil
+	besideDNS{}.stand()
+	if resolver.DefaultService != nil {
+		t.Error("there is nothing to stand before")
 	}
 }

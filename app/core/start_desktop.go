@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/sirupsen/logrus"
@@ -46,7 +45,7 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	if err := run(cfg, tun); err != nil {
 		return err
 	}
-	resolver.DefaultService = besideDNS{resolver.DefaultService}
+	besideDNS{}.stand()
 	leaveOthers()
 	leaveOthers = watchOthers()
 	shutDoor = closeDoor

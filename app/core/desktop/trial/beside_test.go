@@ -294,6 +294,16 @@ func TestBesideAnotherVPN(t *testing.T) {
 		opens(t, secretName)
 		throughUs(t)
 	})
+	t.Run("a rule of the system for all names", func(t *testing.T) {
+		if !nameRule(t, "", true) {
+			t.Skip("only Windows has them")
+		}
+		defer nameRule(t, "", false)
+		time.Sleep(12 * time.Second)
+		opens(t, declaredName)
+		throughUs(t)
+		keepsSecret(t, "www.kernel.org")
+	})
 	t.Run("the other one goes and comes back", func(t *testing.T) {
 		companyOff(t)
 		sees(t, "")

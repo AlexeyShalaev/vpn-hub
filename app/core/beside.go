@@ -33,6 +33,7 @@ type neighbour struct {
 	Networks []netip.Prefix
 	DNS      []netip.Addr
 	Zones    []string // names that the system leaves to these DNS servers: corp.example
+	Dialled  bool     // a PPP card: a VPN of the system, but also a modem or the line of an internet provider
 }
 
 // whole tells that the other VPN wants all the traffic. Some do it with two or more routes instead of one.
@@ -75,7 +76,7 @@ var (
 func lookAround(deep bool) (moved bool) {
 	looking.Lock()
 	defer looking.Unlock()
-	next := &surroundings{cards: otherCards()}
+	next := &surroundings{cards: neighbours(otherCards())}
 	before := around.Load()
 	if before == nil {
 		before = &surroundings{}
@@ -102,6 +103,19 @@ func lookAround(deep bool) (moved bool) {
 		tellAround(before, next)
 	}
 	return moved
+}
+
+// neighbours leaves out the card that is the internet itself. Some providers and modems give it through a card that looks
+// like a VPN, and then no ordinary card has a default route. When a provider's card has everything and an ordinary one has
+// a default route as well, nothing tells it from a VPN: the screen speaks of another VPN, and all the rest works.
+func neighbours(cards []neighbour, ordinary bool) []neighbour {
+	if ordinary {
+		return cards
+	}
+	dialled := slices.ContainsFunc(cards, func(card neighbour) bool { return card.whole() && card.Dialled })
+	return slices.DeleteFunc(slices.Clone(cards), func(card neighbour) bool {
+		return card.whole() && card.Dialled == dialled // a full VPN over a modem stays
+	})
 }
 
 func (s *surroundings) same(other *surroundings) bool {
@@ -268,6 +282,13 @@ var gateways sync.Map
 // besideDNS answers names for the programs of the computer. The core gives a made-up address to every name and learns
 // the site from it, which is wrong for the names inside another VPN: their traffic never comes to us.
 type besideDNS struct{ usual resolver.Service }
+
+// stand puts it before the DNS service of the core. The core has a new one after every start.
+func (besideDNS) stand() {
+	if _, already := resolver.DefaultService.(besideDNS); !already && resolver.DefaultService != nil {
+		resolver.DefaultService = besideDNS{resolver.DefaultService}
+	}
+}
 
 func (s besideDNS) ServeMsg(ctx context.Context, question *D.Msg) (*D.Msg, error) {
 	if len(question.Question) != 1 {
@@ -481,18 +502,51 @@ func (o *owners) forget() {
 	o.names = nil
 }
 
-// notTheirs leaves out the DNS servers of other VPNs: some systems keep all servers in one list.
-func notTheirs(servers []string) []string {
+// notTheirs is about the DNS servers for the sites that go past our VPN: some systems keep all servers in one list. Those
+// of another VPN answer only through its card. They are left out when the network has its own, but not those of a VPN
+// with all the traffic: it may be the internet provider, see neighbours. Something is always left of a list.
+func notTheirs(servers []string) (out []string) {
 	now := around.Load()
 	if now == nil {
 		return servers
 	}
-	return slices.DeleteFunc(slices.Clone(servers), func(server string) bool {
+	inside := []string{}
+	for _, server := range servers {
 		ip, err := netip.ParseAddr(server)
-		return err == nil && slices.ContainsFunc(now.cards, func(card neighbour) bool {
-			return slices.Contains(card.DNS, ip) || !card.whole() && card.has(ip)
+		owner := slices.IndexFunc(now.cards, func(card neighbour) bool {
+			return err == nil && (slices.Contains(card.DNS, ip) || !card.whole() && card.has(ip))
 		})
-	})
+		switch {
+		case owner < 0:
+			out = append(out, server)
+		case now.cards[owner].whole():
+			out = append(out, server+"#"+now.cards[owner].Card)
+		default:
+			inside = append(inside, server+"#"+now.cards[owner].Card)
+		}
+	}
+	if len(out) == 0 {
+		return inside
+	}
+	return out
+}
+
+// openServers lets Windows ask these DNS servers past us, but only while keep holds all other names back. Without that
+// the other VPN would learn everything a person opens, so then the servers stay closed.
+func openServers(servers []netip.Addr, keep func() error, free func(), open func([]netip.Addr) error) error {
+	if len(servers) > 0 {
+		err := keep()
+		if err == nil {
+			err = open(servers)
+		}
+		if err == nil {
+			return nil
+		}
+		return errors.Join(err, openServers(nil, keep, free, open))
+	}
+	err := open(nil)
+	free() // not before the servers are closed
+	return err
 }
 
 // cleanZone gives a name without dots at its ends, or nothing for what is not a zone of a company.

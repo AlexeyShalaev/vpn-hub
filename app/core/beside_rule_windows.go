@@ -1,7 +1,7 @@
 package core
 
 import (
-	"slices"
+	"errors"
 	"strings"
 	"unsafe"
 
@@ -21,21 +21,32 @@ const ourNameRule = "VPN Hub"
 // keepNames leaves all names without a rule of their own to our DNS server alone. Windows asks the servers of all cards
 // at once otherwise, and when port 53 of another VPN's server is open, that VPN learns everything a person opens. The
 // rule does not survive a restart of the computer, whatever happens to us.
-func keepNames() {
+func keepNames() error {
+	if len(nameRules()["."]) > 0 {
+		return errors.New("another VPN has a rule for all names")
+	}
+	kept := false
 	for _, place := range nameRulePlaces {
 		rules, err := registry.OpenKey(registry.LOCAL_MACHINE, place, registry.ENUMERATE_SUB_KEYS|registry.CREATE_SUB_KEY)
-		if err != nil {
+		if errors.Is(err, registry.ErrNotExist) {
 			continue
 		}
-		names, _ := rules.ReadSubKeyNames(-1)
-		if len(names) > 0 && !slices.Contains(names, ourNameRule) {
-			if err := writeNameRule(rules); err != nil {
-				note("cannot keep the names from the other VPN: %v", err)
-			}
+		if err != nil {
+			return err
+		}
+		names, err := rules.ReadSubKeyNames(-1)
+		if err == nil && len(names) > 0 {
+			err, kept = writeNameRule(rules), true
 		}
 		rules.Close()
+		if err != nil {
+			return err
+		}
 	}
-	namesMoved()
+	if !kept {
+		return errors.New("the rules for names are gone")
+	}
+	return namesMoved()
 }
 
 func writeNameRule(rules registry.Key) error {
@@ -70,29 +81,31 @@ func FreeNames() {
 		}
 	}
 	if found {
-		namesMoved()
+		if err := namesMoved(); err != nil {
+			note("the DNS service of Windows: %v", err)
+		}
 	}
 }
 
 // namesMoved makes Windows read the rules again.
-func namesMoved() {
+func namesMoved() error {
 	manager, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
-		return
+		return err
 	}
 	defer windows.CloseServiceHandle(manager)
 	name, _ := windows.UTF16PtrFromString("Dnscache")
 	service, err := windows.OpenService(manager, name, windows.SERVICE_PAUSE_CONTINUE)
 	if err != nil {
-		note("the DNS service of Windows: %v", err)
-		return
+		return err
 	}
 	defer windows.CloseServiceHandle(service)
 	var status windows.SERVICE_STATUS
 	if err := windows.ControlService(service, windows.SERVICE_CONTROL_PARAMCHANGE, &status); err != nil {
-		note("the DNS service of Windows: %v", err)
+		return err
 	}
 	_, _, _ = windows.NewLazySystemDLL("dnsapi.dll").NewProc("DnsFlushResolverCache").Call()
+	return nil
 }
 
 func isOurNameRule(name string) bool { return strings.EqualFold(name, ourNameRule) }

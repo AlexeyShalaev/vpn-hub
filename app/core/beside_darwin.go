@@ -15,19 +15,27 @@ import (
 
 func worthAsking() bool { return true } // finding the program of a connection is quick here
 
-func otherCards() (cards []neighbour) {
+// otherCards are those that may belong to another VPN. ordinary tells that a usual card has a default route.
+func otherCards() (cards []neighbour, ordinary bool) {
 	list, _ := net.Interfaces()
 	text, err := route.FetchRIB(unix.AF_INET, route.RIBTypeRoute, 0)
 	if err != nil {
-		return nil
+		return nil, true
 	}
 	routes, _ := route.ParseRIB(route.RIBTypeRoute, text)
 	for _, one := range list {
 		virtual := one.Flags&net.FlagPointToPoint != 0 || strings.HasPrefix(one.Name, "feth") || strings.HasPrefix(one.Name, "tap")
-		if !virtual || one.Flags&net.FlagUp == 0 || isOwn4(one) {
+		if one.Flags&net.FlagUp == 0 || isOwn4(one) {
 			continue
 		}
-		card := neighbour{Card: one.Name}
+		if !virtual {
+			ordinary = ordinary || slices.ContainsFunc(routes, func(message route.Message) bool {
+				m, ok := message.(*route.RouteMessage)
+				return ok && m.Index == one.Index && isDefault(m)
+			})
+			continue
+		}
+		card := neighbour{Card: one.Name, Dialled: strings.HasPrefix(one.Name, "ppp")}
 		for _, message := range routes {
 			if m, ok := message.(*route.RouteMessage); ok && m.Index == one.Index {
 				if network, ok := networkOf(m); ok {
@@ -40,7 +48,21 @@ func otherCards() (cards []neighbour) {
 			cards = append(cards, card)
 		}
 	}
-	return cards
+	return cards, ordinary
+}
+
+// isDefault also takes the route that only programs bound to the card use: a usual card keeps that one when a VPN of the
+// system takes the default route.
+func isDefault(m *route.RouteMessage) bool {
+	if m.Flags&unix.RTF_UP == 0 || m.Flags&unix.RTF_GATEWAY == 0 || len(m.Addrs) <= syscall.RTAX_NETMASK {
+		return false
+	}
+	to, ok := m.Addrs[syscall.RTAX_DST].(*route.Inet4Addr)
+	if !ok || to.IP != [4]byte{} || m.Flags&unix.RTF_HOST != 0 {
+		return false
+	}
+	mask, ok := m.Addrs[syscall.RTAX_NETMASK].(*route.Inet4Addr)
+	return !ok || mask.IP == [4]byte{}
 }
 
 func isOwn4(card net.Interface) bool {
