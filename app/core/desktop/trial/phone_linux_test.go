@@ -126,6 +126,28 @@ func photo(t *testing.T, name string) {
 	must(t, os.WriteFile(filepath.Join(os.Getenv("SHOTS"), name+".png"), picture, 0o644))
 }
 
+// version is the number of Android for programs: 26 is Android 8, 36 is Android 16.
+func version(t *testing.T) int {
+	t.Helper()
+	n, err := strconv.Atoi(strings.TrimSpace(adb(t, "shell", "getprop", "ro.build.version.sdk")))
+	must(t, err)
+	return n
+}
+
+func airplane(t *testing.T, on bool) {
+	t.Helper()
+	word, number := "disable", "0"
+	if on {
+		word, number = "enable", "1"
+	}
+	if version(t) >= 30 {
+		adb(t, "shell", "cmd", "connectivity", "airplane-mode", word)
+		return
+	}
+	adb(t, "shell", "su 0 settings put global airplane_mode_on "+number)
+	adb(t, "shell", "su 0 am broadcast -a android.intent.action.AIRPLANE_MODE")
+}
+
 const visitor = "/data/local/tmp/visit"
 
 func visit(site string) (code, address string) {
@@ -135,6 +157,7 @@ func visit(site string) (code, address string) {
 }
 
 func TestPhone(t *testing.T) {
+	android := version(t)
 	server := &vpnServer{}
 	address, err := server.open("127.0.0.1:0")
 	must(t, err)
@@ -203,7 +226,9 @@ func TestPhone(t *testing.T) {
 	look(t, "OK") // the question of Android itself
 	photo(t, "3-permission")
 	tap(t, "OK")
-	tap(t, "Allow") // notifications
+	if android >= 33 {
+		tap(t, "Allow") // notifications
+	}
 	look(t, "VPN is on")
 	photo(t, "4-on")
 	throughTheVPN(t, 10*time.Second)
@@ -255,10 +280,10 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("the network goes away and comes back", func(t *testing.T) {
-		adb(t, "shell", "cmd", "connectivity", "airplane-mode", "enable")
+		airplane(t, true)
 		time.Sleep(8 * time.Second)
 		photo(t, "6-airplane")
-		adb(t, "shell", "cmd", "connectivity", "airplane-mode", "disable")
+		airplane(t, false)
 		throughTheVPN(t, time.Minute)
 	})
 
@@ -355,10 +380,14 @@ func TestPhone(t *testing.T) {
 			tap(t, "Settings")           // the window of the app has such a button, too
 			photo(t, "8-permission")
 			tap(t, "Allow from this source")
-			look(t, "Update") // Android comes back to its question by itself
+			look(t, "Update", "Install") // Android comes back to its question by itself
 			photo(t, "8-android-asks")
-			tap(t, "Update")
+			tap(t, "Update", "Install")
 		})
+		if android < 31 { // an older Android asks every time
+			change(func() { tap(t, "Update", "Install") })
+			return
+		}
 		change(func() {}) // from now on without questions
 
 		// and without a click, when nobody uses the phone
