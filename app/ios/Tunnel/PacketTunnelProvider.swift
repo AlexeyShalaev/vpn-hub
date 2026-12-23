@@ -65,7 +65,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
-    private func moved(_ path: NWPath) {
+    private func moved(_ path: Network.NWPath) {
         let now = Self.card(of: path)
         if let begin {
             card = now
@@ -78,7 +78,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     /// The network card under the VPN, empty without a network.
-    private static func card(of path: NWPath) -> String {
+    private static func card(of path: Network.NWPath) -> String {
         guard path.status == .satisfied else { return "" }
         return path.availableInterfaces.first { $0.type != .other && $0.type != .loopback }?.name ?? ""
     }

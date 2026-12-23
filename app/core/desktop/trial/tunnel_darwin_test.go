@@ -5,6 +5,7 @@ package trial
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -118,12 +119,17 @@ func TestTunnelOfAnIPhone(t *testing.T) {
 	t.Logf("%.0f Mbit/s %v", float64(n)*8/1e6/time.Since(started).Seconds(), err)
 	memory("after loading")
 
+	// the VPN takes a connection over IPv6 and closes it at once: a program then goes on with IPv4 instead of waiting
 	started = time.Now()
 	if conn, err := net.DialTimeout("tcp6", "[2001:db8::1]:443", 5*time.Second); err == nil {
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		if n, err := conn.Read(make([]byte, 1)); n > 0 || errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Error("IPv6 is open:", n, err)
+		}
 		conn.Close()
-		t.Error("IPv6 is open")
-	} else if time.Since(started) > 4*time.Second {
-		t.Error("IPv6 is not refused but waits:", err)
+	}
+	if time.Since(started) > 4*time.Second {
+		t.Error("IPv6 is not refused but waits")
 	}
 
 	phone.NetworkChanged("") // no network, and back
