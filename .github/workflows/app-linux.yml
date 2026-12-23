@@ -51,7 +51,11 @@ jobs:
           path: app/build/linux-setup/vpn-hub.deb
       - name: Service tests
         working-directory: app/core
-        run: go vet -tags $TAGS,trial ./cmd/... ./desktop/... && go test -tags $TAGS . ./desktop
+        run: |
+          go vet -tags $TAGS,trial ./cmd/... ./desktop/...
+          go test -tags $TAGS . ./desktop
+          go test -tags $TAGS -c -o core.test .
+          sudo unshare -n env OWN_NETWORK=1 ./core.test -test.v -test.run Routing
       - name: Install
         run: |
           sudo apt-get install -yq ./build/linux-setup/vpn-hub.deb

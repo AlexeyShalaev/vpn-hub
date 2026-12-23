@@ -42,6 +42,8 @@ var (
 	mu      sync.Mutex
 	running bool
 	watched context.CancelFunc
+	// ends the watch over the routing, before the core changes it itself
+	leaveRoutes = func() {}
 )
 
 // Check reports whether the core can run the profile with these settings, without starting anything.
@@ -68,6 +70,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 		forgetInterface() // also when the new one happens to have the same number
 	} // a computer keeps its interface, or everything would go past the VPN until the next one is ready
 	old := tunnel.Proxies()
+	freeRoutes()
 	executor.ApplyConfig(cfg, true)
 	closeConnections()
 	closeProxies(old)
@@ -78,6 +81,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 		note("the VPN interface could not be opened")
 		return errors.New("the VPN interface could not be opened")
 	}
+	leaveRoutes = keepRoutes()
 	note("started")
 	if watched != nil {
 		watched()
@@ -154,11 +158,17 @@ func Stop() {
 	}
 }
 
+func freeRoutes() {
+	leaveRoutes()
+	leaveRoutes = func() {}
+}
+
 func stop() {
 	if watched != nil {
 		watched()
 		watched = nil
 	}
+	freeRoutes()
 	note("stopped")
 	closeConnections()
 	executor.Shutdown()
