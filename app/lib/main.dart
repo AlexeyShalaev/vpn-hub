@@ -150,6 +150,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   }
 
   String _tray = '', _trouble = '';
+  late final _screens = _Screens(onComputer ? _updateTray : () {});
 
   void _updateTray() {
     final view = SwitchView.of(model), on = !model.status.off;
@@ -161,10 +162,11 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     final toggle = model.hubs.isEmpty
         ? ''
         : (on ? tr('Выключить VPN', 'Turn the VPN off') : tr('Включить VPN', 'Turn the VPN on'));
-    final now = '$look ${view.title} $toggle';
+    final home = model.hubs.isNotEmpty && _screens.open < 2;
+    final now = '$look ${view.title} $toggle $home';
     if (now == _tray) return;
     _tray = now;
-    Native.tray(look: look, tip: 'VPN Hub: ${view.title}', toggle: toggle);
+    Native.tray(look: look, tip: 'VPN Hub: ${view.title}', toggle: toggle, home: home);
 
     final trouble = look == 'trouble' || model.status.error.isNotEmpty ? view.title : '';
     if (trouble.isNotEmpty && trouble != _trouble) Native.notify(view.title, view.text);
@@ -211,6 +213,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       listenable: model,
       builder: (context, _) => MaterialApp(
         navigatorKey: navigator,
+        navigatorObservers: [_screens],
         title: 'VPN Hub',
         debugShowCheckedModeBanner: false,
         theme: appTheme(Brightness.light),
@@ -228,11 +231,30 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
             : ColoredBox(
                 color: context.c.bg,
                 child: Center(
-                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: child),
+                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child),
                 ),
               ),
         home: model.hubs.isEmpty ? const ConnectScreen() : const HomeScreen(),
       ),
     ),
   );
+}
+
+/// Counts the open screens, with dialogs and sheets.
+class _Screens extends NavigatorObserver {
+  _Screens(this.changed);
+  final VoidCallback changed;
+  int open = 0;
+
+  void _add(int n) {
+    open += n;
+    changed();
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _add(1);
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _add(-1);
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _add(-1);
 }

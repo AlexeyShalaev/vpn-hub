@@ -8,7 +8,7 @@ import '../ui.dart';
 import '../words.dart';
 import 'connect.dart';
 
-/// Servers of all hubs. Choosing one also chooses its hub.
+/// The cities of all hubs. Choosing one also chooses its hub. How to connect to it is in the fine tuning.
 class ServersScreen extends StatelessWidget {
   const ServersScreen({super.key});
 
@@ -16,23 +16,14 @@ class ServersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = context.model;
     return Page2(
-      title: tr('Серверы', 'Servers'),
+      title: tr('Город', 'City'),
       onRefresh: model.refreshAll,
       bottom: BigButton(
         tr('Добавить хаб', 'Add a hub'),
         quiet: true,
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConnectScreen())),
       ),
-      children: [
-        for (final hub in model.hubs) _HubServers(hub),
-        Text(
-          tr(
-            '«Авто» сам переходит на другой сервер этого же хаба, если текущий перестал отвечать.',
-            '"Automatic" moves to another server of the same hub when the current one stops answering.',
-          ),
-          style: Styles.small(context),
-        ),
-      ],
+      children: [for (final hub in model.hubs) _HubServers(hub)],
     );
   }
 }
@@ -73,9 +64,16 @@ class _HubServers extends StatelessWidget {
         else ...[
           ChoiceTile(
             tr('Авто', 'Automatic'),
-            subtitle: tr('Самый надёжный вариант', 'The most reliable choice'),
+            subtitle: _autoText(hub.automatic(profile), profile.servers.length),
             selected: active && hub.server.isEmpty,
             onTap: () => choose(''),
+            trailing: profile.servers.length < 2
+                ? null
+                : TextButton(
+                    onPressed: () =>
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => AutomaticScreen(hub.id))),
+                    child: Text(tr('Порядок', 'Order')),
+                  ),
           ),
           for (final s in profile.servers)
             ChoiceTile(
@@ -84,38 +82,161 @@ class _HubServers extends StatelessWidget {
               enabled: s.ready,
               selected: active && hub.server == s.id,
               onTap: () => choose(s.id),
-              trailing: IconButton(
-                tooltip: tr('Способ подключения', 'Way of connecting'),
-                onPressed: () => showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  builder: (_) => ProtocolSheet(hub, s.id),
-                ),
-                icon: Icon(Icons.more_horiz_rounded, color: context.c.text2),
-              ),
+              trailing: _delay(context, model, s),
             ),
         ],
       ],
     );
   }
 
-  String _about(AppModel model, Server s) {
+  static String _autoText(List<Server> used, int all) => all < 2
+      ? tr('Сам выбирает способ подключения', 'Finds a way to connect by itself')
+      : used.length == 1
+      ? tr('Только ${used.single.name}', 'Only ${used.single.name}')
+      : tr('Первый, кто отвечает: ${namesOf(used)}', 'The first that answers: ${namesOf(used)}');
+
+  String? _about(AppModel model, Server s) {
     if (!s.ready) return stateText(s.state, s.reason);
-    final delays = [
-      if (model.status.hub == hub.id)
-        for (final c in s.connections) ?model.status.delay('${s.id}/${c.proto}'),
-    ];
-    final working = delays.where((d) => d > 0);
-    return [
+    final parts = [
       if (s.location.isNotEmpty && s.location != s.name) s.location,
-      if (working.isNotEmpty)
-        '${working.reduce((a, b) => a < b ? a : b)} ${tr('мс', 'ms')}'
-      else if (delays.isNotEmpty)
-        tr('не отвечает', 'no answer'),
-      if (hub.protocols[s.id] case final p?) protocolName(p),
-      usageText(s),
-    ].join(' · ');
+      if (hub.protocols[s.id] case final p?) tr('только ${protocolName(p)}', 'only ${protocolName(p)}'),
+      if (s.limit != null) usageText(s),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  Widget? _delay(BuildContext context, AppModel model, Server s) {
+    if (!s.ready || model.status.hub != hub.id) return null;
+    final known = [for (final c in s.connections) ?model.status.delay('${s.id}/${c.proto}')];
+    if (known.isEmpty) return null;
+    final working = known.where((d) => d > 0);
+    return Text(
+      working.isEmpty ? tr('не отвечает', 'no answer') : '${working.reduce((a, b) => a < b ? a : b)} ${tr('мс', 'ms')}',
+      style: Styles.small(context).copyWith(color: working.isEmpty ? context.c.warn : null),
+    );
+  }
+}
+
+/// Which cities the automatic choice uses, and which it tries first.
+class AutomaticScreen extends StatelessWidget {
+  const AutomaticScreen(this.hubId, {super.key});
+  final String hubId;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    final hub = model.hubs.where((h) => h.id == hubId).firstOrNull;
+    final servers = hub?.inOrder(model.profile(hub)?.servers ?? const []) ?? const <Server>[];
+    if (hub == null) return const Scaffold();
+    final used = servers.where((s) => !hub.skipped.contains(s.id)).length;
+    // a VPN that does not use this choice has nothing to reconnect for
+    void change(void Function() edit) =>
+        model.change(edit, reconnect: hub.server.isEmpty && model.status.hub == hub.id);
+
+    var place = 0;
+    return Page2(
+      title: tr('Авто: города и порядок', 'Automatic: cities'),
+      intro: tr(
+        'VPN берёт первый сверху город, который отвечает. Перетащите города как удобно, а лишние выключите.',
+        'The VPN takes the first city from the top that answers. Drag them into your order and turn off those you do not want.',
+      ),
+      children: [
+        Rows(
+          note: tr(
+            'Когда владелец хаба добавит новый город, он встанет в конец списка.',
+            'A city that the owner of the hub adds later goes to the end of the list.',
+          ),
+          [
+            ReorderableListView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              proxyDecorator: (child, _, _) =>
+                  Material(color: context.c.surface2, borderRadius: BorderRadius.circular(16), child: child),
+              onReorderItem: (from, to) => change(() {
+                final ids = [for (final s in servers) s.id];
+                ids.insert(to, ids.removeAt(from));
+                hub.order = ids;
+              }),
+              children: [
+                for (final (i, s) in servers.indexed)
+                  _AutomaticTile(
+                    key: ValueKey(s.id),
+                    index: i,
+                    server: s,
+                    place: hub.skipped.contains(s.id) ? null : ++place,
+                    onChanged: (on) {
+                      if (!on && used == 1) {
+                        return say(context, tr('Нужен хотя бы один город', 'At least one city is needed'));
+                      }
+                      change(() => on ? hub.skipped.remove(s.id) : hub.skipped.add(s.id));
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+        if (hub.order.isNotEmpty || hub.skipped.isNotEmpty)
+          BigButton(
+            tr('Вернуть порядок хаба', 'Back to the order of the hub'),
+            quiet: true,
+            onPressed: () => change(() {
+              hub.order = [];
+              hub.skipped.clear();
+            }),
+          ),
+      ],
+    );
+  }
+}
+
+class _AutomaticTile extends StatelessWidget {
+  const _AutomaticTile({
+    super.key,
+    required this.index,
+    required this.server,
+    required this.place,
+    required this.onChanged,
+  });
+  final int index;
+  final Server server;
+  final int? place;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final about = server.ready ? server.location : stateText(server.state, server.reason);
+    return SwitchTile(
+      server.name,
+      subtitle: about.isEmpty || about == server.name ? null : about,
+      color: place == null ? context.c.text2 : null,
+      on: place != null,
+      onChanged: onChanged,
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ReorderableDragStartListener(
+            index: index,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.grab,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Icon(Icons.drag_indicator_rounded, color: context.c.text2, size: 24),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 18,
+            child: Text(
+              place == null ? '' : '$place',
+              textAlign: TextAlign.center,
+              style: Styles.row.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -142,9 +263,9 @@ class ProtocolSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(server.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+          Text(server.name, style: Styles.sheet),
           const SizedBox(height: 4),
-          Text(tr('Способ подключения', 'Way of connecting'), style: Styles.body(context)),
+          Text(usageText(server), style: Styles.body(context)),
           const SizedBox(height: 14),
           Rows(
             note: tr(

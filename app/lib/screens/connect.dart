@@ -48,8 +48,8 @@ class ConnectScreen extends StatelessWidget {
                                 'Enter the address of the panel and sign in. Servers and keys will appear here by themselves.',
                               )
                             : tr(
-                                'Откройте в панели «Устройства» → «Добавить устройство» и отсканируйте код. Серверы и ключи появятся здесь сами.',
-                                'Open "Devices" → "Add device" in the panel and scan the code. Servers and keys will appear here by themselves.',
+                                'Нажмите в панели «Добавить устройство» и отсканируйте код. Серверы и ключи появятся здесь сами.',
+                                'Tap "Add device" in the panel and scan the code. Servers and keys will appear here by themselves.',
                               ),
                         textAlign: TextAlign.center,
                         style: Styles.body(context),
@@ -115,6 +115,26 @@ class _ScanScreenState extends State<ScanScreen> {
       children: [
         MobileScanner(
           onDetect: _detected,
+          overlayBuilder: (context, _) => Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              child: Container(
+                margin: const EdgeInsets.all(24),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(14)),
+                child: Text(
+                  _wrong
+                      ? tr(
+                          'Это другой код. Нужен код из панели VPN Hub',
+                          'This is another code. Use the one from the VPN Hub panel',
+                        )
+                      : tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 16),
+                ),
+              ),
+            ),
+          ),
           errorBuilder: (context, error) => Center(
             child: Padding(
               padding: const EdgeInsets.all(32),
@@ -130,26 +150,6 @@ class _ScanScreenState extends State<ScanScreen> {
                       ),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4),
-              ),
-            ),
-          ),
-        ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: SafeArea(
-            child: Container(
-              margin: const EdgeInsets.all(24),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(14)),
-              child: Text(
-                _wrong
-                    ? tr(
-                        'Это другой код. Нужен код из панели VPN Hub',
-                        'This is another code. Use the one from the VPN Hub panel',
-                      )
-                    : tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 16),
               ),
             ),
           ),
@@ -512,11 +512,12 @@ class PreparingScreen extends StatelessWidget {
     final profile = context.model.profile(hub), servers = profile?.servers;
     final ready = servers?.where((s) => s.ready).length ?? 0;
     final silent = servers == null && context.model.offline.contains(hub.id);
+    final done = ready > 0 && !profile!.preparing; // a server that will not be ready tells its reason
     final stuck = servers != null && servers.isNotEmpty && ready == 0 && !profile!.preparing;
     return Page2(
       title: servers?.isEmpty == true
           ? tr('Серверов пока нет', 'No servers yet')
-          : ready == servers?.length
+          : done
           ? tr('Серверы готовы', 'The servers are ready')
           : stuck
           ? tr('Готовых серверов нет', 'No server is ready')
@@ -557,6 +558,11 @@ class PreparingScreen extends StatelessWidget {
             title: tr('Готово $ready из ${servers.length}', '$ready of ${servers.length} ready'),
             note: onComputer
                 ? null
+                : onIPhone
+                ? tr(
+                    'При первом включении iPhone спросит разрешение добавить VPN и код-пароль. Нажмите «Разрешить».',
+                    'The first time, the iPhone asks for permission to add a VPN and for the passcode. Tap "Allow".',
+                  )
                 : trDevice(
                     'При первом включении телефон спросит разрешение добавить VPN. Нажмите «ОК».',
                     'The first time, the phone asks for permission to add a VPN. Tap "OK".',

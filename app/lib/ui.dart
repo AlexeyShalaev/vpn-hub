@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'i18n.dart';
+import 'native.dart';
 
-/// Colours of the panel, frontend/src/styles.css.
+/// White with grey rows. Green is the way through the VPN, orange the way past it, and nothing else has these colours.
 class Palette extends ThemeExtension<Palette> {
   const Palette({
     required this.bg,
@@ -17,37 +18,47 @@ class Palette extends ThemeExtension<Palette> {
     required this.warn,
     required this.danger,
     required this.track,
+    required this.direct,
+    required this.directBg,
+    required this.onDirectBg,
   });
 
   final Color bg, surface, surface2, border, text, text2, accent, onAccent, ok, warn, danger, track;
+  final Color direct, directBg, onDirectBg;
 
   static const light = Palette(
-    bg: Color(0xfff4f4f6),
-    surface: Color(0xffffffff),
-    surface2: Color(0xfff0f1f3),
-    border: Color(0xffe7e8eb), //
-    text: Color(0xff191a1e),
-    text2: Color(0xff565a62),
-    accent: Color(0xff202227),
+    bg: Color(0xffffffff),
+    surface: Color(0xfff4f5f6),
+    surface2: Color(0xffe9ebed),
+    border: Color(0xffe2e4e7), //
+    text: Color(0xff17181b),
+    text2: Color(0xff5d626b),
+    accent: Color(0xff17181b),
     onAccent: Color(0xffffffff),
-    ok: Color(0xff1f7d52),
+    ok: Color(0xff0f7a53),
     warn: Color(0xff8a6110),
-    danger: Color(0xffb93c32),
+    danger: Color(0xffb8372c),
     track: Color(0xffc3c6cc),
+    direct: Color(0xffc26a12),
+    directBg: Color(0xfffbeedd),
+    onDirectBg: Color(0xff8f4a06),
   );
   static const dark = Palette(
-    bg: Color(0xff101116),
-    surface: Color(0xff181a1f),
-    surface2: Color(0xff22252b),
-    border: Color(0x16ffffff), //
-    text: Color(0xfff0f1f4),
-    text2: Color(0xffa4a8b0),
-    accent: Color(0xffeceef1),
-    onAccent: Color(0xff16171b),
-    ok: Color(0xff48bb8b),
-    warn: Color(0xffd3a24e),
-    danger: Color(0xffe36b60),
-    track: Color(0xff3a3f48),
+    bg: Color(0xff121315),
+    surface: Color(0xff1c1e21),
+    surface2: Color(0xff282b2f),
+    border: Color(0xff2b2e33), //
+    text: Color(0xfff1f2f4),
+    text2: Color(0xffa0a6af),
+    accent: Color(0xfff1f2f4),
+    onAccent: Color(0xff17181b),
+    ok: Color(0xff3ecb93),
+    warn: Color(0xffe0b050),
+    danger: Color(0xfff08074),
+    track: Color(0xff43474e),
+    direct: Color(0xffeaa14f),
+    directBg: Color(0xff3a2913),
+    onDirectBg: Color(0xfff0b066),
   );
 
   @override
@@ -102,9 +113,9 @@ ThemeData appTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: c.bg, surfaceTintColor: Colors.transparent),
-    dialogTheme: DialogThemeData(backgroundColor: c.surface, surfaceTintColor: Colors.transparent),
+    dialogTheme: DialogThemeData(backgroundColor: c.bg, surfaceTintColor: Colors.transparent),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStatePropertyAll(brightness == Brightness.light ? c.surface : c.text),
+      thumbColor: WidgetStatePropertyAll(brightness == Brightness.light ? c.bg : c.text),
       trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.ok : c.track),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
@@ -127,7 +138,7 @@ class Page2 extends StatelessWidget {
       children: [
         Semantics(header: true, child: Text(title, style: Styles.title)),
         if (intro != null) ...[const SizedBox(height: 8), Text(intro!, style: Styles.body(context))],
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         ...children,
       ],
     );
@@ -154,13 +165,18 @@ class Page2 extends StatelessWidget {
 }
 
 abstract final class Styles {
-  static const title = TextStyle(fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4, height: 1.2);
-  static const row = TextStyle(fontSize: 17, fontWeight: FontWeight.w500, height: 1.3);
-  static TextStyle body(BuildContext context) => TextStyle(fontSize: 16, height: 1.4, color: context.c.text2);
-  static TextStyle small(BuildContext context) => TextStyle(fontSize: 14, height: 1.35, color: context.c.text2);
+  // a window at the clock is looked at from closer than a page, and a mouse needs less room than a finger
+  static double get _less => onComputer ? 1.5 : 0;
+  static TextStyle get title =>
+      TextStyle(fontSize: 26 - _less * 2, fontWeight: FontWeight.w600, letterSpacing: -0.5, height: 1.2);
+  static TextStyle get sheet => TextStyle(fontSize: 20 - _less, fontWeight: FontWeight.w600);
+  static TextStyle get row => TextStyle(fontSize: 16 - _less, fontWeight: FontWeight.w500, height: 1.3);
+  static TextStyle body(BuildContext context) => TextStyle(fontSize: 15.5 - _less, height: 1.4, color: context.c.text2);
+  static TextStyle small(BuildContext context) => TextStyle(fontSize: 14 - _less, height: 1.35, color: context.c.text2);
+  static double get rowHeight => onComputer ? 46 : 56;
 }
 
-/// Rows on one white card, with lines between them.
+/// Rows on one card, with lines between them.
 class Rows extends StatelessWidget {
   const Rows(this.children, {super.key, this.title, this.note});
   final List<Widget> children;
@@ -168,7 +184,7 @@ class Rows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 20),
+    padding: const EdgeInsets.only(bottom: 18),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -184,14 +200,11 @@ class Rows extends StatelessWidget {
         Material(
           color: context.c.surface,
           clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: context.c.border),
-          ),
+          borderRadius: BorderRadius.circular(16),
           child: Column(
             children: [
               for (final (i, child) in children.indexed) ...[
-                if (i > 0) Divider(height: 1, thickness: 1, indent: 18, color: context.c.border),
+                if (i > 0) Divider(height: 1, thickness: 1, indent: 16, color: context.c.border),
                 Semantics(container: true, child: child), // or a single row is read together with the texts around
               ],
             ],
@@ -229,9 +242,9 @@ class RowTile extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 60),
+      constraints: BoxConstraints(minHeight: Styles.rowHeight),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 10, 14, 10),
+        padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
         child: Row(
           children: [
             if (leading != null) ...[leading!, const SizedBox(width: 14)],
@@ -253,7 +266,7 @@ class RowTile extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 12),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(value!, textAlign: TextAlign.end, style: Styles.small(context).copyWith(fontSize: 15)),
+                  child: Text(value!, textAlign: TextAlign.end, style: Styles.small(context)),
                 ),
               ),
             if (trailing != null)
@@ -271,10 +284,19 @@ class RowTile extends StatelessWidget {
 }
 
 class SwitchTile extends StatelessWidget {
-  const SwitchTile(this.title, {super.key, this.subtitle, this.leading, required this.on, required this.onChanged});
+  const SwitchTile(
+    this.title, {
+    super.key,
+    this.subtitle,
+    this.leading,
+    this.color,
+    required this.on,
+    required this.onChanged,
+  });
   final String title;
   final String? subtitle;
   final Widget? leading;
+  final Color? color;
   final bool on;
   final ValueChanged<bool> onChanged;
 
@@ -284,6 +306,7 @@ class SwitchTile extends StatelessWidget {
       title,
       subtitle: subtitle,
       leading: leading,
+      color: color,
       onTap: () => onChanged(!on),
       trailing: Switch(value: on, onChanged: onChanged),
     ),
@@ -346,14 +369,25 @@ class BigButton extends StatelessWidget {
           )
         : Text(text, textAlign: TextAlign.center);
     final style = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size.fromHeight(54)),
+      minimumSize: WidgetStatePropertyAll(Size.fromHeight(onComputer ? 46 : 54)),
       shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-      textStyle: const WidgetStatePropertyAll(
-        TextStyle(fontFamily: 'Golos', fontSize: 17, fontWeight: FontWeight.w600),
+      textStyle: WidgetStatePropertyAll(
+        TextStyle(fontFamily: 'Golos', fontSize: onComputer ? 15 : 16.5, fontWeight: FontWeight.w600),
       ),
     );
     final press = busy ? () {} : onPressed;
-    if (!quiet) return FilledButton(onPressed: press, style: style, child: child);
+    if (!quiet) {
+      return FilledButton(
+        onPressed: press,
+        style: color == null
+            ? style
+            : style.copyWith(
+                backgroundColor: WidgetStatePropertyAll(color),
+                foregroundColor: WidgetStatePropertyAll(context.c.bg),
+              ),
+        child: child,
+      );
+    }
     return OutlinedButton(
       onPressed: press,
       style: style.copyWith(
@@ -361,7 +395,7 @@ class BigButton extends StatelessWidget {
           (s) => s.contains(WidgetState.disabled) ? context.c.track : color ?? context.c.text,
         ),
         backgroundColor: WidgetStatePropertyAll(context.c.surface),
-        side: WidgetStatePropertyAll(BorderSide(color: context.c.border)),
+        side: const WidgetStatePropertyAll(BorderSide.none),
       ),
       child: child,
     );
@@ -423,7 +457,7 @@ Future<bool> confirm(
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+        title: Text(title, style: Styles.sheet),
         content: Text(text, style: Styles.body(context)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Отмена', 'Cancel'))),
@@ -446,7 +480,7 @@ void chooseOne<T>(BuildContext context, String title, Map<T, String> options, T 
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+            Text(title, style: Styles.sheet),
             const SizedBox(height: 14),
             Rows([
               for (final option in options.entries)
@@ -529,7 +563,7 @@ class _TextSheetState extends State<_TextSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+        Text(widget.title, style: Styles.sheet),
         const SizedBox(height: 14),
         TextField(
           controller: _text,

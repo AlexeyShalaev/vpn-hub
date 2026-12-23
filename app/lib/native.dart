@@ -10,8 +10,11 @@ import 'i18n.dart';
 /// A computer has a service for the VPN, a phone has it inside the app.
 bool onComputer = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
-/// Everything that only the operating system can do. The other side is MainActivity.kt on Android and
-/// core/desktop on a computer.
+/// Apps for an iPhone come only from Apple or from the owner of the hub, and iOS does not tell one app from another.
+bool onIPhone = Platform.isIOS;
+
+/// Everything that only the operating system can do. The other side is MainActivity.kt on Android, Bridge.swift on an
+/// iPhone and core/desktop on a computer.
 class Native {
   static const _channel = MethodChannel('vpnhub');
   static Future<Object?> Function(String method, Object? args) service = Bridge().call;
@@ -27,10 +30,10 @@ class Native {
   }
 
   /// The icon next to the clock of a computer. [look] is 'on', 'off' or 'trouble', an empty [toggle] leaves
-  /// the line out of the menu.
-  static Future<void> tray({required String look, required String tip, required String toggle}) =>
+  /// the line out of the menu. A window that was opened by the icon closes with a click elsewhere while it is at [home].
+  static Future<void> tray({required String look, required String tip, required String toggle, required bool home}) =>
       _channel.invokeMethod('tray', {
-        'look': look, 'tip': tip, 'toggle': toggle, //
+        'look': look, 'tip': tip, 'toggle': toggle, 'home': home ? 'yes' : '', //
         'open': tr('Открыть', 'Open'),
         'exit': tr('Закрыть приложение', 'Close the app'),
       });

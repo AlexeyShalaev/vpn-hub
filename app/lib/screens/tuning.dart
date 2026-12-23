@@ -6,6 +6,8 @@ import '../main.dart';
 import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
+import '../words.dart';
+import 'servers.dart';
 
 String get _auto => tr('Автоматически', 'Automatic');
 
@@ -54,6 +56,27 @@ class TuningScreen extends StatelessWidget {
         'Usually there is nothing to change here. Try it when the VPN works badly in this network.',
       ),
       children: [
+        if (model.active case final hub? when model.profile(hub)?.servers.isNotEmpty ?? false)
+          Rows(
+            title: tr('Способ подключения', 'Way of connecting'),
+            note: tr(
+              'Приложение само находит способ, который работает. Выберите один, только если уверены в нём.',
+              'The app finds a way that works by itself. Choose one only when you are sure of it.',
+            ),
+            [
+              for (final s in model.profile(hub)!.servers)
+                RowTile(
+                  s.name,
+                  value: hub.protocols[s.id] == null ? _auto : protocolName(hub.protocols[s.id]!),
+                  onTap: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    builder: (_) => ProtocolSheet(hub, s.id),
+                  ),
+                ),
+            ],
+          ),
         Rows(
           title: tr('AmneziaWG и OpenVPN', 'AmneziaWG and OpenVPN'),
           note: tr(

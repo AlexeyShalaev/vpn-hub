@@ -103,7 +103,7 @@ void main() {
   WidgetController.hitTestWarningShouldBeFatal = true;
   setUp(() {
     chosenLanguage = 'ru';
-    onComputer = false; // also when the tests run on a Mac
+    onComputer = onIPhone = false; // also when the tests run on a Mac
   });
 
   Future<AppModel> open(WidgetTester tester, Phone phone) async {
@@ -151,7 +151,7 @@ void main() {
     );
     await open(tester, phone);
     expect(find.text('VPN выключен'), findsOneWidget);
-    await tap(tester, find.bySemanticsLabel('VPN'));
+    await tap(tester, find.text('Включить VPN'));
     expect(find.text('Подключаемся'), findsOneWidget);
 
     phone.status = {
@@ -164,7 +164,9 @@ void main() {
     };
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
-    expect(find.text('Интернет идёт через «Амстердам»'), findsOneWidget);
+    expect(find.text('Амстердам'), findsOneWidget);
+    expect(find.text('Авто · 80 мс'), findsOneWidget);
+    expect(find.text('Выключить'), findsOneWidget);
 
     phone.status = {
       'state': 'on', 'hub': 'a', //
@@ -192,8 +194,8 @@ void main() {
       },
     );
     final model = await open(tester, phone);
-    expect(find.text('Дом · Авто'), findsOneWidget);
-    await tap(tester, find.text('Дом · Авто'));
+    expect(find.text('Дом'), findsOneWidget);
+    await tap(tester, find.text('Авто'));
     expect(find.text('Трафик на этот месяц закончился'), findsOneWidget);
     await tap(tester, find.text('Варшава')); // cannot be chosen
     expect(model.active!.server, '');
@@ -201,6 +203,59 @@ void main() {
     expect((model.activeId, model.active!.server), ('b', 's3'));
     expect(phone.state!['active'], 'b');
     expect((phone.state!['hubs'] as List).first['server'], '');
+  });
+
+  testWidgets('the automatic choice: own order, unwanted cities, and never none', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам'), server('s2', 'Варшава'), server('s3', 'Осло')]),
+      },
+    )..status = {'state': 'on', 'hub': 'a', 'core': <String, dynamic>{}};
+    final model = await open(tester, phone);
+    List<Object?> saved() => [
+      for (final key in const ['order', 'skipped']) (phone.state!['hubs'] as List).first[key],
+    ];
+    await tap(tester, find.text('Авто'));
+    expect(find.text('Первый, кто отвечает: Амстердам, Варшава, Осло'), findsOneWidget);
+    await tap(tester, find.text('Порядок'));
+
+    // the last city goes to the top
+    final hand = await tester.startGesture(tester.getCenter(find.byIcon(Icons.drag_indicator_rounded).last));
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 10; i++) {
+      await hand.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await hand.up();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100)); // it slides into its place
+    }
+    expect(saved().first, ['s3', 's1', 's2']);
+
+    await tap(tester, find.text('Амстердам'));
+    await tap(tester, find.text('Варшава'));
+    expect(saved().last, ['s1', 's2']);
+    await tap(tester, find.text('Осло'));
+    expect(find.text('Нужен хотя бы один город'), findsOneWidget);
+    expect(saved().last, ['s1', 's2']);
+    await tester.pump(const Duration(seconds: 2));
+    expect(phone.calls.where((c) => c == 'restart').length, isPositive);
+
+    // a city that the owner adds later is used, and stands at the end
+    phone.profiles['a'] = profile([
+      for (final id in ['s4', 's1', 's2', 's3']) server(id, id),
+    ]);
+    await model.refresh(model.active!);
+    expect([for (final s in model.active!.automatic(model.profile(model.active))) s.id], ['s3', 's4']);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tap(tester, find.text('Вернуть порядок хаба'));
+    expect(saved(), [isEmpty, isEmpty]);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('sites: each way keeps its own list, and mistakes are not added', (tester) async {
@@ -216,7 +271,7 @@ void main() {
       },
     );
     final model = await open(tester, phone);
-    await tap(tester, find.text('Мимо VPN'));
+    await tap(tester, find.textContaining(' напрямую'));
     await tester.scrollUntilVisible(find.text('Добавить'), 200, scrollable: find.byType(Scrollable).last);
     expect(tester.getSemantics(find.text('Добавить')).label, 'Добавить'); // and not the whole group with its texts
     expect(find.text('Список хаба «Дом»'), findsOneWidget);
@@ -269,7 +324,7 @@ void main() {
     await tap(tester, find.text('bank.ru')); // by the ready-made list, there is nothing to change here
     expect(find.byType(AlertDialog), findsNothing);
     await tap(tester, find.text('video.com'));
-    await tap(tester, find.widgetWithText(TextButton, 'Мимо VPN'));
+    await tap(tester, find.widgetWithText(TextButton, 'Напрямую'));
     expect(model.sites, ['video.com']);
     await tester.pump(const Duration(seconds: 2));
     expect(phone.calls, contains('restart'));
@@ -308,7 +363,7 @@ void main() {
     await tester.pump();
 
     model.change(() => model.apps.add('ru.bank'), reconnect: false);
-    await tap(tester, find.text('Мимо VPN'));
+    await tap(tester, find.textContaining(' напрямую'));
     await tap(tester, find.text('Приложения'));
     expect(find.textContaining('запрещён интернет без VPN'), findsOneWidget);
     navigator.currentState!.popUntil((r) => r.isFirst);
@@ -702,7 +757,7 @@ void main() {
         model.theme = theme;
       });
       await tester.pump(const Duration(seconds: 1));
-      for (final screen in [find.byIcon(Icons.tune_rounded), find.text(tr('Мимо VPN', 'Past the VPN')).last]) {
+      for (final screen in [find.byIcon(Icons.tune_rounded), find.textContaining(tr('напрямую', 'irect')).last]) {
         await tap(tester, screen);
         await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
         await tester.pump(const Duration(seconds: 1));
@@ -851,6 +906,52 @@ void main() {
     await tap(tester, find.byTooltip('Настройки'));
     await tap(tester, find.text('Обновлять автоматически'));
     expect(phone.state!['autoUpdate'], isFalse);
+  });
+
+  testWidgets('an iPhone does not offer what it cannot do', (tester) async {
+    onIPhone = true;
+    addTearDown(() => onIPhone = false);
+    final both = server('s1', 'Амстердам')
+      ..['connections'] = [
+        {'proto': 'xray', 'state': 'ready'},
+        {'proto': 'xray_xhttp', 'state': 'ready'},
+      ];
+    final big = server('s2', 'Осло')
+      ..['connections'] = [
+        {'proto': 'xray_xhttp', 'state': 'ready'},
+      ];
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+        'onlyApps': true,
+        'vpnApps': ['org.example'],
+      },
+      {
+        'a': profile([both, big]),
+      },
+    );
+    final model = await open(tester, phone);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    expect(find.text('Держать VPN включённым'), findsNothing);
+    expect(find.text('VPN остаётся включённым'), findsOneWidget);
+    expect(find.text('Обновлять автоматически', skipOffstage: false), findsNothing);
+    await tap(tester, find.text('Напрямую'));
+    expect(find.text('Приложения'), findsNothing);
+    expect(find.textContaining('приложение', skipOffstage: false), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Тонкая настройка'));
+    await tap(tester, find.text('Амстердам'));
+    expect(find.text('На iPhone пока не работает'), findsOneWidget); // one way of two
+    navigator.currentState!.popUntil((r) => r.isFirst);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byIcon(Icons.location_on_rounded));
+    expect(find.text('На iPhone пока не работает'), findsOneWidget); // the server that has nothing else
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => PreparingScreen(model.hubs.first)));
+    await tester.pumpAndSettle();
+    expect(find.text('Серверы готовы'), findsOneWidget);
+    expect(find.text('Готово 1 из 2'), findsOneWidget);
   });
 
   testWidgets('the report explains the trouble and keeps secrets', (tester) async {

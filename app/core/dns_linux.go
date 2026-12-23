@@ -65,19 +65,39 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 	}
 	wanted := [][]string{{"dns", tun.Device}, {"domain", tun.Device, "~."}, {"default-route", tun.Device, "yes"}}
 	wanted[0] = append(wanted[0], servers...)
-	repair := func() (lost bool) {
+	// ready is false while systemd-resolved cannot use the VPN yet: it learns about a new interface and its address
+	// from the kernel, a moment later than this process, and refuses to set anything before
+	repair := func() (lost, ready bool) {
+		ready = true
 		for _, setting := range wanted {
 			now, err := resolvectl(setting[:2]...)
-			if err != nil || linkHas(now, setting[2:]) {
-				continue // without the service there is nothing to set
+			if err == nil && linkHas(now, setting[2:]) {
+				continue
 			}
-			if _, err := resolvectl(setting...); err == nil {
-				lost = true
+			if err == nil {
+				_, err = resolvectl(setting...)
 			}
+			lost, ready = lost || err == nil, ready && err == nil
 		}
-		return lost
+		if ready {
+			now, err := resolvectl("status", tun.Device)
+			ready = err == nil && asksLink(now)
+		}
+		return lost, ready
 	}
-	repair() // nobody hears "on" before this
+	// nobody hears "on" before this
+	for started := time.Now(); ; time.Sleep(50 * time.Millisecond) {
+		if _, ready := repair(); ready {
+			break
+		}
+		if _, err := resolvectl("dns"); err != nil {
+			break // the service does not run, there is nothing to set
+		}
+		if time.Since(started) > dnsLimit {
+			log.Printf("the DNS server of the VPN is not set yet")
+			break
+		}
+	}
 	go func() {
 		for pause := time.Second; ; pause = min(2*pause, 30*time.Second) {
 			select {
@@ -85,11 +105,23 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 				return
 			case <-time.After(pause):
 			}
-			if repair() {
+			if lost, _ := repair(); lost {
 				log.Printf("the DNS server of the VPN was lost; it is put back")
 			}
 		}
 	}()
+}
+
+const dnsLimit = 5 * time.Second
+
+// asksLink reads from "resolvectl status" whether names are looked up through the interface: "Current Scopes: DNS".
+func asksLink(status string) bool {
+	for line := range strings.Lines(status) {
+		if _, scopes, found := strings.Cut(line, "Current Scopes:"); found {
+			return slices.Contains(strings.Fields(scopes), "DNS")
+		}
+	}
+	return true // another version of systemd
 }
 
 // linkHas reads an answer of resolvectl like "Link 5 (vpnhub): 172.19.0.2 fdfe:dcba:9876::2".

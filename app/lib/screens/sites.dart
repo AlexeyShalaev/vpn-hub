@@ -7,6 +7,7 @@ import '../main.dart';
 import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
+import '../words.dart';
 import 'apps.dart';
 
 /// Which sites go past the VPN, or which are the only ones in it. Each way has its own list.
@@ -85,19 +86,29 @@ class SitesScreen extends StatelessWidget {
     );
 
     return Page2(
-      title: tr('Мимо VPN', 'Past the VPN'),
+      title: tr('Напрямую', 'Direct'),
+      intro: usesOnlyChosen(model)
+          ? tr(
+              'Через VPN идёт только то, что вы выбрали. Всё остальное видит ваш обычный адрес.',
+              'Only what you have chosen uses the VPN. Everything else sees your own address.',
+            )
+          : tr(
+              'Эти сайты и приложения идут мимо VPN и видят ваш обычный адрес.',
+              'These sites and apps go past the VPN and see your own address.',
+            ),
       children: [
-        Rows([
-          RowTile(
-            tr('Приложения', 'Apps'),
-            value: model.onlyApps && model.vpnApps.isNotEmpty
-                ? tr('Только ${model.vpnApps.length}', 'Only ${model.vpnApps.length}')
-                : model.onlyApps || model.apps.isEmpty
-                ? tr('Все через VPN', 'All in the VPN')
-                : '${model.apps.length}',
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppsScreen())),
-          ),
-        ]),
+        if (!onIPhone)
+          Rows([
+            RowTile(
+              tr('Приложения', 'Apps'),
+              value: model.onlyApps && model.vpnApps.isNotEmpty
+                  ? tr('Только ${model.vpnApps.length}', 'Only ${model.vpnApps.length}')
+                  : model.onlyApps || model.apps.isEmpty
+                  ? tr('Все через VPN', 'All in the VPN')
+                  : '${model.apps.length}',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppsScreen())),
+            ),
+          ]),
         Rows(title: tr('Сайты', 'Sites'), [
           ChoiceTile(
             tr('Всё через VPN, кроме списка', 'Everything in the VPN except the list'),
@@ -133,10 +144,13 @@ class SitesScreen extends StatelessWidget {
           ]),
         Rows(
           title: tr('Свои сайты', 'Your sites'),
-          note: tr(
-            'Банк или магазин всё равно не открывается? Добавьте его приложение в список приложений мимо VPN.',
-            'A bank or a shop still does not open? Add its app to the apps that go past the VPN.',
-          ),
+          note:
+              onIPhone // iOS does not tell which app opens a site
+              ? null
+              : tr(
+                  'Банк или магазин всё равно не открывается? Добавьте его приложение в список приложений мимо VPN.',
+                  'A bank or a shop still does not open? Add its app to the apps that go past the VPN.',
+                ),
           [
             RowTile(
               tr('Добавить', 'Add'),

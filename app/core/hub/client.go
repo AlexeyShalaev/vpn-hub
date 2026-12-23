@@ -1,4 +1,4 @@
-package desktop
+package hub
 
 import (
 	"encoding/json"
@@ -13,41 +13,49 @@ import (
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 )
 
+// What Refresh answers.
 const (
-	updated = "updated" // the connections changed
-	same    = "same"
-	revoked = "revoked"
-	offline = "offline"
+	Updated = "updated" // the connections changed
+	Same    = "same"
+	Revoked = "revoked"
+	Offline = "offline"
 )
 
 const answerLimit = 4 << 20
 
-// refresh loads the profile of a hub and keeps it. Any trouble that is not a clear answer of the hub counts
+// Client asks the hubs whose addresses and tokens are in the store.
+type Client struct {
+	Store   *Store
+	Version string // of this app
+	OS      string // with its version
+}
+
+// Refresh loads the profile of a hub and keeps it. Any trouble that is not a clear answer of the hub counts
 // as offline, so the last profile stays in use.
-func (v *VPN) refresh(hubID string) string {
-	result, err := v.load(hubID)
+func (c Client) Refresh(hubID string) string {
+	result, err := c.load(hubID)
 	if err != nil {
 		log.Printf("refresh: %v", err)
-		return offline
+		return Offline
 	}
 	return result
 }
 
-func (v *VPN) load(hubID string) (string, error) {
-	st, err := v.store.state()
+func (c Client) load(hubID string) (string, error) {
+	st, err := c.Store.State()
 	if err != nil {
 		return "", err
 	}
-	h, ok := st.hub(hubID)
+	h, ok := st.Hub(hubID)
 	if !ok {
-		return revoked, nil
+		return Revoked, nil
 	}
-	last, err := v.store.saved(hubID)
+	last, err := c.Store.Saved(hubID)
 	if err != nil {
 		return "", err
 	}
 	headers := map[string]string{
-		"Authorization": "Bearer " + h.Token, "X-App-Version": v.Version, "X-Os-Version": osVersion(),
+		"Authorization": "Bearer " + h.Token, "X-App-Version": c.Version, "X-Os-Version": c.OS,
 	}
 	if last.Etag != "" && last.Profile != nil {
 		headers["If-None-Match"] = last.Etag
@@ -60,7 +68,7 @@ func (v *VPN) load(hubID string) (string, error) {
 	switch {
 	case answer.Code == http.StatusNotModified && last.Profile != nil:
 		last.FetchedAt = now
-		return same, v.keep(hubID, last)
+		return Same, c.keep(hubID, last)
 	case answer.Code == http.StatusOK:
 		var shape struct {
 			Revision string            `json:"revision"`
@@ -69,20 +77,20 @@ func (v *VPN) load(hubID string) (string, error) {
 		if err := json.Unmarshal([]byte(answer.Body), &shape); err != nil || shape.Revision == "" || shape.Servers == nil {
 			return "", errors.New("the answer is not a profile")
 		}
-		before := last.revision()
-		fresh := saved{Etag: answer.Etag, FetchedAt: now, Profile: json.RawMessage(answer.Body)}
-		if err := v.keep(hubID, fresh); err != nil {
+		before := last.Revision()
+		fresh := Saved{Etag: answer.Etag, FetchedAt: now, Profile: json.RawMessage(answer.Body)}
+		if err := c.keep(hubID, fresh); err != nil {
 			return "", err
 		}
 		if before == shape.Revision {
-			return same, nil
+			return Same, nil
 		}
-		return updated, nil
+		return Updated, nil
 	case answer.Code == http.StatusUnauthorized && isUnauthorized(answer.Body):
 		if last.Revoked {
-			return revoked, nil
+			return Revoked, nil
 		}
-		return revoked, v.keep(hubID, saved{Revoked: true})
+		return Revoked, c.keep(hubID, Saved{Revoked: true})
 	}
 	return "", errors.New("unexpected answer: " + http.StatusText(answer.Code))
 }
@@ -96,24 +104,24 @@ func isUnauthorized(body string) bool {
 }
 
 // keep saves an answer. A hub that was removed while its answer was on the way must not come back.
-func (v *VPN) keep(hubID string, value saved) error {
-	st, err := v.store.state()
+func (c Client) keep(hubID string, value Saved) error {
+	st, err := c.Store.State()
 	if err != nil {
 		return err
 	}
-	if _, ok := st.hub(hubID); !ok {
+	if _, ok := st.Hub(hubID); !ok {
 		return nil
 	}
 	text, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	return v.store.write("profile-"+hubID, string(text))
+	return c.Store.Write("profile-"+hubID, string(text))
 }
 
 // fetch goes past the VPN first, and through it when the address of the hub is blocked here.
 func fetch(address string, headers map[string]string) (*core.Answer, error) {
-	if !allowedAddress(address) {
+	if !AllowedAddress(address) {
 		return nil, errors.New("the hub needs https")
 	}
 	text, err := json.Marshal(headers)
@@ -151,8 +159,9 @@ func fetch(address string, headers map[string]string) (*core.Answer, error) {
 	return &core.Answer{Code: answer.StatusCode, Body: string(body), Etag: answer.Header.Get("ETag")}, nil
 }
 
-// The keys of the VPN come over this connection. Plain http is only for a hub on this very computer.
-func allowedAddress(address string) bool {
+// AllowedAddress tells whether the keys of the VPN may come from there. Plain http is only for a hub on this very
+// device.
+func AllowedAddress(address string) bool {
 	u, err := url.Parse(address)
 	if err != nil {
 		return false

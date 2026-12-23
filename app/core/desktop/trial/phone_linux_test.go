@@ -199,7 +199,7 @@ func TestPhone(t *testing.T) {
 	look(t, "The servers are ready")
 	tap(t, "Continue")
 	look(t, "VPN is off")
-	tap(t, "VPN")
+	tap(t, "Turn the VPN on")
 	look(t, "OK") // the question of Android itself
 	photo(t, "3-permission")
 	tap(t, "OK")
@@ -216,7 +216,7 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("sites past the VPN", func(t *testing.T) {
-		tap(t, "Past the VPN")
+		tap(t, "Direct")
 		photo(t, "5-past")
 		tap(t, "Add")
 		time.Sleep(time.Second)
@@ -245,7 +245,7 @@ func TestPhone(t *testing.T) {
 		look(t, "python.org")
 		photo(t, "5-open")
 		tap(t, "example.com")
-		look(t, "Open this site past the VPN?")
+		look(t, "Open this site directly, past the VPN?")
 		photo(t, "5-change")
 		tap(t, "Cancel")
 		<-done
@@ -390,7 +390,7 @@ func TestPhone(t *testing.T) {
 		}
 	})
 
-	tap(t, "VPN")
+	tap(t, "Turn off")
 	look(t, "VPN is off")
 	time.Sleep(2 * time.Second)
 	if code, ip := visit("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {

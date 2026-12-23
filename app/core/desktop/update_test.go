@@ -159,7 +159,7 @@ func TestNewVersionsWaitForAQuietMoment(t *testing.T) {
 	if v.loadNew(); loads != 1 {
 		t.Error("the same version again")
 	}
-	if err := v.store.write(triedFile, "1.3.0 1"); err != nil {
+	if err := v.store.Write(triedFile, "1.3.0 1"); err != nil {
 		t.Fatal(err)
 	}
 	if v.loadNew(); loads != 2 {
@@ -177,7 +177,7 @@ func TestNewVersionsWaitForAQuietMoment(t *testing.T) {
 	if wait := v.loadNew(); wait != askAgain {
 		t.Error("nobody answers:", wait)
 	}
-	if err := v.store.write("state", `{"autoUpdate": false}`); err != nil || v.updatesItself() {
+	if err := v.store.Write("state", `{"autoUpdate": false}`); err != nil || v.updatesItself() {
 		t.Error("the person does not want it", err)
 	}
 }

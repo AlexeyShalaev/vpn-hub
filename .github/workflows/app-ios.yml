@@ -1,0 +1,121 @@
+# Builds the app for the iPhone and tries it in simulators. A simulator has no VPN, so what the VPN extension runs is tried
+# on this Mac itself. Nothing is signed: that needs an account of Apple, see app/ios/README.md.
+name: App for iPhone
+
+on:
+  pull_request:
+    paths: ["app/**", ".github/workflows/app-ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TAGS: with_gvisor,no_easytier,no_tailscale,no_zerotier,with_low_memory
+
+jobs:
+  tunnel:
+    name: VPN of an iPhone
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app/core
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - run: go vet -tags $TAGS,trial ./hub ./iphone ./desktop/trial && go test -tags $TAGS -v ./iphone
+      - name: Trial
+        run: |
+          go test -c -o trial.test -tags $TAGS,trial ./desktop/trial
+          sudo env TUNNEL=1 PLAIN_HUB=1 ./trial.test -test.v -test.run TestTunnelOfAnIPhone -test.timeout 8m
+
+  iphone:
+    name: Build
+    runs-on: xcode-27
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.1"
+          cache: true
+      - run: TARGET=ios/arm64 tool/build_core_ios.sh
+      - run: flutter build ios --release --no-codesign
+      - name: What is inside
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          du -sh "$app" "$app"/PlugIns/Tunnel.appex
+          plutil -p "$app/PlugIns/Tunnel.appex/Info.plist" | grep -E "Version|Identifier"
+          grep -q "$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)" <(plutil -p "$app/PlugIns/Tunnel.appex/Info.plist")
+
+  simulator:
+    name: Trial (iOS ${{ matrix.ios }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ios: 18, os: macos-15 }
+          - { ios: 26, os: macos-26 }
+          - { ios: 27, os: xcode-27 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.1"
+          cache: true
+      - name: Start the iPhone
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r --arg ios "${{ matrix.ios }}" '
+            [.devices | to_entries[] | select(.key | contains("iOS-" + $ios + "-")) | .value[] | select(.name | startswith("iPhone 1"))] | last | .udid')
+          xcrun simctl list devices available | grep "$id"
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          nohup xcrun simctl boot "$id" > /tmp/boot.log 2>&1 &
+      - run: TARGET=iossimulator/arm64 tool/build_core_ios.sh
+      - name: Build
+        run: |
+          flutter build ios --simulator --debug --config-only
+          xcodebuild build-for-testing -quiet -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug \
+            -derivedDataPath build/derived -destination "id=$SIMULATOR" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+      - name: Trial
+        working-directory: app/core/desktop/trial
+        env:
+          PLAIN_HUB: "1"
+          SHOTS: ${{ github.workspace }}/shots
+          WORKSPACE: ${{ github.workspace }}/app/ios/Runner.xcworkspace
+          DERIVED: ${{ github.workspace }}/app/build/derived
+        run: |
+          mkdir -p "$SHOTS"
+          xcrun simctl bootstatus "$SIMULATOR" -b
+          go test -count=1 -tags $TAGS,trial -v -timeout 20m -run TestSimulator .
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-ios-${{ matrix.ios }}
+          path: shots
+          if-no-files-found: ignore

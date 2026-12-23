@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/idna"
@@ -49,6 +50,8 @@ type Profile struct {
 type Settings struct {
 	Server    string            `json:"server"`    // server id, empty for the automatic choice
 	Protocols map[string]string `json:"protocols"` // server id → protocol id, absent for the automatic choice
+	Order     []string          `json:"order"`     // server ids the automatic choice tries first; the others follow
+	Skipped   []string          `json:"skipped"`   // server ids the automatic choice never uses
 	OnlySites bool              `json:"onlySites"` // true: only the listed sites use the VPN
 	Sites     []string          `json:"sites"`     // the list of the current mode
 	HubSites  bool              `json:"hubSites"`  // also use the shared list of the Hub (not with OnlySites)
@@ -105,9 +108,12 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		// never replace the choice silently: the person may need exactly that country
 		return "", errors.New("the chosen server is not ready")
 	}
-	members := append([]string{groupAuto}, servers...)
-	if set.Server != "" {
-		members = []string{set.Server}
+	members := []string{set.Server}
+	if set.Server == "" {
+		if servers = inOrder(servers, set.Order, set.Skipped); len(servers) == 0 {
+			return "", errors.New("no server of the automatic choice is ready")
+		}
+		members = append([]string{groupAuto}, servers...)
 	}
 	groups = append([]any{map[string]any{"name": groupTop, "type": "select", "proxies": members}}, groups...)
 	if set.Server == "" {
@@ -195,6 +201,19 @@ func NormalizeDNS(text string) (string, error) {
 		return "", fmt.Errorf("not a DNS server: %q", text)
 	}
 	return u.String(), nil
+}
+
+// inOrder puts the servers in the order the person has chosen. A server that the hub has added since then comes last.
+func inOrder(servers, first, skipped []string) []string {
+	place := func(id string) int {
+		if i := slices.Index(first, id); i >= 0 {
+			return i
+		}
+		return len(first)
+	}
+	used := slices.DeleteFunc(slices.Clone(servers), func(id string) bool { return slices.Contains(skipped, id) })
+	slices.SortStableFunc(used, func(a, b string) int { return place(a) - place(b) })
+	return used
 }
 
 func fallback(name string, members []string) map[string]any {
