@@ -30,7 +30,7 @@ Needs Flutter, Go, JDK 17, and the Android SDK with an NDK (`ANDROID_HOME`, `AND
 
 ```sh
 ./tool/build_core.sh                                         # build/core.aar
-flutter build apk --release --target-platform android-arm64  # build/app/outputs/flutter-apk/app-release.apk
+flutter build apk --release --target-platform android-arm64,android-arm  # build/app/outputs/flutter-apk/app-release.apk
 ```
 
 Without `android/key.properties` a release build is signed with the debug key. Android updates an app only when the
