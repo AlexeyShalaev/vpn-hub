@@ -67,7 +67,7 @@ func ownFile(t *testing.T, server *vpnServer) {
 		t.Error("the DNS server of the file has heard of:", strange)
 	}
 	tap(t, "cluster: the server does not answer")
-	tap(t, "cluster")
+	openPage(t, "cluster\n", "Check the server")
 	tap(t, "Remove")
 	look(t, "Remove cluster?")
 	tap(t, "Remove")
