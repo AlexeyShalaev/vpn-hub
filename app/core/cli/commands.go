@@ -852,17 +852,23 @@ func (c *cli) checkSite(a *app, text string) error {
 		case seen = <-way:
 		case <-time.After(time.Second):
 		}
+		list := ""
+		if opens != nil {
+			if list = c.closedBy(site, started); list != "" {
+				seen = "REJECT" // it was closed too fast to be seen
+			}
+		}
 		switch server, protocol, _ := strings.Cut(seen, "/"); {
 		case seen == "DIRECT":
 			answer += c.tr("напрямую, мимо VPN", "direct, past the VPN")
 		case seen == "REJECT":
 			out.Way = "blocked"
-			if way, _ := c.ownWayOf(a, site); way != nil {
-				answer += c.wayLine(a, way)
+			if list == "fraud" {
+				answer += c.tr("закрыт, он есть в списке мошенников", "blocked, it is in the list of fraud sites")
 				break
 			}
-			if c.isFraud(site) {
-				answer += c.tr("закрыт, он есть в списке мошенников", "blocked, it is in the list of fraud sites")
+			if way, _ := c.ownWayOf(a, site); way != nil && list == "" {
+				answer += c.wayLine(a, way)
 				break
 			}
 			answer += c.tr("закрыт, это реклама или слежка", "blocked, it is advertising or tracking")
@@ -895,18 +901,21 @@ func (c *cli) checkSite(a *app, text string) error {
 	return nil
 }
 
-// isFraud tells which list has closed a site just now.
-func (c *cli) isFraud(site string) bool {
-	text, closed := "", []struct{ Site, List string }{}
+// closedBy gives the list that has closed a site since then: "ads", "fraud" or nothing.
+func (c *cli) closedBy(site string, since time.Time) string {
+	text, closed := "", []struct {
+		Site, List string
+		At         int64
+	}{}
 	if c.ask("closed", nil, &text) != nil || json.Unmarshal([]byte(text), &closed) != nil {
-		return false
+		return ""
 	}
-	for _, one := range closed { // the last first
-		if one.Site == site || strings.HasSuffix(site, "."+one.Site) {
-			return one.List == "fraud"
+	for _, one := range closed {
+		if one.At >= since.UnixMilli() && (one.Site == site || strings.HasSuffix(site, "."+one.Site)) {
+			return one.List
 		}
 	}
-	return false
+	return ""
 }
 
 func (c *cli) connections() (list []connection) {

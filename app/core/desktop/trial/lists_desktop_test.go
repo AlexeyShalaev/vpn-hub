@@ -4,6 +4,7 @@ package trial
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -100,14 +101,10 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 	open("another one", fraud, false)
 
 	// the same connection goes on while the lists change
-	type loaded struct {
-		text string
-		err  error
-	}
-	done := make(chan loaded)
+	done := make(chan string)
 	go func() {
-		out, err := exec.Command("curl", "-4", "-s", "-m", "60", "--limit-rate", "10M", "-o", os.DevNull, "-w", "%{http_code} %{size_download} %{num_connects}", "http://"+speedSite+"/").Output()
-		done <- loaded{string(out), err}
+		out, err := exec.Command("curl", "-4", "-sS", "-m", "60", "--limit-rate", "10M", "-o", os.DevNull, "-w", "%{http_code} %{size_download} %{num_connects}", "http://"+speedSite+"/").CombinedOutput()
+		done <- fmt.Sprint(string(out), " ", err)
 	}()
 	time.Sleep(2 * time.Second)
 	hub.offer(t, map[string][]string{"ads": {ad}, "fraud": {other}})
@@ -118,8 +115,8 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 		t.Error("the download was too short to try anything:", got)
 	default:
 	}
-	if got := <-done; got.err != nil || got.text != "200 209715200 1" {
-		t.Error("the download was broken:", got)
+	if got := <-done; got != "200 209715200 1 <nil>" {
+		t.Errorf("the download was broken: %s\n%s", got, w.ask("journal", nil))
 	}
 	if got := now(); got.State != "on" || got.Since != since {
 		t.Error("the VPN has started again:", got)
@@ -127,13 +124,13 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 
 	again() // the list comes from the disk
 	open("after a new start", other, false)
+	t.Logf("memory of the service after a new start: %s", memory())
 
 	save("allowed", []string{})
 	hub.lists.Store(map[string]packedList(nil))
 	until("no lists of the hub", func() bool { return !closed(other)() })
 	open("no lists any more", ad, true)
 	open("the list in the app", "doubleclick.net", false)
-	killProgram(t)
 }
 
 func memory() string {
