@@ -136,10 +136,15 @@ async def main() -> None:
 
     print("== installation", flush=True)
     for spec in (pc.XRAY, pc.AWG, pc.OUTLINE, pc.OPENVPN):
+        started = time.monotonic()
         await servers.vpn_op(uid, sid, spec.vendor, "install", [spec.id])
         while (p := next(p for p in (await state())["protocols"] if p["proto"] == spec.id))["state"] == "installing":
+            if time.monotonic() - started > 600:
+                break
             await asyncio.sleep(3)
-        check(f"{spec.id} is installed", p["state"] == "installed", p.get("error") or "")
+        check(f"{spec.id} is installed", p["state"] == "installed", p.get("error") or p["state"])
+        if p["state"] != "installed":
+            return
     ports = {"SSH, the host itself": 22, "Xray, published port": 443, "Outline, network of the host": 8443}
     ports["Outline, network of the host"] = int(
         next(p for p in (await state())["protocols"] if p["proto"] == pc.OUTLINE.id)["port"]

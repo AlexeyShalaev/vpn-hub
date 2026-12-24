@@ -28,6 +28,7 @@ cat > user-data <<CLOUD
 users:
   - name: owner
     shell: /bin/bash
+    groups: [sudo]
     sudo: ALL=(ALL) NOPASSWD:ALL
     ssh_authorized_keys: ["$(cat key.pub)"]
 CLOUD
