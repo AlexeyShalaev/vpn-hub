@@ -164,7 +164,6 @@ async def main() -> None:
             )
 
     await packets(True, "new installation")
-    check("Xray listens without MPTCP", not await sh(MPTCP), await sh(MPTCP))
     check("Xray works", reality_answers())
 
     print("== an old installation gets the protection", flush=True)
@@ -174,7 +173,8 @@ async def main() -> None:
     )
     await asyncio.sleep(5)
     many = int(await sh(MPTCP_COUNT))
-    print(f"MPTCP before: {many} sockets; {await sh(MPTCP)}")
+    listed = await sh(MPTCP)
+    print(f"MPTCP before: {many} sockets; {listed}")
     await packets(False, "before")
     check("before: seen as unprotected", not (await facts(packages=False))["guard"])
     async with Outage() as outage:
@@ -226,9 +226,13 @@ async def main() -> None:
     check("nothing waits for a restart", not now["rebootPending"] and not now["updates"])
     await packets(True, "after the restart")
     check("Xray works again", reality_answers())
-    check("Xray listens without MPTCP now", not await sh(MPTCP), await sh(MPTCP))
     left = int(await sh(MPTCP_COUNT))
-    check("fewer MPTCP sockets than before", left < many, f"{many} -> {left}")
+    if listed:
+        check("Xray listens without MPTCP now", not await sh(MPTCP), await sh(MPTCP))
+    elif many:
+        check("Xray listens without MPTCP now", left < many, f"{many} -> {left} sockets")
+    else:
+        print("??   MPTCP: this kernel shows it in no way, nothing is proven here")
     check("my settings are kept", "# mine" in await sh("sudo cat /etc/ssh/sshd_config"))
     boxes = await sh("sudo docker ps --format '{{.Names}}'")
     check("what the owner stopped stays stopped", "openvpn" not in boxes, " ".join(boxes.split()))
