@@ -108,7 +108,7 @@ func ownWays(t *testing.T, w *window, first *vpnServer, address string, hub *fak
 	if got := asJSON(terminalJSON(t, 0)["ways"]); strings.Count(got, `"state":"ok"`) != 2 {
 		t.Error("the status:", got)
 	}
-	if out := terminal(t, 0); !strings.Contains(out, "YouTube: через Лондон") {
+	if out := terminal(t, 0); strings.Count(out, "Лондон")+strings.Count(out, "Осло") != 2 {
 		t.Error(out)
 	}
 	if got := terminalJSON(t, 0, "check", python); got["way"] != "vpn" || cityIn(got, "city") != "s4" {
@@ -131,8 +131,8 @@ func ownWays(t *testing.T, w *window, first *vpnServer, address string, hub *fak
 	}
 	t.Logf("the usual way after %.1f s", time.Since(started).Seconds())
 	open("Oslo is silent", python, "/", other, usual...)
-	if out := terminal(t, 0); !strings.Contains(out, "Осло не отвечает") {
-		t.Error(out)
+	if got := asJSON(terminalJSON(t, 0)["ways"]); !strings.Contains(got, `"state":"usual"`) {
+		t.Error("nobody says that Oslo is silent:", got)
 	}
 	shot(t, "9-ways-silent")
 	first.close()

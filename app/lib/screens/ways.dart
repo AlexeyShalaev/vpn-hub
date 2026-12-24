@@ -184,7 +184,7 @@ class WhereScreen extends StatelessWidget {
 
     return Page2(
       title: tr('Куда', 'Where'),
-      intro: tr('${way.what} пойдёт через этот город.', '${way.what} goes through this city.'),
+      intro: tr('Через какой город пойдёт ${way.what}.', 'The city that ${way.what} goes through.'),
       children: [
         Rows([
           for (final s in servers.where((s) => s.fits))
