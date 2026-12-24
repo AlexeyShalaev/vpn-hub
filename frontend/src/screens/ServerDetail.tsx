@@ -4,12 +4,14 @@ import { type AwgBuildChoice, AwgBuildPicker, awgInstallChoice } from "../compon
 import { type ChartLine, LineChart } from "../components/chart";
 import { DiagnosticsCard } from "../components/DiagnosticsCard";
 import { HistoryCard } from "../components/HistoryCard";
+import { ServerSystemCard } from "../components/ServerSystemCard";
 import { Btn, Field, Icon, Modal, ScreenHeader, Segmented, Spinner, StatusBadge } from "../components/ui";
 import { ask } from "../lib/dialog";
 import { type TFunc, useT } from "../lib/i18n";
 import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
 import { archivedDate, isArchived } from "../lib/serverArchive";
+import { isUpdating } from "../lib/serverSystem";
 import {
   bytesToTrafficInput,
   convertTrafficInputUnit,
@@ -990,7 +992,7 @@ export function ServerDetailScreen() {
       const s = query.state.data as Server | undefined;
       // свежесозданный сервер (ещё не проверен) — ждём авто-пинг/синк, опрашиваем чуть чаще
       if (s?.status === "unknown") return 10000;
-      return s?.protocols?.some((p) => p.state === "installing") ? 10000 : 60000;
+      return isUpdating(s?.system) || s?.protocols?.some((p) => p.state === "installing") ? 10000 : 60000;
     },
   });
 
@@ -1297,6 +1299,7 @@ export function ServerDetailScreen() {
 
       {activeTab === "connection" && (
         <div className="stack" role="tabpanel" id="server-tabpanel-connection" aria-labelledby="server-tab-connection">
+          {!archived && <ServerSystemCard server={server} disabled={locked || !online} />}
           {/* SSH */}
           <div className="card stack">
             <div className="rowflex" style={{ justifyContent: "space-between" }}>

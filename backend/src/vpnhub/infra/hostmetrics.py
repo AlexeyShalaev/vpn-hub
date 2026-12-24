@@ -41,7 +41,7 @@ class HostMetrics:
     online_clients: int | None = None  # онлайн-VPN-пиров (опционально; заполняется отдельно)
 
 
-def _to_kv(text: str) -> dict[str, str]:
+def to_kv(text: str) -> dict[str, str]:
     """Разобрать блок `KEY=VALUE` (по одной паре на строку) в словарь; кривые строки пропускаются."""
     kv: dict[str, str] = {}
     for raw in text.splitlines():
@@ -91,7 +91,7 @@ def _cpu_pct(kv: dict[str, str]) -> float | None:
 
 def parse_host_metrics(text: str) -> HostMetrics:
     """Разобрать вывод `HOST_METRICS_CMD` в `HostMetrics` (робастно к пустым/битым полям)."""
-    kv = _to_kv(text)
+    kv = to_kv(text)
 
     load1: float | None = None
     loadavg = kv.get("LOADAVG")

@@ -119,6 +119,12 @@ export const migrateServer = (
     b,
   );
 export const syncServer = (id: string) => http.post<Server & { syncSucceeded?: boolean }>(`/servers/${id}/sync`);
+export const serverSystem = (id: string, action: "check" | "protect" | "update") =>
+  http.post<Server>(`/servers/${id}/system/${action}`, action === "update" ? { confirmed: true } : undefined);
+export const systemUpdatePreview = (id: string) =>
+  http.get<{ people: { name: string; devices: number }[]; external: number; chainedServers: string[] }>(
+    `/servers/${id}/system/update`,
+  );
 // install: protos — выбранные протоколы вендора (id); пусто → все. Для start/stop/remove тело игнорируется.
 // awg: сборка AmneziaWG для новой установки (нет → по умолчанию); experimental — согласие на непроверенную.
 export const vpnOp = (

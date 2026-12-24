@@ -465,6 +465,22 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     "server.unknown_operation": {"ru": "Неизвестная операция", "en": "Unknown operation"},
     "server.unknown_protocol": {"ru": "Неизвестный протокол", "en": "Unknown protocol"},
     "server.unknown_vpn_type": {"ru": "Неизвестный тип VPN", "en": "Unknown VPN type"},
+    "server.system_unreadable": {
+        "ru": "Не удалось прочитать данные о системе сервера",
+        "en": "Could not read the system of the server",
+    },
+    "server.system_updating": {
+        "ru": "Система сервера обновляется. Подождите, пока он перезапустится",
+        "en": "The system of the server is being updated. Wait until it has restarted",
+    },
+    "server.update_by_hand": {
+        "ru": "Этот сервер панель сама не перезапускает: обновите его вручную",
+        "en": "The panel does not restart this server by itself: update it by hand",
+    },
+    "server.update_confirm_required": {
+        "ru": "Подтвердите обновление и перезапуск сервера",
+        "en": "Confirm the update and restart of the server",
+    },
     "server.update_not_available": {
         "ru": "Обновление недоступно: компонент уже актуальной версии",
         "en": "Update not available: the component is already up to date",

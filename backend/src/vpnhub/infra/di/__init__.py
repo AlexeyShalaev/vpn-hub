@@ -33,6 +33,7 @@ from vpnhub.services.multihop import ChainService
 from vpnhub.services.passkeys import PasskeyService
 from vpnhub.services.pools import PoolService
 from vpnhub.services.server_access import ServerAccessService
+from vpnhub.services.server_system import ServerSystemService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.sync import SyncService
 from vpnhub.services.traffic import TrafficService
@@ -74,6 +75,10 @@ class AppProvider(Provider):
     @provide
     def sync(self, uow: Uow, settings: Settings, bus: EventBus) -> SyncService:
         return SyncService(uow, settings, bus)
+
+    @provide
+    def server_system(self, uow: Uow, settings: Settings, bus: EventBus) -> ServerSystemService:
+        return ServerSystemService(uow, settings, bus)
 
     provider_store = provide(ProviderStore)
     auth = provide(AuthService)

@@ -94,8 +94,32 @@ export interface Server {
   pendingRevocations?: number; // сумма долга на отзыв по протоколам
   archivedAt?: number | null; // epoch секунд ухода в архив, null — рабочий сервер
   preferredBackupId?: string | null; // ручной выбор резерва владельцем; Hub ничего не переключает сам
+  system?: ServerSystem | null; // null — панель ещё не смотрела
   vpns: Vpn[];
   protocols: Protocol[];
+}
+
+export interface ServerSystem {
+  osName: string;
+  kernel: string;
+  kernelState: "fixed" | "vulnerable" | "unknown"; // дыра CVE-2026-98432 в работающем ядре
+  guard: boolean; // сервер отбрасывает TCP-пакеты IPv4 с IP-опциями
+  kernelInstalled: string | null; // новее работающего, ждёт перезапуска
+  kernelOffered: string | null; // новее, ещё не установлено
+  rebootPending: boolean;
+  pendingSince: number | null; // epoch секунд, с каких пор ждёт новое ядро или перезапуск
+  updates: number | null; // null — неизвестно
+  securityUpdates: number | null;
+  checkedAt: number | null;
+  packagesAt: number | null;
+  updateBlocker: "hub" | "kubernetes" | "container" | "unsupported" | null; // почему панель не обновит сама
+  update: {
+    phase: "updating" | "restarting" | "checking" | "done" | "error";
+    code: string | null; // шаг обновления или причина неудачи
+    detail: string | null;
+    startedAt: number;
+    finishedAt: number | null;
+  } | null;
 }
 
 export interface ProviderPlan {
