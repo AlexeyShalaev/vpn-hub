@@ -296,6 +296,9 @@ void main() {
     ]) {
       expect(goodHotkey(keys), good, reason: keys);
     }
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    expect(goodHotkey(usualHotkey), true);
+    expect(keySigns(usualHotkey), 'Ctrl+Alt+Shift+V', reason: 'Excel and Word have their own Ctrl+Alt+V');
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     expect(keySigns('ctrl+alt+v'), '⌃⌥V');
     expect(keyNames('ctrl+alt+v'), ['Control', 'Option', 'V']);

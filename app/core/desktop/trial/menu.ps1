@@ -2,7 +2,7 @@
 #   menu.ps1 pick NAME LINE     opens the menu of the icon, saves a picture of the screen and clicks the line
 #   menu.ps1 button NAME TEXT   saves a picture of the screen and clicks the button of a message
 #   menu.ps1 center NAME TEXT   the same in the list of old messages
-#   menu.ps1 press              Ctrl+Alt+V
+#   menu.ps1 press              Ctrl+Alt+Shift+V
 #   menu.ps1 hold               is another program that has these keys
 #   menu.ps1 screen NAME        saves a picture of the screen and tells which window is in front
 #   menu.ps1 loud               lets messages appear: a fresh Windows 11 is told not to disturb
@@ -116,7 +116,7 @@ switch ($What) {
     Key 0x5B, 0x4E
     Start-Sleep 1
   }
-  'press' { Key 0x11, 0x12, 0x56 }
+  'press' { Key 0x11, 0x12, 0x10, 0x56 }
   'button' { Button $Name $Text }
   'center' {
     Start-Sleep 12 # it has gone from the screen
@@ -132,7 +132,7 @@ switch ($What) {
     Button $Name $Text
   }
   'hold' {
-    if (![M]::RegisterHotKey([IntPtr]::Zero, 1, 3, 0x56)) { throw 'somebody has these keys already' }
+    if (![M]::RegisterHotKey([IntPtr]::Zero, 1, 7, 0x56)) { throw 'somebody has these keys already' }
     'held'
     $message = New-Object M+Message
     while ([M]::GetMessage([ref]$message, [IntPtr]::Zero, 0, 0)) { "pressed $($message.Id)" }

@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 
 /// The keys that turn the VPN on and off from any program of a computer, written like "ctrl+alt+v". Empty when the
 /// person does not want them.
-const usualHotkey = 'ctrl+alt+v';
+///
+/// Excel and Word on Windows paste in a special way with Ctrl+Alt+V, so Windows needs one more key.
+String get usualHotkey => defaultTargetPlatform == TargetPlatform.windows ? 'ctrl+alt+shift+v' : 'ctrl+alt+v';
 
 const _helpers = ['ctrl', 'alt', 'shift', 'meta'];
 

@@ -215,6 +215,12 @@ func companyOn(t *testing.T, c *company, networks, zone string) {
 
 func companyOff(*testing.T) {
 	_ = output(wireguard, "/uninstalltunnelservice", companyCard)
+	for range 30 { // it does not take the same tunnel again before Windows has removed the old one
+		if exec.Command("sc.exe", "query", "WireGuardTunnel$"+companyCard).Run() != nil {
+			break
+		}
+		time.Sleep(time.Second)
+	}
 	time.Sleep(4 * time.Second)
 }
 
