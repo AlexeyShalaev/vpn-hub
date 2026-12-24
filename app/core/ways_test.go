@@ -60,11 +60,6 @@ func TestWhereOwnWaysStand(t *testing.T) {
 		}
 		last = at
 	}
-	for _, rule := range []string{"DOMAIN-SUFFIX,gone.example,VPN", "DOMAIN-SUFFIX,shut.example,REJECT", "DOMAIN-SUFFIX,lost.example,REJECT"} {
-		if !slices.Contains(rules, rule) {
-			t.Error("missing:", rule)
-		}
-	}
 	if strings.Contains(strings.Join(rules, " "), "nowhere") {
 		t.Error("a way to nowhere")
 	}
@@ -77,6 +72,9 @@ func TestWhereOwnWaysStand(t *testing.T) {
 	}
 	if way := wayOf(t, asText(settings)); way("wiki.example")+" "+way("t.me")+" "+way("149.154.167.51")+" "+way("example.com")+" "+way("10.66.0.5") != "own-whole way:1 way:1 VPN own-abcd" {
 		t.Error("the core leads elsewhere:", way("wiki.example"), way("t.me"), way("149.154.167.51"), way("example.com"), way("10.66.0.5"))
+	}
+	if way := wayOf(t, asText(settings)); way("gone.example")+" "+way("shut.example")+" "+way("lost.example") != "VPN REJECT REJECT" {
+		t.Error("where there is no server:", way("gone.example"), way("shut.example"), way("lost.example"))
 	}
 	var set Settings
 	_ = json.Unmarshal([]byte(asText(settings)), &set)
