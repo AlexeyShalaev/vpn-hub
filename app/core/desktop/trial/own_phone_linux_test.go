@@ -31,7 +31,16 @@ func ownFile(t *testing.T, server *vpnServer) {
 		tap(t, "Downloads", "Download")
 		photo(t, "5-own-downloads")
 	}
-	openPage(t, "cluster.conf", "A new connection")
+	file := look(t, "cluster.conf")
+	touch(t, file)
+	if found, _ := find(8*time.Second, "A new connection"); found == nil { // the picker of Android 11 has files that a touch does not open
+		t.Log("the file has not opened: ", output("adb", "logcat", "-d", "-t", "60", "*:W"))
+		at := number.FindAllString(file.Bounds, 4)
+		adb(t, "shell", "input", "swipe", at[0], at[1], at[0], at[1], "1200")
+		photo(t, "5-own-chosen")
+		tap(t, "Select", "Open")
+	}
+	look(t, "A new connection")
 	photo(t, "5-own-new")
 	tap(t, "Add")
 	look(t, "Check the server\nIt answers")
