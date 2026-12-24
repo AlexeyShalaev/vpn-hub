@@ -345,6 +345,10 @@ func nameRule(t *testing.T, zone string, add bool) bool {
 func next(t *testing.T, what string, args ...string) string {
 	t.Helper()
 	out, err := powershell("menu.ps1", append([]string{what}, args...)...)
+	if err != nil && what == "pick" && strings.Contains(string(out), "no line") { // the menu went away while it was read
+		t.Logf("the menu once more:\n%s", out)
+		out, err = powershell("menu.ps1", append([]string{what}, args...)...)
+	}
 	if err != nil {
 		t.Fatalf("%s %v: %v\n%s", what, args, err, out)
 	}
