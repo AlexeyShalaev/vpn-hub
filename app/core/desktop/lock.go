@@ -28,18 +28,25 @@ func locks(st hub.State) bool { return st.Lock && len(st.Hubs) > 0 }
 
 // lockAtStart continues what the service before did, or removes what it has left.
 func (v *VPN) lockAtStart() {
-	if closedBefore(&v.store) {
+	if v.pausedNow() == nil && closedBefore(&v.store) {
 		v.setWanted(true)
 		v.closeNet()
-	} else if err := openInternet(); err != nil {
+		return
+	}
+	if err := openInternet(); err != nil {
 		log.Printf("the internet past the VPN was not opened: %v", err)
+	} else if v.pausedNow() != nil {
+		_ = v.store.Delete(closedFile) // see closeForEnd
 	}
 }
 
-// closedBefore is false when the files cannot be read: a person without their hubs needs the internet to get them back.
+// closedBefore also closes after a pause that has ended while there was no service. It is false when the files cannot be read: a person without their hubs needs the internet to get them back.
 func closedBefore(store *hub.Store) bool {
 	st, err := store.State()
 	mark, e := store.Read(closedFile)
+	if p := savedPause(store); p != nil && p.left() <= 0 {
+		mark = "over"
+	}
 	return err == nil && e == nil && mark != "" && locks(st)
 }
 
@@ -126,7 +133,7 @@ func OpenInternet(dir string) error {
 	case <-time.After(15 * time.Second):
 	}
 	store := storeIn(dir)
-	return errors.Join(err, openInternet(), store.Delete("on"), store.Delete(closedFile))
+	return errors.Join(err, openInternet(), store.Delete("on"), store.Delete(pauseFile), store.Delete(closedFile))
 }
 
 // LockAtStart closes the internet when the computer starts, before there is a network and before the service.

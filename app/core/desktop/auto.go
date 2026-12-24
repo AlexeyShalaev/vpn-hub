@@ -76,7 +76,8 @@ func (v *VPN) loadNew() time.Duration {
 // again, see AppModel.installQuietly. Without a window the service does it.
 func (v *VPN) installs(quiet bool) bool {
 	version := v.loadedVersion()
-	suits := version != "" && quiet && !v.triedLately(version)
+	// nothing goes through a paused VPN, but the person needs the internet
+	suits := version != "" && quiet && v.pausedNow() == nil && !v.triedLately(version)
 	v.suits.Store(suits)
 	if suits && time.Since(time.UnixMilli(v.asked.Load())) > windowGone {
 		if err := v.install(); err != nil {

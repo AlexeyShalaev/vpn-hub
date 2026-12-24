@@ -34,6 +34,13 @@ func commands() []command {
 		},
 		{name: "off", about: [2]string{"выключить", "turn it off"}, examples: []string{"vpnhub off"}, run: (*cli).turnOff},
 		{
+			name: "pause", args: "[<time>]", about: [2]string{"выключить на время, потом VPN включится сам", "turn it off for some time, then the VPN comes back by itself"},
+			more: [2]string{
+				"Время — 15m, 1h или 1h30m, от минуты до суток. Без него — 15 минут. Ещё одна пауза ставит новое время. Включить раньше: vpnhub on, не включать: vpnhub off.",
+				"The time is 15m, 1h or 1h30m, from a minute to a day. Without it, 15 minutes. One more pause sets another time. To turn it on earlier: vpnhub on, to keep it off: vpnhub off."},
+			examples: []string{"vpnhub pause 15m", "vpnhub pause 1h"}, run: (*cli).pause,
+		},
+		{
 			name: "toggle", flags: []string{"--timeout"}, about: [2]string{"включить, если выключен, и наоборот", "turn it on when it is off, and the other way round"},
 			examples: []string{"vpnhub toggle"}, run: (*cli).toggle,
 		},
@@ -139,7 +146,7 @@ func (c *cli) arguments(one command) string {
 	if one.args == "" {
 		return ""
 	}
-	words := strings.NewReplacer("<name>", "<город>", "<site>", "<сайт>", "<link|address>", "<ссылка|адрес>", "<command>", "<команда>", "<shell>", "<оболочка>", "<file>", "<файл>")
+	words := strings.NewReplacer("<name>", "<город>", "<site>", "<сайт>", "<link|address>", "<ссылка|адрес>", "<command>", "<команда>", "<shell>", "<оболочка>", "<file>", "<файл>", "<time>", "<время>")
 	return " " + c.tr(words.Replace(one.args), one.args)
 }
 
@@ -188,6 +195,7 @@ type statusJSON struct {
 	DelayMS    *int      `json:"delayMs"`
 	Hub        *hubJSON  `json:"hub"`
 	Since      *string   `json:"since"`
+	Paused     *string   `json:"pausedUntil"`
 	Downloaded int64     `json:"downloadedBytes"`
 	Uploaded   int64     `json:"uploadedBytes"`
 	Closed     bool      `json:"internetClosed"`
@@ -208,6 +216,10 @@ func (c *cli) tell(a *app) error {
 	}
 	if now.problem != "" {
 		out.Problem = &now.problem
+	}
+	if a.Pause > 0 {
+		until := time.UnixMilli(a.Pause).UTC().Format(time.RFC3339)
+		out.Paused = &until
 	}
 	if a.State == "on" {
 		since := time.UnixMilli(a.Since).UTC().Format(time.RFC3339)
@@ -299,6 +311,34 @@ func (c *cli) turnOff(args []string) error {
 	}
 	if a.State != "off" {
 		return c.failed("on_again", "VPN снова включили", "The VPN was turned on again")
+	}
+	return c.tell(a)
+}
+
+func (c *cli) pause(args []string) error {
+	length := 15 * time.Minute
+	if len(args) > 0 {
+		var err error
+		if length, err = time.ParseDuration(args[0]); err != nil || length < time.Minute || length > 24*time.Hour {
+			return c.misused(c.tr("время паузы — от минуты до суток, например 15m или 1h: ", "a pause lasts from a minute to a day, such as 15m or 1h: ") + args[0])
+		}
+		if err := c.nothingMore(args[1:]); err != nil {
+			return err
+		}
+	}
+	now, err := c.status()
+	if err != nil {
+		return err
+	}
+	if now.State == "off" && now.Pause == 0 && now.Lock == "" {
+		return c.failed("off", "VPN и так выключен", "The VPN is off already")
+	}
+	if err := c.ask("pause", int64(length.Seconds()), nil); err != nil {
+		return err
+	}
+	a, err := c.load()
+	if err != nil {
+		return err
 	}
 	return c.tell(a)
 }
