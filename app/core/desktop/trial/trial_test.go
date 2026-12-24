@@ -377,6 +377,8 @@ func TestInstalledApp(t *testing.T) {
 		}
 	})
 
+	part("ads and fraud", func(t *testing.T) { adsAndFraud(t, w, server, hub, save, again) })
+
 	part("the terminal", func(t *testing.T) { inTheTerminal(t, w, server, hub, save) })
 
 	part("a WireGuard file of the person", func(t *testing.T) { ownFile(t, w, server) })

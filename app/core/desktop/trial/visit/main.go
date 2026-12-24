@@ -57,6 +57,19 @@ func main() {
 	switch os.Args[2] {
 	case "stay": // connected for a while
 		time.Sleep(5 * time.Second)
+	case "slow": // for half a minute
+		n := int64(0)
+		for {
+			more, err := io.CopyN(io.Discard, answer.Body, 1<<20)
+			if n += more; err != nil {
+				if err == io.EOF {
+					err = nil
+				}
+				fmt.Printf("%d MB %v\n", n>>20, err)
+				return
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
 	case "load":
 		started := time.Now()
 		n, err := io.Copy(io.Discard, answer.Body)

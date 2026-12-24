@@ -330,6 +330,8 @@ func TestPhone(t *testing.T) {
 
 	t.Run("Russian sites and apps", func(t *testing.T) { russian(t, android, server) })
 
+	t.Run("ads and fraud", func(t *testing.T) { adsAndFraud(t, server, hub, openApp) })
+
 	t.Run("a WireGuard file of the person", func(t *testing.T) {
 		ownFile(t, server, func(t *testing.T) { ownWays(t, android, server, address, hub, openApp) })
 	})
@@ -448,7 +450,7 @@ func TestPhone(t *testing.T) {
 				t.Error("not in the report:", part)
 			}
 		}
-		for _, secret := range []string{"python", "token-of", computer} {
+		for _, secret := range []string{"python", "example.net", "token-of", computer} {
 			if strings.Contains(text, secret) {
 				t.Error("in the report:", secret)
 			}

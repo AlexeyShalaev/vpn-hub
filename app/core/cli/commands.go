@@ -861,6 +861,10 @@ func (c *cli) checkSite(a *app, text string) error {
 				answer += c.wayLine(a, way)
 				break
 			}
+			if c.isFraud(site) {
+				answer += c.tr("закрыт, он есть в списке мошенников", "blocked, it is in the list of fraud sites")
+				break
+			}
 			answer += c.tr("закрыт, это реклама или слежка", "blocked, it is advertising or tracking")
 		case a.ownFile(seen) != nil:
 			out.Way, out.Own = "own", &a.ownFile(seen).Name
@@ -889,6 +893,20 @@ func (c *cli) checkSite(a *app, text string) error {
 	}
 	c.say(answer)
 	return nil
+}
+
+// isFraud tells which list has closed a site just now.
+func (c *cli) isFraud(site string) bool {
+	text, closed := "", []struct{ Site, List string }{}
+	if c.ask("closed", nil, &text) != nil || json.Unmarshal([]byte(text), &closed) != nil {
+		return false
+	}
+	for _, one := range closed { // the last first
+		if one.Site == site || strings.HasSuffix(site, "."+one.Site) {
+			return one.List == "fraud"
+		}
+	}
+	return false
 }
 
 func (c *cli) connections() (list []connection) {

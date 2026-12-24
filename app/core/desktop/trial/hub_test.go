@@ -3,6 +3,8 @@
 package trial
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -11,6 +13,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -21,6 +24,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,6 +36,33 @@ type fakeHub struct {
 	*httptest.Server
 	revoked atomic.Bool
 	more    atomic.Value // text of further servers for the profile
+	lists   atomic.Value // map[string]packedList, nil as from a hub that knows nothing about lists
+}
+
+type packedList struct {
+	Digest string `json:"digest"`
+	Count  int    `json:"count"`
+	At     int64  `json:"at"`
+	text   []byte
+}
+
+// offer gives lists of ads and fraud from now on. Each one is as long as a real one is.
+func (h *fakeHub) offer(t *testing.T, lists map[string][]string) {
+	t.Helper()
+	packed := map[string]packedList{}
+	for list, names := range lists {
+		var text bytes.Buffer
+		zip := gzip.NewWriter(&text)
+		for i := range 150_000 {
+			sum := sha256.Sum256(fmt.Append(nil, list, i))
+			_, _ = fmt.Fprintf(zip, "%x.example\n", sum[:6])
+		}
+		_, _ = io.WriteString(zip, strings.Join(names, "\n")+"\n")
+		must(t, zip.Close())
+		sum := sha256.Sum256(text.Bytes())
+		packed[list] = packedList{hex.EncodeToString(sum[:16]), 150_000 + len(names), time.Now().Unix(), text.Bytes()}
+	}
+	h.lists.Store(packed)
 }
 
 // connectPage stands for the page where a person signs in. The code is what the app has shown of its secret, so the
@@ -69,10 +100,25 @@ func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 			return
 		}
 		more, _ := hub.more.Load().(string)
+		lists := ""
+		if offered, _ := hub.lists.Load().(map[string]packedList); offered != nil {
+			text, _ := json.Marshal(offered)
+			lists = `, "lists": ` + string(text)
+		}
 		_, _ = fmt.Fprintf(w, `{"schema": 1, "revision": "r%d", "device": {"id": "d1", "name": "Ноутбук мамы"}, "directSites": [], "servers": [
 			{"id": "s1", "name": "Амстердам", "location": "Нидерланды", "state": "ready", "usage": {"used": 0, "limit": null}, "connections": [
 			{"proto": "outline", "state": "ready", "core": {"type": "ss", "server": %q, "port": %s,
-			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}%s]}`, len(more), vpnHost, vpnPort, password, more)
+			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}%s]%s}`, len(more), vpnHost, vpnPort, password, more, lists)
+	})
+	routes.HandleFunc("GET /api/v1/client/lists/{list}", func(w http.ResponseWriter, r *http.Request) {
+		offered, _ := hub.lists.Load().(map[string]packedList)
+		list, ok := offered[r.PathValue("list")]
+		if !ok || r.Header.Get("Authorization") == "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(list.text)
 	})
 
 	if file := os.Getenv("APK"); file != "" { // the trial of a phone, which cannot reach GitHub, see app-android.yml
