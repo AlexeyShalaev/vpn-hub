@@ -126,6 +126,14 @@
   border-radius: 14px;
 }
 
+/* the menu of a phone: the page must not shine through it */
+@media (max-width: 76.2344em) {
+  .md-sidebar--primary {
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+}
+
 /* ---------- front page ---------- */
 .md-main__inner:has(.home) {
   display: block;
