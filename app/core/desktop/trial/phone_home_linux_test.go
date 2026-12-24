@@ -366,7 +366,6 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 
 	restart := func(t *testing.T) {
 		t.Helper()
-		time.Sleep(3 * time.Second) // Android writes its settings down up to two seconds later, and this does not wait for it
 		adb(t, "reboot")
 		time.Sleep(10 * time.Second)
 		adb(t, "wait-for-device", "shell", `while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done`)
@@ -391,7 +390,6 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		shell("settings put secure always_on_vpn_lockdown 1")
 		restart(t)
 		through(t, amsterdam) // Android has turned it on
-		t.Log(shell("settings get secure always_on_vpn_app; settings get secure always_on_vpn_lockdown"))
 		told(t, "VPN включён")
 		if strings.Contains(output("adb", "shell", "dumpsys", "notification", "--noredact"), "Пауза 15 минут") {
 			t.Error("the notification offers a pause")

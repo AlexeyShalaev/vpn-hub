@@ -160,7 +160,7 @@ class HubVpnService : VpnService(), Host {
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
-            lookAtLockdown()
+            if (Vpn.state == Vpn.State.ON) lookAtLockdown()
             if (Vpn.lockdown) { // switched on since the VPN connected: a pause would leave no internet at all
                 worker.submitSafely { tell() }
                 return START_STICKY
@@ -288,6 +288,7 @@ class HubVpnService : VpnService(), Host {
         )
     }
 
+    /** Android 10 and newer say it only while our interface is there, and "no" before. */
     private fun lookAtLockdown() {
         Vpn.lockdown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             isLockdownEnabled
@@ -304,7 +305,6 @@ class HubVpnService : VpnService(), Host {
             Log.w(TAG, "cannot read the choices: ${e.message}")
             return if (Vpn.state == Vpn.State.ON) Unit else shutDown("failed", by)
         } ?: return unusable("no_hub", by)
-        lookAtLockdown()
         val home = filesDir.resolve("core").path
         try {
             Core.check(home, plan.profile, plan.settings) // before the working connection is replaced
@@ -314,7 +314,10 @@ class HubVpnService : VpnService(), Host {
         }
         watcher.start()
         val tun = try {
-            open(plan)
+            val assumed = Vpn.lockdown
+            val first = open(plan)
+            lookAtLockdown()
+            if (Vpn.lockdown == assumed) first else open(plan).also { first?.close() } // other apps belong into it then
         } catch (e: Exception) {
             Log.w(TAG, "cannot create the interface", e)
             null
