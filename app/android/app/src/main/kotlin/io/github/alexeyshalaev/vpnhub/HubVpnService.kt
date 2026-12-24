@@ -261,7 +261,12 @@ class HubVpnService : VpnService(), Host {
         }
     }
 
-    /** An app that must not be in the VPN is led around it only when the interface is made anew. */
+    /**
+     * An app that must not be in the VPN is led around it only when the interface is made anew. Android then takes the old
+     * one away before the new one is there ("Handover not possible due to changes to allowed/denied apps"), and for that
+     * moment, 40 to 500 ms in an emulator, the other apps may go past the VPN. No app can prevent it, only the system with
+     * "Block connections without VPN", and then nobody is led around. So it happens only for an app that needs it.
+     */
     private val installed = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val app = intent.data?.schemeSpecificPart ?: return

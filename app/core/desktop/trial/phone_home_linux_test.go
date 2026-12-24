@@ -139,28 +139,23 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	}
 	longPress := func(t *testing.T, line ...string) {
 		t.Helper()
-		openList := func() {
+		if android >= 31 {
 			press("HOME")
-			if android >= 31 {
-				press("ALL_APPS")
-			} else {
-				shell("input swipe 540 1900 540 500 300")
-			}
-		}
-		openList()
-		// the launcher of Android 11 gets stuck at times: its own button helps, or a new start
-		if button, _ := find(3*time.Second, "Apps list"); button != nil {
-			t.Log("the list of apps has not opened, by the button")
-			touch(t, *button)
-		}
-		if button, _ := find(3*time.Second, "Apps list"); button != nil {
-			launcher, _, _ := strings.Cut(shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1"), "/")
-			t.Logf("the list of apps has not opened, %s starts again", launcher)
-			shell("am force-stop " + launcher)
-			time.Sleep(3 * time.Second)
-			openList()
-			if button, _ := find(3*time.Second, "Apps list"); button != nil {
-				touch(t, *button)
+			press("ALL_APPS")
+		} else { // the launcher of Android 11 gets stuck at times and keeps its button "Apps list"
+			for try := range 6 {
+				press("HOME")
+				shell("input swipe 540 " + []string{"1900 540 500 300", "1400 540 200 200"}[try%2])
+				button, _ := find(3*time.Second, "Apps list")
+				if button == nil {
+					break
+				}
+				t.Log("the list of apps has not opened")
+				if try%2 == 1 {
+					launcher, _, _ := strings.Cut(shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1"), "/")
+					shell("am force-stop " + launcher)
+					time.Sleep(8 * time.Second)
+				}
 			}
 		}
 		scroll(t, down, "VPN Hub")
@@ -238,7 +233,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		through(t, amsterdam)
 		inTheApp(t, "Амстердам")
 		photo(t, "home-app")
-		adb(t, "logcat", "-c")
+		shell("logcat -c") // Android 8 may refuse
 		touch(t, home(t, "Ещё", "Сменить город"))
 		if found, _ := find(8*time.Second, "Город"); found == nil { // the launcher drops a touch while it draws the widget anew
 			t.Log("the list of cities has not opened, once more:\n", shell("logcat -d -s ActivityTaskManager:* ActivityManager:* AppWidgetServiceImpl:* InputDispatcher:*"))
