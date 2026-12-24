@@ -162,16 +162,24 @@ class _News extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
-                  onAndroid
-                      ? tr(
-                          'Российские сайты и приложения теперь открываются без VPN. Изменить',
-                          'Russian sites and apps now open without the VPN. Change',
-                        )
-                      : tr(
-                          'Российские сайты теперь открываются без VPN. Изменить',
-                          'Russian sites now open without the VPN. Change',
-                        ),
+                child: Text.rich(
+                  TextSpan(
+                    text: model.russianAppsPast
+                        ? tr(
+                            'Российские сайты и приложения теперь открываются без VPN. ',
+                            'Russian sites and apps now open without the VPN. ',
+                          )
+                        : tr(
+                            'Российские сайты теперь открываются без VPN. ',
+                            'Russian sites now open without the VPN. ',
+                          ),
+                    children: [
+                      TextSpan(
+                        text: tr('Изменить', 'Change'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
                   style: Styles.small(context).copyWith(color: context.c.onDirectBg, height: 1.3),
                 ),
               ),
