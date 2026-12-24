@@ -213,6 +213,22 @@ func TestTheSwitchFromATerminal(t *testing.T) {
 	}
 }
 
+func TestTheTerminalOpensAClosedInternet(t *testing.T) {
+	closed := watchLock(t)
+	pc := newComputer(t)
+	pc.save(lockedState)
+	pc.run(0, "on")
+	pc.run(0, "direct", "add", "shop.example")
+	if !*closed || !strings.Contains(pc.state(), `"lock":true`) {
+		t.Error("a change from the terminal loses the lock", *closed, pc.state())
+	}
+	pc.v.wait(func() { pc.v.shutDown("no_server") })
+	pc.expect(pc.run(3), "The internet is closed", "vpnhub off")
+	if text := pc.run(0, "off"); *closed || strings.Contains(text, "closed") {
+		t.Error("the internet is still closed", *closed, text)
+	}
+}
+
 func TestCitiesFromATerminal(t *testing.T) {
 	pc := newComputer(t)
 	pc.expect(pc.run(0, "cities"), "Амстердам", "Варшава", "the hub is creating keys")

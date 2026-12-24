@@ -15,6 +15,7 @@ import (
 type status struct {
 	State  string // off, connecting, on
 	Error  string // no_hub, no_server, failed
+	Lock   string // "closed" while no program gets past the VPN
 	Hub    string // the one in use
 	Since  int64  // milliseconds
 	Update *int   // percent of a new version
@@ -277,6 +278,9 @@ func (c *cli) view(a *app) view {
 		}
 		if len(a.Hubs) == 0 {
 			off.problem, off.text = "no_hub", c.tr("VPN выключен", "The VPN is off")+". "+noHub
+		}
+		if a.Lock == "closed" {
+			off.text += ". " + c.tr("Интернет закрыт до подключения VPN. Открыть: vpnhub off", "The internet is closed until the VPN connects. To open it: vpnhub off")
 		}
 		return off
 	}
