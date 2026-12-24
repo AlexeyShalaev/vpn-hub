@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +84,8 @@ func built(t *testing.T, settings string) (groups map[string][]string, rules []s
 	if out.Rules[0] != "IP-CIDR,172.19.0.0/30,REJECT,no-resolve" || out.Rules[1] != "IP-CIDR6,::/0,REJECT,no-resolve" {
 		t.Error(out.Rules)
 	}
-	return groups, out.Rules[2:]
+	// the lists of ads and of fraud are always asked, see guard_test.go
+	return groups, slices.DeleteFunc(out.Rules[2:], func(rule string) bool { return rule == "RULE-SET,fraud,REJECT" || rule == "RULE-SET,ads,REJECT" })
 }
 
 func TestAutomaticChoiceUsesEverythingReady(t *testing.T) {
@@ -392,18 +394,6 @@ func TestProgramsOfLinux(t *testing.T) {
 	if want := []string{"PROCESS-PATH-REGEX,^/opt/chat/,DIRECT", "PROCESS-PATH,/usr/bin/chat,DIRECT", `PROCESS-PATH-REGEX,^/usr/bin/chat\s,DIRECT`,
 		"MATCH,VPN", "MATCH,REJECT"}; !reflect.DeepEqual(rules, want) {
 		t.Error(rules)
-	}
-}
-
-func TestNoAds(t *testing.T) {
-	settings := `{"noAds": true, "lists": ["gov"], "sites": ["ads.example"]}`
-	_, rules := built(t, settings)
-	// own sites first, the ready-made lists last: they have whole zones
-	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,ads.example,DIRECT", "RULE-SET,ads,REJECT", "RULE-SET,gov,DIRECT", "MATCH,VPN", "MATCH,REJECT"}) {
-		t.Error(rules)
-	}
-	if err := Check(t.TempDir(), strings.Replace(hubProfile, `"id": "VPN"`, `"id": "s2"`, 1), settings); err != nil {
-		t.Error(err)
 	}
 }
 

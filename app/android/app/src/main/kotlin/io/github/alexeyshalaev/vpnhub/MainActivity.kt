@@ -87,6 +87,7 @@ class MainActivity : FlutterActivity() {
     private fun Intent.screen() = when (action.takeIf { flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }) {
         CITIES -> "cities"
         DIRECT -> "direct"
+        CLOSED -> "closed"
         else -> null
     }
 
@@ -111,6 +112,7 @@ class MainActivity : FlutterActivity() {
             }
             "forget" -> inBackground(result) {
                 store.delete(HubApi.file(text))
+                Core.forgetLists(HubApi.home(this), text)
                 HubWidget.update(this)
             }
             "refresh" -> inBackground(result) {
@@ -136,6 +138,12 @@ class MainActivity : FlutterActivity() {
                     .put("core", if (Vpn.state == Vpn.State.ON) JSONObject(Core.status()) else JSONObject())
                     .toString()
             }
+            // new choices about ads, fraud and allowed names, without a new start of the VPN
+            "guard" -> inBackground(result) {
+                if (Vpn.state == Vpn.State.ON) Plan.load(this)?.let { Core.guard(HubApi.home(this), it.settings) }
+                HubApi(applicationContext).loadLists()
+            }
+            "closed" -> inBackground(result) { Core.closed() }
             "journal" -> result.success(Core.journal())
             "connections" -> inBackground(result) { if (Vpn.state == Vpn.State.ON) Core.connections() else "[]" }
             "probe" -> inBackground(result) {
@@ -314,6 +322,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         const val CITIES = "io.github.alexeyshalaev.vpnhub.CITIES"
         const val DIRECT = "io.github.alexeyshalaev.vpnhub.DIRECT"
+        const val CLOSED = "io.github.alexeyshalaev.vpnhub.CLOSED"
         private const val CONSENT = 1
         private const val IMPORT = 2
         private const val EXPORT = 3

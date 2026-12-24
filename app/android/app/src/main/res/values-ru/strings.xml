@@ -5,6 +5,9 @@
     <string name="off_title">VPN выключен</string>
     <string name="off_text">Интернет работает без него. Нажмите, чтобы узнать почему</string>
     <string name="off_text_lockdown">Интернета нет: настройки телефона запрещают его без VPN. Нажмите, чтобы узнать почему</string>
+    <string name="channel_closed">Закрытые сайты мошенников</string>
+    <string name="closed_title">Закрыт сайт %s</string>
+    <string name="closed_text">Он есть в списке сайтов мошенников. Нажмите, чтобы посмотреть или всё же открыть</string>
     <string name="blocked_no_hub">Телефон отключён от хаба. Интернета нет, пока вы не выключите VPN</string>
     <string name="blocked_no_server">Сервер недоступен. Интернета нет, пока он не вернётся или вы не выключите VPN</string>
     <string name="connecting">Подключаемся…</string>

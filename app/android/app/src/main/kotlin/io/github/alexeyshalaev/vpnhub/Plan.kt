@@ -54,6 +54,10 @@ class Plan(
                 .put("ways", state.optJSONArray("ways") ?: JSONArray())
                 .put("lan", state.optBoolean("lan", true))
                 .put("noAds", state.optBoolean("noAds"))
+                .put("fraud", state.optBoolean("fraud", true))
+                .put("allowed", state.optJSONArray("allowed") ?: JSONArray())
+                .put("hub", id)
+                .put("hubs", JSONArray(state.objects("hubs").map { it.optString("url") }))
                 .put("dns", state.optString("dns"))
                 .tuned(state)
             return Plan(

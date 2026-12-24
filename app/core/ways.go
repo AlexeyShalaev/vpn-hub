@@ -112,9 +112,8 @@ func (set Settings) wayParts(usable map[string][]string, own map[string]string) 
 		}
 		if rules := readySet(way.Set); len(rules) > 0 && parts.sets["set-"+way.Set] == nil {
 			parts.sets["set-"+way.Set] = map[string]any{"type": "inline", "behavior": "classical", "payload": rules}
-			if set.NoAds { // a set has whole zones
-				sets = append(sets, "AND,((RULE-SET,set-"+way.Set+"),(RULE-SET,ads)),REJECT")
-			}
+			// a set has whole zones
+			sets = append(sets, "AND,((RULE-SET,set-"+way.Set+"),(RULE-SET,"+adNames+")),REJECT")
 			sets = append(sets, orNothing("RULE-SET,set-"+way.Set, to, ",no-resolve")...)
 		}
 		if way.App != "" {

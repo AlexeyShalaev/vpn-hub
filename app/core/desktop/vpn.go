@@ -226,6 +226,7 @@ func (v *VPN) connect() {
 	v.state, v.err, v.hubID, v.revision, v.broken = on, "", p.HubID, p.Revision, false
 	v.mu.Unlock()
 	v.remember(true)
+	v.client().RefreshLists(v.home) // of another hub
 }
 
 // Tests have no VPN and replace these.
@@ -328,7 +329,28 @@ func (v *VPN) keepFresh() {
 }
 
 func (v *VPN) refresh(hubID string) string {
-	return hub.Client{Store: &v.store, Version: v.Version, OS: osVersion()}.Refresh(hubID)
+	result := v.client().Refresh(hubID)
+	if result != hub.Offline {
+		v.client().RefreshLists(v.home)
+	}
+	return result
+}
+
+func (v *VPN) client() hub.Client {
+	return hub.Client{Store: &v.store, Version: v.Version, OS: osVersion()}
+}
+
+// guard applies the choices about ads, fraud and allowed names to the running VPN without a new start.
+func (v *VPN) guard() error {
+	if state, _ := v.now(); state != off {
+		p, err := v.store.Plan()
+		if err != nil {
+			return err
+		}
+		core.Guard(v.home, p.Settings)
+	}
+	v.client().RefreshLists(v.home)
+	return nil
 }
 
 // apply reconnects a running VPN when the profile it runs is not the saved one any more.
@@ -469,6 +491,7 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		v.fitLock()
 		return done, err
 	case "forget":
+		core.ForgetLists(v.home, text)
 		return nil, v.store.Delete("profile-" + text)
 	case "refresh":
 		result := v.refresh(text)
@@ -484,6 +507,10 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		v.restart()
 		v.until(text)
 		return nil, nil
+	case "guard":
+		return nil, v.guard()
+	case "closed":
+		return core.Closed(), nil
 	case "stop":
 		v.stop()
 		v.until(text)

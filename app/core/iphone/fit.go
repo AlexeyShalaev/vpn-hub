@@ -90,8 +90,10 @@ func ownSettings(settingsJSON string) (string, error) {
 	delete(set, "apps")
 	delete(set, "onlyApps")
 	delete(set, "through")
-	delete(set, "own")  // no trial of it on an iPhone yet
-	delete(set, "ways") // several connections at once, and nobody has measured the memory
+	delete(set, "own")   // no trial of it on an iPhone yet
+	delete(set, "ways")  // several connections at once, and nobody has measured the memory
+	delete(set, "fraud") // the list of the hub needs memory too, the one for ads that is built in is small
+	delete(set, "hub")
 	text, err := json.Marshal(set)
 	return string(text), err
 }

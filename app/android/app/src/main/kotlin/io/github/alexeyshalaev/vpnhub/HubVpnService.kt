@@ -129,6 +129,7 @@ class HubVpnService : VpnService(), Host {
         registerReceiver(installed, IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") })
         Core.listen {
             worker.submitSafely { tell() }
+            worker.submitSafely { sayClosed() }
             HubWidget.update(this)
         }
     }
@@ -163,7 +164,7 @@ class HubVpnService : VpnService(), Host {
             Settings.Secure.getString(contentResolver, "always_on_vpn_app") == packageName &&
                 Settings.Secure.getInt(contentResolver, "always_on_vpn_lockdown", 0) == 1
         }
-        val home = filesDir.resolve("core").path
+        val home = HubApi.home(this)
         try {
             Core.check(home, plan.profile, plan.settings) // before the working connection is replaced
         } catch (e: Exception) {
@@ -188,6 +189,7 @@ class HubVpnService : VpnService(), Host {
         Vpn.set(this, Vpn.State.ON)
         tell()
         settle()
+        network.submitSafely { runCatching { HubApi(this).loadLists() } } // of another hub, or of a new choice
         getSystemService(NotificationManager::class.java).cancel(OFF_NOTE)
     }
 
@@ -366,6 +368,29 @@ class HubVpnService : VpnService(), Host {
         }
     }
 
+    /** A site of fraud was closed. The app tells it itself while it is on the screen. */
+    private fun sayClosed() {
+        val site = Core.closedNews()
+        if (site.isEmpty() || Vpn.watched) return
+        val words = Words.of(this)
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("closed", words.getString(R.string.channel_closed), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val text = words.getString(R.string.closed_text)
+        manager.notify(
+            CLOSED_NOTE,
+            Notification.Builder(this, "closed")
+                .setSmallIcon(R.drawable.ic_vpn)
+                .setContentTitle(words.getString(R.string.closed_title, site))
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(MainActivity.open(this, MainActivity.CLOSED))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     /** The VPN went off by itself. Without this the person would learn it only by opening the app. */
     private fun sayOff() {
         val words = Words.of(this)
@@ -430,6 +455,7 @@ class HubVpnService : VpnService(), Host {
         const val STOP = "io.github.alexeyshalaev.vpnhub.STOP"
         private const val TAG = "VpnHub"
         private const val OFF_NOTE = 2
+        private const val CLOSED_NOTE = 5
         @Volatile private var shown: Notification? = null
 
         /** Shows the notification of the VPN once more, see [Updated]. */

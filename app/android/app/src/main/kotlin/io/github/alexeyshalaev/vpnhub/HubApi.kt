@@ -17,10 +17,18 @@ class HubApi(private val context: Context) {
     enum class Result { UPDATED, SAME, REVOKED, OFFLINE }
 
     fun refresh(hubId: String): Result = try {
-        load(hubId)
+        load(hubId).also { if (it != Result.REVOKED) loadLists() }
     } catch (e: Exception) { // the storage, or an answer that makes no sense
         Log.w("VpnHub", "refresh: ${e.message}")
         Result.OFFLINE
+    }
+
+    /** Takes newer lists of ads and fraud from the chosen hub, see core/guard.go. Does not wait for them. */
+    fun loadLists() {
+        val plan = Plan.load(context) ?: return
+        val hub = hub(plan.hubId) ?: return
+        val headers = JSONObject(headers(hub.getString("token"))).toString()
+        Core.refreshLists(home(context), plan.hubId, hub.getString("url"), headers, plan.profile, plan.settings)
     }
 
     private fun load(hubId: String): Result {
@@ -66,13 +74,14 @@ class HubApi(private val context: Context) {
         return (0 until hubs.length()).map(hubs::getJSONObject).firstOrNull { it.getString("id") == id }
     }
 
+    private fun headers(token: String) = mapOf(
+        "Authorization" to "Bearer $token",
+        "X-App-Version" to version(context),
+        "X-Os-Version" to "Android ${Build.VERSION.RELEASE}",
+    )
+
     private fun load(address: String, token: String, etag: String?): Triple<Int, String, String> {
-        val headers = buildMap {
-            put("Authorization", "Bearer $token")
-            put("X-App-Version", version(context))
-            put("X-Os-Version", "Android ${Build.VERSION.RELEASE}")
-            if (!etag.isNullOrEmpty()) put("If-None-Match", etag)
-        }
+        val headers = headers(token) + if (etag.isNullOrEmpty()) emptyMap() else mapOf("If-None-Match" to etag)
         return try {
             get(address, headers)
         } catch (e: IOException) {
@@ -106,6 +115,9 @@ class HubApi(private val context: Context) {
 
     companion object {
         private const val MAX_BODY = 4 * 1024 * 1024
+
+        /** Where the core keeps its files. */
+        fun home(context: Context): String = context.filesDir.resolve("core").path
 
         fun file(hubId: String) = "profile-$hubId"
 

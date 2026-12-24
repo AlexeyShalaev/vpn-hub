@@ -11,6 +11,7 @@ import '../own.dart';
 import '../ui.dart';
 import '../ways.dart';
 import '../words.dart';
+import 'blocked.dart';
 import 'own.dart';
 import 'ways.dart';
 
@@ -146,6 +147,14 @@ class _TrafficScreenState extends State<TrafficScreen> {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => const WaysScreen()));
       return;
     }
+    if (v.way == 'REJECT') {
+      final closed = await Native.closed();
+      if (!context.mounted) return;
+      if (closed.any((c) => site == c.site || site.endsWith('.${c.site}'))) {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => const BlockedScreen()));
+        return;
+      }
+    }
     if (!context.mounted) return;
     final past = v.way == 'DIRECT', own = model.onlySites ? model.vpnSites : model.sites;
     bool about(String e) => e == site || e.endsWith('.$site') || site.endsWith('.$e');
@@ -166,10 +175,7 @@ class _TrafficScreenState extends State<TrafficScreen> {
                 'Directly because of another setting: a ready-made list, an app or the home network',
               )
             : v.way == 'REJECT'
-            ? tr(
-                'Это рекламная сеть. Её можно вернуть в настройках',
-                'An advertising network. The settings can allow it',
-              )
+            ? tr('Для этого сайта сейчас нет пути', 'There is no way for this site now')
             : tr('Уже идёт через VPN', 'Already uses the VPN'),
       );
     }

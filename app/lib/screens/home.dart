@@ -10,6 +10,7 @@ import '../native.dart';
 import '../own.dart';
 import '../ui.dart';
 import '../words.dart';
+import 'blocked.dart';
 import 'check.dart';
 import 'own.dart';
 import 'servers.dart';
@@ -116,6 +117,15 @@ class HomeScreen extends StatelessWidget {
                           ],
                           if (!status.off && model.ways.isNotEmpty && !onIPhone) ...[
                             WaysLine(onTap: () => open(const WaysScreen())),
+                            const SizedBox(height: 6),
+                          ],
+                          if (!status.off && model.closedNews != null) ...[
+                            GuardLine(
+                              onTap: () {
+                                model.looked();
+                                open(const BlockedScreen());
+                              },
+                            ),
                             const SizedBox(height: 6),
                           ],
                           if (trouble && !status.shut) ...[

@@ -145,6 +145,9 @@ class Server {
   bool get ready => state == 'ready';
 }
 
+/// A list of names that a hub gives to the apps: how many, and when the hub has loaded it.
+typedef HubList = ({int count, DateTime at});
+
 /// The last answer of a hub, kept on the phone: the VPN works without the hub.
 class Profile {
   Profile.fromJson(Map<String, dynamic> j)
@@ -152,6 +155,11 @@ class Profile {
       fetchedAt = DateTime.fromMillisecondsSinceEpoch(j['fetchedAt'] as int? ?? 0),
       device = ((j['profile'] as Map?)?['device'] as Map?)?['name'] as String? ?? '',
       sites = ((j['profile'] as Map?)?['directSites'] as List?)?.cast<String>() ?? const [],
+      lists = {
+        for (final MapEntry(:key, :value) in (((j['profile'] as Map?)?['lists'] as Map?) ?? const {}).entries)
+          if (value case {'count': final int count, 'at': final int at})
+            '$key': (count: count, at: DateTime.fromMillisecondsSinceEpoch(at * 1000)),
+      },
       servers = [for (final s in ((j['profile'] as Map?)?['servers'] as List?) ?? const []) ?_server(s)];
 
   // a newer hub may describe a server in a way that this version does not know
@@ -167,6 +175,7 @@ class Profile {
   final DateTime fetchedAt;
   final String device;
   final List<String> sites;
+  final Map<String, HubList> lists; // 'ads' and 'fraud'
   final List<Server> servers;
   bool get preparing => servers.any((s) => s.state == 'preparing');
 }
@@ -226,6 +235,18 @@ class Status {
   /// A server of the own ways: "ok", "away" when its sites go the usual way, or empty, see core/ways.go.
   String way(String server, String proto) =>
       (_core['ways'] as Map?)?[proto.isEmpty ? server : '$server/$proto'] as String? ?? '';
+
+  /// The last site of fraud that was closed, see core/guard.go.
+  ({String site, DateTime at})? get fraud => switch (_core['guard']) {
+    {'news': {'site': final String site, 'at': final int at}} => (
+      site: site,
+      at: DateTime.fromMillisecondsSinceEpoch(at),
+    ),
+    _ => null,
+  };
+
+  /// How often something was closed: 'ads' or 'fraud'.
+  int closed(String list) => ((_core['guard'] as Map?)?['closed'] as Map?)?[list] as int? ?? 0;
 
   /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
   bool get proxyBusy => _core['proxy'] == 'busy';
@@ -324,6 +345,8 @@ class AppModel extends ChangeNotifier {
 
   String activeId = '';
   bool onlySites = false, onlyApps = false, lan = true, noAds = false;
+  bool fraud = true; // close sites of fraud, when the hub has the list
+  final allowed = <String>[]; // names that stay open whatever is in the lists of ads and fraud
   bool autoStart = true; // only on a computer, a phone has its own setting
   bool lock = false; // no internet without the VPN, only on a computer
   bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
@@ -519,6 +542,8 @@ class AppModel extends ChangeNotifier {
     onlyApps = j['onlyApps'] == true;
     lan = j['lan'] != false;
     noAds = j['noAds'] == true;
+    fraud = j['fraud'] != false;
+    fill(allowed, 'allowed');
     autoStart = j['autoStart'] != false;
     lock = j['lock'] == true;
     autoUpdate = j['autoUpdate'] != false;
@@ -549,7 +574,14 @@ class AppModel extends ChangeNotifier {
     if (news) 'news': true,
     if (own.isNotEmpty) 'own': [for (final o in own) o.toJson()],
     if (ways.isNotEmpty) 'ways': [for (final w in ways) w.toJson()],
-    'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'lock': lock, 'autoUpdate': autoUpdate, 'hotkey': hotkey, //
+    'lan': lan,
+    'noAds': noAds,
+    'fraud': fraud,
+    'allowed': allowed,
+    'autoStart': autoStart,
+    'lock': lock,
+    'autoUpdate': autoUpdate,
+    'hotkey': hotkey, //
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
   };
@@ -579,6 +611,31 @@ class AppModel extends ChangeNotifier {
       debugPrint('save: $e');
       onProblem?.call(notSaved);
     }
+  }
+
+  /// A choice about ads, fraud or allowed names. The running VPN takes it without a new connection.
+  Future<void> guard(void Function() edit) async {
+    await change(edit, reconnect: false);
+    try {
+      await Native.guard();
+    } on PlatformException catch (e) {
+      debugPrint('guard: $e'); // the next start takes it
+    }
+  }
+
+  /// The list of the hub that the VPN uses. An iPhone has no memory for it, see core/iphone/fit.go.
+  HubList? get fraudList => onIPhone ? null : profile(active)?.lists['fraud'];
+  bool get closesFraud => fraud && fraudList != null;
+
+  /// A site of fraud that was closed a moment ago, until the person has looked. Null otherwise.
+  String? get closedNews => switch (status.fraud) {
+    final news? when news.at.isAfter(_looked) && DateTime.now().difference(news.at).inMinutes < 10 => news.site,
+    _ => null,
+  };
+  DateTime _looked = DateTime(0);
+  void looked() {
+    _looked = DateTime.now();
+    notifyListeners();
   }
 
   /// Another city, and so its hub. An empty [server] is "Auto".

@@ -39,6 +39,7 @@ func StartTunnel(home, profileJSON, settingsJSON string, tunFd int, servers []st
 	if err != nil {
 		return err
 	}
+	Guard(home, settingsJSON)
 	own, err := unix.FcntlInt(uintptr(tunFd), unix.F_DUPFD_CLOEXEC, 0)
 	if err != nil {
 		return err

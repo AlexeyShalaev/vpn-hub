@@ -317,6 +317,17 @@ func (p *Phone) call(method, args string) (any, error) {
 	case "restart":
 		p.again()
 		return nil, nil
+	case "guard":
+		if p.isOn() {
+			plan, err := p.plan()
+			if err != nil {
+				return nil, err
+			}
+			core.Guard(p.home(), plan.Settings)
+		}
+		return nil, nil
+	case "closed":
+		return core.Closed(), nil
 	case "starting": // the app forgets why the VPN was off
 		return nil, p.store.Delete(whyFile)
 	case "status":

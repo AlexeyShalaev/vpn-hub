@@ -10,6 +10,9 @@ import 'own.dart';
 import 'ways.dart';
 import 'tray.dart';
 
+/// A name in a list of ads or fraud that somebody wanted to open.
+typedef Closed = ({String site, bool fraud, int count, DateTime at});
+
 /// A computer has a service for the VPN, a phone has it inside the app.
 bool onComputer = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
@@ -86,7 +89,7 @@ class Native {
   static Future<String?> firstLink() async =>
       Platform.isWindows || Platform.isLinux ? startLink : await _channel.invokeMethod('link');
 
-  /// The screen that the app was opened for: 'cities', 'direct' or null.
+  /// The screen that the app was opened for: 'cities', 'direct', 'closed' or null.
   static Future<String?> firstScreen() async => onAndroid ? await _channel.invokeMethod('open') : null;
 
   /// Puts a widget on the home screen: 'small', 'wide' or 'large'. False when the home screen cannot do it by itself.
@@ -123,6 +126,20 @@ class Native {
   static Future<List<({String id, String site, String way, num bytes})>> connections() async => [
     for (final c in (jsonDecode(await _call<String>('connections') ?? '[]') as List).cast<Map<String, dynamic>>())
       (id: c['id'] as String, site: c['site'] as String, way: c['way'] as String, bytes: c['bytes'] as num),
+  ];
+
+  /// Gives new choices about ads, fraud and allowed names to a running VPN, without a new connection.
+  static Future<void> guard() => _call('guard');
+
+  /// What was closed since the VPN is on, the last first.
+  static Future<List<Closed>> closed() async => [
+    for (final c in (jsonDecode(await _call<String>('closed') ?? '[]') as List).cast<Map<String, dynamic>>())
+      (
+        site: c['site'] as String,
+        fraud: c['list'] == 'fraud',
+        count: c['count'] as int,
+        at: DateTime.fromMillisecondsSinceEpoch(c['at'] as int),
+      ),
   ];
 
   /// Loads 64 KB through one connection: {"ms": 120} or {"error": "connect" | "frozen"}.
