@@ -134,7 +134,7 @@ jobs:
           .\trial.exe "-test.v" "-test.timeout=22m"
           $code = $LASTEXITCODE
           if ($code) {
-            if ($guard.HasExited -or (Test-Path rescue.log)) { Wait-Process -InputObject $guard; Get-Content rescue.log } else { .\rescue.ps1 }
+            if ($guard.HasExited -or (Test-Path rescue.log)) { Wait-Process -InputObject $guard -Timeout 300 -ErrorAction Continue; Get-Content rescue.log } else { .\rescue.ps1 }
             Get-Content "$env:ProgramData\VPN Hub\service.log*" -Tail 300 -ErrorAction Continue
           }
           Stop-Process $guard -ErrorAction SilentlyContinue
