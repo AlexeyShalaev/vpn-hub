@@ -57,10 +57,12 @@ def opens(port: int, options: bytes = b"", timeout: float = 3) -> bool:
 
 def reality_answers() -> bool:
     """Xray shows a stranger the site it hides behind: its certificate proves that Xray itself works."""
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
     try:
         with (
             socket.create_connection((HOST, 443), 5) as raw,
-            ssl.create_default_context().wrap_socket(raw, server_hostname=pc.XRAY_DEFAULT_SITE),
+            context.wrap_socket(raw, server_hostname=pc.XRAY_DEFAULT_SITE),
         ):
             return True
     except OSError:
