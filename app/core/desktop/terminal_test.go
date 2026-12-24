@@ -373,8 +373,7 @@ func TestTheWindowAndTheTerminalAtTheSameTime(t *testing.T) {
 
 func TestConnectingAHubFromATerminal(t *testing.T) {
 	pc := newComputer(t)
-	pc.save("") // a new computer
-	_ = pc.v.store.Delete("state")
+	_ = pc.v.store.Delete("state") // a new computer
 	var gone []string
 	routes := http.NewServeMux()
 	say := func(pattern, text string) {

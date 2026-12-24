@@ -66,8 +66,8 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 		hub.more.Store("")
 		save("active", "hub-trial")
 		w.ask("refresh", "hub-trial")
-		w.ask("restart", nil)
-		w.ask("start", nil)
+		w.ask("restart", "wait")
+		w.ask("start", "wait")
 		w.until("on", working)
 	}()
 	goes := func(what string, visit func() string, firstToo, secondToo bool) {
@@ -121,7 +121,7 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	terminal(t, 2, "city", "paris")
 
 	save("apps", []string{curlID})
-	w.ask("restart", nil)
+	w.ask("restart", "wait")
 	w.until("on", working)
 	goes("a program past the VPN", plain, false, false)
 	goes("the same one with run", func() string {

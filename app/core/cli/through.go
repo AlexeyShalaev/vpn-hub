@@ -24,12 +24,15 @@ func (c *cli) through(args []string) error {
 	if err != nil {
 		return err
 	}
-	if now := c.view(a); !now.working {
+	if now := c.view(a); now.state == "off" {
 		text := now.text
-		if a.State == "off" && now.problem == "" {
+		if now.problem == "" {
 			text += c.tr(". Сначала включите его: vpnhub on", ". Turn it on first: vpnhub on")
 		}
 		return &problem{failed, "not_working", text}
+	}
+	if a, err = c.waitWorking(20 * time.Second); err != nil { // it may be on its way
+		return err
 	}
 	if !a.Proxy.On {
 		if err := c.openProxy(a); err != nil {
