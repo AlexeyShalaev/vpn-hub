@@ -89,6 +89,15 @@ example.com
 списка: `vpnhub direct remove vk.com` оставит остальные российские сайты как есть, а `vpnhub direct add vk.com` отменит
 это. Сами готовые списки [включаются в окне](app.md#direct).
 
+У сайта может быть [свой путь](app.md#ways), он важнее этого списка. Пути настраиваются в окне, а `vpnhub` показывает их
+под состоянием VPN:
+
+```console
+$ vpnhub
+● VPN включён: Амстердам, 45 мс
+YouTube: через Хельсинки
+```
+
 ## Если интернет закрыт {#closed}
 
 С настройкой [«Без VPN интернета нет»](app.md#lock) компьютер не пускает программы в интернет, пока VPN не работает.
@@ -163,7 +172,8 @@ $ ssh node1.cluster.local
   "downloadedBytes": 1048576,
   "uploadedBytes": 65536,
   "internetClosed": false,
-  "own": []
+  "own": [],
+  "ways": []
 }
 ```
 
@@ -177,6 +187,7 @@ $ ssh node1.cluster.local
 | `through` | [Другой сервер](app.md#through), через который VPN идёт к городу. `null`, если этот путь выключен |
 | `internetClosed` | `true`, если интернета сейчас нет совсем: VPN не работает, а [без него он закрыт](#closed) |
 | `own` | [Свои файлы WireGuard](#own): `id`, `name`, `on`, `city` (`true`, если файл для всего интернета), `networks`, `names`, `health` (`ok`, `down` или `null`, если туда давно никто не обращался) |
+| `ways` | [Свой путь](app.md#ways) сайтов и программ: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `city`, `protocol` (`null`, если выбирается сам), `state` (`ok`; `usual`, если город молчит и сайты идут обычным путём; `closed`, если молчит свой файл; `null`, если туда давно никто не обращался) |
 
 | `problem` | Причина |
 |---|---|
