@@ -3,7 +3,6 @@
 package trial
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -20,17 +19,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/tunnelserver"
 	amnezia "github.com/metacubex/amneziawg-go/device"
 	"github.com/metacubex/gvisor/pkg/tcpip"
 	"github.com/metacubex/gvisor/pkg/tcpip/adapters/gonet"
 	"github.com/metacubex/gvisor/pkg/tcpip/header"
-	"github.com/metacubex/gvisor/pkg/tcpip/link/channel"
 	"github.com/metacubex/gvisor/pkg/tcpip/network/ipv4"
 	"github.com/metacubex/gvisor/pkg/tcpip/stack"
 	"github.com/metacubex/gvisor/pkg/tcpip/transport/tcp"
 	"github.com/metacubex/gvisor/pkg/tcpip/transport/udp"
 	wgDevice "github.com/metacubex/wireguard-go/device"
-	wgTun "github.com/metacubex/wireguard-go/tun"
 	D "github.com/miekg/dns"
 )
 
@@ -63,15 +61,14 @@ func openCompany(t *testing.T, internet *vpnServer) *company {
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
 		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
 	})
-	inside := &tunnelEnd{link: channel.New(1024, mtu, ""), events: make(chan wgTun.Event, 1)}
-	inside.life, inside.end = context.WithCancel(context.Background())
+	inside := tunnelserver.NewEnd(mtu)
 	check := func(err tcpip.Error) {
 		t.Helper()
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	check(network.CreateNIC(nic, inside.link))
+	check(network.CreateNIC(nic, inside.Link))
 	network.AddRoute(tcpip.Route{Destination: header.IPv4EmptySubnet, NIC: nic})
 	at := func(ip string, port uint16) tcpip.FullAddress {
 		address := tcpip.AddrFromSlice(net.ParseIP(ip).To4())
@@ -90,9 +87,9 @@ func openCompany(t *testing.T, internet *vpnServer) *company {
 	must(t, err)
 	go func() { _ = (&D.Server{PacketConn: names, Handler: c}).ActivateAndServe() }()
 
-	serverPrivate, serverPublic := keys(t)
-	clientPrivate, clientPublic := keys(t)
-	device := amnezia.NewDevice(inside, &wgPort{}, wgDevice.NewLogger(wgDevice.LogLevelError, "company "), 0)
+	serverPrivate, serverPublic := tunnelserver.Keys(t)
+	clientPrivate, clientPublic := tunnelserver.Keys(t)
+	device := amnezia.NewDevice(inside, &tunnelserver.Port{}, wgDevice.NewLogger(wgDevice.LogLevelError, "company "), 0)
 	t.Cleanup(device.Close)
 	must(t, device.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=0\npublic_key=%s\nallowed_ip=10.77.0.2/32\n",
 		hex.EncodeToString(serverPrivate), hex.EncodeToString(clientPublic))))
@@ -140,7 +137,7 @@ func (c *company) heard() []string {
 func (c *company) settings(t *testing.T, quick bool, networks, zone string) string {
 	t.Helper()
 	text := base64.StdEncoding.EncodeToString
-	_, stranger := keys(t)
+	_, stranger := tunnelserver.Keys(t)
 	lines := []string{"[Interface]", "PrivateKey = " + text(c.private)}
 	if quick {
 		names := companyDNS
