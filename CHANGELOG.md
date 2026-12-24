@@ -5,6 +5,22 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.23.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.22.0...v0.23.0) (2026-12-24)
+
+
+### Features
+
+* **app:** Russian sites and apps go directly from the first start ([9f5cf23](https://github.com/AlexeyShalaev/vpn-hub/commit/9f5cf2392a8f94768f91fcc27a30b860e37303bc))
+* **app:** the command in all three installers, its trials and a page about it ([cca7b2a](https://github.com/AlexeyShalaev/vpn-hub/commit/cca7b2a00320c5b224760faacf74195fdf09d1d9))
+* **app:** the menu next to the clock, a hotkey and buttons in messages on computers ([865e7c4](https://github.com/AlexeyShalaev/vpn-hub/commit/865e7c4bbae8977cc89a14266779267dc9a7ad84))
+* **app:** version 0.12.0 ([969a504](https://github.com/AlexeyShalaev/vpn-hub/commit/969a50470de7aa8c20bf49222d23e79b2afd87f9))
+* **app:** version 0.12.0 with the command line, the closed internet, quiet connections and Russian sites ([d12ea53](https://github.com/AlexeyShalaev/vpn-hub/commit/d12ea53834e3f177bebcb965ce5d96aa69169732))
+
+
+### Bug Fixes
+
+* **app:** the terminal tells about the closed internet and takes listed sites back into the VPN ([1705a66](https://github.com/AlexeyShalaev/vpn-hub/commit/1705a663c00b4fc5b75a1d945f99e53690cfa851))
+
 ## [0.22.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.21.0...v0.22.0) - 2026-12-24
 
 - The hub watches the systems of your servers: the running kernel, waiting updates and the dangerous hole CVE-2026-98432. The Overview says when something needs to be done
