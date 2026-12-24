@@ -3,10 +3,13 @@
 package core
 
 import (
+	"bytes"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -64,6 +67,8 @@ func holdConnections(t *testing.T, file string) (c sameSource) {
 	}
 	program := exec.Command(file, "-test.run=^TestHolder$")
 	program.Env = append(os.Environ(), "HOLD_THE_CONNECTION=1")
+	var out bytes.Buffer
+	program.Stdout, program.Stderr = &out, &out
 	for _, held := range []any{c.theirs, c.call, c.everywhere} {
 		copied, err := held.(interface{ File() (*os.File, error) }).File()
 		if err != nil {
@@ -76,6 +81,14 @@ func holdConnections(t *testing.T, file string) (c sameSource) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = program.Process.Kill(); _ = program.Wait() })
+	place, name := fmt.Sprintf("/proc/%d/", program.Process.Pid), []byte{}
+	for started := time.Now(); strings.TrimSpace(string(name)) != filepath.Base(file); time.Sleep(10 * time.Millisecond) {
+		if time.Since(started) > 10*time.Second { // it gets its own name a moment after the start
+			state, _ := os.ReadFile(place + "status")
+			t.Fatalf("the other program does not run: %s\n%s", state, out.String())
+		}
+		name, _ = os.ReadFile(place + "comm")
+	}
 	programs.Lock()
 	programs.seen = time.Time{} // the test before has looked a moment ago
 	programs.Unlock()
@@ -108,7 +121,7 @@ func TestTheProgramOfAConnection(t *testing.T) {
 		"nothing known":                     {nil, nil, false},
 	} {
 		if got := ofVPN(&C.Metadata{RawSrcAddr: one.from, RawDstAddr: one.to}, C.RuleMatchHelper{}); got != one.want {
-			t.Errorf("%s: %v", name, got)
+			t.Errorf("%s: %v, the VPN programs: %v", name, got, vpnProcesses())
 		}
 	}
 }

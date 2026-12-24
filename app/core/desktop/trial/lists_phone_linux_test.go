@@ -37,10 +37,17 @@ func adsAndFraud(t *testing.T, server *vpnServer, hub *fakeHub, openApp func(*te
 	until("a hub without lists", russian, true)
 	hub.offer(t, map[string][]string{"ads": {ad}, "fraud": {fraud, russian}})
 	refresh()
+	time.Sleep(5 * time.Second)
+	adb(t, "shell", "input", "keyevent", "HOME") // the open app shows it by itself and needs no notification
+	time.Sleep(time.Second)
 	until("the list of the hub, in a direct zone", russian, false)
-	told(t, russian) // the notification about it
+	adb(t, "shell", "cmd", "statusbar", "expand-notifications")
+	told(t, "Closed: "+russian)
+	time.Sleep(2 * time.Second)
 	photo(t, "5-fraud")
+	output("adb", "shell", "cmd", "statusbar", "collapse")
 	until("ads are not blocked at first", ad, true)
+	openApp(t)
 
 	tap(t, "A fraud site was closed: "+russian)
 	look(t, "Closed since the VPN is on")
