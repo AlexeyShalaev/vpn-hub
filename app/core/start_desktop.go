@@ -28,6 +28,7 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	if err != nil {
 		return err
 	}
+	knowPrograms(cfg)
 	cfg.Rules = append([]C.Rule{besideRule{}}, cfg.Rules...)
 	tun := LC.Tun{Device: ownCard, AutoRoute: true, AutoDetectInterface: true}
 	if runtime.GOOS != "darwin" {
