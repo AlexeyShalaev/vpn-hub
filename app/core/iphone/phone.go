@@ -245,7 +245,7 @@ func (p *Phone) keep(leave chan struct{}) {
 		if tried >= sets {
 			patience = allSetsAgain
 		}
-		if health != "down" || card == "" {
+		if health != "down" || card == "" || core.Listed() { // other connections would not help
 			works = now
 		} else if sets > 1 && now.Sub(works) > patience {
 			works = now

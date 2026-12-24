@@ -144,8 +144,10 @@ func (s *vpnServer) openOthers(t *testing.T) map[string]map[string]any {
 	vless := func(network string) map[string]any {
 		return map[string]any{
 			"type": "vless", "server": "127.0.0.1", "uuid": uuid, "udp": true, "tls": true, "servername": cover,
-			"client-fingerprint": "chrome", "network": network,
-			"reality-opts": map[string]any{"public-key": base64.RawURLEncoding.EncodeToString(public), "short-id": shortID},
+			"client-fingerprint": "firefox", "network": network,
+			"reality-opts": map[string]any{
+				"public-key": base64.RawURLEncoding.EncodeToString(public), "short-id": shortID, "support-x25519mlkem768": true,
+			},
 		}
 	}
 	const flow = "xtls-rprx-vision"
@@ -155,7 +157,7 @@ func (s *vpnServer) openOthers(t *testing.T) map[string]map[string]any {
 		BaseOption: base("xray"), Users: []inbound.VlessUser{{UUID: uuid, Flow: flow}}, RealityConfig: reality,
 	}))
 	xhttp := vless("xhttp")
-	xhttp["xhttp-opts"] = map[string]any{"path": path, "mode": "auto"}
+	xhttp["xhttp-opts"] = map[string]any{"path": path, "mode": "auto", "reuse-settings": map[string]any{"max-connections": "1"}}
 	xhttp["port"] = port(inbound.NewVless(&inbound.VlessOption{
 		BaseOption: base("xhttp"), Users: []inbound.VlessUser{{UUID: uuid}}, RealityConfig: reality,
 		XHTTPConfig: inbound.XHTTPConfig{Path: path, Mode: "auto"},

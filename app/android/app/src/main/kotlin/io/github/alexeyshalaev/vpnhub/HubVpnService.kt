@@ -113,8 +113,9 @@ class HubVpnService : VpnService(), Host {
 
     override fun onCreate() {
         super.onCreate()
-        watcher = NetworkWatcher(this) { network, dns ->
+        watcher = NetworkWatcher(this) { network, dns, mobile ->
             setUnderlyingNetworks(network?.let { arrayOf(it) })
+            Core.onMobile(mobile) // a start that waits for the network must know it too
             worker.submitSafely { Core.networkChanged(dns) }
         }
         Core.listen {
@@ -386,7 +387,7 @@ class HubVpnService : VpnService(), Host {
 }
 
 /** Follows the network under the VPN: Wi-Fi, mobile data, and the DNS servers that come with them. */
-private class NetworkWatcher(context: Context, private val changed: (Network?, String) -> Unit) {
+private class NetworkWatcher(context: Context, private val changed: (Network?, String, Boolean) -> Unit) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
     private val ready = CountDownLatch(1)
     private var callback: ConnectivityManager.NetworkCallback? = null
@@ -437,7 +438,8 @@ private class NetworkWatcher(context: Context, private val changed: (Network?, S
         // also called when nothing that matters has changed; reacting would drop all connections
         if (last != network to dns) {
             last = network to dns
-            changed(network, dns)
+            val mobile = manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            changed(network, dns, mobile)
         }
         ready.countDown()
     }
@@ -445,7 +447,7 @@ private class NetworkWatcher(context: Context, private val changed: (Network?, S
     private fun lost(network: Network) {
         if (last?.first == network) {
             last = null
-            changed(null, "")
+            changed(null, "", false)
         }
     }
 
