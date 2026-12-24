@@ -39,6 +39,7 @@ class Plan(
                 .put("protocols", hub.optJSONObject("protocols") ?: JSONObject())
                 .put("order", hub.optJSONArray("order") ?: JSONArray())
                 .put("skipped", hub.optJSONArray("skipped") ?: JSONArray())
+                .put("through", hub.optString("through"))
                 .put("hubSites", hub.optBoolean("hubSites"))
                 .put("onlySites", onlySites)
                 .put("sites", state.optJSONArray(if (onlySites) "vpnSites" else "sites") ?: JSONArray())

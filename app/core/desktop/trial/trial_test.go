@@ -82,6 +82,7 @@ type status struct {
 	State, Error, Lock string
 	Core               struct {
 		Health, Beside string
+		Entry          string
 		Chain          []string
 	}
 }
@@ -413,6 +414,20 @@ func TestInstalledApp(t *testing.T) {
 			}
 			if chain := w.status().Core.Chain; !slices.Contains(chain, "s2/"+proto) {
 				t.Error(proto, chain)
+			}
+
+			if proto == "awg" { // the first server has an address that means nothing inside a tunnel
+				continue
+			}
+			mine["server"], mine["through"] = "s1", "s2"
+			save("hubs", []any{mine})
+			again()
+			before = server.count("127.0.0.1")
+			if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") || server.count("127.0.0.1") == before {
+				t.Errorf("through %s: %s %s, %d connections", proto, code, ip, server.count("127.0.0.1")-before)
+			}
+			if core := w.status().Core; !slices.Contains(core.Chain, "s1/outline") || core.Entry != "s2/"+proto {
+				t.Errorf("through %s: %+v", proto, core)
 			}
 		}
 	})

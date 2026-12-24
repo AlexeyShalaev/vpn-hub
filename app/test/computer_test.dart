@@ -177,13 +177,20 @@ void main() {
 
   testWidgets('a trouble comes with buttons that help', (tester) async {
     final phone = computer(2);
-    await open(tester, phone);
+    final model = await open(tester, phone);
     List<Object?> buttons() => [for (final b in phone.messages.last['buttons']! as List) (b as Map)['do']];
     phone.status = on('s2/xray', health: 'down');
     await wait(tester, 2);
     expect(phone.messages.single['title'], 'Серверы не отвечают');
     expect(phone.messages.single['brief'], '');
     expect(buttons(), ['cities', 'off']);
+    model.active!.through = 's1';
+    phone.status = {'state': 'off', 'error': 'no_server'};
+    await wait(tester, 2);
+    expect(buttons(), ['cities', 'straight']);
+    model.active!.through = '';
+    phone.status = on('s2/xray');
+    await wait(tester, 2);
     phone.status = {'state': 'off', 'error': 'failed'};
     await wait(tester, 2);
     expect(buttons(), ['on']);
@@ -206,7 +213,7 @@ void main() {
     phone.status = {'state': 'off', 'error': 'no_service'};
     await wait(tester, 2);
     expect(buttons(), isEmpty);
-    expect(phone.messages, hasLength(6));
+    expect(phone.messages, hasLength(7));
   });
 
   testWidgets('a closed internet can be opened from the menu and from the message', (tester) async {

@@ -22,6 +22,7 @@ type status struct {
 	Core   struct {
 		Health             string // ok, down, checking
 		Proxy, Beside      string
+		EntryDown          bool
 		Chain              []string
 		Delays             map[string]int
 		UpTotal, DownTotal int64
@@ -46,9 +47,9 @@ type choices struct {
 }
 
 type hub struct {
-	ID, URL, Name, Token, Server string
-	HubSites                     bool
-	Protocols                    map[string]string
+	ID, URL, Name, Token, Server, Through string
+	HubSites                              bool
+	Protocols                             map[string]string
 
 	revoked bool
 	sites   []string
@@ -297,6 +298,9 @@ func (c *cli) look(a *app) view {
 	if h := a.active(); h == nil || h.Server == "" {
 		noServer = c.tr("На хабе сейчас нет готовых серверов", "The hub has no server ready now")
 	}
+	if h := a.active(); h != nil && h.Through != "" {
+		noServer += c.tr(". Путь через другой сервер можно выключить в приложении VPN Hub", ". The way through another server can be turned off in the VPN Hub app")
+	}
 	if a.State == "off" {
 		off := view{state: "off", problem: a.Error, text: c.tr("VPN выключен", "The VPN is off")}
 		switch a.Error {
@@ -340,6 +344,8 @@ func (c *cli) look(a *app) view {
 		return trouble("only_permitted_sites", c.tr(
 			"Оператор сейчас пропускает только разрешённые сайты, VPN здесь не подключится. Поможет Wi-Fi. Когда это закончится, VPN заработает сам",
 			"Your operator lets through only permitted sites now, the VPN cannot connect here. Wi-Fi helps. The VPN works again by itself when this ends"))
+	case a.Core.Health == "down" && a.Core.EntryDown:
+		return trouble("no_answer", c.tr("Другой сервер, через который он идёт, не отвечает. Пробуем снова, выключить этот путь можно в приложении VPN Hub", "The other server that it goes through does not answer. Still trying, this way can be turned off in the VPN Hub app"))
 	case a.Core.Health == "down":
 		return trouble("no_answer", c.tr("Серверы не отвечают, пробуем снова. Проверить: vpnhub check", "No answer from the servers, still trying. To check: vpnhub check"))
 	}

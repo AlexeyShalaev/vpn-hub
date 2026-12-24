@@ -21,6 +21,7 @@ type Hub struct {
 	Protocols map[string]string `json:"protocols"`
 	Order     []string          `json:"order"`
 	Skipped   []string          `json:"skipped"`
+	Through   string            `json:"through"`
 }
 
 // State is what the interface saves, see lib/model.dart.
@@ -130,7 +131,7 @@ func (s *Store) Plan() (Plan, error) {
 		door = st.Proxy.Door
 	}
 	settings, err := json.Marshal(map[string]any{
-		"server": h.Server, "protocols": h.Protocols, "order": h.Order, "skipped": h.Skipped,
+		"server": h.Server, "protocols": h.Protocols, "order": h.Order, "skipped": h.Skipped, "through": h.Through,
 		"hubSites": h.HubSites, "onlySites": st.OnlySites, "sites": sites, "inside": st.Inside, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
 		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door,
 		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down,

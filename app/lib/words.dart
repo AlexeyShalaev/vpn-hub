@@ -48,6 +48,18 @@ String namesOf(List<Server> servers) {
   return more == 0 ? names : tr('$names и ещё\u00a0$more', '$names and $more more');
 }
 
+String get throughText => tr('Через другой сервер', 'Through another server');
+String get withoutSecondText => tr('Без второго сервера', 'Without the second server');
+
+/// The person can help with that: the other server is silent, or nothing answers behind it.
+bool throughFails(AppModel model) {
+  final status = model.status;
+  return (model.active?.entry ?? '').isNotEmpty &&
+      (status.off || status.hub == model.activeId) &&
+      (status.error == 'no_server' || (status.state == 'on' && status.health == 'down' && !status.listed)) &&
+      !const ['both', 'theirs', 'names'].contains(status.beside);
+}
+
 /// True when only the chosen sites or apps use the VPN.
 bool usesOnlyChosen(AppModel model) => model.onlySites || (model.onlyApps && model.vpnApps.isNotEmpty);
 

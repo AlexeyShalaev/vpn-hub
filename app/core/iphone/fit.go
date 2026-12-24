@@ -80,15 +80,16 @@ func fit(profileJSON, settingsJSON string, round int) (string, int, error) {
 	return string(out), sets, err
 }
 
-// withoutApps drops the choice of programs: iOS does not tell which one opens a connection, and with "only these use the
-// VPN" from a file of another device everything would go past it.
-func withoutApps(settingsJSON string) (string, error) {
+// ownSettings drops what an iPhone cannot do, a file from another device may have it. iOS does not tell which program
+// opens a connection, and with "only these use the VPN" everything would go past it. Two servers need too much memory.
+func ownSettings(settingsJSON string) (string, error) {
 	var set map[string]any
 	if err := json.Unmarshal([]byte(settingsJSON), &set); err != nil {
 		return "", err
 	}
 	delete(set, "apps")
 	delete(set, "onlyApps")
+	delete(set, "through")
 	text, err := json.Marshal(set)
 	return string(text), err
 }

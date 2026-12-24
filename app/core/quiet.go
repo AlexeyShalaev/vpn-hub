@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -83,13 +82,11 @@ func quietFirst(proxies map[string]C.Proxy, names []string) []string {
 
 // preferQuiet changes to it at once: in a new network nothing is known about any connection, and nothing is open yet.
 func preferQuiet(proxies map[string]C.Proxy) {
-	chain, _, _ := state(proxies)
-	now := chain[len(chain)-1]
+	now := inUse(proxies)
 	if !onMobile.Load() || !loud(proxies[now]) {
 		return
 	}
-	server, _, _ := strings.Cut(now, "/")
-	for _, name := range members(proxies, server) {
+	for _, name := range members(proxies, serverOf(now)) {
 		if sharedOf(proxies[name]) != nil {
 			use(proxies, name)
 			return
@@ -100,13 +97,20 @@ func preferQuiet(proxies map[string]C.Proxy) {
 // breakOff closes connections that lead nowhere any more: programs would wait for them. The newest come first, and
 // with turns they are closed one after another, because programs open them again at once.
 func breakOff(all *statistic.Manager, turns *turnstile, dead func(statistic.Tracker) bool) {
-	found := []statistic.Tracker{}
+	closeAll(tracked(all, dead), turns)
+}
+
+func tracked(all *statistic.Manager, which func(statistic.Tracker) bool) (found []statistic.Tracker) {
 	all.Range(func(c statistic.Tracker) bool {
-		if dead(c) {
+		if which(c) {
 			found = append(found, c)
 		}
 		return true
 	})
+	return found
+}
+
+func closeAll(found []statistic.Tracker, turns *turnstile) {
 	if turns == nil {
 		for _, c := range found {
 			_ = c.Close()
@@ -147,16 +151,10 @@ type pool struct {
 func newPool(way C.ProxyAdapter) *pool { return &pool{ProxyAdapter: way, turn: make(chan struct{}, 1)} }
 
 // share makes the connection out of its settings a shared one.
-func share(proxy C.Proxy, settings map[string]any) {
+func share(proxy C.Proxy, open func() (C.ProxyAdapter, error)) {
 	if whole, ok := proxy.(*adapter.Proxy); ok {
 		way := whole.ProxyAdapter
-		whole.ProxyAdapter = &shared{ProxyAdapter: way, now: newPool(way), open: func() (C.ProxyAdapter, error) {
-			next, err := adapter.ParseProxy(settings)
-			if err != nil {
-				return nil, err
-			}
-			return next.Adapter(), nil
-		}}
+		whole.ProxyAdapter = &shared{ProxyAdapter: way, now: newPool(way), open: open}
 	}
 }
 

@@ -65,6 +65,8 @@ type keeper struct {
 	explainEvery time.Duration
 	explaining   atomic.Bool
 	changed      atomic.Bool // there is something new about the network
+
+	entry *keeper // of the server that stands first, see chain.go
 }
 
 type rest struct {
@@ -77,11 +79,15 @@ func newKeeper(proxies map[string]C.Proxy) *keeper {
 	if !ok {
 		door = newEntrance(proxies[groupTop])
 	}
-	return &keeper{
+	k := &keeper{
 		entrance: door, proxies: proxies, every: checkEvery, network: networks.Load(), patience: silence, pause: firstWait,
 		answers: make(chan map[string]error, 1), good: map[string]int{}, need: map[string]int{}, reasons: map[string]string{},
 		resting: map[string]rest{}, explainEvery: firstExplain, own: &ownTurns,
 	}
+	if first := entryOf(proxies); first != nil {
+		k.entry = newKeeper(first.way)
+	}
+	return k
 }
 
 // sleep waits for the next look. False means that the VPN goes off.
@@ -100,7 +106,7 @@ func (k *keeper) sleep(ctx context.Context, wait time.Duration) bool {
 func (k *keeper) look(ctx context.Context) time.Duration {
 	begins := k.swept.IsZero()
 	if begins {
-		preferQuiet(k.proxies)
+		preferQuiet(firstOf(k.proxies))
 	}
 	chain, _, health := state(k.proxies)
 	name, now := chain[len(chain)-1], time.Now()
@@ -126,20 +132,20 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 
 	if network := networks.Load(); network != k.network {
 		k.network, check = network, true
-		clear(k.good)
-		clear(k.need)
-		clear(k.resting)
-		k.vain, k.explained, k.explainEvery = false, time.Time{}, firstExplain
+		k.forget()
 	}
 	if k.changed.CompareAndSwap(true, false) {
 		if check = !Listed(); check { // the servers can be reached again
 			clear(k.resting)
+			if k.entry != nil {
+				clear(k.entry.resting)
+			}
 			k.pause = firstWait
 		}
 	}
 	if all {
 		k.swept = now
-		go k.sweep(ctx, k.next(name, begins), k.almost(name))
+		k.checkAll(ctx, name, begins)
 	}
 	if check || all || health == "down" && now.After(k.due) {
 		k.settle(ctx, name)
@@ -148,6 +154,9 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 	case answers := <-k.answers:
 		k.comeBack(answers)
 	default:
+	}
+	if k.entry != nil {
+		k.backThrough()
 	}
 	k.loadHere(ctx)
 	if loading || waiting {
@@ -159,7 +168,7 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 // loadHere tests every new place once, see leaveFrozen. The server may die meanwhile, so nothing waits for the result.
 func (k *keeper) loadHere(ctx context.Context) {
 	chain, _, health := state(k.proxies)
-	if place := fmt.Sprint(networks.Load(), chain); place != k.place {
+	if place := fmt.Sprint(networks.Load(), chain, inUse(firstOf(k.proxies))); place != k.place {
 		if k.loaded != nil {
 			k.loaded()
 		}
@@ -167,7 +176,18 @@ func (k *keeper) loadHere(ctx context.Context) {
 	}
 	if health == "ok" && k.loaded == nil {
 		ctx, k.loaded = context.WithCancel(ctx)
-		go leaveFrozen(ctx, k.proxies, chain[len(chain)-1], k.follow)
+		exit := chain[len(chain)-1]
+		go func() { // among the programs that come to this place at the same time
+			if k.entry != nil {
+				waitUntil(ctx, k.turns.book(comeApart))
+				leaveFrozen(ctx, k.entry.proxies, inUse(k.entry.proxies), func(from, to string) {
+					k.entry.follow(from, to)
+					k.bring(exit)
+				})
+			}
+			waitUntil(ctx, k.turns.book(comeApart))
+			leaveFrozen(ctx, k.proxies, exit, k.follow)
+		}()
 	}
 }
 
@@ -189,6 +209,7 @@ func (k *keeper) askNow(ctx context.Context, name string, limit time.Duration, a
 	asked := time.Now()
 	_, err := k.proxies[name].URLTest(ctx, checkURL, nil)
 	answers <- answer{name, err, time.Since(asked)}
+	quit(k.proxies, name)
 }
 
 // askInTurn asks one after another until enough is known.
@@ -223,6 +244,9 @@ func (k *keeper) candidates(name string) []string {
 // settle asks the connection in use, and the others too when it is late, one after another. The app moves only when
 // another one has answered, so the network of this device works, and the one in use then fails once more.
 func (k *keeper) settle(ctx context.Context, name string) {
+	if k.entry != nil && !k.entryWorks(ctx, name) {
+		return
+	}
 	others, before, usual := k.candidates(name), k.received(), time.Duration(0)
 	for _, check := range k.proxies[name].DelayHistory() {
 		if check.Delay > 0 { // the last answer; a slow server gets more time
@@ -276,7 +300,9 @@ func (k *keeper) settle(ctx context.Context, name string) {
 	}
 	renew(k.proxies[name])
 	if best == len(others) {
-		k.nobody(ctx, failed)
+		if k.entry == nil || !k.otherEntry(ctx, name) {
+			k.nobody(ctx, failed)
+		}
 		return
 	}
 	k.vain = false
@@ -325,6 +351,33 @@ func (k *keeper) settle(ctx context.Context, name string) {
 	k.move(name, others[best])
 }
 
+// forget is for another network: nothing is known about the servers there.
+func (k *keeper) forget() {
+	clear(k.good)
+	clear(k.need)
+	clear(k.resting)
+	k.vain, k.explained, k.explainEvery = false, time.Time{}, firstExplain
+	if k.entry != nil {
+		k.entry.forget()
+	}
+}
+
+// checkAll goes on aside, the entry after the exit.
+func (k *keeper) checkAll(ctx context.Context, name string, begins bool) {
+	names, almost := k.next(name, begins && k.entry == nil), k.almost(name)
+	first, better := []string{}, []string{}
+	if k.entry != nil {
+		now := inUse(k.entry.proxies)
+		first, better = k.entry.next(now, false), k.entry.almost(now)
+	}
+	go func() {
+		k.sweep(ctx, names, almost)
+		if len(first) > 0 {
+			k.entry.sweep(ctx, first, better)
+		}
+	}()
+}
+
 func (k *keeper) leaveAlone(name string) {
 	failures := k.resting[name].failures + 1
 	k.resting[name] = rest{failures, time.Now().Add(k.every * rests[min(failures, len(rests))-1])}
@@ -343,7 +396,9 @@ func (k *keeper) nobody(ctx context.Context, failed []string) {
 	k.due, k.pause, k.vain = time.Now().Add(pause), min(2*k.pause, longestPause), true // spares the battery
 	k.asked = time.Time{}
 	k.decide(false, false, pause)
-	k.lookAtNetwork(ctx)
+	if k.exits == nil { // or it is asked twice
+		k.lookAtNetwork(ctx)
+	}
 }
 
 // explain writes a failure into the journal, once.
@@ -379,13 +434,21 @@ func (k *keeper) move(from, to string) {
 
 // follow brings the programs to another connection: those that wait, and those that have something open at the old one.
 func (k *keeper) follow(from, to string) {
-	slowly := loud(k.proxies[to])
-	k.decide(true, slowly, 0)
+	if k.exits != nil { // the exit brings its programs along itself, but not what it keeps open for all of them
+		k.decide(true, false, 0)
+		if !oneEach(k.exits[inUse(k.exits)]) {
+			k.cut(from)
+		}
+		return
+	}
+	slowly := loudWay(k.proxies, to)
 	var turns *turnstile
 	if slowly {
 		turns = &k.turns
 	}
-	breakOff(k.traffic, turns, func(c statistic.Tracker) bool { return slices.Contains(c.Chains(), from) })
+	broken := tracked(k.traffic, func(c statistic.Tracker) bool { return slices.Contains(c.Chains(), from) })
+	k.decide(true, slowly, 0)
+	closeAll(broken, turns)
 }
 
 func (k *keeper) use(name string) {
@@ -411,6 +474,9 @@ func (k *keeper) almost(now string) (names []string) {
 func (k *keeper) next(now string, all bool) (names []string) {
 	better := slices.Index(ranking(k.proxies, now), now)
 	left := spares
+	if otherEnd(k.proxies) != nil { // as many for both ends together
+		left = spares / 2
+	}
 	for _, name := range alternatives(k.proxies, now) {
 		if time.Now().Before(k.resting[name].until) {
 			continue

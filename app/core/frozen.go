@@ -57,10 +57,18 @@ func frozen(ctx context.Context, proxies map[string]C.Proxy, name string) bool {
 func ranking(proxies map[string]C.Proxy, now string) (out []string) {
 	servers := members(proxies, groupAuto)
 	if len(servers) == 0 {
-		server, _, _ := strings.Cut(now, "/")
-		servers = []string{server}
+		if servers = members(proxies, groupTop); len(servers) == 0 {
+			servers = []string{serverOf(now)}
+		}
+	}
+	other := ""
+	if end := otherEnd(proxies); end != nil {
+		other = serverOf(inUse(end))
 	}
 	for _, id := range servers {
+		if id == other { // one server is never both ends
+			continue
+		}
 		out = append(out, quietFirst(proxies, members(proxies, id))...)
 	}
 	return out
@@ -99,7 +107,12 @@ func members(proxies map[string]C.Proxy, name string) (names []string) {
 
 // use makes this the connection in use.
 func use(proxies map[string]C.Proxy, name string) {
-	server, _, _ := strings.Cut(name, "/")
+	server := serverOf(name)
+	for other, proxy := range otherEnd(proxies) {
+		if way := singleOf(proxy); way != nil && serverOf(other) == server {
+			way.drop()
+		}
+	}
 	for group, member := range map[string]string{server: name, groupAuto: server} {
 		if found := groupOf(proxies, group); found != nil {
 			_ = found.Set(member)
