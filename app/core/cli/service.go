@@ -135,7 +135,7 @@ func (c *cli) loadHub(h *hub) error {
 	if err := json.Unmarshal([]byte(text), &saved); err != nil {
 		return err
 	}
-	h.revoked, h.sites, h.servers = saved.Revoked, saved.Profile.DirectSites, nil
+	h.revoked, h.sites, h.servers = saved.Revoked, saved.Profile.DirectSites, []*server{}
 	for _, text := range saved.Profile.Servers {
 		s := &server{hub: h}
 		if json.Unmarshal(text, s) == nil { // a newer hub may describe one in a way that this version does not know
