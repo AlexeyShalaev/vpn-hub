@@ -209,7 +209,13 @@ void main() {
         'sites': ['video.example', 'bank.example'],
       },
     );
-    await open(tester, const SitesScreen());
+    final model = await open(tester);
+    expect(find.text('Российские сайты и ещё\u00a01 напрямую'), findsOneWidget, reason: 'only the bank');
+    await model.change(() => model.sites.remove('bank.example'));
+    await settle(tester);
+    expect(find.text('Российские сайты напрямую'), findsOneWidget);
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SitesScreen()));
+    await settle(tester);
     expect(find.text('Свой путь: Хельсинки'), findsOneWidget);
   });
 

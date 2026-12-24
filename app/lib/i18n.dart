@@ -38,6 +38,13 @@ String bytes(num n) {
   return language == 'ru' ? '${text.replaceAll('.', ',')} ${ru[i]}' : '$text ${en[i]}';
 }
 
+/// "15:40", or "3:40 PM" where the clock of the device says so.
+String clock(DateTime time) {
+  final minutes = time.minute.toString().padLeft(2, '0');
+  if (language == 'ru' || PlatformDispatcher.instance.alwaysUse24HourFormat) return '${time.hour}:$minutes';
+  return '${(time.hour + 11) % 12 + 1}:$minutes ${time.hour < 12 ? 'AM' : 'PM'}';
+}
+
 String ago(DateTime time) {
   final d = DateTime.now().difference(time);
   if (d.inMinutes < 1) return tr('только что', 'just now');

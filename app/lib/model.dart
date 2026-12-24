@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -183,6 +184,10 @@ class Status {
       saved = j['saved'] as String?,
       loading = j['update'] as int?,
       install = j['install'] == true,
+      pause = switch (j['pause']) {
+        final int end => DateTime.fromMillisecondsSinceEpoch(end),
+        _ => null,
+      },
       _core = j['core'] as Map<String, dynamic>? ?? const {};
   final String state, error, hub;
 
@@ -194,6 +199,9 @@ class Status {
 
   /// A computer has loaded a new version, and this is a good moment to install it, see core/desktop/auto.go.
   final bool install;
+
+  /// The person has turned the VPN off until this moment, then it comes back by itself. Null without a pause.
+  final DateTime? pause;
 
   /// The phone forbids the internet without the VPN, also to the apps that go past it.
   final bool lockdown;
@@ -329,6 +337,7 @@ class AppModel extends ChangeNotifier {
   bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
   String hotkey = usualHotkey; // only on a computer
   final sites = <String>[], vpnSites = <String>[]; // past the VPN; the only ones in the VPN
+  Set<String> _led = const {}; // of [sites], because an own way comes first
   final inside = <String>[]; // in the VPN although a list says otherwise
   final lists = [..._usualLists];
   final apps = <String>[], vpnApps = <String>[];
@@ -340,6 +349,8 @@ class AppModel extends ChangeNotifier {
   final proxy = LocalProxy();
 
   static const _usualLists = ['banks', 'gov', 'ru'];
+
+  int get sitesPast => sites.where((s) => !_led.contains(s)).length;
 
   bool get russianSitesPast => !onlySites && lists.contains('ru');
 
@@ -445,7 +456,19 @@ class AppModel extends ChangeNotifier {
       await _readProfile(hub);
     }
     await poll();
+    await _findLed();
     notifyListeners();
+  }
+
+  Future<void> _findLed() async {
+    try {
+      final next = {...(await led(sites.take(5000))).keys};
+      if (setEquals(next, _led)) return;
+      _led = next;
+      notifyListeners();
+    } on PlatformException catch (e) {
+      debugPrint('ways: $e'); // the number on the main screen is all that depends on it
+    }
   }
 
   // The encrypted storage of the phone can fail for a moment. Starting empty then would lose all hubs.
@@ -569,6 +592,7 @@ class AppModel extends ChangeNotifier {
     edit();
     notifyListeners();
     final saving = _save(edit);
+    unawaited(_findLed());
     if (reconnect && !status.off) {
       _restart?.cancel();
       _restart = Timer(const Duration(milliseconds: 900), () => _saving.then((_) => Native.restart()));
@@ -631,6 +655,7 @@ class AppModel extends ChangeNotifier {
     for (final hub in [...hubs]) {
       await _readProfile(hub); // the choice may be a city that is new
     }
+    await _findLed();
     notifyListeners();
   }
 
@@ -674,7 +699,8 @@ class AppModel extends ChangeNotifier {
         told = false; // whatever happened there, here the hub goes away
       }
     }
-    if (status.off ? status.shut : status.hub == hub.id) {
+    final paused = status.pause != null && hub.id == activeId;
+    if (status.off ? status.shut || paused : status.hub == hub.id) {
       _restart?.cancel();
       await Native.stop();
     }
@@ -753,21 +779,36 @@ class AppModel extends ChangeNotifier {
     return true;
   }
 
-  /// False when the person did not allow the VPN.
-  Future<bool> toggle() async {
+  /// An iPhone does not let an app count the time for its VPN, and a phone that forbids the internet without the VPN
+  /// would only cut the person off.
+  bool get canPause => !status.off && !onIPhone && !status.lockdown;
+
+  Future<void> pause(Duration length) => _order(() async {
+    await _saving;
+    await Native.pause(length);
+  });
+
+  /// Ends a pause without the VPN.
+  Future<void> keepOff() => _order(Native.stop);
+
+  Future<void> _order(Future<void> Function() order) async {
     _restart?.cancel(); // a change made a moment ago must not turn the VPN on again
-    var allowed = true;
     try {
-      if (!status.off) {
-        await Native.stop();
-      } else {
-        await _saving;
-        allowed = await Native.start();
-      }
+      await order();
     } on PlatformException catch (e) {
       debugPrint('switch: $e'); // the status below tells what is wrong
     }
     await poll();
+  }
+
+  /// False when the person did not allow the VPN.
+  Future<bool> toggle() async {
+    var allowed = true;
+    await _order(() async {
+      if (!status.off) return Native.stop();
+      await _saving;
+      allowed = await Native.start();
+    });
     return allowed;
   }
 }

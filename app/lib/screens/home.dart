@@ -29,8 +29,10 @@ class HomeScreen extends StatelessWidget {
     // the picture tells the rest when everything is fine
     final fine = view.look == Look.on && status.error.isEmpty && status.beside.isEmpty && status.lock != 'failed';
     final text = fine ? '' : view.text;
-    final two = _firstStop(model) != null;
-    final least = MediaQuery.textScalerOf(context).scale((onComputer ? 240 : 300) + (two ? 90 : 0));
+    final two = _firstStop(model) != null, paused = status.pause != null;
+    final letters = MediaQuery.textScalerOf(context).scale(1);
+    // large letters take more lines on a narrow phone
+    final least = letters * ((onComputer ? 240 : 300) + (two ? 90 : 0) + (letters > 1.2 && _narrow(context) ? 70 : 0));
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
     return Scaffold(
@@ -118,10 +120,23 @@ class HomeScreen extends StatelessWidget {
                             WaysLine(onTap: () => open(const WaysScreen())),
                             const SizedBox(height: 6),
                           ],
-                          if (trouble && !status.shut) ...[
-                            TextButton(
-                              onPressed: () => open(const CheckScreen()),
-                              child: Text(tr('Проверить соединение', 'Check the connection')),
+                          if ((trouble && !status.shut) || model.canPause || paused) ...[
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 12,
+                              children: [
+                                if (trouble && !status.shut)
+                                  TextButton(
+                                    onPressed: () => open(const CheckScreen()),
+                                    child: Text(tr('Проверить соединение', 'Check the connection')),
+                                  ),
+                                if (model.canPause)
+                                  TextButton(
+                                    onPressed: () => _choosePause(context, model),
+                                    child: Text(tr('Пауза', 'Pause')),
+                                  ),
+                                if (paused) TextButton(onPressed: model.keepOff, child: Text(keepOffText)),
+                              ],
                             ),
                             const SizedBox(height: 6),
                           ],
@@ -133,21 +148,24 @@ class HomeScreen extends StatelessWidget {
                             BigButton(openInternetText, quiet: true, onPressed: () => _open(context, model)),
                             const SizedBox(height: 10),
                           ],
-                          BigButton(
-                            status.off
-                                ? tr('Включить VPN', 'Turn the VPN on')
-                                : status.lock == 'closed' && view.look != Look.on
-                                ? tr('Выключить и открыть интернет', 'Turn off and open the internet')
-                                : tr('Выключить', 'Turn off'),
-                            color: status.off ? context.c.ok : null,
-                            quiet: !status.off,
-                            onPressed: () => _toggle(context, model),
-                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
+              ),
+              // stays in its place also when the rest has to be scrolled
+              BigButton(
+                paused
+                    ? turnOnNowText
+                    : status.off
+                    ? tr('Включить VPN', 'Turn the VPN on')
+                    : status.lock == 'closed' && view.look != Look.on
+                    ? tr('Выключить и открыть интернет', 'Turn off and open the internet')
+                    : tr('Выключить', 'Turn off'),
+                color: status.off ? context.c.ok : null,
+                quiet: !status.off,
+                onPressed: () => _toggle(context, model),
               ),
             ],
           ),
@@ -167,6 +185,46 @@ class HomeScreen extends StatelessWidget {
       );
     }
   }
+
+  static void _choosePause(BuildContext context, AppModel model) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Пауза', 'Pause'), style: Styles.sheet),
+          const SizedBox(height: 6),
+          Text(
+            tr('VPN выключится, а потом включится сам.', 'The VPN goes off and then comes back by itself.') +
+                (model.lock
+                    ? tr(
+                        ' На это время интернет откроется без VPN, потом снова закроется.',
+                        ' Meanwhile the internet is open without the VPN, after that it closes again.',
+                      )
+                    : ''),
+            style: Styles.body(context),
+          ),
+          const SizedBox(height: 14),
+          Rows([
+            for (final length in pauses)
+              RowTile(
+                pauseLength(length),
+                value: tr('до ${clock(DateTime.now().add(length))}', 'until ${clock(DateTime.now().add(length))}'),
+                trailing: const SizedBox(),
+                onTap: () {
+                  Navigator.pop(context);
+                  HapticFeedback.mediumImpact();
+                  model.pause(length);
+                },
+              ),
+          ]),
+        ],
+      ),
+    ),
+  );
 
   static Future<void> _toggle(BuildContext context, AppModel model) async {
     HapticFeedback.mediumImpact();
@@ -249,6 +307,9 @@ class _News extends StatelessWidget {
   );
 }
 
+/// The label of the line past the VPN would cover the last stop of the route.
+bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 350;
+
 class _Route extends StatelessWidget {
   const _Route(this.look, {required this.onFirst, required this.onCity, required this.onDirect});
   final Look look;
@@ -263,7 +324,7 @@ class _Route extends StatelessWidget {
     final device = model.profile(model.active)?.device ?? '';
     final speed = '${tr('с', 's')}   ↑ ${bytes(status.up)}/${tr('с', 's')}';
     final place = _server(model, status.connection);
-    final first = _firstStop(model);
+    final first = _firstStop(model), letters = MediaQuery.textScalerOf(context).scale(1);
 
     return Stack(
       children: [
@@ -361,7 +422,7 @@ class _Route extends StatelessWidget {
             child: InkWell(
               onTap: onDirect,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 176, minHeight: 34),
+                constraints: BoxConstraints(maxWidth: _narrow(context) && letters <= 1.2 ? 148 : 176, minHeight: 34),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                   child: Text(
@@ -627,6 +688,13 @@ class SwitchView {
 
   static SwitchView _of(AppModel model) {
     final status = model.status, profile = model.profile(model.active);
+    if (status.pause case final end? when status.off) {
+      return SwitchView(
+        Look.off,
+        tr('Пауза до ${clock(end)}', 'Paused until ${clock(end)}'),
+        tr('Потом VPN включится сам', 'Then the VPN comes back by itself'),
+      );
+    }
     if (status.off) {
       final off = tr('VPN выключен', 'VPN is off');
       if (profile?.revoked == true || status.error == 'no_hub') {

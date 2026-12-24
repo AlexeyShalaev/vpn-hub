@@ -94,6 +94,16 @@ String waysText(AppModel model) {
   return more == 0 ? text : tr('$text, и ещё\u00a0$more', '$text, and $more more');
 }
 
+/// The lengths that a person can choose for a pause.
+const pauses = [Duration(minutes: 15), Duration(hours: 1)];
+
+String pauseLength(Duration length) => length.inMinutes < 60
+    ? count(length.inMinutes, ('минута', 'минуты', 'минут'), ('minute', 'minutes'))
+    : count(length.inHours, ('час', 'часа', 'часов'), ('hour', 'hours'));
+
+String get turnOnNowText => tr('Включить сейчас', 'Turn on now');
+String get keepOffText => tr('Не включать', 'Keep it off');
+
 /// True when only the chosen sites or apps use the VPN.
 bool usesOnlyChosen(AppModel model) => model.onlySites || (model.onlyApps && model.vpnApps.isNotEmpty);
 
@@ -116,7 +126,7 @@ String directText(AppModel model) {
     if (!model.russianSitesPast && model.lists.contains('banks')) tr('банки', 'banks'),
     if (!model.russianSitesPast && model.lists.contains('gov')) tr('госуслуги', 'government sites'),
     if (hubList) tr('список хаба', 'the list of the hub'),
-    if (model.sites.isNotEmpty) count(model.sites.length, ('сайт', 'сайта', 'сайтов'), ('site', 'sites')),
+    if (model.sitesPast > 0) count(model.sitesPast, ('сайт', 'сайта', 'сайтов'), ('site', 'sites')),
     if (apps > 0) count(apps, ('приложение', 'приложения', 'приложений'), ('app', 'apps')),
   ];
   if (parts.isEmpty) return '';
@@ -141,7 +151,7 @@ String bypassText(AppModel model) {
         when text.isNotEmpty)
       text,
     if (lists > 0) count(lists, ('список', 'списка', 'списков'), ('list', 'lists')),
-    if (model.sites.isNotEmpty) count(model.sites.length, ('сайт', 'сайта', 'сайтов'), ('site', 'sites')),
+    if (model.sitesPast > 0) count(model.sitesPast, ('сайт', 'сайта', 'сайтов'), ('site', 'sites')),
     if (apps > 0) appsText,
   ];
   return parts.isEmpty ? tr('Всё идёт через VPN', 'Everything uses the VPN') : _capital(parts.join(', '));
