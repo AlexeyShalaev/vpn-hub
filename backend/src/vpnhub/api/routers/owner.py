@@ -22,6 +22,7 @@ from vpnhub.services.multihop import ChainService
 from vpnhub.services.pools import PoolAction, PoolChange, PoolService
 from vpnhub.services.protection import Mode
 from vpnhub.services.server_access import ServerAccessService
+from vpnhub.services.server_system import ServerSystemService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.traffic import TrafficService
 
@@ -275,6 +276,46 @@ async def sync_server(
     sid: str, ident: Identity = Depends(require_user), svc: ServerService = Depends(service(ServerService))
 ) -> dict:
     return await svc.sync(ident.id, sid)
+
+
+@router.post("/servers/{sid}/system/check")
+async def check_server_system(
+    sid: str, ident: Identity = Depends(require_user), svc: ServerSystemService = Depends(service(ServerSystemService))
+) -> dict:
+    """Read the system of the server now, package lists included."""
+    return await svc.check(ident.id, sid)
+
+
+@router.post("/servers/{sid}/system/protect")
+async def protect_server_system(
+    sid: str, ident: Identity = Depends(require_user), svc: ServerSystemService = Depends(service(ServerSystemService))
+) -> dict:
+    """Drop IPv4 TCP packets with IP options on the server. No restart, running connections stay."""
+    return await svc.protect(ident.id, sid)
+
+
+@router.get("/servers/{sid}/system/update")
+async def server_system_update_preview(
+    sid: str, ident: Identity = Depends(require_user), svc: ServerSystemService = Depends(service(ServerSystemService))
+) -> dict:
+    """Who will be without VPN while the server is updated and restarted. Reads stored data only."""
+    return await svc.update_preview(ident.id, sid)
+
+
+class SystemUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmed: StrictBool
+
+
+@router.post("/servers/{sid}/system/update")
+async def update_server_system(
+    sid: str,
+    body: SystemUpdate,
+    ident: Identity = Depends(require_user),
+    svc: ServerSystemService = Depends(service(ServerSystemService)),
+) -> dict:
+    """Update the packages and restart the server in the background; the phase is in `system.update`."""
+    return await svc.start_update(ident.id, sid, confirmed=body.confirmed)
 
 
 @router.get("/servers/{sid}/traffic")

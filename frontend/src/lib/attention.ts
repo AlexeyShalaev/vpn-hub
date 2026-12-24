@@ -1,5 +1,6 @@
 import type { TKey } from "./i18n";
 import { isArchived } from "./serverArchive";
+import { isUpdating, systemAttention } from "./serverSystem";
 import type { FinanceServerRow, Monitoring, MonitoringClient, Server, SystemInfo } from "./types";
 
 /** То, с чем владельцу стоит что-то сделать. Порядок списка — порядок важности. */
@@ -26,7 +27,8 @@ export function attention(
   const live = servers.filter((s) => !isArchived(s));
   const out: Attention[] = [];
   for (const s of live) {
-    if (s.status === "offline")
+    // перезапускается по просьбе владельца: ход виден на странице сервера
+    if (s.status === "offline" && !isUpdating(s.system))
       out.push({
         id: `down:${s.id}`,
         bad: true,
@@ -46,6 +48,18 @@ export function attention(
         sub: p.remediation?.title || p.error || undefined,
         action: p.remediation?.canAutoFix ? "attention.fix" : "attention.look",
         to: { screen: "server", params: { serverId: s.id, tab: "protocols" } },
+      });
+  }
+  for (const s of live) {
+    const a = s.status === "offline" ? null : systemAttention(s.system);
+    if (a)
+      out.push({
+        id: `system:${s.id}`,
+        bad: a.bad,
+        title: { key: a.title, vars: { name: s.name } },
+        sub: { key: a.sub },
+        action: a.action,
+        to: { screen: "server", params: { serverId: s.id } },
       });
   }
   if (system?.masterKeyInsecure)

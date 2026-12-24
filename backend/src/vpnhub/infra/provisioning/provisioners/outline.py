@@ -27,6 +27,7 @@ from vpnhub.common.net import is_valid_host
 from vpnhub.infra.provisioning import constants as c
 from vpnhub.infra.provisioning import core_config, errors, templates, vpn_uri
 from vpnhub.infra.provisioning.provisioners.base import ClientMaterial, ConfigArtifact, ServerMaterial
+from vpnhub.infra.provisioning.script_runner import guard_ip_options
 from vpnhub.infra.provisioning.ssh import SshClient
 
 # id access-key из shadowbox — строка-счётчик; валидируем перед подстановкой в URL curl (anti-injection).
@@ -92,10 +93,11 @@ class OutlineProvisioner:
             raise errors.make("docker_failed", f"Outline: install_server.sh не вернул apiUrl (rc={res.exit_status})")
         material = ServerMaterial(outline_api_url=m.group("url"), outline_cert_sha256=m.group("sha").upper())
         self._material = material
-        await self._open_firewall(ssh, keys_port)
+        await self.open_firewall(ssh, keys_port)
+        await guard_ip_options(ssh)
         return material
 
-    async def _open_firewall(self, ssh: SshClient, keys_port: str) -> None:
+    async def open_firewall(self, ssh: SshClient, keys_port: str) -> None:
         """Best-effort: открыть keys-port (tcp+udp) на хостовом файрволе. Сбои игнорируем.
 
         Outline (--net host) слушает keys-port напрямую на хосте; installer файрвол НЕ трогает.

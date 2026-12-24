@@ -18,6 +18,8 @@ function typeOptions(t: TFunc): { value: string; label: string }[] {
     { value: "group.server_access", label: t("events.typeGroupAccess") },
     { value: "passkey.add", label: t("events.typePasskeyAdd") },
     { value: "passkey.remove", label: t("events.typePasskeyRemove") },
+    { value: "server.guard", label: t("events.typeServerGuard") },
+    { value: "server.update", label: t("events.typeServerUpdate") },
     { value: "server.archive", label: t("events.typeServerArchive") },
     { value: "server.unarchive", label: t("events.typeServerUnarchive") },
     { value: "device.connect", label: t("events.typeDeviceConnect") },

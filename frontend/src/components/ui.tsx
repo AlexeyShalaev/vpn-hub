@@ -170,6 +170,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
     </>
   ),
+  shield: <path d="M12 3l8 3v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6l8-3zM8.5 12l2.5 2.5 4.5-5" />,
   edit: <path d="M4 20h4L18 10l-4-4L4 16v4zM13 5l4 4" />,
   sun: (
     <>

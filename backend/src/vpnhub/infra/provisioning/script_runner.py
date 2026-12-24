@@ -188,6 +188,12 @@ async def _setup_firewall(ssh: SshClient, script_vars: dict[str, str]) -> None:
     # результат намеренно игнорируется (как в setupContainer:155)
     script = templates.replace_vars(templates.load_shared("setup_host_firewall.sh"), script_vars)
     await ssh.run_script(script)
+    await guard_ip_options(ssh)
+
+
+async def guard_ip_options(ssh: SshClient) -> None:
+    """Drop IPv4 TCP packets with IP options (CVE-2026-98432). Best effort: an installation goes on without it."""
+    await ssh.run_script(templates.load_shared("guard_ip_options.sh"))
 
 
 async def _startup_container(ssh: SshClient, spec: ProtoSpec, script_vars: dict[str, str]) -> None:
