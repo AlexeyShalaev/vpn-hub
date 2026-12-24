@@ -1857,3 +1857,39 @@ a.overview-row:hover {
 .help-text b {
   font-size: 14.5px;
 }
+
+/* Система сервера: ход обновления и его итог */
+.sys-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-3);
+}
+.sys-steps li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-items: center;
+  justify-items: start;
+  gap: 8px;
+}
+.sys-steps .done {
+  color: var(--text-2);
+}
+.sys-steps .now {
+  color: var(--text);
+  font-weight: 600;
+}
+.sys-result {
+  padding: 11px 13px;
+  border-radius: 11px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.sys-result.ok {
+  background: var(--ok-soft);
+}
+.sys-result.bad {
+  background: var(--warn-soft);
+}
