@@ -1,6 +1,6 @@
 module github.com/AlexeyShalaev/vpn-hub/app/core
 
-go 1.26.0
+go 1.26.4
 
 require (
 	github.com/metacubex/amneziawg-go v0.0.0-20260908071407-0c1c6f40ecd7

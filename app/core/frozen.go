@@ -19,61 +19,76 @@ var networks atomic.Int32
 // really works is chosen instead: another way to the same server, or another server if the choice is automatic.
 func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string) {
 	others := alternatives(proxies, now)
-	if len(others) == 0 || !frozen(proxies, now) || ctx.Err() != nil {
+	if len(others) == 0 || !frozen(ctx, proxies, now) || ctx.Err() != nil {
 		return
 	}
 	note("%s: this network freezes it", now)
 	for _, name := range others {
-		_, err := load(proxies[name].DialContext)
+		_, err := load(ctx, proxies[name].DialContext)
 		if ctx.Err() != nil {
 			return
 		}
 		if err != nil {
 			continue
 		}
-		server, _, _ := strings.Cut(name, "/")
-		choose(proxies, server, name)
-		choose(proxies, groupAuto, server)
+		use(proxies, name)
 		closeConnections() // the frozen ones, apps would wait for them
 		note("%s: chosen instead", name)
 		return
 	}
 }
 
-func frozen(proxies map[string]C.Proxy, name string) bool {
+func frozen(ctx context.Context, proxies map[string]C.Proxy, name string) bool {
 	proxy, ok := proxies[name]
 	if !ok {
 		return false
 	}
-	_, err := load(proxy.DialContext)
+	if _, err := load(ctx, proxy.DialContext); !errors.Is(err, errFrozen) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout/2) // once more: the network or the server was lost meanwhile?
+	defer cancel()
+	_, err := load(ctx, proxy.DialContext)
 	return errors.Is(err, errFrozen)
 }
 
-// alternatives lists the connections that the choices of the person allow, the same server first.
-func alternatives(proxies map[string]C.Proxy, now string) (out []string) {
-	server, _, _ := strings.Cut(now, "/")
-	servers := []string{server}
-	for _, other := range members(proxies, groupAuto) {
-		if other != server {
-			servers = append(servers, other)
-		}
+// ranking lists the connections that the choices of the person allow, the best first.
+func ranking(proxies map[string]C.Proxy, now string) (out []string) {
+	servers := members(proxies, groupAuto)
+	if len(servers) == 0 {
+		server, _, _ := strings.Cut(now, "/")
+		servers = []string{server}
 	}
 	for _, id := range servers {
 		out = append(out, members(proxies, id)...)
 	}
-	return slices.DeleteFunc(out, func(name string) bool { return name == now })
+	return out
 }
 
-func fallbackGroup(proxies map[string]C.Proxy, name string) *outboundgroup.Fallback {
+// alternatives lists what can be used instead of a connection, the same server first.
+func alternatives(proxies map[string]C.Proxy, now string) []string {
+	server, _, _ := strings.Cut(now, "/")
+	other := func(name string) int {
+		if strings.HasPrefix(name, server+"/") {
+			return 0
+		}
+		return 1
+	}
+	out := slices.DeleteFunc(ranking(proxies, now), func(name string) bool { return name == now })
+	slices.SortStableFunc(out, func(a, b string) int { return other(a) - other(b) })
+	return out
+}
+
+func groupOf(proxies map[string]C.Proxy, name string) *outboundgroup.Selector {
 	if proxy, ok := proxies[name]; ok {
-		group, _ := proxy.Adapter().(*outboundgroup.Fallback)
+		group, _ := proxy.Adapter().(*outboundgroup.Selector)
 		return group
 	}
 	return nil
 }
 
 func members(proxies map[string]C.Proxy, name string) (names []string) {
-	if group := fallbackGroup(proxies, name); group != nil {
+	if group := groupOf(proxies, name); group != nil {
 		for _, member := range group.Proxies() {
 			names = append(names, member.Name())
 		}
@@ -81,8 +96,12 @@ func members(proxies map[string]C.Proxy, name string) (names []string) {
 	return names
 }
 
-func choose(proxies map[string]C.Proxy, group, member string) {
-	if found := fallbackGroup(proxies, group); found != nil {
-		_ = found.Set(member)
+// use makes this the connection in use.
+func use(proxies map[string]C.Proxy, name string) {
+	server, _, _ := strings.Cut(name, "/")
+	for group, member := range map[string]string{server: name, groupAuto: server} {
+		if found := groupOf(proxies, group); found != nil {
+			_ = found.Set(member)
+		}
 	}
 }

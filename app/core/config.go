@@ -20,15 +20,6 @@ const (
 	groupAuto = "auto"
 )
 
-const (
-	checkURL = "https://www.gstatic.com/generate_204"
-	// The core leaves a blocked protocol only after a health check. One attempt through a silent server
-	// takes five seconds, so two failures must fit into this window (see backend core_config.py).
-	checkTimeout  = 6000
-	checkFailures = 2
-	checkInterval = 120
-)
-
 var privateNetworks = []string{
 	"10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/4",
 }
@@ -96,7 +87,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			proxies = append(proxies, proxy)
 		}
 		if len(names) > 0 {
-			groups = append(groups, fallback(server.ID, names))
+			groups = append(groups, group(server.ID, names))
 			servers = append(servers, server.ID)
 			chosen = chosen || server.ID == set.Server
 		}
@@ -115,9 +106,9 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		}
 		members = append([]string{groupAuto}, servers...)
 	}
-	groups = append([]any{map[string]any{"name": groupTop, "type": "select", "proxies": members}}, groups...)
+	groups = append([]any{group(groupTop, members)}, groups...)
 	if set.Server == "" {
-		groups = append(groups, fallback(groupAuto, servers))
+		groups = append(groups, group(groupAuto, servers))
 	}
 
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
@@ -216,11 +207,9 @@ func inOrder(servers, first, skipped []string) []string {
 	return used
 }
 
-func fallback(name string, members []string) map[string]any {
-	return map[string]any{
-		"name": name, "type": "fallback", "proxies": members, "url": checkURL,
-		"interval": checkInterval, "timeout": checkTimeout, "max-failed-times": checkFailures,
-	}
+// group has one member in use, see failover.go.
+func group(name string, members []string) map[string]any {
+	return map[string]any{"name": name, "type": "select", "proxies": members}
 }
 
 // Folders that hold everything, not one program. Settings from a file may name them.

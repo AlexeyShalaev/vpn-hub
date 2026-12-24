@@ -5,8 +5,8 @@ address, and servers and keys then appear by themselves. It runs on Android, Win
 the one for the iPhone is written and waits for an account of Apple, see [ios/README.md](ios/README.md).
 
 - **Several hubs** in one app, each with its own token, keys and settings.
-- **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one. The person decides
-  which cities it uses and in what order.
+- **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one, in about seven seconds
+  while something is loading (`core/failover.go`). The person decides which cities it uses and in what order.
 - **Direct**, past the VPN: sites, apps, ready-made lists of Russian banks and government sites, and the list of the hub.
 - **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
 - **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.

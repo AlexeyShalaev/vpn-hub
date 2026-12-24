@@ -33,7 +33,7 @@ func Probe(home, profileJSON, settingsJSON, name string) string {
 		return probeAnswer(0, err)
 	}
 	defer done()
-	ms, err := load(proxy.DialContext)
+	ms, err := load(context.Background(), proxy.DialContext)
 	if err != nil {
 		note("check of %s: %v", name, err)
 	}
@@ -68,8 +68,8 @@ func probed(home, profileJSON, settingsJSON, name string) (C.Proxy, func(), erro
 var errFrozen = errors.New("frozen")
 
 // load asks the next site when the one before is late or fails: a site that is down says nothing about the connection.
-func load(dial dialFunc) (int64, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+func load(ctx context.Context, dial dialFunc) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	type result struct {
 		ms  int64

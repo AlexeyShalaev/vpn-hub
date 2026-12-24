@@ -51,6 +51,10 @@ func cleanConnection(received map[string]any) (map[string]any, bool) {
 	if !sane(out) {
 		return nil, false
 	}
+	if kind == "hysteria2" {
+		// or programs wait for each other: every one of them would try a silent server alone, for its whole time
+		out["handshake-timeout"] = 5
+	}
 	if awg, ok := out["amnezia-wg-option"].(map[string]any); ok {
 		// Speaks with servers of every version. The older half of the core loses each packet that is as long as a
 		// greeting: with some servers a page then freezes for good.

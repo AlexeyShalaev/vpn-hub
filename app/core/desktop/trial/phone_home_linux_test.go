@@ -103,15 +103,32 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		t.Helper()
 		adb(t, "shell", "am", "start", "-n", appID+"/.MainActivity", "-a", appID+"."+screen)
 	}
-	notifications := func(t *testing.T) {
+	// notifications opens them and gives a button of ours. The widgets behind them are described with the same words, but
+	// have others written on them.
+	notifications := func(t *testing.T, button string) node {
 		t.Helper()
 		adb(t, "shell", "cmd", "statusbar", "expand-notifications")
-		if found, _ := find(6*time.Second, "Сменить город"); found == nil { // it is folded
-			title := look(t, "Нет ответа")
-			at := number.FindAllString(title.Bounds, 4)
-			shell(fmt.Sprintf("input swipe 540 %s 540 1900 600", at[1]))
-			time.Sleep(time.Second)
+		written := func() *node {
+			for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
+				for _, n := range screen() {
+					if strings.EqualFold(n.Text, button) {
+						return &n
+					}
+				}
+			}
+			return nil
 		}
+		if found := written(); found != nil {
+			return *found
+		}
+		at := number.FindAllString(look(t, "Нет ответа").Bounds, 4) // it is folded
+		shell(fmt.Sprintf("input swipe 540 %s 540 1900 600", at[1]))
+		found := written()
+		if found == nil {
+			photo(t, "missing-button")
+			t.Fatalf("no button %q in the notification", button)
+		}
+		return *found
 	}
 	shade := func(t *testing.T, name string) {
 		t.Helper()
@@ -217,13 +234,12 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		touch(t, home(t, "Осло"))
 		look(t, "Нет ответа")
 		pages(t, "trouble")
-		notifications(t)
+		change := notifications(t, "Сменить город")
 		photo(t, "home-notification-trouble")
-		tap(t, "Сменить город")
+		touch(t, change)
 		look(t, "Город")
 		press("HOME")
-		notifications(t)
-		tap(t, "Выключить")
+		touch(t, notifications(t, "Выключить"))
 		adb(t, "shell", "cmd", "statusbar", "collapse")
 		past(t)
 		home(t, "VPN выключен")
