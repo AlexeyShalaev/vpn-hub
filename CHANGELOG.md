@@ -5,21 +5,10 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.23.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.22.0...v0.23.0) (2026-12-24)
+## [0.23.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.22.0...v0.23.0) - 2026-12-24
 
-
-### Features
-
-* **app:** Russian sites and apps go directly from the first start ([9f5cf23](https://github.com/AlexeyShalaev/vpn-hub/commit/9f5cf2392a8f94768f91fcc27a30b860e37303bc))
-* **app:** the command in all three installers, its trials and a page about it ([cca7b2a](https://github.com/AlexeyShalaev/vpn-hub/commit/cca7b2a00320c5b224760faacf74195fdf09d1d9))
-* **app:** the menu next to the clock, a hotkey and buttons in messages on computers ([865e7c4](https://github.com/AlexeyShalaev/vpn-hub/commit/865e7c4bbae8977cc89a14266779267dc9a7ad84))
-* **app:** version 0.12.0 ([969a504](https://github.com/AlexeyShalaev/vpn-hub/commit/969a50470de7aa8c20bf49222d23e79b2afd87f9))
-* **app:** version 0.12.0 with the command line, the closed internet, quiet connections and Russian sites ([d12ea53](https://github.com/AlexeyShalaev/vpn-hub/commit/d12ea53834e3f177bebcb965ce5d96aa69169732))
-
-
-### Bug Fixes
-
-* **app:** the terminal tells about the closed internet and takes listed sites back into the VPN ([1705a66](https://github.com/AlexeyShalaev/vpn-hub/commit/1705a663c00b4fc5b75a1d945f99e53690cfa851))
+- The VPN Hub app stands out less in the network: Xray connections look like Firefox, and XHTTP takes all programs through one connection to the server. Some providers slow a VPN down by the number of its connections. Nothing has to be changed on the servers
+- App 0.12.0 is out: Russian sites open without the VPN from the first start, and computers get the switch No internet without the VPN and the command vpnhub for the terminal
 
 ## [0.22.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.21.0...v0.22.0) - 2026-12-24
 
