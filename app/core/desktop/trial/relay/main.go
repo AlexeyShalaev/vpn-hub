@@ -39,7 +39,7 @@ func main() {
 			defer func() { conn.Close(); <-free }()
 			in := bufio.NewReader(conn)
 			target, _ := in.ReadString('\n')
-			out, err := net.DialTimeout("tcp4", strings.TrimSpace(target), 5*time.Second)
+			out, err := dial(strings.TrimSpace(target))
 			if err != nil {
 				return
 			}
@@ -52,4 +52,25 @@ func main() {
 			_, _ = io.Copy(conn, out)
 		}()
 	}
+}
+
+// dial goes to no bare address, and to the site of the trial only by the address that the app has given it. The app takes
+// this program for another VPN and a real address for its server, and keeps the way there open for every program. Such an
+// address may come from the memory of the system, right after a crash of the service.
+func dial(target string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(target)
+	if err != nil {
+		return nil, err
+	}
+	if net.ParseIP(host) != nil {
+		return nil, fmt.Errorf("%s has no name", target)
+	}
+	found, err := net.LookupHost(host)
+	if err != nil {
+		return nil, err
+	}
+	if host == "example.com" && !strings.HasPrefix(found[0], "198.18.") {
+		return nil, fmt.Errorf("%s has a real address here", host)
+	}
+	return net.DialTimeout("tcp4", net.JoinHostPort(found[0], port), 5*time.Second)
 }
