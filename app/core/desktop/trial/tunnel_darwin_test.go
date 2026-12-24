@@ -35,10 +35,13 @@ func TestTunnelOfAnIPhone(t *testing.T) {
 		return fmt.Sprintf(`{"proto": %q, "state": "ready", "core": {"type": "ss", "server": "127.0.0.1", "port": %s,
 			"cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}`, proto, port, password)
 	}
-	hub := openHub(t, "127.0.0.1", port)
-	// three connections that do not answer: the one that works comes only with the next set
-	hub.more.Store(fmt.Sprintf(`, {"id": "s2", "name": "Осло", "state": "ready", "connections": [%s, %s, %s, %s]}`,
-		way("xray", "9"), way("outline", "9"), way("awg", "9"), way("hysteria2", port)))
+	number, _ := strconv.Atoi(port)
+	first := openWire(t, "tcp4", number)
+	hub := openHub(t, "127.0.0.1", strconv.Itoa(first.port))
+	oslo := func(ways ...string) {
+		hub.more.Store(`, {"id": "s2", "name": "Осло", "state": "ready", "connections": [` + strings.Join(ways, ", ") + `]}`)
+	}
+	oslo(way("outline", port))
 
 	phone, err := iphone.Open(t.TempDir(), "1.0.0", "iOS 26.0")
 	must(t, err)
@@ -55,7 +58,7 @@ func TestTunnelOfAnIPhone(t *testing.T) {
 		t.Helper()
 		call("save", fmt.Sprintf(`{"hubs": [{"id": "h1", "url": %q, "token": "x", "server": %q}], "active": "h1", "lan": true}`, hub.URL, server))
 	}
-	choose("s1")
+	choose("")
 	if got := call("refresh", "h1"); got != "updated" {
 		t.Fatal(got)
 	}
@@ -136,8 +139,20 @@ func TestTunnelOfAnIPhone(t *testing.T) {
 	phone.NetworkChanged(found.Name)
 	opens(20 * time.Second)
 
+	first.cut.Store(true)
+	started = time.Now()
+	opens(20 * time.Second)
+	if took := time.Since(started); took > 15*time.Second {
+		t.Errorf("the next server after %.1f s", took.Seconds())
+	}
+	memory("after a move")
+
+	// three connections that do not answer: the one that works comes only with the next set
+	oslo(way("xray", "9"), way("outline", "9"), way("awg", "9"), way("hysteria2", port))
 	choose("s2")
-	call("restart", nil)
+	if got := call("refresh", "h1"); got != "updated" {
+		t.Error(got)
+	}
 	opens(2 * time.Minute) // after the first three have been given up
 
 	hub.revoked.Store(true)
