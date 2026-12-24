@@ -64,8 +64,9 @@ String _capital(String text) => '${text[0].toUpperCase()}${text.substring(1)}';
 String directText(AppModel model) {
   final hubList = model.active?.hubSites == true && model.profile(model.active)?.sites.isNotEmpty == true;
   final apps = model.onlyApps ? 0 : model.apps.length;
+  final russian = _russian(model, tr('российское', 'Russian services'));
   final parts = [
-    if (_russian(model, tr('российское', 'Russian services')) case final text when text.isNotEmpty) text,
+    if (russian.isNotEmpty) russian,
     if (!model.russianSitesPast && model.lists.contains('banks')) tr('банки', 'banks'),
     if (!model.russianSitesPast && model.lists.contains('gov')) tr('госуслуги', 'government sites'),
     if (hubList) tr('список хаба', 'the list of the hub'),
@@ -73,7 +74,7 @@ String directText(AppModel model) {
     if (apps > 0) count(apps, ('приложение', 'приложения', 'приложений'), ('app', 'apps')),
   ];
   if (parts.isEmpty) return '';
-  final more = parts.length > 2 ? parts.length - 1 : 0;
+  final more = parts.length > (russian.isEmpty ? 2 : 1) ? parts.length - 1 : 0;
   final text = more > 0 ? tr('${parts.first} и ещё\u00a0$more', '${parts.first} and $more more') : parts.join(', ');
   return tr('${_capital(text)} напрямую', 'Direct: $text');
 }
