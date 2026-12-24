@@ -160,6 +160,11 @@ class HubVpnService : VpnService(), Host {
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
+            lookAtLockdown()
+            if (Vpn.lockdown) { // switched on since the VPN connected: a pause would leave no internet at all
+                worker.submitSafely { tell() }
+                return START_STICKY
+            }
             Pause.begin(this, intent.getLongExtra("length", Pause.USUAL))
             return hold()
         }
@@ -283,6 +288,15 @@ class HubVpnService : VpnService(), Host {
         )
     }
 
+    private fun lookAtLockdown() {
+        Vpn.lockdown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            isLockdownEnabled
+        } else {
+            Settings.Secure.getString(contentResolver, "always_on_vpn_app") == packageName &&
+                Settings.Secure.getInt(contentResolver, "always_on_vpn_lockdown", 0) == 1
+        }
+    }
+
     private fun connect(by: Int = command) {
         val plan = try {
             Plan.load(this)
@@ -290,12 +304,7 @@ class HubVpnService : VpnService(), Host {
             Log.w(TAG, "cannot read the choices: ${e.message}")
             return if (Vpn.state == Vpn.State.ON) Unit else shutDown("failed", by)
         } ?: return unusable("no_hub", by)
-        Vpn.lockdown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            isLockdownEnabled
-        } else {
-            Settings.Secure.getString(contentResolver, "always_on_vpn_app") == packageName &&
-                Settings.Secure.getInt(contentResolver, "always_on_vpn_lockdown", 0) == 1
-        }
+        lookAtLockdown()
         val home = filesDir.resolve("core").path
         try {
             Core.check(home, plan.profile, plan.settings) // before the working connection is replaced
