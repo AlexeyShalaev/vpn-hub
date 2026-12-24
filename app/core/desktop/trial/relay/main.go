@@ -54,7 +54,7 @@ func main() {
 	}
 }
 
-// dial goes to no bare address, and to the site of the trial only by the address that the app has given it. The app takes
+// dial goes to no bare address, and to the sites of the trial only by the address that the app has given it. The app takes
 // this program for another VPN and a real address for its server, and keeps the way there open for every program. Such an
 // address may come from the memory of the system, right after a crash of the service.
 func dial(target string) (net.Conn, error) {
@@ -69,7 +69,7 @@ func dial(target string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if host == "example.com" && !strings.HasPrefix(found[0], "198.18.") {
+	if strings.HasPrefix(host, "example.") && !strings.HasPrefix(found[0], "198.18.") {
 		return nil, fmt.Errorf("%s has a real address here", host)
 	}
 	return net.DialTimeout("tcp4", net.JoinHostPort(found[0], port), 5*time.Second)

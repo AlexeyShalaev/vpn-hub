@@ -113,11 +113,14 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 	}
 	off := func(s status) bool { return s.State == "off" && s.Error == "" && s.Lock == "" }
 	closed := func(s status) bool { return working(s) && s.Lock == "closed" }
+	// One run of the service opens it through the VPN once: the way out of the server passes for another VPN, so the
+	// service gives the real address of the site from then on, see gateways, and the way out refuses that.
+	page := "example.com"
 	site := func(t *testing.T, want string) { // "ours", "past" or "closed"
 		t.Helper()
 		got := ""
 		for started := time.Now(); time.Since(started) < 20*time.Second; time.Sleep(time.Second) {
-			code, ip := curl("https://example.com", "-I")
+			code, ip := curl("https://"+page, "-I")
 			switch {
 			case code == "000":
 				got = "closed"
@@ -304,13 +307,16 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		site(t, "past")
 		return end
 	}
-	// afterPause looks at the network card from the second after the end of the pause on
-	afterPause := func(end time.Time, how func()) {
+	await := func(end time.Time) {
 		t.Helper()
 		if time.Until(end) < 0 {
 			t.Error("the steps have taken longer than the pause")
 		}
 		time.Sleep(time.Until(end) + time.Second)
+	}
+	// afterPause looks at the network card from the second after the end of the pause on
+	afterPause := func(how func()) {
+		t.Helper()
 		quiet(func() {
 			how()
 			w.until("on again", closed)
@@ -321,8 +327,11 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		})
 	}
 	end := time.Time{}
+	page = "example.org"
 	step("a pause", func(t *testing.T) { end = pausing(t, 15) })
-	afterPause(end, func() {})
+	await(end)
+	afterPause(func() {})
+	page = "example.com"
 	step("a crash of the service in a pause", func(t *testing.T) {
 		end = pausing(t, 25)
 		killService(t)
@@ -330,7 +339,8 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		w.until("still paused", func(s status) bool { return off(s) && s.Pause > 0 })
 		site(t, "past")
 	})
-	afterPause(end, func() {})
+	await(end)
+	afterPause(func() {})
 	step("the service starts again in a pause", func(t *testing.T) {
 		end = pausing(t, 40)
 		stopService(t)
@@ -339,19 +349,22 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		w.until("still paused", func(s status) bool { return off(s) && s.Pause > 0 })
 		site(t, "past")
 	})
-	afterPause(end, func() {})
+	await(end)
+	afterPause(func() {})
 	step("the pause ends without the service", func(t *testing.T) {
 		end = pausing(t, 15)
 		stopService(t)
 	})
-	afterPause(end, func() {
-		step("still without it", func(t *testing.T) {
-			site(t, "closed")
-			closeAtStart(t)
+	await(end)
+	quiet(func() { step("still without it", func(t *testing.T) { site(t, "closed") }) })
+	closeAtStart(t)
+	afterPause(func() {
+		step("the computer starts after the pause", func(t *testing.T) {
 			site(t, "closed")
 			startService(t)
 		})
 	})
+	page = "example.org"
 	step("somebody sets the clock back in a pause", func(t *testing.T) {
 		end = pausing(t, 20)
 		began := time.Now()
@@ -364,6 +377,7 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		w.until("on", closed)
 		site(t, "ours")
 	})
+	page = "example.com"
 	step("the person turns the setting off", func(t *testing.T) {
 		save("lock", false)
 		w.until("on and open", func(s status) bool { return working(s) && s.Lock == "" })
