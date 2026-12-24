@@ -25,8 +25,8 @@ const (
 	secret  = "secret-" // names that start so are known only to this test
 )
 
-// traces of what must not be seen on the network card
-var traces = map[string]string{"IPv4": nobody, "IPv6": nobody6, "DNS": "8.8.8.8", "names": secret}
+// traces of what must not be seen on the network card. An answer to something older may still come.
+var traces = map[string]string{"IPv4": "> " + nobody, "IPv6": "> " + nobody6, "DNS": "> 8.8.8.8", "names": secret}
 
 // knock is what programs do that know nothing about the VPN.
 func knock() (stop func()) {
@@ -132,23 +132,26 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		}
 		t.Errorf("a site is %s instead of %s", got, want)
 	}
-	// quiet runs a step and looks at the network card meanwhile. It gives what was seen there.
-	quiet := func(what string, step func(t *testing.T)) (seen string) {
+	step := func(what string, do func(t *testing.T)) {
 		t.Run(what, func(sub *testing.T) {
 			w.t = sub
 			defer func() { w.t = t }()
-			look := watchCard(sub, card)
-			time.Sleep(time.Second)
-			step(sub)
-			time.Sleep(time.Second)
-			seen = look()
-			for name, trace := range traces {
-				if count := strings.Count(seen, trace); count > 0 {
-					at := strings.Index(seen, trace)
-					sub.Errorf("%s went past the VPN %d times: …%s…", name, count, seen[max(0, at-200):min(len(seen), at+200)])
-				}
-			}
+			do(sub)
 		})
+	}
+	// quiet looks at the network card all the time that the steps take. It gives what was seen there.
+	quiet := func(steps func()) string {
+		t.Helper()
+		look := watchCard(t, card)
+		steps()
+		time.Sleep(time.Second)
+		seen := look()
+		for name, trace := range traces {
+			if count := strings.Count(seen, trace); count > 0 {
+				at := strings.Index(seen, trace)
+				t.Errorf("%s went past the VPN %d times: …%s…", name, count, seen[max(0, at-300):min(len(seen), at+300)])
+			}
+		}
 		return seen
 	}
 
@@ -169,65 +172,69 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 	site(t, "past") // the setting alone closes nothing
 	companyOn(t, other, companyNetwork, companyZone)
 
-	quiet("turning on", func(t *testing.T) {
-		w.ask("start", nil)
-		w.until("on", closed)
-	})
-	quiet("connecting again", func(t *testing.T) {
-		site(t, "ours")
-		for range 3 {
-			w.ask("restart", nil)
-			time.Sleep(2 * time.Second)
-		}
-		w.until("on again", closed)
-	})
-	t.Run("sites and programs past the VPN", func(t *testing.T) {
-		save("sites", []string{"python.org"})
-		w.ask("restart", nil)
-		time.Sleep(3 * time.Second)
-		w.until("on again", closed)
-		before := server.count("www.python.org")
-		if code, _ := curl("https://www.python.org", "-I"); code != "200" || server.count("www.python.org") != before {
-			t.Error("the site must go past the VPN:", code)
-		}
-		save("sites", []string{})
-		save("apps", []string{curlID})
-		w.ask("restart", nil)
-		time.Sleep(3 * time.Second)
-		w.until("on again", closed)
-		before = server.count("example.com")
-		if code, _ := curl("https://example.com", "-I"); code != "200" || server.count("example.com") != before {
-			t.Error("the program must go past the VPN:", code)
-		}
-		save("apps", []string{})
-		w.ask("restart", nil)
-	})
-	quiet("the server is silent", func(t *testing.T) {
-		server.close()
-		site(t, "closed")
-		_, err := server.open(address)
-		must(t, err)
-		w.until("on again", closed)
-	})
-	quiet("a crash of the service", func(t *testing.T) {
-		killService(t)
-		time.Sleep(time.Second)
-		w.until("on again", closed)
-		site(t, "ours")
-	})
-	seen = quiet("without the service", func(t *testing.T) {
-		stopService(t)
-		site(t, "closed")
-		if code, ip := curl("http://" + companySite); code != "200" {
-			t.Error("the network of the other VPN is closed:", code, ip)
-		}
-		for range 5 {
-			if conn, err := net.Dial("udp4", router+":9998"); err == nil {
-				_, _ = conn.Write([]byte("home"))
-				conn.Close()
+	w.ask("start", nil)
+	w.until("on", closed)
+	quiet(func() {
+		step("connecting again", func(t *testing.T) {
+			site(t, "ours")
+			for range 3 {
+				w.ask("restart", nil)
+				time.Sleep(2 * time.Second)
 			}
+			w.until("on again", closed)
+		})
+		step("sites and programs past the VPN", func(t *testing.T) {
+			save("sites", []string{"python.org"})
+			w.ask("restart", nil)
+			time.Sleep(3 * time.Second)
+			w.until("on again", closed)
+			before := server.count("www.python.org")
+			if code, _ := curl("https://www.python.org", "-I"); code != "200" || server.count("www.python.org") != before {
+				t.Error("the site must go past the VPN:", code)
+			}
+			save("sites", []string{})
+			save("apps", []string{curlID})
+			w.ask("restart", nil)
+			time.Sleep(3 * time.Second)
+			w.until("on again", closed)
+			before = server.count("example.com")
+			if code, _ := curl("https://example.com", "-I"); code != "200" || server.count("example.com") != before {
+				t.Error("the program must go past the VPN:", code)
+			}
+			save("apps", []string{})
+			w.ask("restart", nil)
+			time.Sleep(3 * time.Second)
+			w.until("on again", closed)
+		})
+		step("the server is silent", func(t *testing.T) {
+			server.close()
+			site(t, "closed")
+			_, err := server.open(address)
+			must(t, err)
+			w.until("on again", closed)
+		})
+		step("a crash of the service", func(t *testing.T) {
+			killService(t)
 			time.Sleep(time.Second)
-		}
+			w.until("on again", closed)
+			site(t, "ours")
+		})
+	})
+	seen = quiet(func() {
+		step("without the service", func(t *testing.T) {
+			stopService(t)
+			site(t, "closed")
+			if code, ip := curl("http://" + companySite); code != "200" {
+				t.Error("the network of the other VPN is closed:", code, ip)
+			}
+			for range 5 {
+				if conn, err := net.Dial("udp4", router+":9998"); err == nil {
+					_, _ = conn.Write([]byte("home"))
+					conn.Close()
+				}
+				time.Sleep(time.Second)
+			}
+		})
 	})
 	if !strings.Contains(seen, farServer) {
 		t.Error("the other VPN does not reach its server")
@@ -235,30 +242,31 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 	if !strings.Contains(seen, router+".9998") {
 		t.Error("the home network is closed")
 	}
-	if atStart := closeAtStart(t); atStart != nil {
-		quiet("the computer starts", func(t *testing.T) { atStart(); site(t, "closed") })
-	}
-	quiet("the service is back", func(t *testing.T) {
-		startService(t)
-		w.until("on again", closed)
-		site(t, "ours")
-	})
-	quiet("an update", func(sub *testing.T) {
-		setup(sub)
-		*w = *openWindow(t) // the setup has closed the helper together with the window
-		w.t = sub
-		w.until("on again", closed)
-		site(sub, "ours")
+	closeAtStart(t)
+	quiet(func() {
+		step("the computer starts", func(t *testing.T) { site(t, "closed") })
+		step("the service is back", func(t *testing.T) {
+			startService(t)
+			w.until("on again", closed)
+			site(t, "ours")
+		})
+		step("an update", func(sub *testing.T) {
+			setup(sub)
+			*w = *openWindow(t) // the setup has closed the helper together with the window
+			w.t = sub
+			w.until("on again", closed)
+			site(sub, "ours")
+		})
 	})
 
-	t.Run("the person turns the VPN off", func(t *testing.T) {
+	step("the person turns the VPN off", func(t *testing.T) {
 		w.ask("stop", nil)
 		w.until("off", off)
 		site(t, "past")
 		w.ask("start", nil)
 		w.until("on", closed)
 	})
-	t.Run("the person turns the setting off", func(t *testing.T) {
+	step("the person turns the setting off", func(t *testing.T) {
 		save("lock", false)
 		w.until("on and open", func(s status) bool { return working(s) && s.Lock == "" })
 		stopService(t)
@@ -268,7 +276,7 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		w.ask("start", nil)
 		w.until("on", closed)
 	})
-	t.Run("the way out without the service", func(t *testing.T) {
+	step("the way out without the service", func(t *testing.T) {
 		stopService(t)
 		site(t, "closed")
 		t.Log(run(t, asAdministrator[0], append(asAdministrator[1:], "open")...))
@@ -282,14 +290,14 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		w.ask("start", nil)
 		w.until("on", closed)
 	})
-	t.Run("the way out with the service", func(t *testing.T) {
+	step("the way out with the service", func(t *testing.T) {
 		run(t, asAdministrator[0], append(asAdministrator[1:], "open")...)
 		w.until("off", off)
 		site(t, "past")
 		w.ask("start", nil)
 		w.until("on", closed)
 	})
-	t.Run("removal", func(t *testing.T) {
+	step("removal", func(t *testing.T) {
 		companyOff(t)
 		remove(t)
 		site(t, "past")

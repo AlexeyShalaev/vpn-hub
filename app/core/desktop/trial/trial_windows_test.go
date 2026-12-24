@@ -121,7 +121,7 @@ func startService(t *testing.T) {
 
 var asAdministrator = []string{helperPath}
 
-func closeAtStart(*testing.T) func() { return nil } // Windows keeps the rules, nothing has to happen
+func closeAtStart(*testing.T) {} // Windows keeps the rules, nothing has to happen
 
 func rulesLeft() string {
 	file := filepath.Join(os.TempDir(), "filters.xml")
@@ -172,7 +172,7 @@ func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
 		if err != nil {
 			t.Error(err)
 		}
-		return string(text)
+		return strings.ReplaceAll(string(text), "\x00", "") // it is UTF-16
 	}
 }
 

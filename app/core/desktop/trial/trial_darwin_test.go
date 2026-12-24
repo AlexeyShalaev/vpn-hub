@@ -107,7 +107,7 @@ func startService(t *testing.T) {
 
 var asAdministrator = []string{"sudo", service}
 
-func closeAtStart(*testing.T) func() { return nil } // a Mac keeps no rules, the service brings them
+func closeAtStart(*testing.T) {} // a Mac keeps no rules, the service brings them
 
 func rulesLeft() string {
 	return output("sh", "-c", "sudo pfctl -a com.apple/vpnhub -s rules 2>/dev/null; ls /var/run/vpnhub.pf 2>/dev/null")

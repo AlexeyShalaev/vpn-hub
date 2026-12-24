@@ -117,10 +117,9 @@ func startService(t *testing.T) {
 var asAdministrator = []string{"sudo", helperPath}
 
 // closeAtStart does what a start of the computer does: the rules are gone, and there is no service yet.
-func closeAtStart(t *testing.T) func() {
-	return func() {
-		run(t, "sudo", "sh", "-c", "nft delete table inet vpnhub && systemctl restart vpn-hub-lock.service")
-	}
+func closeAtStart(t *testing.T) {
+	t.Helper()
+	run(t, "sudo", "sh", "-c", "nft delete table inet vpnhub && systemctl restart vpn-hub-lock.service")
 }
 
 func rulesLeft() string { return output("sh", "-c", "sudo nft list tables | grep vpnhub") }
