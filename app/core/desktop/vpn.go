@@ -50,6 +50,9 @@ type VPN struct {
 	revision string // of the profile that the core runs
 	broken   bool   // it was on and could not be connected again
 
+	locking sync.Mutex // see lock.go
+	closed  atomic.Bool
+
 	updating     sync.Mutex   // see update.go
 	ready        string       // the checked installer
 	readyVersion string       // and what it brings
@@ -61,13 +64,14 @@ type VPN struct {
 // Open prepares the service to keep its files in dir.
 func Open(dir, version string) (*VPN, error) {
 	v := &VPN{
-		Version: version, store: hub.Store{Dir: filepath.Join(dir, "store"), Seal: seal, Unseal: unseal}, home: filepath.Join(dir, "core"),
+		Version: version, store: storeIn(dir), home: filepath.Join(dir, "core"),
 		jobs: make(chan func(), 64), state: off,
 	}
 	if err := os.MkdirAll(v.store.Dir, 0o700); err != nil {
 		return nil, err
 	}
 	v.loaded.Store(-1)
+	v.lockAtStart()
 	time.AfterFunc(10*time.Minute, v.forgetInstaller)
 	go func() {
 		for job := range v.jobs {
@@ -95,11 +99,16 @@ func startAgain() {
 // Resume switches the VPN on again after a restart of the computer or of the service.
 func (v *VPN) Resume() {
 	st, err := v.store.State()
-	if err != nil || (st.AutoStart != nil && !*st.AutoStart) {
+	if err != nil {
 		return
 	}
-	if text, err := v.store.Read("on"); err != nil || text == "" {
-		return
+	if !v.closed.Load() { // closed without the VPN would be no internet at all
+		if st.AutoStart != nil && !*st.AutoStart {
+			return
+		}
+		if text, err := v.store.Read("on"); err != nil || text == "" {
+			return
+		}
 	}
 	v.setWanted(true)
 	if v.crashes() > 3 {
@@ -133,7 +142,7 @@ func (v *VPN) crashes() int {
 
 const startsFile = "starts"
 
-// Close stops the VPN because the service ends. The next start switches it on again.
+// Close stops the VPN because the service ends. The next start switches it on again. What is closed stays closed.
 func (v *VPN) Close() {
 	v.wait(core.Stop)
 	_ = v.store.Delete(startsFile)
@@ -146,12 +155,18 @@ func (v *VPN) start() {
 		v.state, v.err = connecting, ""
 	}
 	v.mu.Unlock()
+	v.fitLock()
 	v.jobs <- v.connect
 }
 
 func (v *VPN) stop() {
 	v.setWanted(false)
-	v.jobs <- func() { v.shutDown("") }
+	v.jobs <- func() {
+		if !v.isWanted() { // first of all, or the window would see the internet closed for a moment
+			v.openNet()
+		}
+		v.shutDown("")
+	}
 }
 
 // restart applies new choices, but never turns on what the person has just turned off.
@@ -273,6 +288,9 @@ func (v *VPN) keepFresh() {
 	var last, lastTry time.Time
 	pause, counted := firstRetry, true
 	for range time.Tick(5 * time.Second) {
+		if !v.isWanted() {
+			v.openNet() // when it did not work at once
+		}
 		state, why := v.now()
 		if state == on {
 			pause = firstRetry
@@ -291,7 +309,7 @@ func (v *VPN) keepFresh() {
 		if why != "" {
 			wait = retryEvery
 		}
-		if state != on || time.Since(last) < wait {
+		if state != on && !(v.closed.Load() && why == "no_server") || time.Since(last) < wait {
 			continue
 		}
 		last = time.Now()
@@ -310,7 +328,7 @@ func (v *VPN) refresh(hubID string) string {
 func (v *VPN) apply(hubID, result string) {
 	v.jobs <- func() {
 		state, why := v.now()
-		if state != on || v.chosen() != hubID {
+		if state != on && !v.closed.Load() || v.chosen() != hubID {
 			return
 		}
 		p, err := v.store.Plan()
@@ -377,6 +395,12 @@ func (v *VPN) status() string {
 	if v.suits.Load() {
 		out["install"] = true
 	}
+	if v.closed.Load() {
+		out["lock"] = "closed"
+		if lockError() != nil {
+			out["lock"] = "failed"
+		}
+	}
 	if out["state"] == on {
 		out["core"] = json.RawMessage(core.Status())
 	}
@@ -402,7 +426,9 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		}
 		return value, err
 	case "save":
-		return nil, v.store.Write("state", text)
+		err := v.store.Write("state", text)
+		v.fitLock()
+		return nil, err
 	case "forget":
 		return nil, v.store.Delete("profile-" + text)
 	case "refresh":

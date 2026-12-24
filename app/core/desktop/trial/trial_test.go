@@ -79,8 +79,8 @@ func (w *window) ask(method string, args any) json.RawMessage {
 }
 
 type status struct {
-	State, Error string
-	Core         struct {
+	State, Error, Lock string
+	Core               struct {
 		Health, Beside string
 		Chain          []string
 	}

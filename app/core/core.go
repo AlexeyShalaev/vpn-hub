@@ -53,6 +53,8 @@ var (
 	// the proxy for the programs of a computer, see door.go: "open", "busy" or empty
 	doorState atomic.Value
 	shutDoor  = func() {}
+	// lets programs use the VPN interface while everything else is closed, see lock.go
+	letCard = func() {}
 )
 
 // Check reports whether the core can run the profile with these settings, without starting anything.
@@ -99,6 +101,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	if !kept {
 		leaveRoutes = keepRoutes()
 	}
+	letCard()
 	note("started")
 	if watched != nil {
 		watched()

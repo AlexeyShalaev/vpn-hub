@@ -5,6 +5,7 @@ package trial
 import (
 	"fmt"
 	"math/bits"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,7 +103,7 @@ func killService(t *testing.T) {
 	run(t, "taskkill", "/F", "/PID", pid[1])
 }
 
-func replaceService(t *testing.T, file string) {
+func stopService(t *testing.T) {
 	t.Helper()
 	run(t, "sc.exe", "stop", "VPNHub")
 	for range 20 {
@@ -111,6 +112,76 @@ func replaceService(t *testing.T, file string) {
 		}
 		time.Sleep(time.Second)
 	}
+}
+
+func startService(t *testing.T) {
+	t.Helper()
+	run(t, "sc.exe", "start", "VPNHub")
+	time.Sleep(time.Second)
+}
+
+var asAdministrator = []string{helperPath}
+
+func closeAtStart(*testing.T) {} // Windows keeps the rules, nothing has to happen
+
+func rulesLeft() string {
+	file := filepath.Join(os.TempDir(), "filters.xml")
+	_ = output("netsh", "wfp", "show", "filters", "file="+file)
+	text, err := os.ReadFile(file)
+	if err != nil {
+		return err.Error()
+	}
+	if strings.Contains(string(text), "no internet without the VPN") {
+		return "filters"
+	}
+	return ""
+}
+
+func addIPv6(t *testing.T, card *net.Interface) {
+	t.Helper()
+	index := fmt.Sprint(card.Index)
+	run(t, "netsh", "interface", "ipv6", "add", "address", index, "2001:db8:1::2/64", "store=active")
+	run(t, "netsh", "interface", "ipv6", "add", "neighbors", index, "2001:db8:1::1", "02-00-00-00-00-01")
+	run(t, "netsh", "interface", "ipv6", "add", "route", "2001:db8:9::/64", index, "2001:db8:1::1", "store=active")
+}
+
+func knockLikeApple(*testing.T) {}
+
+// watchCard gives the text of what has gone through the card.
+func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
+	t.Helper()
+	list := output("pktmon", "list")
+	args := []string{"start", "--capture", "--pkt-size", "0", "--comp"}
+	address := strings.ToUpper(strings.ReplaceAll(card.HardwareAddr.String(), ":", "-"))
+	for line := range strings.Lines(list) { // the interface of the VPN is not among them
+		if fields := strings.Fields(line); len(fields) > 1 && fields[1] == address {
+			args = append(args, fields[0])
+		}
+	}
+	if args[len(args)-1] == "--comp" {
+		t.Fatal("no such card:", address, list)
+	}
+	_ = output("pktmon", "stop")
+	_ = output("pktmon", "filter", "remove")
+	for _, what := range [][]string{{"-i", nobody}, {"-i", nobody6}, {"-i", "8.8.8.8"}, {"-i", farServer}, {"-p", "53"}, {"-p", "9998"}} {
+		run(t, "pktmon", append([]string{"filter", "add", "trial"}, what...)...)
+	}
+	file := filepath.Join(t.TempDir(), "card")
+	run(t, "pktmon", append(args, "--file-name", file+".etl")...)
+	return func() string {
+		_ = output("pktmon", "stop")
+		_ = output("pktmon", "etl2txt", file+".etl", "--out", file+".txt")
+		text, err := os.ReadFile(file + ".txt")
+		if err != nil {
+			t.Error(err)
+		}
+		return strings.ReplaceAll(string(text), "\x00", "") // it is UTF-16
+	}
+}
+
+func replaceService(t *testing.T, file string) {
+	t.Helper()
+	stopService(t)
 	_ = output("taskkill", "/F", "/IM", "vpnhub-service.exe") // the helpers of windows
 	time.Sleep(time.Second)
 	text, err := os.ReadFile(file)
@@ -211,8 +282,15 @@ const allTraffic = "0.0.0.0/1, 128.0.0.0/1"
 
 func companyOn(t *testing.T, c *company, networks, zone string) {
 	t.Helper()
-	run(t, wireguard, "/installtunnelservice", c.settings(t, true, networks, zone))
-	time.Sleep(4 * time.Second)
+	settings := c.settings(t, true, networks, zone)
+	for range 5 { // Windows may still be removing the one before
+		if exec.Command(wireguard, "/installtunnelservice", settings).Run() == nil {
+			time.Sleep(4 * time.Second)
+			return
+		}
+		time.Sleep(2 * time.Second)
+	}
+	t.Fatal("the other VPN does not start")
 }
 
 func companyOff(*testing.T) {

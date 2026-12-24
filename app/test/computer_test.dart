@@ -209,6 +209,47 @@ void main() {
     expect(phone.messages, hasLength(6));
   });
 
+  testWidgets('a closed internet can be opened from the menu and from the message', (tester) async {
+    final phone = computer(2);
+    await open(tester, phone);
+    expect(titles(phone), isNot(contains('Открыть интернет')));
+    phone.status = {'state': 'off', 'error': 'failed', 'lock': 'closed'};
+    await wait(tester, 2);
+    expect(titles(phone).take(3), ['Интернет закрыт', 'Включить', 'Открыть интернет']);
+    expect([for (final b in phone.messages.single['buttons']! as List) (b as Map)['do']], ['on', 'internet']);
+    phone.calls.clear();
+    await choose(tester, line(phone, 'Открыть интернет')['do']! as String);
+    expect(phone.calls, contains('stop'));
+    await wait(tester);
+    expect(titles(phone).take(3), ['VPN выключен', 'Включить', '']);
+  });
+
+  testWidgets('every way to turn the VPN off works while it has no connection and the internet is closed', (
+    tester,
+  ) async {
+    final phone = computer(2);
+    await open(tester, phone);
+    for (final (way, status) in [
+      ('menu', {'state': 'connecting', 'lock': 'closed'}),
+      ('hotkey', {'state': 'connecting', 'lock': 'closed'}),
+      ('message', {...on('s2/xray', health: 'down'), 'lock': 'closed'}),
+    ]) {
+      phone.status = status;
+      phone.calls.clear();
+      await wait(tester, 2);
+      final what = switch (way) {
+        'menu' => line(phone, 'Выключить')['do']! as String,
+        'message' => ((phone.messages.last['buttons']! as List).last as Map)['do'] as String,
+        _ => way,
+      };
+      await choose(tester, what);
+      expect(phone.calls, contains('stop'), reason: way);
+      expect(phone.calls, isNot(contains('start')), reason: way);
+      await wait(tester, 2);
+      expect(titles(phone).first, 'VPN выключен', reason: way);
+    }
+  });
+
   Future<void> press(WidgetTester tester, List<LogicalKeyboardKey> keys) async {
     for (final key in keys) {
       await tester.sendKeyDownEvent(key);

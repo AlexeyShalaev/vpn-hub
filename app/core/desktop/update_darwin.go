@@ -15,7 +15,8 @@ func runInstaller(file string) error {
 	defer output.Close()
 	command := exec.Command("/usr/sbin/installer", "-pkg", file, "-target", "/")
 	command.Stdout, command.Stderr = output, output
-	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // launchd ends the group of the service with it
+	// launchd ends the group of the service with it; its files must not get the group that the service itself has
+	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Credential: &syscall.Credential{}}
 	if err := command.Start(); err != nil {
 		return err
 	}

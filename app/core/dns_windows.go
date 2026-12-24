@@ -61,7 +61,5 @@ func asksVPN(ctx context.Context, end time.Time) bool {
 	ctx, cancel := context.WithDeadline(ctx, end)
 	defer cancel()
 	found, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", fmt.Sprintf("%s%d%s", testStart, time.Now().UnixNano(), testEnd))
-	return err == nil && len(found) > 0 && fakeAddresses.Contains(found[0].Unmap())
+	return err == nil && len(found) > 0 && madeUp.Contains(found[0].Unmap())
 }
-
-var fakeAddresses = netip.MustParsePrefix("198.18.0.0/16")

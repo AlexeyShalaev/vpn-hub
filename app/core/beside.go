@@ -243,8 +243,11 @@ func (besideRule) Match(m *C.Metadata, helper C.RuleMatchHelper) (bool, string) 
 		helper.FindProcess()
 		found = isVPN(m.Process, m)
 	}
-	if found && m.Host != "" {
-		gateways.Store(strings.ToLower(m.Host), true)
+	if found {
+		rememberServer(m.DstIP)
+		if m.Host != "" {
+			gateways.Store(strings.ToLower(m.Host), true)
+		}
 	}
 	return found, "DIRECT"
 }

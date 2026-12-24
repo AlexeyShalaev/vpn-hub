@@ -21,6 +21,7 @@ List<MenuLine> trayMenu(AppModel model) {
         status.off ? 'on' : 'off',
         hint: model.hotkey.isNotEmpty && model.hotkeyState == 'yes' ? keySigns(model.hotkey) : '',
       ),
+    if (status.shut) line(openInternetText, 'internet'),
     divider,
     if (hub != null) ...[
       ..._cities(model, hub, line),
@@ -76,6 +77,7 @@ List<({String title, String does})> troubleButtons(Status status) {
     if (!again && !everywhere && status.error != 'no_hub' && status.error != 'no_service')
       (title: tr('Сменить город', 'Change city'), does: 'cities'),
     if (again) (title: tr('Включить', 'Turn on'), does: 'on'),
+    if (status.shut) (title: openInternetText, does: 'internet'),
     if (!status.off) (title: tr('Выключить', 'Turn off'), does: 'off'),
   ];
 }

@@ -5,5 +5,9 @@ set -e
 pkill -x 'vpnhub|vpn-hub' || true
 if [ -d /run/systemd/system ]; then
   systemctl stop vpn-hub.service || true
-  [ "$1" = upgrade ] || systemctl disable vpn-hub.service || true
+  [ "$1" = upgrade ] || systemctl disable vpn-hub.service vpn-hub-lock.service || true
+fi
+# "No internet without the VPN" stays closed during an update. An older version may know nothing about it.
+if [ "$1" != upgrade ] || dpkg --compare-versions "$2" lt "$(dpkg-query -W -f '${Version}' vpn-hub)"; then
+  nft delete table inet vpnhub 2>/dev/null || true
 fi

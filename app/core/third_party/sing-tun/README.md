@@ -27,5 +27,9 @@ it when they are gone. With the port open Windows asks them about all names, so 
 with them. The installer of an update is one, and it runs longer than the service: the interface and its routes stayed until
 the installer ended, so the new service was refused ("add route: 1.0.0.0/8: file exists") in 130 of 130 updates tried.
 
+**The sixth change:** `lock_windows.go`, a file of its own. The rules of the second change live as long as the interface. These ones stay in
+Windows when the service crashes, is replaced, and when the computer starts again: "No internet without the VPN", see
+`core/lock.go`. Their provider names the service `VPNHub`, so Windows itself leaves them out when that service is gone.
+
 To update: copy the version that `go.mod` of mihomo asks for, repeat the changes if they are still needed, and run the trial
 on Windows (`desktop/trial`), its part "switching while other programs load".

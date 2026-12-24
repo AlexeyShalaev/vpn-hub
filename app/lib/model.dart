@@ -156,6 +156,7 @@ class Status {
       error = j['error'] as String? ?? '',
       hub = j['hub'] as String? ?? '',
       lockdown = j['lockdown'] == true,
+      lock = j['lock'] as String? ?? '',
       loading = j['update'] as int?,
       install = j['install'] == true,
       _core = j['core'] as Map<String, dynamic>? ?? const {};
@@ -169,6 +170,13 @@ class Status {
 
   /// The phone forbids the internet without the VPN, also to the apps that go past it.
   final bool lockdown;
+
+  /// A computer has closed the internet past the VPN: "closed", or "failed" when the system did not let it. Empty when
+  /// it is open, see core/desktop/lock.go.
+  final String lock;
+
+  /// The VPN is off, and still there is no internet.
+  bool get shut => off && lock == 'closed';
   final Map<String, dynamic> _core;
   final String _text;
 
@@ -262,6 +270,7 @@ class AppModel extends ChangeNotifier {
   String activeId = '';
   bool onlySites = false, onlyApps = false, lan = true, noAds = false;
   bool autoStart = true; // only on a computer, a phone has its own setting
+  bool lock = false; // no internet without the VPN, only on a computer
   bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
   String hotkey = usualHotkey; // only on a computer
   List<String> sites = [], vpnSites = []; // past the VPN; the only ones in the VPN
@@ -431,6 +440,7 @@ class AppModel extends ChangeNotifier {
     lan = j['lan'] != false;
     noAds = j['noAds'] == true;
     autoStart = j['autoStart'] != false;
+    lock = j['lock'] == true;
     autoUpdate = j['autoUpdate'] != false;
     hotkey = switch (j['hotkey']) {
       final String keys when keys.isEmpty || goodHotkey(keys) => keys,
@@ -457,7 +467,7 @@ class AppModel extends ChangeNotifier {
     'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'inside': inside, 'lists': lists,
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside,
     if (news) 'news': true,
-    'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'autoUpdate': autoUpdate, 'hotkey': hotkey, //
+    'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'lock': lock, 'autoUpdate': autoUpdate, 'hotkey': hotkey, //
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
   };
@@ -539,7 +549,7 @@ class AppModel extends ChangeNotifier {
         told = false; // whatever happened there, here the hub goes away
       }
     }
-    if (!status.off && status.hub == hub.id) {
+    if (status.off ? status.shut : status.hub == hub.id) {
       _restart?.cancel();
       await Native.stop();
     }
@@ -582,12 +592,37 @@ class AppModel extends ChangeNotifier {
     try {
       next = Status(await Native.status());
     } on PlatformException {
-      next = Status(const {'state': 'off', 'error': 'no_service'});
+      // what the service has closed stays closed without it
+      next = Status({'state': 'off', 'error': 'no_service', if (status.lock.isNotEmpty) 'lock': status.lock});
     }
     if (next.install && onComputer) unawaited(installQuietly());
     if (next.same(status)) return;
     status = next;
     notifyListeners();
+  }
+
+  /// Turns the VPN off, which opens the internet. Without the service an administrator has to allow it. False when it
+  /// is still closed.
+  Future<bool> openInternet() async {
+    _restart?.cancel();
+    for (var left = 3; left > 0; left--) {
+      try {
+        await Native.stop();
+        await poll();
+        return true;
+      } on PlatformException {
+        await Future<void>.delayed(const Duration(seconds: 1)); // it may be starting again
+      }
+    }
+    try {
+      await Native.openInternet();
+    } on PlatformException catch (e) {
+      debugPrint('open: $e');
+      return false;
+    }
+    status = Status(const {'state': 'off'}); // nobody else will tell
+    await poll();
+    return true;
   }
 
   /// False when the person did not allow the VPN.

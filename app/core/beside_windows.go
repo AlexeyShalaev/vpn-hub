@@ -168,7 +168,11 @@ func nameRules() map[string][]netip.Addr {
 
 // letDNS opens these servers for Windows, or closes all.
 func letDNS(servers []netip.Addr) {
-	if err := openServers(servers, keepNames, FreeNames, tun.AllowDNS); err != nil {
+	open := func(servers []netip.Addr) error {
+		letDNSPastLock(servers)
+		return tun.AllowDNS(servers)
+	}
+	if err := openServers(servers, keepNames, FreeNames, open); err != nil {
 		note("the DNS servers of the other VPN stay closed: %v", err)
 	}
 }

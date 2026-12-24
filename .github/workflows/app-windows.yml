@@ -70,7 +70,7 @@ jobs:
           - { system: Windows 11, os: windows-2025 }
           - { system: Windows 11 on ARM, os: windows-11-arm }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -130,8 +130,8 @@ jobs:
           go test -c -o trial.exe -tags "$env:TAGS,trial" .
           # the VPN server lives in the test: a VPN left on without it would cut this machine off, and so would
           # the network card that the test switches off and on
-          $guard = Start-Process powershell '-NoProfile -Command "Start-Sleep 900; & .\rescue.ps1 *> rescue.log"' -PassThru -WindowStyle Hidden
-          .\trial.exe "-test.v" "-test.timeout=17m"
+          $guard = Start-Process powershell '-NoProfile -Command "Start-Sleep 1200; & .\rescue.ps1 *> rescue.log"' -PassThru -WindowStyle Hidden
+          .\trial.exe "-test.v" "-test.timeout=22m"
           $code = $LASTEXITCODE
           if ($code) {
             if ($guard.HasExited -or (Test-Path rescue.log)) { Wait-Process -InputObject $guard; Get-Content rescue.log } else { .\rescue.ps1 }

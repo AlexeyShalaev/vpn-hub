@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
 )
 
@@ -155,7 +156,7 @@ func open(ctx context.Context, address string) (*http.Response, error) {
 		return nil, err
 	}
 	client := http.Client{Transport: &http.Transport{
-		Proxy: http.ProxyFromEnvironment, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second,
+		Proxy: http.ProxyFromEnvironment, DialContext: core.Dial, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second,
 		DisableKeepAlives: true,
 	}}
 	answer, err := client.Do(request)

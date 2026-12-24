@@ -144,6 +144,9 @@ func fetch(address string, headers map[string]string) (*core.Answer, error) {
 	}
 	client := http.Client{
 		Timeout: 25 * time.Second,
+		Transport: &http.Transport{
+			Proxy: http.ProxyFromEnvironment, DialContext: core.Dial, ForceAttemptHTTP2: true, DisableKeepAlives: true,
+		},
 		// the token is meant for this address only
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
