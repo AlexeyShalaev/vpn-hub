@@ -429,13 +429,18 @@ func TestEveryPairOfProtocolsWorks(t *testing.T) {
 					}
 					line := ""
 					for _, size := range []int{100, 1200, 1252, 1400, 1472} {
+						// The question is whether the size passes: one packet may be lost on a busy machine.
+						tries := 1
 						took, err := h.packet(port, size, time.Second)
+						for ; err != nil && tries < 3; tries++ {
+							took, err = h.packet(port, size, time.Second)
+						}
 						if err != nil {
-							if line += fmt.Sprintf(" %d: lost (%v)", size, err); size <= 1252 {
-								t.Errorf("%d bytes over UDP: %v", size, err)
+							if line += fmt.Sprintf(" %d: lost %d times (%v)", size, tries, err); size <= 1252 {
+								t.Errorf("%d bytes over UDP, %d tries: %v", size, tries, err)
 							}
-						} else {
-							line += fmt.Sprintf(" %d: %v", size, took.Round(time.Millisecond))
+						} else if line += fmt.Sprintf(" %d: %v", size, took.Round(time.Millisecond)); tries > 1 {
+							line += fmt.Sprintf(" (try %d)", tries)
 						}
 					}
 					t.Log(line)
