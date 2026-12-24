@@ -357,6 +357,24 @@ func TestInstalledApp(t *testing.T) {
 		again()
 	})
 
+	part("Russian sites", func(t *testing.T) {
+		save("lists", []string{"banks", "gov", "ru"})
+		defer func() { save("lists", []string{}); again() }()
+		again()
+		for site, through := range map[string]bool{
+			"https://ya.ru/robots.txt": false, "https://yastatic.net/robots.txt": false, // the second one is not in a Russian zone
+			"https://4pda.ru/":     true, // closed in Russia
+			"https://example.com/": true,
+		} {
+			host := strings.Split(site, "/")[2]
+			before := server.count(host)
+			code, _ := curl(site)
+			if used := server.count(host) > before; used != through || (code != "200" && host != "4pda.ru") {
+				t.Errorf("%s: %s, through the VPN: %v", host, code, used)
+			}
+		}
+	})
+
 	// the protocols that the servers of people really have, each with a site, 64 KB and UDP
 	part("other protocols", func(t *testing.T) {
 		connections := server.openOthers(t)
