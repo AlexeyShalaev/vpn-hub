@@ -97,7 +97,7 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	}
 	shot(t, "7-direct-with-the-terminal", banks)
 	got := terminalJSON(t, 0, "direct")
-	if lists := fmt.Sprint(got["lists"]); lists != "[gov]" || fmt.Sprint(got["sites"]) != "["+site+"]" {
+	if lists := fmt.Sprint(got["lists"]); lists != "[ru]" || fmt.Sprint(got["sites"]) != "["+site+"]" {
 		t.Error("the window and the terminal together:", got)
 	}
 	if now := terminalJSON(t, 0, "status"); cityIn(now, "city") != "s2" || cityIn(now, "chosen") != "s2" {
