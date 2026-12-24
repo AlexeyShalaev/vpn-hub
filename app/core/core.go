@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter"
+	"github.com/metacubex/mihomo/adapter/outbound"
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
@@ -160,9 +162,15 @@ func stop() {
 	closeConnections()
 	executor.Shutdown()
 	forgetInterface()
-	old, _ := tunnel.UpdateProxies(map[string]C.Proxy{}, nil)
-	closeProxies(old)
+	closeProxies(forgetProxies())
 	running = false
+}
+
+// forgetProxies leaves nothing to connect through and returns what there was. A packet that comes in now goes
+// nowhere: the core takes DIRECT for it without a look whether there is one, and without one the app would crash.
+func forgetProxies() map[string]C.Proxy {
+	old, _ := tunnel.UpdateProxies(map[string]C.Proxy{"DIRECT": adapter.NewProxy(outbound.NewReject())}, nil)
+	return old
 }
 
 // closeProxies ends what the connections to the servers do on their own: WireGuard greets its server for as

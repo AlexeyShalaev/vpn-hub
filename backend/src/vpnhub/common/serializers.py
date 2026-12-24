@@ -7,7 +7,7 @@ import time
 
 from vpnhub.core import audit_types
 from vpnhub.infra.db.orm import models as m
-from vpnhub.infra.provisioning import component_versions, remediation
+from vpnhub.infra.provisioning import component_versions, hostsystem, remediation
 from vpnhub.services.sync_logic import parse_pending
 
 
@@ -138,6 +138,7 @@ def server_to_dict(s: m.Server, secret: str | None = None) -> dict:
         "pendingRevocations": sum(len(parse_pending(p.pending_revoke_json)) for p in s.protocols),
         "archivedAt": s.archived_at,  # epoch секунд, null = не в архиве
         "preferredBackupId": s.preferred_backup_id,  # ручной выбор резерва владельцем, null = не выбран
+        "system": hostsystem.system_to_dict(s.system_info, s.system_update),
         "vpns": [vpn_to_dict(v) for v in sorted(s.vpns, key=lambda x: x.type)],
         "protocols": [protocol_to_dict(p) for p in sorted(s.protocols, key=lambda x: x.proto)],
     }

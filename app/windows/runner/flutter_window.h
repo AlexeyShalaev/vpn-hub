@@ -9,7 +9,9 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
+#include "menu_line.h"
 #include "win32_window.h"
 
 // Marks a pairing link in WM_COPYDATA, sent by a second copy of the app.
@@ -37,6 +39,10 @@ class FlutterWindow : public Win32Window {
   void Handle(const flutter::MethodCall<flutter::EncodableValue>& call,
               flutter::MethodResult<flutter::EncodableValue>& result);
   void AddIcon();
+  // Does what a line of the menu or a button of a message stands for. Most of it is in lib/main.dart.
+  void Do(const std::string& what);
+  // Takes the keys, like "ctrl+alt+v", for this program everywhere. False when another one has them.
+  bool TakeHotkey(const std::string& keys);
   void ShowMenu();
   void Open();
   // The icon was clicked: shows the window or puts it away.
@@ -56,7 +62,7 @@ class FlutterWindow : public Win32Window {
   NOTIFYICONDATA icon_ = {};
   bool added_ = false;
   UINT taskbar_created_ = 0;
-  std::wstring open_, toggle_, exit_;
+  std::vector<MenuLine> menu_, buttons_;
   // The window was opened by a click on the icon, so a click anywhere else puts
   // it away again, unless it shows more than its main screen.
   bool from_icon_ = false, home_ = false;

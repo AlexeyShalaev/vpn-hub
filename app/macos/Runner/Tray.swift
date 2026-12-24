@@ -20,10 +20,15 @@ class Tray: NSObject, UNUserNotificationCenterDelegate {
     self.window = window
     channel = FlutterMethodChannel(name: "vpnhub", binaryMessenger: messenger)
     channel?.setMethodCallHandler { [weak self] call, result in
-      let args = call.arguments as? [String: String] ?? [:]
+      let args = call.arguments as? [String: Any] ?? [:]
       switch call.method {
       case "tray": self?.show(args)
-      case "notify": self?.notify(title: args["title"] ?? "", text: args["text"] ?? "")
+      case "notify": self?.notify(args)
+      case "show": self?.openWindow()
+      case "hotkey":
+        let taken = Hotkey.take(call.arguments as? String ?? "") { self?.act("hotkey") }
+        result(taken ? "yes" : "taken")
+        return
       case "link":
         self?.ready = true
         result(self?.link)
@@ -48,29 +53,63 @@ class Tray: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
-  private func show(_ args: [String: String]) {
+  private func show(_ args: [String: Any]) {
+    let tip = args["tip"] as? String
     let item = self.item ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     self.item = item
-    item.button?.image = Tray.image(args["look"] ?? "off")
-    item.button?.toolTip = args["tip"]
-    item.button?.setAccessibilityLabel(args["tip"])
+    item.button?.image = Tray.image(args["look"] as? String ?? "off")
+    item.button?.toolTip = tip
+    item.button?.setAccessibilityLabel(tip)
     item.button?.target = self
     item.button?.action = #selector(clicked)
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-    home = args["home"] == "yes"
+    home = args["home"] as? String == "yes"
 
-    menu = NSMenu()
-    func add(_ title: String?, _ action: Selector) {
-      guard let title, !title.isEmpty else { return }
-      menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+    menu = Tray.menu(args["menu"] as? [[String: Any]] ?? [])
+    for line in menu.items where line.representedObject != nil {
+      line.target = self
+      line.action = #selector(chosen)
     }
-    let state = NSMenuItem(title: args["tip"] ?? "", action: nil, keyEquivalent: "")
-    menu.addItem(state)
-    menu.addItem(.separator())
-    add(args["toggle"], #selector(toggle))
-    add(args["open"], #selector(openFromMenu))
-    menu.addItem(.separator())
-    add(args["exit"], #selector(exit))
+  }
+
+  /// The lines of lib/tray.dart, with the hints one under another on the right.
+  private static func menu(_ lines: [[String: Any]]) -> NSMenu {
+    let menu = NSMenu(), font = NSFont.menuFont(ofSize: 0)
+    let texts = lines.map { ($0["title"] as? String ?? "", $0["hint"] as? String ?? "") }
+    let width = texts.map { title, hint in
+      (title as NSString).size(withAttributes: [.font: font]).width
+        + (hint.isEmpty ? 0 : 28 + (hint as NSString).size(withAttributes: [.font: font]).width)
+    }.max() ?? 0
+    let places = NSMutableParagraphStyle()
+    places.tabStops = [NSTextTab(textAlignment: .right, location: ceil(width))]
+    for (line, (title, hint)) in zip(lines, texts) {
+      guard !title.isEmpty else {
+        menu.addItem(.separator())
+        continue
+      }
+      let item = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+      if !hint.isEmpty {
+        let text = NSMutableAttributedString(string: "\(title)\t", attributes: [.font: font, .paragraphStyle: places])
+        text.append(
+          NSAttributedString(
+            string: hint,
+            attributes: [.font: font, .paragraphStyle: places, .foregroundColor: NSColor.secondaryLabelColor]))
+        item.attributedTitle = text
+      }
+      item.state = line["tick"] as? Bool == true ? .on : .off
+      let does = line["do"] as? String ?? ""
+      item.representedObject = does.isEmpty ? nil : does
+    }
+    return menu
+  }
+
+  /// Does what a line of the menu or a button of a message stands for. Most of it is in lib/main.dart.
+  private func act(_ what: String) {
+    switch what {
+    case "open": openWindow()
+    case "exit": NSApp.terminate(nil)
+    default: channel?.invokeMethod("do", arguments: what)
+    }
   }
 
   @objc private func clicked() {
@@ -85,9 +124,7 @@ class Tray: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
-  @objc private func toggle() { channel?.invokeMethod("toggle", arguments: nil) }
-  @objc private func openFromMenu() { openWindow() }
-  @objc private func exit() { NSApp.terminate(nil) }
+  @objc private func chosen(_ line: NSMenuItem) { act(line.representedObject as? String ?? "") }
 
   /// The system colours it for a light or dark menu bar. On is a full square, off an empty one.
   private static func image(_ look: String) -> NSImage {
@@ -121,24 +158,50 @@ class Tray: NSObject, UNUserNotificationCenterDelegate {
     return image
   }
 
-  private func notify(title: String, text: String) {
+  private func notify(_ args: [String: Any]) {
     if NSApp.isActive, window?.isVisible == true { return }  // it is in the window
+    let buttons = args["buttons"] as? [[String: String]] ?? []
+    let brief = args["brief"] as? String == "yes"
+    let content = UNMutableNotificationContent()
+    content.title = args["title"] as? String ?? ""
+    content.body = args["text"] as? String ?? ""
+    content.categoryIdentifier = "state"
     let center = UNUserNotificationCenter.current()
     center.delegate = self
     center.requestAuthorization(options: [.alert]) { allowed, _ in
       guard allowed else { return }
-      let content = UNMutableNotificationContent()
-      content.title = title
-      content.body = text
-      center.add(UNNotificationRequest(identifier: "state", content: content, trigger: nil))
+      let actions = buttons.map { button in
+        let what = button["do"] ?? ""
+        return UNNotificationAction(
+          identifier: what, title: button["title"] ?? "", options: what == "cities" ? .foreground : [])
+      }
+      center.setNotificationCategories([
+        UNNotificationCategory(identifier: "state", actions: actions, intentIdentifiers: [])
+      ])
+      center.removeDeliveredNotifications(withIdentifiers: ["state", "brief"])
+      center.add(UNNotificationRequest(identifier: brief ? "brief" : "state", content: content, trigger: nil))
+      if brief {  // it does not stay in the list of messages
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+          center.removeDeliveredNotifications(withIdentifiers: ["brief"])
+        }
+      }
     }
+  }
+
+  /// The program can be in front without a window, and macOS would then keep the message to itself.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([.banner, .list])
   }
 
   func userNotificationCenter(
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    DispatchQueue.main.async { self.openWindow() }
+    let what = response.actionIdentifier
+    DispatchQueue.main.async { self.act(what == UNNotificationDefaultActionIdentifier ? "open" : what) }
     completionHandler()
   }
 }

@@ -270,6 +270,8 @@ class ServerService:
         s = await self._mutable(tx, owner_id, sid)
         if s.archived_at is not None:
             raise BadRequest(key="server.archived")
+        if (s.system_update or {}).get("phase") in ("updating", "restarting", "checking"):
+            raise BadRequest(key="server.system_updating")
         return s
 
     async def get(self, owner_id: str, sid: str) -> dict:
@@ -598,7 +600,10 @@ class ServerService:
 
         async with self.uow.query() as tx:
             await self._owned_live(tx, owner_id, sid)
-        outcome = await SyncService(self.uow, self.settings).sync_server(sid)
+        syncer = SyncService(self.uow, self.settings)
+        outcome = await syncer.sync_server(sid)
+        if outcome.get("reachable"):
+            await syncer.read_system(sid, packages=False)  # looking for updates is slow: the background tick does it
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
             return {
