@@ -43,6 +43,8 @@ func knock() (stop func()) {
 		})
 	}
 	send := func(ctx context.Context, network, address, text string) {
+		// macOS may let a write of an IPv6 packet return nonsense, and Go panics: https://github.com/golang/go/issues/75216
+		defer func() { _ = recover() }()
 		if conn, err := new(net.Dialer).DialContext(ctx, network, address); err == nil {
 			_, _ = conn.Write([]byte(text))
 			conn.Close()
@@ -133,6 +135,18 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		}
 		t.Errorf("a site is %s instead of %s", got, want)
 	}
+	past := func(t *testing.T, address, host string) {
+		t.Helper()
+		before, code := server.count(host), ""
+		for range 3 { // some connections of these computers get no answer, see dial
+			if code, _ = curl(address, "-I"); code == "200" {
+				break
+			}
+		}
+		if code != "200" || server.count(host) != before {
+			t.Errorf("%s must go past the VPN: %s", host, code)
+		}
+	}
 	step := func(what string, do func(t *testing.T)) {
 		t.Run(what, func(sub *testing.T) {
 			w.t = sub
@@ -192,19 +206,13 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 			w.ask("restart", nil)
 			time.Sleep(3 * time.Second)
 			w.until("on again", closed)
-			before := server.count("www.python.org")
-			if code, _ := curl("https://www.python.org", "-I"); code != "200" || server.count("www.python.org") != before {
-				t.Error("the site must go past the VPN:", code)
-			}
+			past(t, "https://www.python.org", "www.python.org")
 			save("sites", []string{})
 			save("apps", []string{curlID})
 			w.ask("restart", nil)
 			time.Sleep(3 * time.Second)
 			w.until("on again", closed)
-			before = server.count("example.com")
-			if code, _ := curl("https://example.com", "-I"); code != "200" || server.count("example.com") != before {
-				t.Error("the program must go past the VPN:", code)
-			}
+			past(t, "https://example.com", "example.com")
 			save("apps", []string{})
 			w.ask("restart", nil)
 			time.Sleep(3 * time.Second)
