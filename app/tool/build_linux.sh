@@ -28,6 +28,7 @@ for size in 32 64 128 256 512; do
 done
 
 cp linux/setup/postinst linux/setup/prerm linux/setup/postrm "$root/DEBIAN/"
+# libegl1 and libgles2 are opened by Flutter when the window starts, so ldd does not name them
 cat >"$root/DEBIAN/control" <<END
 Package: vpn-hub
 Version: $version
@@ -37,7 +38,7 @@ Priority: optional
 Maintainer: AlexeyShalaev <75322386+AlexeyShalaev@users.noreply.github.com>
 Homepage: https://github.com/AlexeyShalaev/vpn-hub
 Installed-Size: $(du -sk "$root" | cut -f1)
-Depends: libc6 (>= 2.34), libgtk-3-0, libstdc++6, libayatana-appindicator3-1, procps, systemd, xdg-utils
+Depends: libc6 (>= 2.34), libgtk-3-0, libegl1, libgles2, libstdc++6, libayatana-appindicator3-1, procps, systemd, xdg-utils
 Description: VPN with one switch for all servers of your VPN Hub
  Enter the address of your hub, sign in, and servers and keys appear by themselves.
 END

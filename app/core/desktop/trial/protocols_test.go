@@ -388,14 +388,14 @@ func TestServersOfTheTrial(t *testing.T) {
 	}
 	for proto := range connections {
 		for _, tuning := range tunings[proto] {
-			for last := range 2 { // the internet of the computers of GitHub loses a question to the DNS now and then
+			for last := range 3 { // the internet of the computers of GitHub loses a question to the DNS now and then
 				before := server.countAll()
 				got := core.Probe(t.TempDir(), profile, tuning, "s2/"+proto)
 				t.Log(proto, tuning, got)
 				if strings.Contains(got, "ms") && server.countAll() > before {
 					break
 				}
-				if t.Log(core.Journal()); last == 1 {
+				if t.Log(core.Journal()); last == 2 {
 					t.Error("does not work:", proto, tuning)
 				}
 			}

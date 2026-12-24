@@ -20,7 +20,7 @@ func main() {
 		}}}
 	wait := 12 * time.Second
 	if len(os.Args) > 2 {
-		wait = time.Minute
+		wait = 3 * time.Minute // an emulated phone is slow
 	}
 	client := http.Client{Timeout: wait, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {

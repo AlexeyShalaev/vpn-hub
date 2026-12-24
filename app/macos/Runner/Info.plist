@@ -44,5 +44,9 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<!-- The new way of drawing of Flutter (Impeller) hangs the graphics of a Mac with an Intel processor,
+	     and the whole screen goes blank. The older one works on every Mac. -->
+	<key>FLTEnableImpeller</key>
+	<false/>
 </dict>
 </plist>

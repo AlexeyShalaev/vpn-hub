@@ -13,5 +13,8 @@ How it was measured, on machines with Windows Server 2025 where programs load al
 machines were lost, after 2 to 149 switches. With it none of 10 was, about 370 switches on each. There was no memory
 dump, so the cause is concluded from what makes the crash go away.
 
+`dns_windows.go` is new. It sets the DNS server of the interface once more for `core/dns_windows.go`: on Windows 11 on ARM
+the system missed it after about 4 of 100 starts, and no site opened for half a minute.
+
 To update: copy the version that `go.mod` of mihomo asks for, repeat the change if it is still needed, and run the trial
 on Windows (`desktop/trial`), its part "switching while other programs load".

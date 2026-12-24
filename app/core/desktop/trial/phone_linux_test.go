@@ -63,18 +63,9 @@ func screen() []node {
 // look waits for something that can be read on the screen: exactly this text, or a longer one that begins with it.
 func look(t *testing.T, texts ...string) node {
 	t.Helper()
-	var nodes []node
-	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
-		nodes = screen()
-		for _, same := range []func(a, b string) bool{strings.EqualFold, strings.HasPrefix} {
-			for _, text := range texts {
-				for _, n := range nodes {
-					if n.Enabled == "true" && (same(n.Text, text) || same(n.About, text)) {
-						return n
-					}
-				}
-			}
-		}
+	found, nodes := find(40*time.Second, texts...)
+	if found != nil {
+		return *found
 	}
 	seen := []string{}
 	for _, n := range nodes {
@@ -87,11 +78,44 @@ func look(t *testing.T, texts ...string) node {
 	return node{}
 }
 
+// find gives nil and all that the screen shows when the text does not come in time.
+func find(limit time.Duration, texts ...string) (found *node, nodes []node) {
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
+		nodes = screen()
+		for _, same := range []func(a, b string) bool{strings.EqualFold, strings.HasPrefix} {
+			for _, text := range texts {
+				for _, n := range nodes {
+					if n.Enabled == "true" && (same(strings.TrimSpace(n.Text), text) || same(strings.TrimSpace(n.About), text)) {
+						return &n, nodes
+					}
+				}
+			}
+		}
+	}
+	return nil, nodes
+}
+
 var number = regexp.MustCompile(`\d+`)
 
 func tap(t *testing.T, texts ...string) {
 	t.Helper()
-	at := number.FindAllString(look(t, texts...).Bounds, 4)
+	touch(t, look(t, texts...))
+}
+
+// openPage taps once more when the page has not opened: the button moves when the app finds a new version just then.
+func openPage(t *testing.T, button, page string) {
+	t.Helper()
+	tap(t, button)
+	if found, _ := find(5*time.Second, page); found == nil {
+		t.Logf("%q has not opened, once more", button)
+		tap(t, button)
+	}
+	look(t, page)
+}
+
+func touch(t *testing.T, what node) {
+	t.Helper()
+	at := number.FindAllString(what.Bounds, 4)
 	middle := func(a, b string) string {
 		from, _ := strconv.Atoi(a)
 		to, _ := strconv.Atoi(b)
@@ -126,6 +150,28 @@ func photo(t *testing.T, name string) {
 	must(t, os.WriteFile(filepath.Join(os.Getenv("SHOTS"), name+".png"), picture, 0o644))
 }
 
+// version is the number of Android for programs: 26 is Android 8, 36 is Android 16.
+func version(t *testing.T) int {
+	t.Helper()
+	n, err := strconv.Atoi(strings.TrimSpace(adb(t, "shell", "getprop", "ro.build.version.sdk")))
+	must(t, err)
+	return n
+}
+
+func airplane(t *testing.T, on bool) {
+	t.Helper()
+	word, number := "disable", "0"
+	if on {
+		word, number = "enable", "1"
+	}
+	if version(t) >= 30 {
+		adb(t, "shell", "cmd", "connectivity", "airplane-mode", word)
+		return
+	}
+	adb(t, "shell", "su 0 settings put global airplane_mode_on "+number)
+	adb(t, "shell", "su 0 am broadcast -a android.intent.action.AIRPLANE_MODE")
+}
+
 const visitor = "/data/local/tmp/visit"
 
 func visit(site string) (code, address string) {
@@ -135,6 +181,7 @@ func visit(site string) (code, address string) {
 }
 
 func TestPhone(t *testing.T) {
+	android := version(t)
 	server := &vpnServer{}
 	address, err := server.open("127.0.0.1:0")
 	must(t, err)
@@ -165,7 +212,8 @@ func TestPhone(t *testing.T) {
 	}
 	defer func() {
 		if t.Failed() {
-			t.Logf("log of the phone:\n%s", output("adb", "logcat", "-d", "-s", "VpnHub:*", "AndroidRuntime:E", "flutter:*", "GoLog:*"))
+			t.Logf("log of the phone:\n%s", output("adb", "logcat", "-d", "-s", "VpnHub:*", "AndroidRuntime:E", "flutter:*", "GoLog:*",
+				"ActivityTaskManager:*", "GrantPermissionsActivity:*", "GrantPermissionsViewModel:*"))
 		}
 	}()
 
@@ -203,7 +251,19 @@ func TestPhone(t *testing.T) {
 	look(t, "OK") // the question of Android itself
 	photo(t, "3-permission")
 	tap(t, "OK")
-	tap(t, "Allow") // notifications
+	if android >= 33 {
+		// Android 13 now and then does not show its question about notifications
+		if question, _ := find(20*time.Second, "Allow"); question != nil {
+			touch(t, *question)
+		} else if state := adb(t, "shell", "dumpsys package "+appID+" | grep POST_NOTIFICATIONS"); strings.Contains(state, "granted=true") {
+			t.Log("notifications are allowed without a question")
+		} else {
+			t.Log("no question about notifications, the app must ask again: ", state)
+			tap(t, "Turn off")
+			tap(t, "Turn the VPN on")
+			tap(t, "Allow")
+		}
+	}
 	look(t, "VPN is on")
 	photo(t, "4-on")
 	throughTheVPN(t, 10*time.Second)
@@ -222,6 +282,10 @@ func TestPhone(t *testing.T) {
 		time.Sleep(time.Second)
 		write(t, "python.org")
 		photo(t, "5-site")
+		if android < 30 { // the older keyboard covers the button with a hint
+			adb(t, "shell", "input", "keyevent", "BACK")
+			time.Sleep(time.Second)
+		}
 		tap(t, "Add")
 		look(t, "python.org")
 		adb(t, "shell", "input", "keyevent", "BACK")
@@ -234,7 +298,7 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("the list of open sites", func(t *testing.T) {
-		tap(t, "Settings")
+		openPage(t, "Settings", "What uses the VPN")
 		tap(t, "What uses the VPN")
 		done := make(chan bool)
 		go func() {
@@ -244,8 +308,13 @@ func TestPhone(t *testing.T) {
 		}()
 		look(t, "python.org")
 		photo(t, "5-open")
+		const question = "Open this site directly, past the VPN?"
 		tap(t, "example.com")
-		look(t, "Open this site directly, past the VPN?")
+		if found, _ := find(5*time.Second, question); found == nil { // the list has moved, and it was another site
+			tap(t, "Cancel")
+			tap(t, "example.com")
+		}
+		look(t, question)
 		photo(t, "5-change")
 		tap(t, "Cancel")
 		<-done
@@ -255,10 +324,10 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("the network goes away and comes back", func(t *testing.T) {
-		adb(t, "shell", "cmd", "connectivity", "airplane-mode", "enable")
+		airplane(t, true)
 		time.Sleep(8 * time.Second)
 		photo(t, "6-airplane")
-		adb(t, "shell", "cmd", "connectivity", "airplane-mode", "disable")
+		airplane(t, false)
 		throughTheVPN(t, time.Minute)
 	})
 
@@ -275,13 +344,20 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("an update with the VPN on", func(t *testing.T) {
-		adb(t, "install", "-r", os.Getenv("APK"))
-		throughTheVPN(t, 45*time.Second)
+		times := 1
+		if android == 30 { // it sometimes refused to tell a just updated app about the network
+			times = 6
+		}
+		for range times {
+			adb(t, "install", "-r", os.Getenv("APK"))
+			throughTheVPN(t, 45*time.Second)
+		}
+		t.Log(output("adb", "logcat", "-d", "-s", "VpnHub:*"))
 	})
 
 	t.Run("the report", func(t *testing.T) {
 		openApp(t)
-		tap(t, "Settings")
+		openPage(t, "Settings", "Check the connection")
 		photo(t, "7-settings")
 		tap(t, "Check the connection")
 		look(t, "Everything works")
@@ -339,6 +415,8 @@ func TestPhone(t *testing.T) {
 		change := func(ask func()) { // the file is the same version, so only the time tells
 			before := installed()
 			openApp(t)
+			look(t, "VPN is on") // before that the button moves
+			time.Sleep(time.Second)
 			tap(t, "Update")
 			look(t, "Version 99.0.0")
 			photo(t, "8-question")
@@ -351,14 +429,27 @@ func TestPhone(t *testing.T) {
 			adb(t, "shell", "cmd", "statusbar", "collapse")
 		}
 		change(func() {
-			look(t, "For your security") // Android does not know yet that this app may install
-			tap(t, "Settings")           // the window of the app has such a button, too
+			// Android does not know yet that this app may install
+			look(t, "For your security", "Allow VPN Hub to install apps?")
 			photo(t, "8-permission")
-			tap(t, "Allow from this source")
-			look(t, "Update") // Android comes back to its question by itself
+			if android >= 37 {
+				tap(t, "Always allow")
+			} else {
+				tap(t, "Settings") // the window of the app has such a button, too
+				tap(t, "Allow from this source")
+			}
+			if android < 31 { // a newer one comes back to its question by itself
+				adb(t, "shell", "input", "keyevent", "BACK")
+				time.Sleep(2 * time.Second)
+			}
+			look(t, "Update", "Install")
 			photo(t, "8-android-asks")
-			tap(t, "Update")
+			tap(t, "Update", "Install")
 		})
+		if android < 31 { // an older Android asks every time
+			change(func() { tap(t, "Update", "Install") })
+			return
+		}
 		change(func() {}) // from now on without questions
 
 		// and without a click, when nobody uses the phone

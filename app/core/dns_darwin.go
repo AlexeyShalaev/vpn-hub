@@ -22,4 +22,4 @@ func networkDNS() []string {
 	return scopedDNS(string(report), string(card[1]))
 }
 
-func keepDNS(context.Context, LC.Tun) {} // only Linux forgets it
+func keepDNS(context.Context, LC.Tun) {} // Linux and Windows forget it
