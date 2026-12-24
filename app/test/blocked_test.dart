@@ -82,7 +82,7 @@ void main() {
     final it = phone();
     final model = await open(tester, it);
     await openBlocked(tester);
-    expect(find.textContaining('158092 имени, обновлён 5 часов назад'), findsOneWidget);
+    expect(find.textContaining('158\u00a0092 имени, обновлён 5 часов назад'), findsOneWidget);
     expect(find.text('Пока ничего'), findsOneWidget);
     expect((model.fraud, model.noAds), (true, false));
     await tap(tester, find.text('Блокировать рекламу'));
@@ -99,7 +99,7 @@ void main() {
     final model = await open(tester, it);
     await openBlocked(tester);
     expect(tester.getTopLeft(find.text('swindle.ru')).dy, lessThan(tester.getTopLeft(find.text('ads.example')).dy));
-    expect(find.text('Мошенники, 2 раза, 3 минуты назад'), findsOneWidget);
+    expect(find.text('Мошенники, 3 минуты назад'), findsOneWidget);
 
     await tap(tester, allow(0));
     expect(find.text('Открыть swindle.ru?'), findsOneWidget);

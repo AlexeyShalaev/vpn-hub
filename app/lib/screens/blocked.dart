@@ -147,9 +147,7 @@ class _BlockedScreenState extends State<BlockedScreen> {
                   c.fraud ? Icons.gpp_maybe_outlined : Icons.block_rounded,
                   color: c.fraud ? context.c.danger : context.c.text2,
                 ),
-                subtitle:
-                    '${c.fraud ? tr('Мошенники', 'Fraud') : tr('Реклама', 'Ads')}, '
-                    '${count(c.count, ('раз', 'раза', 'раз'), ('time', 'times'))}, ${ago(c.at)}',
+                subtitle: '${c.fraud ? tr('Мошенники', 'Fraud') : tr('Реклама', 'Ads')}, ${ago(c.at)}',
                 trailing: TextButton(
                   onPressed: () => _allow(model, c),
                   child: Text(tr('Разрешить', 'Allow'), semanticsLabel: tr('Разрешить ${c.site}', 'Allow ${c.site}')),
@@ -200,7 +198,11 @@ class _BlockedScreenState extends State<BlockedScreen> {
   }
 
   static String _about(AppModel model, Map<String, HubList> lists) {
-    String size(HubList list) => count(list.count, ('имя', 'имени', 'имён'), ('name', 'names'));
+    String size(HubList list) => count(
+      list.count,
+      ('имя', 'имени', 'имён'),
+      ('name', 'names'),
+    ).replaceFirstMapped(RegExp(r'^(\d+)(\d{3})\b'), (m) => '${m[1]}${tr('\u00a0', ',')}${m[2]}');
     final fraud = model.fraudList, ads = onIPhone ? null : lists['ads'];
     return [
       if (fraud != null)
