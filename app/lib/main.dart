@@ -78,6 +78,16 @@ class NoService extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: Styles.body(context),
                 ),
+                const SizedBox(height: 28),
+                Text(
+                  tr('А если пока нет интернета, его можно открыть.', 'And if there is no internet, you can open it.'),
+                  textAlign: TextAlign.center,
+                  style: Styles.small(context),
+                ),
+                TextButton(
+                  onPressed: () => Native.openInternet().catchError((Object _) {}, test: (e) => e is PlatformException),
+                  child: Text(openInternetText),
+                ),
               ],
             ),
           ),

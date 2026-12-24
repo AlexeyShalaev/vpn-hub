@@ -11,6 +11,7 @@ String settingsFile(AppModel model, {String? system}) {
   final all = model.toJson()
     ..remove('hubs')
     ..remove('proxy') // it has a password
+    ..remove('lock') // on another computer it would leave a person without the internet and without a reason
     ..remove('active');
   return const JsonEncoder.withIndent('  ').convert({
     'vpnHubSettings': 1,

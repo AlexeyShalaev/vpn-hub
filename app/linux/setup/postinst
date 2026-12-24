@@ -4,7 +4,7 @@ case $1 in
   configure | abort-*) # after an update that failed the old version goes on
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload
-      systemctl enable vpn-hub.service
+      systemctl enable vpn-hub.service vpn-hub-lock.service
       systemctl restart vpn-hub.service
     fi
     ;;

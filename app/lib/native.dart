@@ -81,6 +81,9 @@ class Native {
   /// False when the person did not allow the VPN.
   static Future<bool> start() async => await _call<bool>('start') ?? false;
   static Future<void> stop() => _call('stop');
+
+  /// Opens the internet without the service, which does not answer. Asks for the password.
+  static Future<void> openInternet() => _call('open');
   static Future<void> restart() => _call('restart');
   static Future<Map<String, dynamic>> status() async =>
       jsonDecode((await _call<String>('status'))!) as Map<String, dynamic>;

@@ -37,6 +37,7 @@ type State struct {
 	LAN       *bool    `json:"lan"`
 	NoAds     bool     `json:"noAds"`
 	DNS       string   `json:"dns"`
+	Lock      bool     `json:"lock"` // no internet without the VPN, see desktop/lock.go
 	AutoStart *bool    `json:"autoStart"`
 	// new versions are installed without a click
 	AutoUpdate *bool `json:"autoUpdate"`

@@ -107,6 +107,46 @@ func replaceService(t *testing.T, file string) {
 	run(t, "sudo", "systemctl", "restart", service)
 }
 
+func stopService(t *testing.T) { t.Helper(); run(t, "sudo", "systemctl", "stop", service) }
+func startService(t *testing.T) {
+	t.Helper()
+	run(t, "sudo", "systemctl", "start", service)
+	time.Sleep(time.Second)
+}
+
+var asAdministrator = []string{"sudo", helperPath}
+
+// closeAtStart does what a start of the computer does: the rules are gone, and there is no service yet.
+func closeAtStart(t *testing.T) func() {
+	return func() {
+		run(t, "sudo", "sh", "-c", "nft delete table inet vpnhub && systemctl restart vpn-hub-lock.service")
+	}
+}
+
+func rulesLeft() string { return output("sh", "-c", "sudo nft list tables | grep vpnhub") }
+
+func addIPv6(t *testing.T, card *net.Interface) {
+	t.Helper()
+	run(t, "sudo", "ip", "-6", "address", "add", "2001:db8:1::2/64", "dev", card.Name, "nodad")
+	run(t, "sudo", "ip", "-6", "neighbour", "add", "2001:db8:1::1", "lladdr", "02:00:00:00:00:01", "dev", card.Name)
+	run(t, "sudo", "ip", "-6", "route", "add", "2001:db8:9::/64", "via", "2001:db8:1::1", "dev", card.Name)
+}
+
+// watchCard gives the text of what has gone through the card.
+func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
+	t.Helper()
+	command := exec.Command("sudo", "tcpdump", "-i", card.Name, "-n", "-l", "-s", "0", "host", nobody, "or", "host", "8.8.8.8", "or", "host", nobody6,
+		"or", "host", farServer, "or", "port", "53", "or", "port", "9998")
+	text := &strings.Builder{}
+	command.Stdout = text
+	must(t, command.Start())
+	return func() string {
+		_ = output("sudo", "pkill", "-INT", "-x", "tcpdump")
+		_ = command.Wait()
+		return text.String()
+	}
+}
+
 func setupLog() string { return output("journalctl", "--no-pager", "-u", "vpn-hub-update") }
 
 func serviceExists() bool { return exec.Command("systemctl", "cat", service).Run() == nil }

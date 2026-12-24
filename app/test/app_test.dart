@@ -53,6 +53,8 @@ class Phone {
           case 'start':
             status = {'state': 'connecting'};
             return true;
+          case 'stop' || 'status' || 'open' when dead:
+            throw PlatformException(code: 'no service');
           case 'stop':
             status = {'state': 'off'};
           case 'status':
@@ -92,7 +94,7 @@ class Phone {
   String refresh = 'same';
   List<Map<String, Object>> connections = [];
   String? saved, file, screen, widget;
-  bool full = false, damaged = false, canAddWidget = true;
+  bool full = false, damaged = false, dead = false, canAddWidget = true;
   final calls = <String>[];
 }
 
@@ -770,6 +772,100 @@ void main() {
     await tap(tester, find.text('Добавить хаб'));
     expect(find.text('Сканировать код'), findsNothing);
     expect(find.textContaining('на этом компьютере'), findsOneWidget);
+  });
+
+  testWidgets('no internet without the VPN: a switch, the reason and the way out', (tester) async {
+    addTearDown(() => onComputer = false);
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    expect(find.text('Без VPN интернета нет'), findsNothing, reason: 'a phone has its own setting');
+    navigator.currentState!.pop();
+    final usual = Native.service;
+    addTearDown(() => Native.service = usual);
+    Native.service = const MethodChannel('vpnhub').invokeMethod;
+    onComputer = true;
+    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    expect(model.lock, isFalse);
+    await tap(tester, find.text('Без VPN интернета нет'));
+    expect(phone.state!['lock'], isTrue);
+    navigator.currentState!.pop();
+
+    // the VPN looks for a server: nobody gets out, and the button tells what it does
+    phone.status = {'state': 'on', 'hub': 'a', 'lock': 'closed', 'core': <String, dynamic>{}};
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Выключить и открыть интернет'), findsOneWidget);
+    phone.status['core'] = {
+      'health': 'ok',
+      'chain': ['s1/xray'],
+    };
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Выключить'), findsOneWidget);
+
+    // it could not turn on
+    phone.status = {'state': 'off', 'error': 'failed', 'lock': 'closed'};
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Интернет закрыт'), findsOneWidget);
+    expect(find.textContaining('так вы выбрали в настройках'), findsOneWidget);
+    expect(find.text('Закрыт, пока VPN выключен'), findsOneWidget);
+    expect(find.text('Включить VPN'), findsOneWidget);
+    await tap(tester, find.text('Открыть интернет'));
+    expect(phone.calls, contains('stop'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Интернет закрыт'), findsNothing);
+    expect(find.text('Открыть интернет'), findsNothing);
+
+    // the service is gone, and what it has closed stays closed: an administrator opens it
+    phone.status = {'state': 'on', 'hub': 'a', 'lock': 'closed', 'core': <String, dynamic>{}};
+    await tester.pump(const Duration(seconds: 2));
+    phone.dead = true;
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Интернет закрыт'), findsOneWidget);
+    expect(find.textContaining('Служба VPN Hub не отвечает'), findsOneWidget);
+    await tap(tester, find.text('Открыть интернет'));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Интернет ещё закрыт'), findsOneWidget);
+    phone.dead = false;
+    phone.status = {
+      'state': 'on',
+      'hub': 'a',
+      'lock': 'failed',
+      'core': {
+        'health': 'ok',
+        'chain': ['s1/xray'],
+      },
+    };
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('не принял запрет'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('no internet without the VPN does not move to another device by itself', (tester) async {
+    final phone = Phone({
+      'hubs': [hub('a', 'Дом')],
+      'active': 'a',
+      'lock': true,
+    }, {});
+    final model = await open(tester, phone);
+    final file = settingsFile(model);
+    expect(file, isNot(contains('"lock"')));
+    await model.change(() => model.lock = false);
+    final other = jsonEncode({...jsonDecode(file) as Map<String, dynamic>, 'lock': true});
+    expect(await takeSettings(model, other), isTrue);
+    expect(model.lock, isFalse);
+    await model.change(() => model.lock = true);
+    expect(await takeSettings(model, file), isTrue);
+    expect(model.lock, isTrue, reason: 'a file does not open it either');
   });
 
   testWidgets('connecting again replaces the old connection, a running VPN stays with its hub', (tester) async {

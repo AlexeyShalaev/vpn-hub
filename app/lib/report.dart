@@ -32,7 +32,8 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     'Sites: ${model.onlySites ? 'only ${model.vpnSites.length} in the VPN' : '${model.sites.length} past the VPN'}, '
         'lists: ${model.lists.join(' ')}, list of the hub: ${hub?.hubSites}',
     'Apps: ${model.onlyApps ? 'only ${model.vpnApps.length} in the VPN' : '${model.apps.length} past the VPN'}',
-    'DNS: ${model.dns.isEmpty ? 'default' : 'own'}, home network: ${model.lan}, ads blocked: ${model.noAds}, starts with the computer: ${model.autoStart}',
+    'DNS: ${model.dns.isEmpty ? 'default' : 'own'}, home network: ${model.lan}, ads blocked: ${model.noAds}, starts with the computer: ${model.autoStart}, '
+        'no internet without the VPN: ${model.lock}${status.lock.isEmpty ? '' : ', now ${status.lock}'}',
     'Tuning: packet ${model.tuning.mtu}, browser ${model.tuning.browser}, speed ${model.tuning.down}/${model.tuning.up}, '
         'proxy: ${model.proxy.on}${status.proxyBusy ? ', its port is busy' : ''}',
     for (final s in servers) ...[

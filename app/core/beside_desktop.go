@@ -11,7 +11,7 @@ import (
 )
 
 // ownCard is the interface of this VPN. A Mac gives it a name of its own, there it is told by its address.
-var ownCard string
+var ownCard = deviceName()
 
 var programs struct {
 	sync.Mutex

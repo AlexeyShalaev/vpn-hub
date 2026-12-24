@@ -93,6 +93,48 @@ func replaceService(t *testing.T, file string) {
 	time.Sleep(3 * time.Second)
 }
 
+func stopService(t *testing.T) {
+	t.Helper()
+	run(t, "sudo", "launchctl", "bootout", "system/"+id+".service")
+	time.Sleep(time.Second)
+}
+
+func startService(t *testing.T) {
+	t.Helper()
+	run(t, "sudo", "launchctl", "bootstrap", "system", "/Library/LaunchDaemons/"+id+".service.plist")
+	time.Sleep(time.Second)
+}
+
+var asAdministrator = []string{"sudo", service}
+
+func closeAtStart(*testing.T) func() { return nil } // a Mac keeps no rules, the service brings them
+
+func rulesLeft() string {
+	return output("sh", "-c", "sudo pfctl -a com.apple/vpnhub -s rules 2>/dev/null; ls /var/run/vpnhub.pf 2>/dev/null")
+}
+
+func addIPv6(t *testing.T, card *net.Interface) {
+	t.Helper()
+	run(t, "sudo", "ifconfig", card.Name, "inet6", "2001:db8:1::2", "prefixlen", "64", "alias")
+	run(t, "sudo", "ndp", "-s", "2001:db8:1::1", "2:0:0:0:0:1")
+	run(t, "sudo", "route", "-n", "add", "-inet6", "-net", "2001:db8:9::", "-prefixlen", "64", "2001:db8:1::1")
+}
+
+// watchCard gives the text of what has gone through the card.
+func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
+	t.Helper()
+	command := exec.Command("sudo", "tcpdump", "-i", card.Name, "-n", "-l", "-s", "0", "host", nobody, "or", "host", "8.8.8.8", "or", "host", nobody6,
+		"or", "host", farServer, "or", "port", "53", "or", "port", "9998")
+	text := &strings.Builder{}
+	command.Stdout = text
+	must(t, command.Start())
+	return func() string {
+		_ = output("sudo", "pkill", "-INT", "-x", "tcpdump")
+		_ = command.Wait()
+		return text.String()
+	}
+}
+
 func setupLog() string { return output("sudo", "cat", data+"/update/setup.log") }
 
 func serviceExists() bool {

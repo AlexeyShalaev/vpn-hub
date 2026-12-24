@@ -55,6 +55,8 @@ Filename: "{app}\vpnhub.exe"; Description: "{cm:LaunchProgram,VPN Hub}"; Flags: 
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM vpnhub.exe"; Flags: runhidden waituntilterminated; RunOnceId: "window"
 Filename: "{app}\vpnhub-service.exe"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "service"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM vpnhub-service.exe"; Flags: runhidden waituntilterminated; RunOnceId: "helper"
+; when the program above did not work: without the service Windows drops the rules of "No internet without the VPN" at its next start
+Filename: "{sys}\sc.exe"; Parameters: "delete VPNHub"; Flags: runhidden waituntilterminated; RunOnceId: "rules"
 
 [UninstallDelete]
 ; keys and the addresses of hubs
@@ -146,15 +148,17 @@ begin
   Names.Free;
   RemoveDir(Before);
   Before := '';
-  Service('install');
+  if not Service('install') then
+    Service('open'); { without the service nobody would open the internet }
 end;
 
-{ an update that the service itself has started cannot close the windows of people the usual way }
+{ "leave" keeps the internet closed when the person wants none without the VPN; older versions do not know it.
+  An update that the service itself has started cannot close the windows of people the usual way }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   EndProgram('vpnhub.exe');
-  if FileExists(ExpandConstant('{app}\vpnhub-service.exe')) and not Service('uninstall') then begin
+  if FileExists(ExpandConstant('{app}\vpnhub-service.exe')) and not Service('leave') and not Service('uninstall') then begin
     Service('install'); { it tries once more, and brings the previous version back }
     Result := CustomMessage('ServiceFailed');
   end;
@@ -172,8 +176,10 @@ begin
   if Before <> '' then
     DelTree(Before, True, True, True);
   Before := '';
-  if not Service('install') then
+  if not Service('install') then begin
+    Service('open');
     SuppressibleMsgBox(CustomMessage('ServiceFailed'), mbError, MB_OK, IDOK);
+  end;
 end;
 
 { the setup was stopped, or the disk is full }

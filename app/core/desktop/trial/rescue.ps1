@@ -14,6 +14,7 @@ Start-Sleep 25
 Look 'without the VPN'
 sc.exe failure VPNHub reset= 0 actions= none/0
 taskkill /F /IM vpnhub-service.exe 2>$null
+& "$env:ProgramFiles\VPN Hub\vpnhub-service.exe" open
 Get-NetAdapter | Where-Object Status -eq 'Disabled' | Enable-NetAdapter -Confirm:$false
 Start-Sleep 5
 ipconfig /renew | Out-Null

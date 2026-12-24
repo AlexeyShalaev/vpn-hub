@@ -4,6 +4,7 @@ set -e
 case $1 in
   remove | purge)
     rm -rf /var/lib/vpnhub
+    nft delete table inet vpnhub 2>/dev/null || true # the service may have been killed before
     [ ! -d /run/systemd/system ] || systemctl daemon-reload
     ;;
 esac

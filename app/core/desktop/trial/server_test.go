@@ -4,11 +4,13 @@ package trial
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -18,12 +20,16 @@ import (
 	"github.com/metacubex/mihomo/transport/socks5"
 )
 
-const password = "trial"
+const (
+	password = "trial"
+	nobody   = "9.9.9.9" // nothing else here talks to it
+)
 
 // vpnServer is a Shadowsocks server on this computer. Its own way out is bound to the network card, so what
 // it sends does not enter the VPN again.
 type vpnServer struct {
 	card int
+	exit string // or the program that opens connections for it, see lock_test.go
 
 	mu       sync.Mutex
 	listener net.Listener
@@ -124,6 +130,9 @@ func (s *vpnServer) dialOnce(target string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.exit != "" {
+		return s.throughExit(target)
+	}
 	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() { // the cover site of the trial, see openOthers
 		dialer.Control = nil
 	} else if ip == nil {
@@ -132,6 +141,23 @@ func (s *vpnServer) dialOnce(target string) (net.Conn, error) {
 		}
 	}
 	return dialer.Dial("tcp4", net.JoinHostPort(host, port))
+}
+
+func (s *vpnServer) throughExit(target string) (net.Conn, error) {
+	if strings.HasPrefix(target, nobody+":") {
+		return nil, errors.New("nobody is there")
+	}
+	conn, err := net.Dial("tcp4", s.exit)
+	if err != nil {
+		return nil, err
+	}
+	_ = conn.SetDeadline(time.Now().Add(6 * time.Second))
+	_, _ = io.WriteString(conn, target+"\n")
+	if _, err := conn.Read(make([]byte, 1)); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("%s: %w", target, err)
+	}
+	return conn, conn.SetDeadline(time.Time{})
 }
 
 // resolve asks over https: the VPN closes the usual way of DNS for every program.

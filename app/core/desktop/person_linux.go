@@ -25,6 +25,8 @@ func asPerson(method string, args json.RawMessage) (any, bool, error) {
 		return programs(menuFolders()), true, nil
 	case "icon":
 		return icon(text), true, nil
+	case "open": // the service does not answer, an administrator can open the internet without it
+		return nil, true, exec.Command("pkexec", "/opt/vpn-hub/vpnhub-service", "open").Run()
 	case "url":
 		return nil, true, openURL(text)
 	}

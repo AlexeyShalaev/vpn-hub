@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -28,10 +29,25 @@ func asPerson(method string, args json.RawMessage) (any, bool, error) {
 	case "icon":
 		icon, _ := icons.Load(text)
 		return icon, true, nil
+	case "open":
+		return nil, true, openWithoutService()
 	case "url":
 		return nil, true, openURL(text)
 	}
 	return nil, false, nil
+}
+
+// openWithoutService asks an administrator to open the internet when the service does not answer.
+func openWithoutService() error {
+	program, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	const script = "exit (Start-Process -FilePath $env:VPNHUB -ArgumentList open -Verb RunAs -WindowStyle Hidden -Wait -PassThru).ExitCode"
+	command := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; "+script)
+	command.Env = append(os.Environ(), "VPNHUB="+program)
+	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	return command.Run()
 }
 
 func openURL(text string) error {

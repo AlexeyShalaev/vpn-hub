@@ -1,0 +1,318 @@
+//go:build trial && !phone
+
+package trial
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	D "github.com/miekg/dns"
+)
+
+const (
+	nobody6 = "2001:db8:9::9"
+	secret  = "secret-" // names that start so are known only to this test
+)
+
+// traces of what must not be seen on the network card
+var traces = map[string]string{"IPv4": nobody, "IPv6": nobody6, "DNS": "8.8.8.8", "names": secret}
+
+// knock is what programs do that know nothing about the VPN.
+func knock() (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var all sync.WaitGroup
+	again := func(pause time.Duration, do func(ctx context.Context, i int)) {
+		all.Go(func() {
+			for i := 0; ctx.Err() == nil; i++ {
+				one, end := context.WithTimeout(ctx, time.Second)
+				do(one, i)
+				end()
+				time.Sleep(pause)
+			}
+		})
+	}
+	send := func(ctx context.Context, network, address, text string) {
+		if conn, err := new(net.Dialer).DialContext(ctx, network, address); err == nil {
+			_, _ = conn.Write([]byte(text))
+			conn.Close()
+		}
+	}
+	question, _ := new(D.Msg).SetQuestion("example.net.", D.TypeA).Pack()
+	again(50*time.Millisecond, func(ctx context.Context, _ int) { send(ctx, "tcp4", nobody+":443", "hello") })
+	again(50*time.Millisecond, func(ctx context.Context, _ int) { send(ctx, "udp4", nobody+":9999", "hello") })
+	again(50*time.Millisecond, func(ctx context.Context, _ int) { send(ctx, "udp6", "["+nobody6+"]:9999", "hello") })
+	again(50*time.Millisecond, func(ctx context.Context, _ int) { send(ctx, "udp4", "8.8.8.8:53", string(question)) })
+	again(200*time.Millisecond, func(ctx context.Context, i int) {
+		_, _ = net.DefaultResolver.LookupIPAddr(ctx, fmt.Sprintf("%s%d-%d.example.net", secret, os.Getpid(), time.Now().UnixNano()))
+	})
+	return func() { cancel(); all.Wait() }
+}
+
+// openVPN gives the VPN server a way out that the app takes for another VPN.
+func openVPN(t *testing.T) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "openvpn")
+	if runtime.GOOS == "windows" {
+		file += ".exe"
+	}
+	run(t, "go", "build", "-tags", "trial", "-o", file, "./relay")
+	relay := exec.Command(file)
+	out, err := relay.StdoutPipe()
+	must(t, err)
+	must(t, relay.Start())
+	t.Cleanup(func() { _ = relay.Process.Kill(); _ = relay.Wait() })
+	address, err := bufio.NewReader(out).ReadString('\n')
+	must(t, err)
+	return strings.TrimSpace(address)
+}
+
+// TestNoInternetWithoutTheVPN looks at the network card like the provider does. It ends with a fresh installation.
+func TestNoInternetWithoutTheVPN(t *testing.T) {
+	card, err := net.InterfaceByIndex(defaultCard(t))
+	must(t, err)
+	server := &vpnServer{exit: openVPN(t)}
+	address, err := server.open("127.0.0.1:0")
+	must(t, err)
+	_, port, _ := net.SplitHostPort(address)
+	hub := openHub(t, "127.0.0.1", port)
+	other := openCompany(t, server)
+	router := routerOf(t, card)
+	addIPv6(t, card)
+	w := openWindow(t)
+	defer func() { // whatever happens, this computer must have the internet
+		companyOff(t)
+		t.Log("open: ", output(asAdministrator[0], append(asAdministrator[1:], "open")...))
+		if t.Failed() {
+			t.Log(serviceLog(), network())
+		}
+	}()
+
+	choices := map[string]any{
+		"hubs":   []any{map[string]any{"id": "hub-trial", "url": hub.URL, "name": "Дом", "token": "x", "protocols": map[string]any{}}},
+		"active": "hub-trial", "lan": true, "language": "ru", "lock": true, "autoStart": false,
+	}
+	save := func(name string, value any) {
+		t.Helper()
+		choices[name] = value
+		text, _ := json.Marshal(choices)
+		w.ask("save", string(text))
+	}
+	off := func(s status) bool { return s.State == "off" && s.Error == "" && s.Lock == "" }
+	closed := func(s status) bool { return working(s) && s.Lock == "closed" }
+	site := func(t *testing.T, want string) { // "ours", "past" or "closed"
+		t.Helper()
+		got := ""
+		for started := time.Now(); time.Since(started) < 20*time.Second; time.Sleep(time.Second) {
+			code, ip := curl("https://example.com", "-I")
+			switch {
+			case code == "000":
+				got = "closed"
+			case strings.HasPrefix(ip, "198.18."):
+				got = "ours"
+			default:
+				got = "past"
+			}
+			if got == want {
+				return
+			}
+			if want == "closed" {
+				break // once is enough
+			}
+		}
+		t.Errorf("a site is %s instead of %s", got, want)
+	}
+	// quiet runs a step and looks at the network card meanwhile. It gives what was seen there.
+	quiet := func(what string, step func(t *testing.T)) (seen string) {
+		t.Run(what, func(sub *testing.T) {
+			w.t = sub
+			defer func() { w.t = t }()
+			look := watchCard(sub, card)
+			time.Sleep(time.Second)
+			step(sub)
+			time.Sleep(time.Second)
+			seen = look()
+			for name, trace := range traces {
+				if count := strings.Count(seen, trace); count > 0 {
+					at := strings.Index(seen, trace)
+					sub.Errorf("%s went past the VPN %d times: …%s…", name, count, seen[max(0, at-200):min(len(seen), at+200)])
+				}
+			}
+		})
+		return seen
+	}
+
+	stop := knock()
+	defer stop()
+	look := watchCard(t, card)
+	time.Sleep(5 * time.Second)
+	seen := look()
+	for name, trace := range traces {
+		t.Logf("%s without the VPN: seen %d times", name, strings.Count(seen, trace))
+		if !strings.Contains(seen, trace) {
+			t.Fatalf("this trial proves nothing, it does not see %s:\n%s", name, seen[:min(len(seen), 3000)])
+		}
+	}
+
+	save("lock", true)
+	w.ask("refresh", "hub-trial")
+	site(t, "past") // the setting alone closes nothing
+	companyOn(t, other, companyNetwork, companyZone)
+
+	quiet("turning on", func(t *testing.T) {
+		w.ask("start", nil)
+		w.until("on", closed)
+	})
+	quiet("connecting again", func(t *testing.T) {
+		site(t, "ours")
+		for range 3 {
+			w.ask("restart", nil)
+			time.Sleep(2 * time.Second)
+		}
+		w.until("on again", closed)
+	})
+	t.Run("sites and programs past the VPN", func(t *testing.T) {
+		save("sites", []string{"python.org"})
+		w.ask("restart", nil)
+		time.Sleep(3 * time.Second)
+		w.until("on again", closed)
+		before := server.count("www.python.org")
+		if code, _ := curl("https://www.python.org", "-I"); code != "200" || server.count("www.python.org") != before {
+			t.Error("the site must go past the VPN:", code)
+		}
+		save("sites", []string{})
+		save("apps", []string{curlID})
+		w.ask("restart", nil)
+		time.Sleep(3 * time.Second)
+		w.until("on again", closed)
+		before = server.count("example.com")
+		if code, _ := curl("https://example.com", "-I"); code != "200" || server.count("example.com") != before {
+			t.Error("the program must go past the VPN:", code)
+		}
+		save("apps", []string{})
+		w.ask("restart", nil)
+	})
+	quiet("the server is silent", func(t *testing.T) {
+		server.close()
+		site(t, "closed")
+		_, err := server.open(address)
+		must(t, err)
+		w.until("on again", closed)
+	})
+	quiet("a crash of the service", func(t *testing.T) {
+		killService(t)
+		time.Sleep(time.Second)
+		w.until("on again", closed)
+		site(t, "ours")
+	})
+	seen = quiet("without the service", func(t *testing.T) {
+		stopService(t)
+		site(t, "closed")
+		if code, ip := curl("http://" + companySite); code != "200" {
+			t.Error("the network of the other VPN is closed:", code, ip)
+		}
+		for range 5 {
+			if conn, err := net.Dial("udp4", router+":9998"); err == nil {
+				_, _ = conn.Write([]byte("home"))
+				conn.Close()
+			}
+			time.Sleep(time.Second)
+		}
+	})
+	if !strings.Contains(seen, farServer) {
+		t.Error("the other VPN does not reach its server")
+	}
+	if !strings.Contains(seen, router+".9998") {
+		t.Error("the home network is closed")
+	}
+	if atStart := closeAtStart(t); atStart != nil {
+		quiet("the computer starts", func(t *testing.T) { atStart(); site(t, "closed") })
+	}
+	quiet("the service is back", func(t *testing.T) {
+		startService(t)
+		w.until("on again", closed)
+		site(t, "ours")
+	})
+	quiet("an update", func(sub *testing.T) {
+		setup(sub)
+		*w = *openWindow(t) // the setup has closed the helper together with the window
+		w.t = sub
+		w.until("on again", closed)
+		site(sub, "ours")
+	})
+
+	t.Run("the person turns the VPN off", func(t *testing.T) {
+		w.ask("stop", nil)
+		w.until("off", off)
+		site(t, "past")
+		w.ask("start", nil)
+		w.until("on", closed)
+	})
+	t.Run("the person turns the setting off", func(t *testing.T) {
+		save("lock", false)
+		w.until("on and open", func(s status) bool { return working(s) && s.Lock == "" })
+		stopService(t)
+		site(t, "past")
+		startService(t)
+		save("lock", true)
+		w.ask("start", nil)
+		w.until("on", closed)
+	})
+	t.Run("the way out without the service", func(t *testing.T) {
+		stopService(t)
+		site(t, "closed")
+		t.Log(run(t, asAdministrator[0], append(asAdministrator[1:], "open")...))
+		site(t, "past")
+		startService(t)
+		time.Sleep(3 * time.Second)
+		if s := w.status(); !off(s) {
+			t.Errorf("the VPN came back by itself: %+v", s)
+		}
+		site(t, "past")
+		w.ask("start", nil)
+		w.until("on", closed)
+	})
+	t.Run("the way out with the service", func(t *testing.T) {
+		run(t, asAdministrator[0], append(asAdministrator[1:], "open")...)
+		w.until("off", off)
+		site(t, "past")
+		w.ask("start", nil)
+		w.until("on", closed)
+	})
+	t.Run("removal", func(t *testing.T) {
+		companyOff(t)
+		remove(t)
+		site(t, "past")
+		if left := rulesLeft(); left != "" {
+			t.Error("left behind:", left)
+		}
+		setup(t)
+		site(t, "past")
+	})
+}
+
+// routerOf guesses: it has the first address of the network nearly everywhere.
+func routerOf(t *testing.T, card *net.Interface) string {
+	t.Helper()
+	addresses, err := card.Addrs()
+	must(t, err)
+	for _, a := range addresses {
+		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil {
+			first := ip.IP.Mask(ip.Mask).To4()
+			first[3]++
+			return first.String()
+		}
+	}
+	t.Fatal("no address")
+	return ""
+}

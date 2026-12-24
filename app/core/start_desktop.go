@@ -22,7 +22,6 @@ func LogTo(file io.Writer) { logrus.SetOutput(file) }
 func StartDesktop(home, profileJSON, settingsJSON string) error {
 	mu.Lock()
 	defer mu.Unlock()
-	ownCard = deviceName()
 	lookAround(true)
 	findDirectDNS()
 	cfg, err := prepare(home, profileJSON, settingsJSON)
@@ -42,6 +41,7 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	if runtime.GOOS != "windows" {
 		tun.DNSMode = "hijack"
 	}
+	letCard = fitLock
 	if err := run(cfg, tun); err != nil {
 		return err
 	}

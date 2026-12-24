@@ -20,7 +20,9 @@ func asPerson(method string, args json.RawMessage) (any, bool, error) {
 	case "icon":
 		return icon(text), true, nil
 	case "uninstall":
-		return nil, true, uninstall()
+		return nil, true, asAdministrator("uninstall")
+	case "open":
+		return nil, true, asAdministrator("open")
 	case "url":
 		return nil, true, openURL(text)
 	}
@@ -35,9 +37,9 @@ func openURL(text string) error {
 	return exec.Command("/usr/bin/open", u.String()).Run()
 }
 
-// uninstall asks for the password of an administrator and removes the app.
-func uninstall() error {
-	const command = "/Library/PrivilegedHelperTools/vpn-hub-service uninstall"
+// asAdministrator asks for the password and removes the app, or opens the internet when the service does not answer.
+func asAdministrator(what string) error {
+	command := "/Library/PrivilegedHelperTools/vpn-hub-service " + what
 	return exec.Command("/usr/bin/osascript", "-e", `do shell script "`+command+`" with administrator privileges`).Run()
 }
 

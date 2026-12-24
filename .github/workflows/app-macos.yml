@@ -94,15 +94,21 @@ jobs:
           sudo pmset -a displaysleep 0 sleep 0 || true
           defaults -currentHost write com.apple.screensaver idleTime 0
           caffeinate -disu &
-          # the VPN server lives in the test: a VPN left on without it would cut this machine off
-          (sleep 840; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
+          # the VPN server lives in the test: a VPN left on without it would cut this machine off, and so would
+          # "No internet without the VPN"
+          open_internet() {
+            sudo /Library/PrivilegedHelperTools/vpn-hub-service open || true
+            sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service || true
+            sudo pfctl -a com.apple/vpnhub -F rules || true
+          }
+          (sleep 1080; open_internet) &
           guard=$!
           code=0
-          ./trial.test -test.v -test.timeout=16m || code=$?
+          ./trial.test -test.v -test.timeout=20m || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 "/Library/Application Support/VPN Hub/service.log" || true
-            sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service || true
+            open_internet
           fi
           exit $code
       - uses: actions/upload-artifact@v7

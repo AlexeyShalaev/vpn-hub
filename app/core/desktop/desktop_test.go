@@ -22,6 +22,11 @@ import (
 const profile = `{"schema": 1, "revision": "r1", "device": {"name": "PC"}, "servers": [{"id": "s1", "name": "A", "state": "ready",
  "connections": [{"proto": "outline", "state": "ready", "core": {"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "x"}}]}]}`
 
+// no test may touch the network of this computer
+func init() {
+	closeInternet, openInternet, lockError = func() error { return nil }, func() error { return nil }, func() error { return nil }
+}
+
 func opened(t *testing.T, address string) *VPN {
 	t.Helper()
 	v, err := Open(t.TempDir(), "1.2.3")

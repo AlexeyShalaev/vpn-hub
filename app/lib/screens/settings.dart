@@ -40,14 +40,23 @@ class SettingsScreen extends StatelessWidget {
           RowTile(tr('Напрямую', 'Direct'), subtitle: bypassText(model), onTap: () => open(const SitesScreen())),
         ]),
         Rows(title: tr('Подключение', 'Connection'), [
-          if (onComputer)
+          if (onComputer) ...[
             SwitchTile(
               tr('Включать вместе с компьютером', 'Turn on with the computer'),
               subtitle: tr('Если VPN был включён перед выключением', 'If the VPN was on before the shutdown'),
               on: model.autoStart,
               onChanged: (on) => model.change(() => model.autoStart = on, reconnect: false),
-            )
-          else if (onIPhone)
+            ),
+            SwitchTile(
+              tr('Без VPN интернета нет', 'No internet without the VPN'),
+              subtitle: tr(
+                'Если VPN прервётся, программы не выйдут в интернет мимо него, даже после перезагрузки. Когда вы сами выключите VPN, интернет откроется',
+                'If the VPN breaks off, programs do not reach the internet past it, even after a restart. When you turn the VPN off yourself, the internet opens',
+              ),
+              on: model.lock,
+              onChanged: (on) => model.change(() => model.lock = on, reconnect: false),
+            ),
+          ] else if (onIPhone)
             RowTile(
               tr('VPN остаётся включённым', 'The VPN stays on'),
               subtitle: tr(
