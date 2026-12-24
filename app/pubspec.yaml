@@ -1,7 +1,7 @@
 name: vpnhub
 description: VPN Hub app. One switch for all servers of your hubs.
 publish_to: 'none'
-version: 0.13.0+20
+version: 0.14.0+21
 
 environment:
   sdk: ^3.14.0
