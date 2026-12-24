@@ -495,6 +495,47 @@ func TestProgramsShareAFailure(t *testing.T) {
 	}
 }
 
+func TestTheVPNStopsWhileTheSharedConnectionOpens(t *testing.T) {
+	silent, err := net.Listen("tcp4", "127.0.0.1:0") // takes connections and says nothing
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	h := newHome(t, &operator{}, 1, "xray_xhttp")
+	h.connection(0, "xray_xhttp")["port"] = silent.Addr().(*net.TCPAddr).Port
+	profile, _ := json.Marshal(map[string]any{"servers": h.list})
+	proxy, done, err := probed(t.TempDir(), string(profile), "{}", "s1/xray_xhttp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	program := func(errs chan<- error) {
+		_, err := proxy.DialContext(t.Context(), &C.Metadata{NetWork: C.TCP, Host: "example.com", DstPort: 443})
+		errs <- err
+	}
+	errs := make(chan error, 6)
+	for range 5 {
+		go program(errs)
+	}
+	if _, err := silent.Accept(); err != nil {
+		t.Fatal(err)
+	}
+	closeProxies(map[string]C.Proxy{"s1/xray_xhttp": proxy})
+	renew(proxy) // a check that was on its way
+	go program(errs)
+	late := time.After(3 * time.Second)
+	for range 6 {
+		select {
+		case err := <-errs:
+			if err == nil {
+				t.Error("connected after the end")
+			}
+		case <-late:
+			t.Fatal("programs still wait")
+		}
+	}
+}
+
 func TestMovingIsQuiet(t *testing.T) {
 	site := benchSite(t)
 	h := newHome(t, &operator{delay: 10 * time.Millisecond, filters: true}, 4, "xray")
