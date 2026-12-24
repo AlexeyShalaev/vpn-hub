@@ -48,6 +48,7 @@ class SettingsScreen extends StatelessWidget {
               on: model.autoStart,
               onChanged: (on) => model.change(() => model.autoStart = on, reconnect: false),
             ),
+            const HotkeyTile(),
             SwitchTile(
               tr('Без VPN интернета нет', 'No internet without the VPN'),
               subtitle: tr(
@@ -74,7 +75,6 @@ class SettingsScreen extends StatelessWidget {
               ),
               onTap: Native.openVpnSettings,
             ),
-          if (onComputer) const HotkeyTile(),
           SwitchTile(
             tr('Доступ к домашней сети', 'Home network'),
             subtitle: tr('Принтер, телевизор, роутер', 'Printer, TV, router'),
