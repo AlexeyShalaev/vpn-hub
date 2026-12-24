@@ -66,7 +66,12 @@ func ownFile(t *testing.T, w *window, server *vpnServer) {
 	if code, _ := curl("https://example.com"); code != "200" {
 		t.Error("the rest must work:", code)
 	}
-	if out := terminal(t, 0); !strings.Contains(out, "Кластер") {
+	out, end := terminal(t, 0), time.Now().Add(time.Minute) // WireGuard greets a server again after 15 s of silence
+	for !strings.Contains(out, "Кластер") && time.Now().Before(end) {
+		time.Sleep(3 * time.Second)
+		out = terminal(t, 0)
+	}
+	if !strings.Contains(out, "Кластер") {
 		t.Error("nobody says that the server is silent:", out)
 	}
 	shot(t, "8-own-file-silent")

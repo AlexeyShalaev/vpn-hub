@@ -35,7 +35,7 @@ func ownFile(t *testing.T, server *vpnServer) {
 	look(t, "A new connection")
 	photo(t, "5-own-new")
 	tap(t, "Add")
-	look(t, "It answers")
+	look(t, "Check the server\nIt answers")
 	photo(t, "5-own-file")
 	for _, site := range []string{insideSite, "node1.cluster.example", "node1.trial.local"} {
 		if code, address := visit("http://" + site + "/"); code != "200" || address != insideSite {
