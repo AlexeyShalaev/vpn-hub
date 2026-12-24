@@ -32,6 +32,7 @@ const (
 	nowhere = "NUL"
 	// places in the window
 	direct, settings, mainButton = "258,411", "314,61", "178,553"
+	hotkeyRow                    = "178,406"
 	confirm, proceed, back       = "178,497", "178,553", "36,57"
 	banks                        = "286,441"
 	updateButton, updateConfirm  = "243,61", "247,404"
@@ -241,6 +242,12 @@ func companyOn(t *testing.T, c *company, networks, zone string) {
 
 func companyOff(*testing.T) {
 	_ = output(wireguard, "/uninstalltunnelservice", companyCard)
+	for range 30 { // it does not take the same tunnel again before Windows has removed the old one
+		if exec.Command("sc.exe", "query", "WireGuardTunnel$"+companyCard).Run() != nil {
+			break
+		}
+		time.Sleep(time.Second)
+	}
 	time.Sleep(4 * time.Second)
 }
 
@@ -253,3 +260,24 @@ func nameRule(t *testing.T, zone string, add bool) bool {
 	run(t, "powershell", "-NoProfile", "-Command", command+"; Clear-DnsClientCache")
 	return true
 }
+
+// next uses what is next to the clock, see menu.ps1.
+func next(t *testing.T, what string, args ...string) string {
+	t.Helper()
+	out, err := powershell("menu.ps1", append([]string{what}, args...)...)
+	if err != nil {
+		t.Fatalf("%s %v: %v\n%s", what, args, err, out)
+	}
+	return string(out)
+}
+
+func otherProgram() *exec.Cmd {
+	command := exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "menu.ps1", "hold")
+	command.Env = usualEnv()
+	return command
+}
+
+// how to press which button of a message; an old one is in the list of messages
+var messageButtons = [][2]string{{"button", "Сменить город"}, {"button", "Выключить"}, {"center", "Выключить"}}
+
+func secondLanguage(*testing.T, bool) bool { return false }

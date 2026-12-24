@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ const (
 	names       = "vpnhub|vpn-hub"
 	// places in the window
 	direct, settings, mainButton = "250,379", "306,30", "170,521"
+	hotkeyRow                    = "170,374"
 	confirm, proceed, back       = "170,465", "170,521", "28,26"
 	banks                        = "278,409"
 	updateButton, updateConfirm  = "235,30", "239,372"
@@ -172,10 +174,10 @@ func TestIcon(t *testing.T) {
 	if out, _ := exec.Command("xdotool", "search", "--onlyvisible", "--name", "^VPN Hub$").Output(); len(out) > 0 {
 		t.Error("a start with the computer must not open the window")
 	}
-	t.Log(run(t, "python3", "panel.py", "click", "Открыть|Open"))
+	t.Log(run(t, "python3", "panel.py", "click", "Открыть VPN Hub|Open VPN Hub"))
 	time.Sleep(2 * time.Second)
 	shot(t, "6-from-the-icon")
-	run(t, "python3", "panel.py", "click", "Закрыть приложение|Close the app")
+	run(t, "python3", "panel.py", "click", "Выйти|Quit")
 	time.Sleep(2 * time.Second)
 	if programRuns() {
 		t.Error("still runs")
@@ -250,3 +252,35 @@ func companyOff(*testing.T) {
 }
 
 func nameRule(*testing.T, string, bool) bool { return false }
+
+// next uses what is next to the clock, see panel.py.
+func next(t *testing.T, what string, args ...string) string {
+	t.Helper()
+	switch what {
+	case "press":
+		return run(t, "xdotool", "key", "ctrl+alt+v")
+	case "screen":
+		return run(t, "import", "-window", "root", filepath.Join(os.Getenv("SHOTS"), args[0]+".png"))
+	case "loud", "allow", "quiet":
+		return ""
+	case "button":
+		return run(t, "bash", "message_linux.sh", "button", args[0], args[1])
+	}
+	return run(t, "python3", append([]string{"panel.py", what}, args...)...)
+}
+
+func otherProgram() *exec.Cmd { return exec.Command("python3", "panel.py", "hold") }
+
+var messageButtons = [][2]string{{"button", "Сменить город"}, {"button", "Выключить"}}
+
+// secondLanguage switches the keyboard to Russian and back.
+func secondLanguage(t *testing.T, on bool) bool {
+	t.Helper()
+	if on {
+		run(t, "setxkbmap", "-layout", "us,ru")
+		run(t, "python3", "panel.py", "language", "1")
+	} else {
+		run(t, "setxkbmap", "-layout", "us")
+	}
+	return true
+}

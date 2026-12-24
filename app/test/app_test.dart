@@ -87,6 +87,13 @@ class Phone {
             return false;
           case 'update':
             if (damaged) throw PlatformException(code: 'the file is not the one that was signed');
+          case 'tray':
+            tray = call.arguments as Map;
+          case 'notify':
+            messages.add(call.arguments as Map);
+          case 'hotkey':
+            hotkeys.add(call.arguments as String);
+            return hotkey;
           case 'site':
             final text = call.arguments as String;
             return text.contains('.') ? text.toLowerCase() : null;
@@ -110,6 +117,12 @@ class Phone {
   String? saved, file, screen, widget;
   bool full = false, damaged = false, canAddWidget = true;
   final calls = <String>[];
+
+  /// Next to the clock of a computer.
+  Map<Object?, Object?> tray = {};
+  final messages = <Map<Object?, Object?>>[];
+  final hotkeys = <String>[];
+  String hotkey = 'yes';
 }
 
 Map<String, dynamic> profile(List<Map<String, dynamic>> servers, {List<String> sites = const []}) => {
