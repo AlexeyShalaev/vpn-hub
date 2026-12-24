@@ -42,7 +42,7 @@ class _AppsScreenState extends State<AppsScreen> {
 
   void _pin() => _first = {
     for (final a in _apps ?? const <_App>[])
-      if (_marked(context.model, a)) a.id,
+      if (_itself(context.model, a) || _marked(context.model, a)) a.id,
   };
 
   /// Russian apps are marked by themselves, until the person clears the mark.

@@ -72,7 +72,17 @@ func russian(t *testing.T, android int, server *vpnServer) {
 		t.Helper()
 		openPage(t, line, page)
 		tap(t, "Apps")
-		look(t, "Listed app")
+		look(t, "Only the marked in the VPN")
+	}
+	mark := func() {
+		t.Helper()
+		for range 5 {
+			if found, _ := find(4*time.Second, "Listed app"); found != nil {
+				break
+			}
+			adb(t, "shell", "input", "swipe", "540", "1500", "540", "900", "400")
+		}
+		tap(t, "Listed app")
 	}
 	leave := func() {
 		adb(t, "shell", "input", "keyevent", "BACK")
@@ -82,11 +92,11 @@ func russian(t *testing.T, android int, server *vpnServer) {
 	}
 	page("Direct", "Russian apps")
 	photo(t, "5-apps")
-	tap(t, "Listed app")
+	mark()
 	leave()
 	until(true)
 	page("Direct", "Russian apps")
-	tap(t, "Listed app")
+	mark()
 	leave()
 	until(false)
 	refused()
@@ -97,7 +107,7 @@ func russian(t *testing.T, android int, server *vpnServer) {
 	// only this app in the VPN: Android then asks the private DNS of the person for it, and that is no app at all
 	page("Direct", "Russian apps")
 	tap(t, "Only the marked in the VPN")
-	tap(t, "Listed app")
+	mark()
 	leave()
 	until(true)
 	adb(t, "shell", "settings put global private_dns_specifier dns.google; settings put global private_dns_mode hostname")
