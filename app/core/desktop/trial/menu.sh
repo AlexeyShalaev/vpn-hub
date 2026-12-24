@@ -6,14 +6,17 @@
 #   menu.sh hold               is another program that has these keys
 #   menu.sh screen NAME        saves a picture of the screen
 #   menu.sh loud               lets messages appear: the machines of GitHub are told to show none
+#   menu.sh quiet              stops that: other messages would lie over the window in the big trial
 #   menu.sh allow              answers macOS, which asks at the first message of the app
 set -eu
 tool=${TMPDIR:-/tmp}/vpnhub-menu
 [ -x "$tool" ] || swiftc menu.swift -o "$tool"
 name=${2:-}
+messages=/System/Library/LaunchAgents/com.apple.notificationcenterui.plist
 case $1 in
   press) "$tool" press ;;
-  loud) launchctl load -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist && sleep 3 ;;
+  loud) launchctl load -w "$messages" && sleep 3 ;;
+  quiet) launchctl unload -w "$messages" ;;
   allow) exec bash menu.sh button m-0-allow Allow ;;
   hold) exec "$tool" hold ;;
   screen) screencapture -x "$SHOTS/$name.png" ;;

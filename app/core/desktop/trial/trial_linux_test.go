@@ -243,7 +243,7 @@ func next(t *testing.T, what string, args ...string) string {
 		return run(t, "xdotool", "key", "ctrl+alt+v")
 	case "screen":
 		return run(t, "import", "-window", "root", filepath.Join(os.Getenv("SHOTS"), args[0]+".png"))
-	case "loud", "allow":
+	case "loud", "allow", "quiet":
 		return ""
 	case "button":
 		return run(t, "bash", "message_linux.sh", "button", args[0], args[1])

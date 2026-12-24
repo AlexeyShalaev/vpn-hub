@@ -58,7 +58,7 @@ jobs:
           - { system: macOS 26, os: macos-26 }
           - { system: macOS 27, os: xcode-27 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 55
     defaults:
       run:
         working-directory: app
@@ -94,8 +94,6 @@ jobs:
           guard=$!
           code=0
           ./trial.test -test.v -test.timeout=8m '-test.run=^TestMenu$' || code=$?
-          # other messages would lie over the window in the big trial
-          launchctl unload -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist || true
           kill $guard || true
           [ $code = 0 ] || sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service || true
           exit $code

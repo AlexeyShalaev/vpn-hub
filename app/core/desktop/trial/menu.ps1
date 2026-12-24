@@ -6,6 +6,7 @@
 #   menu.ps1 hold               is another program that has these keys
 #   menu.ps1 screen NAME        saves a picture of the screen and tells which window is in front
 #   menu.ps1 loud               lets messages appear: a fresh Windows 11 is told not to disturb
+#   menu.ps1 quiet              stops that: other messages would lie over the window in the big trial
 param([string]$What, [string]$Name, [string]$Text)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
@@ -105,13 +106,13 @@ switch ($What) {
     [void][M]::GetWindowText([M]::GetForegroundWindow(), $title, 200)
     "in front: $title"
   }
-  'loud' {
+  { $_ -in 'loud', 'quiet' } {
     if ([Environment]::OSVersion.Version.Build -lt 22000) { exit }
     Key 0x5B, 0x4E # Win+N
     Start-Sleep 3
     Key 0x20 # the button "do not disturb" is the first one
     Start-Sleep 1
-    Screen 'm-0-loud'
+    Screen "m-0-$What"
     Key 0x5B, 0x4E
     Start-Sleep 1
   }

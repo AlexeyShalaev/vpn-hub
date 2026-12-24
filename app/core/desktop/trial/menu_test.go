@@ -45,9 +45,13 @@ func TestMenu(t *testing.T) {
 	})
 	w.ask("save", string(state))
 	w.ask("refresh", "hub-menu")
+	loud := false
 	defer func() {
 		if t.Failed() {
 			next(t, "screen", "m-failed")
+		}
+		if loud {
+			next(t, "quiet")
 		}
 		if programRuns() {
 			killProgram(t)
@@ -134,7 +138,8 @@ func TestMenu(t *testing.T) {
 	})
 	part("the hotkey", func(t *testing.T) {
 		asIcon(t) // the keys are free again
-		t.Log(next(t, "loud"))
+		next(t, "loud")
+		loud = true
 		next(t, "press")
 		w.until("off", off)
 		time.Sleep(time.Second)
