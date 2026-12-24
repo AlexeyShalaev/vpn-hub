@@ -133,8 +133,9 @@ type parcel struct {
 
 // line is one direction of all connections of a server.
 type line struct {
-	mu   sync.Mutex
-	free time.Time
+	packets atomic.Int32 // over UDP
+	mu      sync.Mutex
+	free    time.Time
 }
 
 func (l *line) arrives(size int, rate float64, delay time.Duration) time.Time {
@@ -228,7 +229,7 @@ func (n *operator) lead(t *testing.T, server string, port int, cut func() bool, 
 const benchUUID, benchCover, benchShortID = "6a2f4d0e-6d3b-4f0e-9c51-0d3f3a1f6c11", "www.python.org", "10f897e26c4b9478"
 
 // vlessServer opens Vision and XHTTP behind Reality like the hub does, and gives both connections with the real ports.
-func vlessServer(t *testing.T) map[string]map[string]any {
+func vlessServer(t *testing.T, seen *strangers) map[string]map[string]any {
 	t.Helper()
 	key, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
@@ -330,7 +331,7 @@ func vlessServer(t *testing.T) map[string]map[string]any {
 		}
 		made, err := inbound.NewVless(option)
 		if err == nil {
-			err = made.Listen(exit{})
+			err = made.Listen(exit{seen})
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -355,7 +356,7 @@ func newHome(t *testing.T, n *operator, servers int, protos ...string) *home {
 	n.frozen = map[string]time.Time{}
 	h := &home{op: n}
 	for i := range servers {
-		connections, cut, up, down := vlessServer(t), &sync.Map{}, &line{}, &line{}
+		connections, cut, up, down := vlessServer(t, nil), &sync.Map{}, &line{}, &line{}
 		ways := []any{}
 		for _, proto := range protos {
 			c := connections[proto]

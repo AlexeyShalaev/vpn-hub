@@ -62,11 +62,7 @@ func ReadyList(site string, chosen []string) string {
 		}
 		return false
 	}
-	address, err := netip.ParsePrefix(site)
-	known := func(one string) bool {
-		network, e := netip.ParsePrefix(one)
-		return err == nil && e == nil && network.Bits() <= address.Bits() && network.Contains(address.Addr())
-	}
+	known := func(one string) bool { return within(site, one) }
 	switch {
 	case slices.Contains(chosen, "banks") && in(banks):
 		return "banks"
@@ -76,6 +72,13 @@ func ReadyList(site string, chosen []string) string {
 		return "ru"
 	}
 	return ""
+}
+
+// within tells whether one network is inside another.
+func within(one, whole string) bool {
+	small, e1 := netip.ParsePrefix(one)
+	wide, e2 := netip.ParsePrefix(whole)
+	return e1 == nil && e2 == nil && wide.Bits() <= small.Bits() && wide.Contains(small.Addr())
 }
 
 var comment = regexp.MustCompile(`(?m)^#.*$`)

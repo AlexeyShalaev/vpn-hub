@@ -67,6 +67,7 @@ type keeper struct {
 	changed      atomic.Bool // there is something new about the network
 
 	entry *keeper // of the server that stands first, see chain.go
+	lane  *lane   // the own way that it looks after, see ways.go
 }
 
 type rest struct {
@@ -146,6 +147,9 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 	if all {
 		k.swept = now
 		k.checkAll(ctx, name, begins)
+	}
+	if k.lane != nil && k.lane.away() && health == "ok" { // the usual way has asked
+		k.lane.back()
 	}
 	if check || all || health == "down" && now.After(k.due) {
 		k.settle(ctx, name)
@@ -364,7 +368,7 @@ func (k *keeper) forget() {
 
 // checkAll goes on aside, the entry after the exit.
 func (k *keeper) checkAll(ctx context.Context, name string, begins bool) {
-	names, almost := k.next(name, begins && k.entry == nil), k.almost(name)
+	names, almost := k.next(name, begins && k.entry == nil && k.lane == nil), k.almost(name)
 	first, better := []string{}, []string{}
 	if k.entry != nil {
 		now := inUse(k.entry.proxies)
@@ -393,10 +397,14 @@ func (k *keeper) nobody(ctx context.Context, failed []string) {
 	if Listed() {
 		pause = listedPause
 	}
+	if k.lane != nil { // nobody waits for it
+		k.lane.lend()
+		pause *= lanePause
+	}
 	k.due, k.pause, k.vain = time.Now().Add(pause), min(2*k.pause, longestPause), true // spares the battery
 	k.asked = time.Time{}
 	k.decide(false, false, pause)
-	if k.exits == nil { // or it is asked twice
+	if k.exits == nil && k.lane == nil { // or it is asked twice
 		k.lookAtNetwork(ctx)
 	}
 }
@@ -418,6 +426,9 @@ func (k *keeper) stay() {
 	}
 	k.asked, k.pause, k.vain = time.Time{}, firstWait, false
 	k.explained, k.explainEvery = time.Time{}, firstExplain
+	if k.lane != nil {
+		k.lane.back()
+	}
 	k.decide(false, false, k.patience)
 }
 
@@ -429,6 +440,9 @@ func (k *keeper) move(from, to string) {
 	k.use(to)
 	note("%s: chosen instead", to)
 	k.asked, k.patience, k.pause = time.Time{}, silence, firstWait
+	if k.lane != nil {
+		k.lane.back()
+	}
 	k.follow(from, to)
 }
 
@@ -476,6 +490,9 @@ func (k *keeper) next(now string, all bool) (names []string) {
 	left := spares
 	if otherEnd(k.proxies) != nil { // as many for both ends together
 		left = spares / 2
+	}
+	if k.lane != nil {
+		left = 0
 	}
 	for _, name := range alternatives(k.proxies, now) {
 		if time.Now().Before(k.resting[name].until) {

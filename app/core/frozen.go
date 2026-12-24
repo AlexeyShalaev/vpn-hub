@@ -57,7 +57,7 @@ func frozen(ctx context.Context, proxies map[string]C.Proxy, name string) bool {
 func ranking(proxies map[string]C.Proxy, now string) (out []string) {
 	servers := members(proxies, groupAuto)
 	if len(servers) == 0 {
-		if servers = members(proxies, groupTop); len(servers) == 0 {
+		if servers = members(proxies, groupTop); len(servers) == 0 || strings.Contains(servers[0], "/") { // an own way
 			servers = []string{serverOf(now)}
 		}
 	}
@@ -70,6 +70,9 @@ func ranking(proxies map[string]C.Proxy, now string) (out []string) {
 			continue
 		}
 		out = append(out, quietFirst(proxies, members(proxies, id))...)
+	}
+	if entryOf(proxies) != nil { // a tunnel that an own way has open would lose its server
+		out = slices.DeleteFunc(out, func(name string) bool { return name != now && keepsOne(proxies[name]) && laneNeeds(proxies, name) })
 	}
 	return out
 }
@@ -109,7 +112,7 @@ func members(proxies map[string]C.Proxy, name string) (names []string) {
 func use(proxies map[string]C.Proxy, name string) {
 	server := serverOf(name)
 	for other, proxy := range otherEnd(proxies) {
-		if way := singleOf(proxy); way != nil && serverOf(other) == server {
+		if way := singleOf(proxy); way != nil && serverOf(other) == server && !laneNeeds(proxies, other) {
 			way.drop()
 		}
 	}

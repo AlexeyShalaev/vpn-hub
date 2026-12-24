@@ -15,6 +15,8 @@ type fakeHost struct {
 	known bool
 }
 
+func (o *fakeHost) Program(bool, string, int32, string, int32) string { return "" }
+
 func (o *fakeHost) Inside(udp bool, from string, fromPort int32, to string, toPort int32, site string) bool {
 	o.asked = from + " " + to + " " + site
 	return o.known

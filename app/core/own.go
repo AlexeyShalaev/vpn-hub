@@ -98,27 +98,41 @@ func goodHost(host string) bool {
 // ownParts is what the files add to the config.
 type ownParts struct {
 	proxies []any
-	city    map[string]any // the group of the file that is chosen as the city
-	rules   []string       // stand before all others
-	names   []string       // get their real addresses
-	policy  map[string]any // who knows these names
-	host    string         // the name of the city's server, when it has one
+	city    map[string]any    // the group of the file that is chosen as the city
+	rules   []string          // stand before all others
+	names   []string          // get their real addresses
+	policy  map[string]any    // who knows these names
+	host    string            // the name of the city's server, when it has one
+	whole   map[string]string // files for the whole internet by their ids, and the connections of these
 }
 
 func (set Settings) ownParts() ownParts {
-	parts := ownParts{policy: map[string]any{}}
+	parts := ownParts{policy: map[string]any{}, whole: map[string]string{}}
 	for _, own := range set.Own {
-		if !own.On || !ownID.MatchString(own.ID) || own.Whole() && own.ID != set.Server {
+		if !own.On || !ownID.MatchString(own.ID) {
 			continue
 		}
 		way := own.ID
 		conn, ok := own.connection()
+		if own.Whole() && own.ID != set.Server {
+			if ok && set.wants(own.ID) { // only for the sites of an own way, see ways.go
+				set.tune(conn)
+				delete(conn, "persistent-keepalive")
+				conn["name"] = way
+				askInside(conn, set.nameservers(true))
+				if len(own.DNS) > 0 {
+					askInside(conn, own.DNS)
+				}
+				parts.proxies, parts.whole[own.ID] = append(parts.proxies, conn), way
+			}
+			continue
+		}
 		if own.Whole() {
 			if !ok {
 				continue
 			}
 			way += "/wireguard"
-			parts.city = group(own.ID, []string{way})
+			parts.city, parts.whole[own.ID] = group(own.ID, []string{way}), way
 			if host := conn["server"].(string); !isAddress(host) {
 				parts.host = strings.ToLower(host)
 			}

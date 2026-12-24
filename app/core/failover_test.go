@@ -394,10 +394,14 @@ func ways(w *wire) map[string]any {
 	return map[string]any{"type": "ss", "server": "127.0.0.1", "port": w.port, "cipher": "chacha20-ietf-poly1305", "password": "x"}
 }
 
-type exit struct{}
+// exit is where the programs come out of a server. Seen remembers what they wanted.
+type exit struct{ seen *strangers }
 
-func (exit) HandleTCPConn(conn net.Conn, target *C.Metadata) {
+func (e exit) HandleTCPConn(conn net.Conn, target *C.Metadata) {
 	defer conn.Close()
+	if e.seen != nil {
+		e.seen.note(target.RemoteAddress())
+	}
 	if out, err := net.Dial("tcp4", near(target.RemoteAddress())); err == nil {
 		defer out.Close()
 		go func() { _, _ = io.Copy(out, conn) }()

@@ -5,6 +5,7 @@ package core
 import (
 	"errors"
 
+	"github.com/metacubex/mihomo/component/process"
 	C "github.com/metacubex/mihomo/constant"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"golang.org/x/sys/unix"
@@ -17,6 +18,8 @@ type Host interface {
 	// Inside tells whether a connection that came through the interface belongs to an app that uses the VPN. The site is
 	// empty for a bare address.
 	Inside(udp bool, from string, fromPort int32, to string, toPort int32, site string) bool
+	// Program names the app that opened a connection, for the own ways, see ways.go. Empty when it is not known.
+	Program(udp bool, from string, fromPort int32, to string, toPort int32) string
 }
 
 // Start runs the profile on the VPN interface tunFd that the phone has made. The core works with its own
@@ -32,6 +35,14 @@ func Start(home, profileJSON, settingsJSON string, tunFd int32, host Host) error
 		return err
 	}
 	cfg.Rules = append([]C.Rule{ownerRule{host}}, cfg.Rules...)
+	process.DefaultPackageNameResolver = func(m *C.Metadata) (string, error) {
+		from, _ := netAddress(m.RawSrcAddr)
+		to, udp := netAddress(m.RawDstAddr)
+		if from == nil || to == nil {
+			return "", process.ErrNotFound
+		}
+		return host.Program(udp, from.IP.String(), int32(from.Port), to.IP.String(), int32(to.Port)), nil
+	}
 	own, err := unix.FcntlInt(uintptr(tunFd), unix.F_DUPFD_CLOEXEC, 0)
 	if err != nil {
 		return err

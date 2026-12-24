@@ -124,8 +124,8 @@ func TestTheAppLearnsWhyTheVPNIsOff(t *testing.T) {
 			t.Error(protos, why())
 		}
 	}
-	ask(t, app, "save", `{"hubs": [{"id": "h1", "through": "auto"}], "active": "h1", "onlyApps": true, "vpnApps": ["chrome.exe"]}`)
-	if plan, err := p.plan(); err != nil || strings.Contains(plan.Settings, "pps") || strings.Contains(plan.Settings, "through") {
+	ask(t, app, "save", `{"hubs": [{"id": "h1", "through": "auto"}], "active": "h1", "onlyApps": true, "vpnApps": ["chrome.exe"], "ways": [{"set": "ai", "server": "s1"}]}`)
+	if plan, err := p.plan(); err != nil || strings.Contains(plan.Settings, "pps") || strings.Contains(plan.Settings, "through") || strings.Contains(plan.Settings, "ways") {
 		t.Error("programs or two servers are chosen:", plan.Settings, err)
 	}
 	if p.Start() == nil || why() != "failed" { // a test has no VPN interface

@@ -20,12 +20,18 @@ import (
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/listener/inbound"
 	"github.com/metacubex/mihomo/tunnel"
+	D "github.com/miekg/dns"
 )
 
 // abroad is this computer for whoever comes out of a server: inside a tunnel nobody can talk to 127.0.0.1.
 const abroad = "198.51.100.7"
 
-func near(address string) string { return strings.Replace(address, abroad, "127.0.0.1", 1) }
+func near(address string) string {
+	if host, port, _ := net.SplitHostPort(address); host == abroad || !isAddress(host) {
+		return "127.0.0.1:" + port
+	}
+	return address
+}
 
 // far brings the connections of the exit to the servers of the test.
 type far struct {
@@ -169,6 +175,7 @@ func (n *operator) leadPackets(t *testing.T, listener *net.UDPConn, port int, cu
 				}, func(data []byte) { _, _ = server.Write(data) })
 				go carry(down, server.Read, func(data []byte) { _, _ = listener.WriteToUDPAddrPort(data, client) })
 			}
+			up.packets.Add(1)
 			select {
 			case packets <- bytes.Clone(data[:size]):
 			default:
@@ -190,6 +197,8 @@ type city struct {
 	ways  map[string]map[string]any
 	lost  atomic.Bool
 	flows atomic.Int32 // over UDP
+	seen  *strangers   // what programs wanted from it
+	up    *line
 }
 
 var allWays = []string{"outline", "xray", "xray_xhttp", "hysteria2", "awg"}
@@ -201,11 +210,13 @@ func newCity(t *testing.T, n *operator, id string) *city {
 		n.frozen = map[string]time.Time{}
 	}
 	n.mu.Unlock()
-	c, up, down := &city{id: id, ways: vlessServer(t)}, &line{}, &line{}
+	up, down := &line{}, &line{}
+	c := &city{id: id, seen: &strangers{}, up: up}
+	c.ways = vlessServer(t, c.seen)
 	ports := func(made C.InboundListener, err error) (numbers []int) {
 		t.Helper()
 		if err == nil {
-			err = made.Listen(exit{})
+			err = made.Listen(exit{c.seen})
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -232,8 +243,20 @@ func newCity(t *testing.T, n *operator, id string) *city {
 		}))[0],
 	}
 	c.ways["awg"] = tunnelserver.Open(t, func(conn net.Conn, target string) {
-		exit{}.HandleTCPConn(conn, metadata(target))
-	}, forward)
+		exit{c.seen}.HandleTCPConn(conn, metadata(target))
+	}, func(talk, target string, data []byte, answer func([]byte, net.Addr)) {
+		if question := new(D.Msg); strings.HasSuffix(target, ":53") && question.Unpack(data) == nil {
+			c.seen.note("name " + question.Question[0].Name)
+			reply := new(D.Msg).SetReply(question)
+			if question.Question[0].Qtype == D.TypeA {
+				reply.Answer = []D.RR{&D.A{Hdr: D.RR_Header{Name: question.Question[0].Name, Rrtype: D.TypeA, Class: D.ClassINET, Ttl: 60}, A: net.ParseIP(abroad)}}
+			}
+			text, _ := reply.Pack()
+			answer(text, nil)
+			return
+		}
+		forward(talk, target, data, answer)
+	})
 
 	cut := c.lost.Load
 	for proto, way := range c.ways {

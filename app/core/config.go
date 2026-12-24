@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -58,6 +59,7 @@ type Settings struct {
 	Apps     []string `json:"apps"`
 	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
 	Own      []Own    `json:"own"`      // WireGuard files of the person, see own.go
+	Ways     []Way    `json:"ways"`     // sites and programs with a server of their own, see ways.go
 	Tuning
 }
 
@@ -74,11 +76,13 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 
 	own := set.ownParts()
 	proxies, servers, connections := []any{}, []string{}, map[string][]string{}
+	usable := map[string][]string{} // also what only the own ways use
 	found := own.city != nil
 	for _, server := range profile.Servers {
 		names, only := []string{}, set.Protocols[server.ID]
 		for _, conn := range server.Connections {
-			if conn.State != "ready" || conn.Core == nil || (only != "" && only != conn.Proto) {
+			usual := only == "" || only == conn.Proto
+			if conn.State != "ready" || conn.Core == nil || !usual && !set.wants(server.ID) {
 				continue
 			}
 			proxy, ok := cleanConnection(conn.Core)
@@ -86,9 +90,15 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 				continue
 			}
 			set.tune(proxy)
-			proxy["name"] = server.ID + "/" + conn.Proto
-			names = append(names, server.ID+"/"+conn.Proto)
+			if set.wants(server.ID) {
+				askInside(proxy, set.nameservers(true))
+			}
+			name := server.ID + "/" + conn.Proto
+			proxy["name"] = name
 			proxies = append(proxies, proxy)
+			if usable[server.ID] = append(usable[server.ID], name); usual {
+				names = append(names, name)
+			}
 		}
 		if len(names) > 0 {
 			connections[server.ID] = names
@@ -120,7 +130,8 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		}
 	}
 
-	groups := groupsOf(servers, all, connections, set.Server == "")
+	ways := set.wayParts(usable, own.whole)
+	groups := append(groupsOf(servers, all, connections, set.Server == ""), ways.groups...)
 	if own.city != nil {
 		groups = append(groups, own.city)
 	}
@@ -128,6 +139,8 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
 	rules := []string{"IP-CIDR,172.19.0.0/30,REJECT,no-resolve", "IP-CIDR6,::/0,REJECT,no-resolve"}
 	rules = append(rules, own.rules...)
+	rules = append(rules, ways.sites...)
+	rules = append(rules, ways.programs...)
 	rules = append(rules, appRules(set.Apps, set.OnlyApps)...)
 	target, rest := "DIRECT", groupTop
 	sites := set.Sites
@@ -159,6 +172,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		chosen[id] = !set.OnlySites
 	}
 	ready, providers := readyLists(chosen)
+	maps.Copy(providers, ways.sets)
 	if set.NoAds { // the lists have whole zones, so it stands before them
 		providers["ads"] = map[string]any{"type": "inline", "behavior": "domain", "payload": strings.Fields(ads)}
 		rules = append(rules, "RULE-SET,ads,REJECT")
@@ -166,16 +180,13 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	rules = append(rules, ready...)
 	rules = append(rules, orNothing("MATCH", rest, "")...)
 
-	nameservers := []string{"https://1.1.1.1/dns-query", "https://1.0.0.1/dns-query"}
 	if set.DNS != "" {
-		own, err := NormalizeDNS(set.DNS)
-		if err != nil {
+		if set.DNS, err = NormalizeDNS(set.DNS); err != nil {
 			return "", err
 		}
-		nameservers = []string{own}
 	}
 	through := func(way string) (list []string) {
-		for _, server := range nameservers {
+		for _, server := range set.nameservers(false) {
 			list = append(list, server+"#"+way)
 		}
 		return list
@@ -211,19 +222,29 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		},
 		"proxies": append(own.proxies, proxies...), "proxy-groups": groups,
 		"rule-providers": providers, "rules": rules,
-		"sub-rules": map[string]any{doorRules: append(own.rules, "MATCH,"+groupTop)},
+		"sub-rules": map[string]any{doorRules: slices.Concat(own.rules, ways.sites, []string{"MATCH," + groupTop})},
+		waysPart:    ways.targets,
 	}
 	if entries != nil {
 		config[groupEntry] = map[string]any{
-			"proxies": proxies, "proxy-groups": groupsOf(entries, all, connections, len(entries) > 1),
+			"proxies": proxies, "proxy-groups": append(groupsOf(entries, all, connections, len(entries) > 1), ways.groups...),
 		}
 	}
 	out, err := json.Marshal(config)
 	return string(out), err
 }
 
+// nameservers are asked through a way of the VPN. Bare are those that need no other server to find them.
+func (set Settings) nameservers(bare bool) []string {
+	u, _ := url.Parse(set.DNS)
+	if set.DNS != "" && (!bare || u == nil || u.Host == "" || isAddress(u.Hostname())) {
+		return []string{set.DNS}
+	}
+	return []string{"https://1.1.1.1/dns-query", "https://1.0.0.1/dns-query"}
+}
+
 // doorRules lead everything from the proxy of a computer, see door.go, to the VPN, but the networks of a file of the
-// person to that file, see own.go.
+// person to that file, see own.go, and sites with a way of their own there, see ways.go.
 const doorRules = "door"
 
 // usualFilter is what the core itself has there: how Windows finds out whether there is the internet.
@@ -265,7 +286,21 @@ func group(name string, members []string) map[string]any {
 var tooWide = regexp.MustCompile(`^/([^/]+/)?$|^/(usr|home)/[^/]+/$|^/usr/local/[^/]+/$`)
 
 func appRules(apps []string, only bool) (rules []string) {
-	names := []string{}
+	names := programRules(apps)
+	if len(names) == 0 {
+		return nil
+	}
+	if only {
+		return []string{"NOT,((OR,((" + strings.Join(names, "),(") + ")))),DIRECT"}
+	}
+	for _, name := range names {
+		rules = append(rules, name+",DIRECT")
+	}
+	return rules
+}
+
+// programRules tells the core how to know them.
+func programRules(apps []string) (names []string) {
 	for _, app := range apps {
 		if app == "" || strings.ContainsAny(app, ",()\r\n") { // these would break the rule apart
 			continue
@@ -287,16 +322,7 @@ func appRules(apps []string, only bool) (rules []string) {
 			names = append(names, "PROCESS-NAME,com.apple.WebKit.Networking")
 		}
 	}
-	if len(names) == 0 {
-		return nil
-	}
-	if only {
-		return []string{"NOT,((OR,((" + strings.Join(names, "),(") + ")))),DIRECT"}
-	}
-	for _, name := range names {
-		rules = append(rules, name+",DIRECT")
-	}
-	return rules
+	return names
 }
 
 func siteRule(site, target string) []string {
@@ -310,7 +336,7 @@ func siteRule(site, target string) []string {
 // it, and what no rule wants goes past the VPN. Browsers then use TCP.
 func orNothing(rule, target, options string) []string {
 	rules := []string{rule + "," + target + options}
-	if target == groupTop {
+	if target != "DIRECT" && target != "REJECT" {
 		rules = append(rules, rule+",REJECT"+options)
 	}
 	return rules
