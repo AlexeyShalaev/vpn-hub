@@ -9,6 +9,9 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
   while something is loading (`core/failover.go`). The person decides which cities it uses and in what order.
 - **Direct**, past the VPN: Russian sites and (on Android) Russian apps from the first start, own sites and apps, and the
   list of the hub. See `core/lists/README.md`.
+- **Ads and fraud**: names from two lists are refused on the device itself, and the person can let a name through. The hub
+  loads the lists once a day (`backend/src/vpnhub/infra/blocklists.py`), the app takes a new one without a new start of the
+  VPN (`core/guard.go`). A hub without lists leaves only the list of ads inside the app.
 - **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
 - **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
 - **No leaks**: DNS goes through the VPN, IPv6 is refused, and the core opens no local ports.

@@ -15,3 +15,27 @@ Re-filter knows 23,000 blocked names in the Russian zones, most of them abandone
 those that people really open, by the [counts of Chrome](https://github.com/zakird/crux-top-lists) (CC BY-SA 4.0), and all that
 the two sources have added by hand. So a rarely visited or a newly blocked site is missing until the next version of the app.
 A person can send such a site through the VPN in "What uses the VPN".
+
+## Lists of the hub
+
+`ads.txt` is a spare for a hub that gives no lists, and for the iPhone. Otherwise the hub loads public lists once a day, joins
+and checks them (`backend/src/vpnhub/infra/blocklists.py`), and the app closes those names (`core/guard.go`). They are not in
+this repository.
+
+| List | Source | Names | Among the most visited sites in Russia: first 1,000 / 10,000 / 100,000 |
+|---|---|---|---|
+| ads | [HaGeZi](https://github.com/hagezi/dns-blocklists) Multi Light (GPL-3.0) | 104,000 | 2 / 22 / 173, mostly advertising networks |
+| fraud | HaGeZi Threat Intelligence Mini and Fake (GPL-3.0), financial pyramids of the [Bank of Russia](https://cbr.ru/inside/warning-list/) | 158,000 | 4 / 31 / 153 |
+
+A closed honest site is worse than an open bad one, so sources were chosen by how many visited sites they close, by the counts of
+Chrome of November 2026. The four of the first thousand are names that the Bank of Russia calls pyramids. Left out:
+
+| Source | Why |
+|---|---|
+| Phishing.Database, 388,000 names | Closes a university, `help.mail.ru`, `sites.google.com`, `telegra.ph` |
+| All of the warning list of the Bank of Russia | It also has foreign brokers that only lack a Russian licence |
+| HaGeZi Threat Intelligence Medium, 279,000 | Twice as long, and closes hardly more of the visited sites |
+| AdGuard DNS filter, 208,000, and OISD small, 70,000 | Close fewer of 87 well-known advertising hosts (55 and 40, Light 67) |
+| URLhaus | Gives no public list any more |
+
+`backend/src/vpnhub/data/protected_sites.txt` has names that no list may close.
