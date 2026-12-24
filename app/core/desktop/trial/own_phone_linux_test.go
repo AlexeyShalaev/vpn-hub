@@ -31,8 +31,7 @@ func ownFile(t *testing.T, server *vpnServer) {
 		tap(t, "Downloads", "Download")
 		photo(t, "5-own-downloads")
 	}
-	tap(t, "cluster.conf")
-	look(t, "A new connection")
+	openPage(t, "cluster.conf", "A new connection")
 	photo(t, "5-own-new")
 	tap(t, "Add")
 	look(t, "Check the server\nIt answers")
