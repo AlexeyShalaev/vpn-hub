@@ -73,6 +73,12 @@ func startWindow(t *testing.T) {
 	t.Helper()
 	launch(t, "vpn-hub")
 	time.Sleep(6 * time.Second)
+	// the first start on a busy machine takes longer
+	for started := time.Now(); exec.Command("xdotool", "search", "--onlyvisible", "--name", "^VPN Hub$").Run() != nil; time.Sleep(time.Second) {
+		if time.Since(started) > 30*time.Second {
+			t.Fatal("the window does not open")
+		}
+	}
 }
 
 func closeWindow(t *testing.T) {

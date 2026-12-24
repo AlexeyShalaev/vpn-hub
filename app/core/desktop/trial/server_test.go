@@ -105,8 +105,21 @@ func (s *vpnServer) pastTheVPN(_, _ string, c syscall.RawConn) (err error) {
 	return err
 }
 
-func (s *vpnServer) dial(target string) (net.Conn, error) {
-	dialer := net.Dialer{Timeout: 10 * time.Second, Control: s.pastTheVPN}
+// dial tries again soon: some connections from the computers of GitHub to the internet get no answer at all, and
+// the next one opens at once. The program under test sees one connection.
+func (s *vpnServer) dial(target string) (conn net.Conn, err error) {
+	for range 4 {
+		started := time.Now()
+		if conn, err = s.dialOnce(target); err == nil || time.Since(started) < time.Second {
+			return conn, err
+		}
+		fmt.Println("the server of the trial got no answer from the internet:", target, err)
+	}
+	return nil, err
+}
+
+func (s *vpnServer) dialOnce(target string) (net.Conn, error) {
+	dialer := net.Dialer{Timeout: 2500 * time.Millisecond, Control: s.pastTheVPN}
 	host, port, err := net.SplitHostPort(target)
 	if err != nil {
 		return nil, err
@@ -123,7 +136,7 @@ func (s *vpnServer) dial(target string) (net.Conn, error) {
 
 // resolve asks over https: the VPN closes the usual way of DNS for every program.
 func resolve(dialer *net.Dialer, host string) (string, error) {
-	client := http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext, DisableKeepAlives: true}}
+	client := http.Client{Timeout: dialer.Timeout, Transport: &http.Transport{DialContext: dialer.DialContext, DisableKeepAlives: true}}
 	question, _ := http.NewRequest(http.MethodGet, "https://1.1.1.1/dns-query?type=A&name="+host, nil)
 	question.Header.Set("Accept", "application/dns-json")
 	answer, err := client.Do(question)

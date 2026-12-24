@@ -32,7 +32,7 @@ jobs:
         run: go vet -tags $TAGS,trial ./... && go test -tags $TAGS ./...
 
   windows:
-    name: Installer & trial
+    name: Installer
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -58,6 +58,33 @@ jobs:
         with:
           name: vpn-hub-setup
           path: app/build/windows-setup/vpn-hub-setup.exe
+
+  trial:
+    name: Trial (${{ matrix.system }})
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix: # the servers have the insides of Windows 10 and 11; the last one is a real Windows 11 on ARM
+        include:
+          - { system: Windows 10, os: windows-2022 }
+          - { system: Windows 11, os: windows-2025 }
+          - { system: Windows 11 on ARM, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: vpn-hub-setup
+          path: app/build/windows-setup
       - name: Install
         shell: pwsh
         run: |
@@ -70,7 +97,8 @@ jobs:
       - name: Another VPN for the trial
         shell: pwsh
         run: |
-          curl.exe -fsSL --retry 5 -o "$env:RUNNER_TEMP\wireguard.msi" https://download.wireguard.com/windows-client/wireguard-amd64-0.5.3.msi
+          $arch = if ($env:RUNNER_ARCH -eq "ARM64") { "arm64" } else { "amd64" }
+          curl.exe -fsSL --retry 5 -o "$env:RUNNER_TEMP\wireguard.msi" "https://download.wireguard.com/windows-client/wireguard-$arch-1.1.1.msi"
           $signed = Get-AuthenticodeSignature "$env:RUNNER_TEMP\wireguard.msi"
           if ($signed.Status -ne "Valid" -or $signed.SignerCertificate.Subject -notmatch "WireGuard LLC") { throw "not from WireGuard: $($signed.Status)" }
           Start-Process msiexec "/i `"$env:RUNNER_TEMP\wireguard.msi`" DO_NOT_LAUNCH=1 /qn" -Wait
@@ -83,12 +111,12 @@ jobs:
           PUBLISHED: ${{ runner.temp }}\published\vpn-hub-setup.exe
           SHOTS: ${{ github.workspace }}\shots
         run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          powershell -NoProfile -ExecutionPolicy Bypass -File desk.ps1
           go test -c -o trial.exe -tags "$env:TAGS,trial" .
           # the VPN server lives in the test: a VPN left on without it would cut this machine off, and so would
           # the network card that the test switches off and on
-          $guard = Start-Process powershell '-NoProfile -Command "Start-Sleep 720; & .\rescue.ps1 *> rescue.log"' -PassThru -WindowStyle Hidden
-          .\trial.exe "-test.v" "-test.timeout=14m"
+          $guard = Start-Process powershell '-NoProfile -Command "Start-Sleep 900; & .\rescue.ps1 *> rescue.log"' -PassThru -WindowStyle Hidden
+          .\trial.exe "-test.v" "-test.timeout=17m"
           $code = $LASTEXITCODE
           if ($code) {
             if ($guard.HasExited -or (Test-Path rescue.log)) { Wait-Process -InputObject $guard; Get-Content rescue.log } else { .\rescue.ps1 }
@@ -99,6 +127,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.os }}
           path: shots
           if-no-files-found: ignore

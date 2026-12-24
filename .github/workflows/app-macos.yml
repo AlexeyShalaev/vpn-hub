@@ -18,13 +18,8 @@ env:
 
 jobs:
   macos:
-    name: Installer & trial
-    # the newest macOS is only in the image for Xcode 27; people get a new macOS earlier than macos-latest does
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, xcode-27]
-    runs-on: ${{ matrix.os }}
+    name: Installer
+    runs-on: macos-latest
     timeout-minutes: 40
     defaults:
       run:
@@ -44,11 +39,39 @@ jobs:
         run: tool/build_macos.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: vpn-hub-pkg-${{ matrix.os }}
+          name: vpn-hub-pkg
           path: app/build/macos-setup/vpn-hub.pkg
       - name: Service tests
         working-directory: app/core
         run: go vet -tags $TAGS,trial ./cmd/... ./desktop/... && go test -tags $TAGS ./desktop
+
+  trial:
+    name: Trial (${{ matrix.system }})
+    needs: macos
+    # the newest macOS is only in the image for Xcode 27; people get a new macOS earlier than macos-latest does.
+    # The app is made for macOS 12 and newer, GitHub has nothing older than 15.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macOS 15 on Intel, os: macos-15-intel }
+          - { system: macOS 26, os: macos-26 }
+          - { system: macOS 27, os: xcode-27 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: vpn-hub-pkg
+          path: app/build/macos-setup
       - name: Install
         run: |
           sudo installer -pkg build/macos-setup/vpn-hub.pkg -target / -verboseR
@@ -67,11 +90,15 @@ jobs:
         run: |
           mkdir -p "$SHOTS"
           go test -c -o trial.test -tags $TAGS,trial .
+          # a screen that goes dark or is locked shows no window
+          sudo pmset -a displaysleep 0 sleep 0 || true
+          defaults -currentHost write com.apple.screensaver idleTime 0
+          caffeinate -disu &
           # the VPN server lives in the test: a VPN left on without it would cut this machine off
-          (sleep 720; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
+          (sleep 840; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
           guard=$!
           code=0
-          ./trial.test -test.v -test.timeout=14m || code=$?
+          ./trial.test -test.v -test.timeout=16m || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 "/Library/Application Support/VPN Hub/service.log" || true

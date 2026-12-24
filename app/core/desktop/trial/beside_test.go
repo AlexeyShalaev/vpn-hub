@@ -345,6 +345,9 @@ func TestBesideAnotherVPN(t *testing.T) {
 	})
 	t.Run("the other one learns nothing", func(t *testing.T) {
 		keepsSecret(t, "www.wikipedia.org")
+		if heard := fmt.Sprint(other.heard()); strings.Contains(heard, "vpn-hub-") {
+			t.Error("the other VPN hears how we test Windows: ", heard)
+		}
 	})
 	t.Run("both want everything", func(t *testing.T) {
 		// one of the two has the internet, and the app tells which one

@@ -203,6 +203,11 @@ func weHaveTheInternet() bool {
 	return conn.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap().String() == TunAddress
 }
 
+func namesAreTheirs() bool {
+	now := around.Load()
+	return now != nil && now.nameless
+}
+
 // beside is for the main screen: "split" when another VPN has networks of its own, "both" when both want the whole
 // internet and it goes through us, "theirs" when it goes through the other one, "names" when no site opens because of it.
 func beside() string {
@@ -210,7 +215,7 @@ func beside() string {
 	switch {
 	case now == nil || len(now.cards) == 0:
 		return ""
-	case now.nameless:
+	case namesAreTheirs():
 		return "names"
 	case now.theirs:
 		return "theirs"
@@ -301,6 +306,9 @@ func (s besideDNS) ServeMsg(ctx context.Context, question *D.Msg) (*D.Msg, error
 		return s.usual.ServeMsg(ctx, question)
 	}
 	name := strings.ToLower(strings.TrimSuffix(question.Question[0].Name, "."))
+	if strings.HasPrefix(name, testStart) && strings.Contains(name, testEnd) {
+		return s.usual.ServeMsg(ctx, question)
+	}
 	if _, found := gateways.Load(name); found && question.Question[0].Qtype == D.TypeA {
 		if ips, err := resolver.LookupIPv4WithResolver(ctx, name, resolver.DirectHostResolver); err == nil && len(ips) > 0 {
 			return addresses(question, ips), nil
@@ -313,6 +321,9 @@ func (s besideDNS) ServeMsg(ctx context.Context, question *D.Msg) (*D.Msg, error
 	}
 	return s.usual.ServeMsg(ctx, question)
 }
+
+// The names that dns_windows.go makes up to test Windows. They wait for no check, and another VPN never hears them.
+const testStart, testEnd = "vpn-hub-", ".example.com"
 
 // answer is nil when the name has nothing to do with the other VPNs.
 func (s *surroundings) answer(ctx context.Context, name string, question *D.Msg) *D.Msg {

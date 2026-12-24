@@ -91,6 +91,9 @@ func TestNamesBesideAnotherVPN(t *testing.T) {
 			t.Error(name, got, "instead of", want)
 		}
 	}
+	if got := ask("vpn-hub-1766.example.com"); got != "198.18.0.9" || len(asked) > 0 {
+		t.Error("our own test of Windows is nobody's business:", got, asked)
+	}
 	if got := ask("example.com"); got != "198.18.0.9" || len(asked) > 0 {
 		t.Error("the other VPN must not learn what people open:", got, asked)
 	}

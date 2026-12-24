@@ -16,14 +16,13 @@ concurrency:
 
 env:
   TAGS: with_gvisor,no_easytier,no_tailscale,no_zerotier
-  IMAGE: system-images;android-36;google_apis;x86_64
   ANDROID_AVD_HOME: /home/runner/avd
 
 jobs:
   android:
-    name: Build & trial
+    name: Build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app
@@ -42,20 +41,58 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          (yes || true) | "$sdk/sdkmanager" --install "ndk;28.2.13676358" emulator platform-tools "$IMAGE" > /dev/null
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$sdk/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6
-          emulator_list=$("$ANDROID_HOME/emulator/emulator" -list-avds) && grep -qx phone <<< "$emulator_list"
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
       # a profile build is as fast as a release, and takes a hub without a certificate
       - name: Build
         run: |
           TARGET=android/amd64 tool/build_core.sh
           flutter build apk --profile --target-platform android-x64 --dart-define=FILES=http://10.0.2.2:9 # nobody is there
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk-for-the-trial
+          path: app/build/app/outputs/flutter-apk/app-profile.apk
+
+  trial:
+    name: Trial (Android ${{ matrix.android }})
+    needs: android
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 8, api: "26" }
+          - { android: 11, api: "30" }
+          - { android: 13, api: "33" }
+          - { android: 16, api: "36" }
+          - { android: 17, api: "37.2" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk-for-the-trial
+          path: app/build/app/outputs/flutter-apk
+      - name: Android tools
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6
+          emulator_list=$("$ANDROID_HOME/emulator/emulator" -list-avds) && grep -qx phone <<< "$emulator_list"
       - name: Start the phone
         run: |
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
@@ -75,6 +112,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots
+          name: shots-android-${{ matrix.android }}
           path: shots
           if-no-files-found: ignore

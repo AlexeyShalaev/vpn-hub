@@ -76,7 +76,15 @@ void FlutterWindow::Handle(
     flutter::MethodResult<flutter::EncodableValue>& result) {
   const auto* args =
       call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
-  if (!args) {
+  if (call.method_name() == "look") {
+    // Flutter can miss that a window without a successor has lost the focus
+    const HWND window = GetHandle();
+    const HWND front = ::GetForegroundWindow();
+    const bool seen = ::IsWindowVisible(window) && !::IsIconic(window);
+    const bool used = front && ::GetAncestor(front, GA_ROOTOWNER) == window;
+    result.Success(flutter::EncodableValue(
+        std::string(!seen ? "hidden" : used ? "resumed" : "inactive")));
+  } else if (!args) {
     result.NotImplemented();
   } else if (call.method_name() == "tray") {
     open_ = Text(*args, "open");

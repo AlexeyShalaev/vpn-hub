@@ -61,8 +61,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            // the core is built for arm64 only, so libraries of plugins for other processors are useless
-            excludes += setOf("lib/x86/**", "lib/armeabi-v7a/**")
+            // the core is built for phones with ARM, so libraries of plugins for other processors are useless
+            excludes += "lib/x86/**"
             // an emulator on a PC, see .github/workflows/app-android.yml
             if (findProperty("target-platform") != "android-x64") excludes += "lib/x86_64/**"
         }

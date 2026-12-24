@@ -18,7 +18,7 @@ env:
 
 jobs:
   linux:
-    name: Package & trial
+    name: Package
     runs-on: ubuntu-22.04 # the package works on this version and newer ones
     timeout-minutes: 40
     defaults:
@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq clang cmake ninja-build pkg-config libgtk-3-dev libayatana-appindicator3-dev \
-            xvfb openbox xdotool wmctrl imagemagick dbus-x11 python3-gi desktop-file-utils
+            desktop-file-utils
       - name: Build
         run: |
           tool/build_linux.sh
@@ -53,8 +53,36 @@ jobs:
         run: |
           go vet -tags $TAGS,trial ./cmd/... ./desktop/...
           go test -tags $TAGS . ./desktop
+          CGO_ENABLED=0 GOARCH=386 go test -tags $TAGS . # some phones are 32-bit
           go test -tags $TAGS -c -o core.test .
           sudo unshare -n env OWN_NETWORK=1 ./core.test -test.v -test.run Routing
+
+  trial:
+    name: Trial (${{ matrix.os }})
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: vpn-hub-deb
+          path: app/build/linux-setup
+      - name: A screen, a mouse and a panel
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb openbox xdotool wmctrl imagemagick dbus-x11 python3-gi
       - name: Install
         run: |
           sudo apt-get install -yq ./build/linux-setup/vpn-hub.deb
@@ -94,6 +122,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.os }}
           path: shots
           if-no-files-found: ignore

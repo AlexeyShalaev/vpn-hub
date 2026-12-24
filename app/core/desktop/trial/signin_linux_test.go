@@ -5,6 +5,7 @@ package trial
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestSignInWithTheBrowser goes from the app to a page in the browser of the phone and back. It runs after
@@ -17,6 +18,9 @@ func TestSignInWithTheBrowser(t *testing.T) {
 	// without the questions of a browser that is opened for the first time
 	adb(t, "shell", "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line")
 	adb(t, "shell", "am set-debug-app --persistent "+browser)
+
+	// the emulator of Android 8 has a second browser, and the phone would ask which one to open
+	adb(t, "shell", "pm disable-user org.chromium.webview_shell || true")
 
 	server := &vpnServer{}
 	address, err := server.open("127.0.0.1:0")
@@ -39,9 +43,10 @@ func TestSignInWithTheBrowser(t *testing.T) {
 			t.Log(output("adb", "logcat", "-d", "-t", "400", "-s", "ActivityTaskManager:*", "chromium:*", "cr_*", "cr_UrlHandler:*", "flutter:*"))
 		}
 	}()
+	button := look(t, "Allow this phone")
 	for range 3 { // a browser drops a touch that comes before it has drawn the page
-		tap(t, "Allow this phone")
-		if look(t, "The servers are ready", "Going back", "Allow this phone", "VPN is off").Text != "Allow this phone" {
+		touch(t, button)
+		if found, _ := find(15*time.Second, "The servers are ready", "Going back", "VPN is off"); found != nil {
 			break
 		}
 	}

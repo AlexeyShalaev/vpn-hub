@@ -58,7 +58,7 @@ class Hub {
 
   /// The servers the automatic choice may use.
   List<Server> automatic(Profile? profile) => [
-    ...inOrder(profile?.servers ?? const []).where((s) => !skipped.contains(s.id)),
+    ...inOrder(profile?.servers ?? const []).where((s) => !skipped.contains(s.id) && s.fits),
   ];
 
   void takeSettings(Hub other, {bool sites = false}) {
@@ -113,6 +113,9 @@ class Server {
   final num? limit;
   final List<Connection> connections;
   bool get _tooBig => _state == 'ready' && connections.any((c) => c._tooBig) && !connections.any((c) => c.ready);
+
+  /// False for a server that this device can never use.
+  bool get fits => !_tooBig;
   String get state => _tooBig ? 'unavailable' : _state;
   String? get reason => _tooBig ? 'iphone' : _reason;
   bool get ready => state == 'ready';
@@ -314,7 +317,8 @@ class AppModel extends ChangeNotifier {
   /// The service has a new version ready and nothing uses the VPN now. A window that somebody looks at stays: it
   /// would close under the eyes of the person.
   Future<void> installQuietly() async {
-    final look = WidgetsBinding.instance.lifecycleState;
+    if (updating) return;
+    final look = await Native.look();
     if (updating || look == AppLifecycleState.resumed) return;
     updating = true;
     try {

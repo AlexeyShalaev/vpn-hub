@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'bridge.dart';
 import 'i18n.dart';
@@ -41,6 +42,11 @@ class Native {
   /// A message next to the clock, unless the window is in front.
   static Future<void> notify(String title, String text) =>
       _channel.invokeMethod('notify', {'title': title, 'text': text});
+
+  /// Whether somebody looks at the window: resumed when it is in front, inactive behind another one, or hidden.
+  static Future<AppLifecycleState?> look() async => Platform.isWindows
+      ? AppLifecycleState.values.byName((await _channel.invokeMethod<String>('look'))!)
+      : WidgetsBinding.instance.lifecycleState;
 
   /// The link that opened the app. Windows and Linux pass it in the command line, see main().
   static String? startLink;

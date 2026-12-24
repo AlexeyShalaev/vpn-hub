@@ -13,11 +13,14 @@ How it was measured, on machines with Windows Server 2025 where programs load al
 machines were lost, after 2 to 149 switches. With it none of 10 was, about 370 switches on each. There was no memory
 dump, so the cause is concluded from what makes the crash go away.
 
-**The second change:** `dns_windows.go`, and its two calls in `tun_windows.go`. The rules that block DNS past the VPN also
-blocked the DNS servers of another VPN on the same computer. `AllowDNS` opens port 53 of the servers named, and closes it
-when they are gone. With the port open Windows asks them about all names, so it needs `keepNames` of `core` as well.
+**The second change:** `dns_windows.go`. It sets the DNS server of the interface once more for `core/dns_windows.go`: on
+Windows 11 on ARM the system missed it after about 4 of 100 starts, and no site opened for half a minute.
 
-**The third change:** the routes for a Mac in `tun_rules.go`. WireGuard and others that want all traffic add 0.0.0.0/1 and
+**The third change:** `allow_dns_windows.go`, and its two calls in `tun_windows.go`. The rules that block DNS past the VPN
+also blocked the DNS servers of another VPN on the same computer. `AllowDNS` opens port 53 of the servers named, and closes
+it when they are gone. With the port open Windows asks them about all names, so it needs `keepNames` of `core` as well.
+
+**The fourth change:** the routes for a Mac in `tun_rules.go`. WireGuard and others that want all traffic add 0.0.0.0/1 and
 128.0.0.0/1. A Mac does not take the same route twice, so ours did not turn on after them. Now 128.0.0.0/1 is two halves.
 
 To update: copy the version that `go.mod` of mihomo asks for, repeat the changes if they are still needed, and run the trial
