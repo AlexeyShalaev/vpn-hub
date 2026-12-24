@@ -20,10 +20,7 @@ import (
 	D "github.com/miekg/dns"
 )
 
-const (
-	nobody6 = "2001:db8:9::9"
-	secret  = "secret-" // names that start so are known only to this test
-)
+const nobody6 = "2001:db8:9::9"
 
 // traces of what must not be seen on the network card. An answer to something older may still come.
 var traces = map[string]string{"IPv4": "> " + nobody, "IPv6": "> " + nobody6, "DNS": "> 8.8.8.8", "names": secret}
