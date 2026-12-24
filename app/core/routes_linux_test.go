@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/metacubex/mihomo/component/resolver"
 )
 
 func TestRoutingOfTheVPNComesBack(t *testing.T) {
@@ -86,6 +88,11 @@ func TestTheRunningVPNKeepsItsRouting(t *testing.T) {
 		lose()
 		if err := StartDesktop(home, profile, settings); err != nil {
 			t.Fatal(err)
+		}
+		if now, ok := resolver.DefaultService.(besideDNS); !ok {
+			t.Error("names of another VPN are not found after a change of the settings")
+		} else if _, twice := now.usual.(besideDNS); twice {
+			t.Error("it stands before itself")
 		}
 		time.Sleep(300 * time.Millisecond)
 		if after := rules(); after != before {

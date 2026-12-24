@@ -161,6 +161,10 @@ func resolve(dialer *net.Dialer, host string) (string, error) {
 	return "", fmt.Errorf("no address of %s", host)
 }
 
+func (s *vpnServer) resolve(host string) (string, error) {
+	return resolve(&net.Dialer{Timeout: 10 * time.Second, Control: s.pastTheVPN}, host)
+}
+
 func (s *vpnServer) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

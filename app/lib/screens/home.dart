@@ -24,7 +24,7 @@ class HomeScreen extends StatelessWidget {
     final view = SwitchView.of(model);
     final trouble = view.look == Look.trouble || (status.off && status.error.isNotEmpty);
     // the picture tells the rest when everything is fine
-    final text = view.look == Look.on && status.error.isEmpty ? '' : view.text;
+    final text = view.look == Look.on && status.error.isEmpty && status.beside.isEmpty ? '' : view.text;
     final least = MediaQuery.textScalerOf(context).scale(onComputer ? 240 : 300);
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
@@ -509,11 +509,51 @@ class SwitchView {
         ),
       );
     }
+    if (status.state == 'on' && status.beside == 'names') {
+      return SwitchView(
+        Look.trouble,
+        tr('Сайты не открываются', 'Sites do not open'),
+        tr(
+          'Другой VPN забирает себе имена всех сайтов. Выключите один из двух',
+          'Another VPN takes the names of all sites. Turn one of the two off',
+        ),
+      );
+    }
+    if (status.state == 'on' && status.beside == 'theirs') {
+      return SwitchView(
+        Look.trouble,
+        tr('Интернет идёт через другой VPN', 'Another VPN has your internet'),
+        tr(
+          'Он забирает весь трафик. Выключите его, если нужен этот',
+          'It takes all the traffic. Turn it off to use this one',
+        ),
+      );
+    }
     if (status.state == 'on' && status.health == 'ok') {
       final id = status.connection.split('/').first;
       final name = model.server(model.hubs.where((h) => h.id == status.hub).firstOrNull, id)?.name;
       final on = tr('VPN включён', 'VPN is on');
       if (name == null) return SwitchView(Look.on, on, '');
+      if (status.beside == 'both') {
+        return SwitchView(
+          Look.on,
+          on,
+          tr(
+            'Другой VPN тоже забирает весь трафик, его сети могут не открываться. Выключите один из двух',
+            'Another VPN wants all the traffic too, its networks may not open. Turn one of the two off',
+          ),
+        );
+      }
+      if (status.beside == 'split') {
+        return SwitchView(
+          Look.on,
+          on,
+          tr(
+            'Интернет идёт через «$name», сети другого VPN — через него',
+            'Your internet goes through $name, the networks of the other VPN go through it',
+          ),
+        );
+      }
       return SwitchView(
         Look.on,
         on,
@@ -524,6 +564,16 @@ class SwitchView {
     }
     if (status.state == 'on' && status.error == 'no_server') {
       return SwitchView(Look.trouble, tr('Интернета нет', 'No internet'), _noServer(model));
+    }
+    if (status.state == 'on' && status.health == 'down' && status.beside == 'both') {
+      return SwitchView(
+        Look.trouble,
+        tr('Мешает другой VPN', 'Another VPN is in the way'),
+        tr(
+          'Он тоже забирает весь трафик. Выключите один из двух',
+          'It wants all the traffic too. Turn one of the two off',
+        ),
+      );
     }
     if (status.state == 'on' && status.health == 'down') {
       return SwitchView(

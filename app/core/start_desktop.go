@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	C "github.com/metacubex/mihomo/constant"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/sirupsen/logrus"
 )
@@ -21,15 +22,15 @@ func LogTo(file io.Writer) { logrus.SetOutput(file) }
 func StartDesktop(home, profileJSON, settingsJSON string) error {
 	mu.Lock()
 	defer mu.Unlock()
+	ownCard = deviceName()
+	lookAround(true)
 	findDirectDNS()
 	cfg, err := prepare(home, profileJSON, settingsJSON)
 	if err != nil {
 		return err
 	}
-	tun := LC.Tun{Device: "VPN Hub", AutoRoute: true, AutoDetectInterface: true}
-	if runtime.GOOS == "linux" {
-		tun.Device = "vpnhub" // no spaces there
-	}
+	cfg.Rules = append([]C.Rule{besideRule{}}, cfg.Rules...)
+	tun := LC.Tun{Device: ownCard, AutoRoute: true, AutoDetectInterface: true}
 	if runtime.GOOS != "darwin" {
 		// refuses IPv6 when the VPN has no address for it, on Windows also DNS requests that try to pass by
 		tun.StrictRoute = true
@@ -44,9 +45,19 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	if err := run(cfg, tun); err != nil {
 		return err
 	}
+	besideDNS{}.stand()
+	leaveOthers()
+	leaveOthers = watchOthers()
 	shutDoor = closeDoor
 	moveDoor(doorOf(settingsJSON))
 	return nil
+}
+
+func deviceName() string {
+	if runtime.GOOS == "linux" {
+		return "vpnhub" // no spaces there
+	}
+	return "VPN Hub"
 }
 
 // hasIPv6 is false on a Linux where it is switched off: an interface with such an address would not open there.

@@ -23,6 +23,9 @@ const (
 // misses the DNS server of the new interface and goes on asking the network, which the VPN does not let through:
 // no site opened for half a minute after 4 of 100 starts on Windows 11 on ARM.
 func keepDNS(ctx context.Context, options LC.Tun) {
+	if namesAreTheirs() {
+		return // Windows will not ask us, however long we wait
+	}
 	servers := []netip.Addr{}
 	for _, own := range options.Inet4Address {
 		servers = append(servers, own.Addr().Next()) // the same one as the core sets
@@ -57,7 +60,7 @@ func keepDNS(ctx context.Context, options LC.Tun) {
 func asksVPN(ctx context.Context, end time.Time) bool {
 	ctx, cancel := context.WithDeadline(ctx, end)
 	defer cancel()
-	found, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", fmt.Sprintf("vpn-hub-%d.example.com", time.Now().UnixNano()))
+	found, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", fmt.Sprintf("%s%d%s", testStart, time.Now().UnixNano(), testEnd))
 	return err == nil && len(found) > 0 && fakeAddresses.Contains(found[0].Unmap())
 }
 

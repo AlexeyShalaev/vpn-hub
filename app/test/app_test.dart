@@ -189,6 +189,38 @@ void main() {
     expect(find.text('Проверить соединение'), findsOneWidget);
   });
 
+  testWidgets('another VPN on the computer is told in words', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    await open(tester, phone);
+    for (final (health, beside, words) in [
+      ('ok', 'split', 'сети другого VPN — через него'),
+      ('ok', 'both', 'Выключите один из двух'),
+      ('down', 'both', 'Мешает другой VPN'),
+      ('ok', 'theirs', 'Интернет идёт через другой VPN'),
+      ('ok', 'names', 'Сайты не открываются'),
+    ]) {
+      phone.status = {
+        'state': 'on', 'hub': 'a', //
+        'core': {
+          'health': health,
+          'chain': ['VPN', 'auto', 's1', 's1/xray'],
+          'beside': beside,
+        },
+      };
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.textContaining(words), findsOneWidget);
+    }
+  });
+
   testWidgets('servers of two hubs with the same names stay apart', (tester) async {
     final phone = Phone(
       {

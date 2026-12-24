@@ -1,0 +1,183 @@
+//go:build !android
+
+package core
+
+import (
+	"context"
+	"encoding/binary"
+	"net"
+	"net/netip"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/sagernet/netlink"
+	"github.com/sagernet/netlink/nl"
+	"golang.org/x/sys/unix"
+)
+
+// worthAsking is true when a VPN program runs here: finding the program of a connection takes a while on Linux.
+func worthAsking() bool {
+	programs.Lock()
+	defer programs.Unlock()
+	if time.Since(programs.seen) < time.Second {
+		return programs.found
+	}
+	programs.seen, programs.found = time.Now(), false
+	list, _ := os.ReadDir("/proc")
+	for _, one := range list {
+		if name := one.Name(); name[0] < '0' || name[0] > '9' {
+			continue
+		}
+		text, _ := os.ReadFile("/proc/" + one.Name() + "/comm") // the system cuts it to 15 letters
+		name := strings.ToLower(strings.TrimSpace(string(text)))
+		for known := range vpnPrograms {
+			if name != "" && name == known[:min(15, len(known))] {
+				programs.found = true
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// otherCards are those that may belong to another VPN. ordinary tells that a usual card has a default route.
+func otherCards() (cards []neighbour, ordinary bool) {
+	links, _ := netlink.LinkList()
+	routes, _ := netlink.RouteListFiltered(unix.AF_INET, &netlink.Route{}, netlink.RT_FILTER_TABLE)
+	for _, link := range links {
+		about := link.Attrs()
+		_, tunnel := link.(*netlink.Tuntap)
+		if about.Name == ownCard || about.Flags&net.FlagUp == 0 {
+			continue
+		}
+		if about.EncapType != "none" && about.EncapType != "ppp" && !tunnel {
+			ordinary = ordinary || slices.ContainsFunc(routes, func(route netlink.Route) bool {
+				all := route.Dst == nil || route.Dst.IP.IsUnspecified() && slices.Max(route.Dst.Mask) == 0
+				return all && route.Type == unix.RTN_UNICAST && (route.LinkIndex == about.Index ||
+					slices.ContainsFunc(route.MultiPath, func(hop *netlink.NexthopInfo) bool { return hop.LinkIndex == about.Index }))
+			})
+			continue
+		}
+		card := neighbour{Card: about.Name, Dialled: about.EncapType == "ppp"}
+		for _, route := range routes {
+			if route.LinkIndex != about.Index || route.Type != unix.RTN_UNICAST {
+				continue
+			}
+			network := netip.PrefixFrom(netip.IPv4Unspecified(), 0)
+			if route.Dst != nil {
+				ip, _ := netip.AddrFromSlice(route.Dst.IP)
+				size, _ := route.Dst.Mask.Size()
+				network = netip.PrefixFrom(ip.Unmap(), size)
+			}
+			card.Networks = append(card.Networks, network)
+		}
+		if len(card.Networks) > 0 {
+			card.Networks = inLine(card.Networks)
+			cards = append(cards, card)
+		}
+	}
+	return cards, ordinary
+}
+
+func otherDNS(cards []neighbour) ([]netip.Addr, bool) {
+	if len(cards) == 0 {
+		return nil, false
+	}
+	ask := func(what string) string {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		out, _ := exec.CommandContext(ctx, "resolvectl", what).Output()
+		return string(out)
+	}
+	servers, zones := perLink(ask("dns")), perLink(ask("domain"))
+	for _, card := range cards {
+		giveDNS(cards, card.Card, addressesOf(servers[card.Card]), zones[card.Card])
+	}
+	if len(servers) == 0 { // no systemd-resolved: one list for everything
+		text, _ := os.ReadFile("/etc/resolv.conf")
+		listed, searched := []string{}, []string{}
+		for line := range strings.Lines(string(text)) {
+			if words := strings.Fields(line); len(words) > 1 && words[0] == "nameserver" {
+				listed = append(listed, words[1])
+			} else if len(words) > 1 && (words[0] == "search" || words[0] == "domain") {
+				searched = append(searched, words[1:]...)
+			}
+		}
+		giveDNS(cards, "", addressesOf(listed), searched)
+	}
+	return nil, false
+}
+
+// perLink reads lines of resolvectl like "Link 5 (wg0): 10.0.0.53 10.0.0.54".
+func perLink(answer string) map[string][]string {
+	out := map[string][]string{}
+	for line := range strings.Lines(answer) {
+		if name, values, found := strings.Cut(line, "): "); found {
+			if _, name, found = strings.Cut(name, " ("); found {
+				out[name] = strings.Fields(values)
+			}
+		}
+	}
+	return out
+}
+
+func letDNS([]netip.Addr) {} // the system reaches them itself
+
+// systemPeers asks the WireGuard and the AmneziaWG of the kernel for the servers of their interfaces.
+func systemPeers() (peers []netip.AddrPort) {
+	links, _ := netlink.LinkList()
+	for _, kind := range []string{"wireguard", "amneziawg"} {
+		number := uint16(0)
+		for _, link := range links {
+			if link.Type() != kind {
+				continue
+			}
+			if number == 0 {
+				family, err := netlink.GenlFamilyGet(kind)
+				if err != nil {
+					break
+				}
+				number = family.ID
+			}
+			ask := nl.NewNetlinkRequest(int(number), unix.NLM_F_DUMP)
+			ask.AddData(&nl.Genlmsg{Command: 0, Version: 1})                   // WG_CMD_GET_DEVICE
+			ask.AddData(nl.NewRtAttr(2, nl.ZeroTerminated(link.Attrs().Name))) // WGDEVICE_A_IFNAME
+			parts, _ := ask.Execute(unix.NETLINK_GENERIC, 0)
+			for _, part := range parts {
+				peers = append(peers, endpointsOf(part[nl.SizeofGenlmsg:])...)
+			}
+		}
+	}
+	slices.SortFunc(peers, netip.AddrPort.Compare)
+	return slices.Compact(peers)
+}
+
+// endpointsOf reads WGPEER_A_ENDPOINT (4) of every peer in WGDEVICE_A_PEERS (8), a sockaddr_in.
+func endpointsOf(device []byte) (found []netip.AddrPort) {
+	each(device, 8, func(list []byte) {
+		each(list, -1, func(peer []byte) {
+			each(peer, 4, func(address []byte) {
+				if len(address) >= 8 && binary.NativeEndian.Uint16(address) == unix.AF_INET {
+					ip, _ := netip.AddrFromSlice(address[4:8])
+					found = append(found, netip.AddrPortFrom(ip, binary.BigEndian.Uint16(address[2:])))
+				}
+			})
+		})
+	})
+	return found
+}
+
+func each(data []byte, kind int, do func([]byte)) {
+	list, err := nl.ParseRouteAttr(data)
+	if err != nil {
+		return
+	}
+	for _, one := range list {
+		if kind < 0 || int(one.Attr.Type)&0x3fff == kind {
+			do(one.Value)
+		}
+	}
+}

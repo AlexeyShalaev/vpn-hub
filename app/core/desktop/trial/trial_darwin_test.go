@@ -141,3 +141,68 @@ func asOrdinaryPerson(t *testing.T) string {
 func loseDNS(*testing.T) bool { return false }
 
 func updateWhileFilesAreRead(*testing.T) bool { return false }
+
+const companyMac = "utun77"
+
+const allTraffic = "0.0.0.0/0"
+
+func companyOn(t *testing.T, c *company, networks, zone string) {
+	t.Helper()
+	wg(t, brew+"/wireguard-go", companyMac)
+	wg(t, brew+"/wg", "setconf", companyMac, c.settings(t, false, networks, zone))
+	wg(t, "ifconfig", companyMac, "inet", "10.77.0.2/32", "10.77.0.2", "mtu", "1280", "up")
+	routes := []string{networks, "10.78.0.0/24"}
+	if networks == "0.0.0.0/0" { // as wg-quick does it
+		routes = []string{"0.0.0.0/1", "128.0.0.0/1"}
+	}
+	for _, network := range routes {
+		wg(t, "route", "-q", "-n", "add", "-inet", network, "-interface", companyMac)
+	}
+	// what the VPNs of a Mac tell the system
+	if zone == "" { // wg-quick gives its server to all the usual cards
+		for _, service := range services() {
+			wg(t, "networksetup", "-setdnsservers", service, companyDNS)
+		}
+		return
+	}
+	tell(t, "d.init\nd.add ServerAddresses * "+companyDNS+"\nd.add InterfaceName "+companyMac+
+		"\nd.add SupplementalMatchDomains * "+zone+"\nset State:/Network/Service/company/DNS\n"+
+		"d.init\nd.add Addresses * 10.77.0.2\nd.add InterfaceName "+companyMac+"\nset State:/Network/Service/company/IPv4\n")
+}
+
+func services() (list []string) {
+	for line := range strings.Lines(output("networksetup", "-listallnetworkservices")) {
+		if line = strings.TrimSpace(line); line != "" && !strings.Contains(line, "*") {
+			list = append(list, line)
+		}
+	}
+	return list
+}
+
+func tell(t *testing.T, commands string) {
+	t.Helper()
+	command := exec.Command("sudo", "scutil")
+	command.Stdin = strings.NewReader(commands + "quit\n")
+	if out, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func companyOff(t *testing.T) {
+	t.Helper()
+	tell(t, "remove State:/Network/Service/company/DNS\nremove State:/Network/Service/company/IPv4\n")
+	for _, service := range services() {
+		_ = output("sudo", "networksetup", "-setdnsservers", service, "empty")
+	}
+	_ = output("sudo", "rm", "-f", "/var/run/wireguard/"+companyMac+".sock") // the program ends without it
+	time.Sleep(time.Second)
+}
+
+func nameRule(*testing.T, string, bool) bool { return false }
+
+var brew = func() string {
+	if _, err := os.Stat("/opt/homebrew/bin/wg"); err == nil {
+		return "/opt/homebrew/bin"
+	}
+	return "/usr/local/bin"
+}()

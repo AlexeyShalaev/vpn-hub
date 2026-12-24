@@ -79,6 +79,8 @@ jobs:
       - name: The version that people have now
         shell: bash
         run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub.pkg" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub.pkg
+      - name: Another VPN for the trial
+        run: brew install --quiet wireguard-go wireguard-tools
       - name: Trial
         working-directory: app/core/desktop/trial
         env:
@@ -93,10 +95,10 @@ jobs:
           defaults -currentHost write com.apple.screensaver idleTime 0
           caffeinate -disu &
           # the VPN server lives in the test: a VPN left on without it would cut this machine off
-          (sleep 720; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
+          (sleep 840; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
           guard=$!
           code=0
-          ./trial.test -test.v -test.timeout=14m || code=$?
+          ./trial.test -test.v -test.timeout=16m || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 "/Library/Application Support/VPN Hub/service.log" || true

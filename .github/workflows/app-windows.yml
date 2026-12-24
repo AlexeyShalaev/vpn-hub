@@ -94,6 +94,15 @@ jobs:
       - name: The version that people have now
         shell: bash
         run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub-setup.exe" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub-setup.exe
+      - name: Another VPN for the trial
+        shell: pwsh
+        run: |
+          $arch = if ($env:RUNNER_ARCH -eq "ARM64") { "arm64" } else { "amd64" }
+          curl.exe -fsSL --retry 5 -o "$env:RUNNER_TEMP\wireguard.msi" "https://download.wireguard.com/windows-client/wireguard-$arch-1.1.1.msi"
+          $signed = Get-AuthenticodeSignature "$env:RUNNER_TEMP\wireguard.msi"
+          if ($signed.Status -ne "Valid" -or $signed.SignerCertificate.Subject -notmatch "WireGuard LLC") { throw "not from WireGuard: $($signed.Status)" }
+          Start-Process msiexec "/i `"$env:RUNNER_TEMP\wireguard.msi`" DO_NOT_LAUNCH=1 /qn" -Wait
+          if (!(Test-Path "$env:ProgramFiles\WireGuard\wireguard.exe")) { throw "WireGuard is not installed" }
       - name: Trial
         shell: pwsh
         working-directory: app/core/desktop/trial
@@ -106,8 +115,8 @@ jobs:
           go test -c -o trial.exe -tags "$env:TAGS,trial" .
           # the VPN server lives in the test: a VPN left on without it would cut this machine off, and so would
           # the network card that the test switches off and on
-          $guard = Start-Process powershell '-NoProfile -Command "Start-Sleep 720; & .\rescue.ps1 *> rescue.log"' -PassThru -WindowStyle Hidden
-          .\trial.exe "-test.v" "-test.timeout=14m"
+          $guard = Start-Process powershell '-NoProfile -Command "Start-Sleep 900; & .\rescue.ps1 *> rescue.log"' -PassThru -WindowStyle Hidden
+          .\trial.exe "-test.v" "-test.timeout=17m"
           $code = $LASTEXITCODE
           if ($code) {
             if ($guard.HasExited -or (Test-Path rescue.log)) { Wait-Process -InputObject $guard; Get-Content rescue.log } else { .\rescue.ps1 }
