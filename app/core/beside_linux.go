@@ -82,9 +82,9 @@ func otherCards() (cards []neighbour, ordinary bool) {
 	return cards, ordinary
 }
 
-func otherDNS(cards []neighbour) []netip.Addr {
+func otherDNS(cards []neighbour) ([]netip.Addr, bool) {
 	if len(cards) == 0 {
-		return nil
+		return nil, false
 	}
 	ask := func(what string) string {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -108,7 +108,7 @@ func otherDNS(cards []neighbour) []netip.Addr {
 		}
 		giveDNS(cards, "", addressesOf(listed), searched)
 	}
-	return nil
+	return nil, false
 }
 
 // perLink reads lines of resolvectl like "Link 5 (wg0): 10.0.0.53 10.0.0.54".

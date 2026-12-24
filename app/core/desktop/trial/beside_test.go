@@ -300,9 +300,17 @@ func TestBesideAnotherVPN(t *testing.T) {
 		}
 		defer nameRule(t, "", false)
 		time.Sleep(12 * time.Second)
+		sees(t, "names")
+		if code, _ := curl("https://www.kernel.org", "-I"); code != "000" {
+			t.Error("the app says that no site opens, and this one does")
+		}
+		if heard := other.heard(); slices.Contains(heard, "www.kernel.org") {
+			t.Error("the other VPN knows what was opened: ", heard)
+		}
+		nameRule(t, "", false)
+		sees(t, "split")
 		opens(t, declaredName)
 		throughUs(t)
-		keepsSecret(t, "www.kernel.org")
 	})
 	t.Run("the other one goes and comes back", func(t *testing.T) {
 		companyOff(t)

@@ -509,6 +509,16 @@ class SwitchView {
         ),
       );
     }
+    if (status.state == 'on' && status.beside == 'names') {
+      return SwitchView(
+        Look.trouble,
+        tr('Сайты не открываются', 'Sites do not open'),
+        tr(
+          'Другой VPN забирает себе имена всех сайтов. Выключите один из двух',
+          'Another VPN takes the names of all sites. Turn one of the two off',
+        ),
+      );
+    }
     if (status.state == 'on' && status.beside == 'theirs') {
       return SwitchView(
         Look.trouble,

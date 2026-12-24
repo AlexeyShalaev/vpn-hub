@@ -263,3 +263,18 @@ func TestOneNameServiceAfterAnother(t *testing.T) {
 		t.Error("there is nothing to stand before")
 	}
 }
+
+func TestTheLineOnTheScreen(t *testing.T) {
+	kept := around.Load()
+	defer around.Store(kept)
+	split := []neighbour{{Card: "wg0", Networks: []netip.Prefix{network("10.77.0.0/16")}}}
+	full := []neighbour{{Card: "wg0", Networks: []netip.Prefix{network("0.0.0.0/0")}}}
+	for want, now := range map[string]*surroundings{
+		"": {}, "split": {cards: split}, "both": {cards: full}, "theirs": {cards: full, theirs: true}, "names": {cards: full, theirs: true, nameless: true},
+	} {
+		around.Store(now)
+		if got := beside(); got != want {
+			t.Error(got, "instead of", want)
+		}
+	}
+}

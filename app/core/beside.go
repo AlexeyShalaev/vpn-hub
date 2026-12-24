@@ -61,6 +61,9 @@ type surroundings struct {
 	// DNS servers that the system asks by a rule of its own and not through us, see AllowDNS in third_party/sing-tun
 	ruled  []netip.Addr
 	theirs bool // the internet goes through the other VPN now
+	// a rule of Windows leaves all names to another VPN. Its servers stay closed, or it would learn everything a person
+	// opens, and a rule of ours does not win over it: no site opens
+	nameless bool
 }
 
 var (
@@ -88,12 +91,13 @@ func lookAround(deep bool) (moved bool) {
 		iface.FlushCache() // the core remembers the cards for 20 seconds
 	}
 	if len(next.cards) > 0 && (deep || moved) {
-		next.ruled, next.peers = otherDNS(next.cards), systemPeers()
+		next.ruled, next.nameless = otherDNS(next.cards)
+		next.peers = systemPeers()
 	} else if len(next.cards) > 0 {
 		for i := range next.cards {
 			next.cards[i].DNS, next.cards[i].Zones = before.cards[i].DNS, before.cards[i].Zones
 		}
-		next.ruled, next.peers = before.ruled, before.peers
+		next.ruled, next.nameless, next.peers = before.ruled, before.nameless, before.peers
 	}
 	if len(next.cards) > 0 {
 		next.theirs = slices.ContainsFunc(next.cards, neighbour.whole) && !weHaveTheInternet()
@@ -119,7 +123,7 @@ func neighbours(cards []neighbour, ordinary bool) []neighbour {
 }
 
 func (s *surroundings) same(other *surroundings) bool {
-	return s.theirs == other.theirs && slices.Equal(s.peers, other.peers) && slices.Equal(s.ruled, other.ruled) &&
+	return s.theirs == other.theirs && s.nameless == other.nameless && slices.Equal(s.peers, other.peers) && slices.Equal(s.ruled, other.ruled) &&
 		slices.EqualFunc(s.cards, other.cards, func(a, b neighbour) bool {
 			return a.Card == b.Card && slices.Equal(a.Networks, b.Networks) && slices.Equal(a.DNS, b.DNS) && slices.Equal(a.Zones, b.Zones)
 		})
@@ -200,12 +204,14 @@ func weHaveTheInternet() bool {
 }
 
 // beside is for the main screen: "split" when another VPN has networks of its own, "both" when both want the whole
-// internet and it goes through us, "theirs" when it goes through the other one.
+// internet and it goes through us, "theirs" when it goes through the other one, "names" when no site opens because of it.
 func beside() string {
 	now := around.Load()
 	switch {
 	case now == nil || len(now.cards) == 0:
 		return ""
+	case now.nameless:
+		return "names"
 	case now.theirs:
 		return "theirs"
 	case slices.ContainsFunc(now.cards, neighbour.whole):
@@ -556,6 +562,15 @@ func cleanZone(text string) string {
 		return ""
 	}
 	return zone
+}
+
+func addressesOf(list []string) (out []netip.Addr) {
+	for _, text := range list {
+		if ip, err := netip.ParseAddr(text); err == nil && ip.Is4() {
+			out = append(out, ip)
+		}
+	}
+	return out
 }
 
 // giveDNS adds servers and zones to the card named, or to the one whose networks have the server.

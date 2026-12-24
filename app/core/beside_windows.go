@@ -101,9 +101,9 @@ func ownNetworks(one *windows.IpAdapterAddresses) (own []netip.Prefix) {
 	return own
 }
 
-func otherDNS(cards []neighbour) (ruled []netip.Addr) {
+func otherDNS(cards []neighbour) (ruled []netip.Addr, nameless bool) {
 	if len(cards) == 0 {
-		return nil
+		return nil, false
 	}
 	adapters(func(one *windows.IpAdapterAddresses) {
 		name, servers := windows.UTF16PtrToString(one.FriendlyName), []netip.Addr{}
@@ -121,7 +121,11 @@ func otherDNS(cards []neighbour) (ruled []netip.Addr) {
 		}
 		giveDNS(cards, name, servers, zones)
 	})
-	for zone, servers := range nameRules() {
+	rules := nameRules()
+	if slices.ContainsFunc(rules["."], func(server netip.Addr) bool { return !server.IsLoopback() }) {
+		return nil, true
+	}
+	for zone, servers := range rules {
 		giveDNS(cards, "", servers, []string{zone})
 		for _, server := range servers {
 			if slices.ContainsFunc(cards, func(card neighbour) bool { return !card.whole() && card.has(server) }) && !slices.Contains(ruled, server) {
@@ -130,7 +134,7 @@ func otherDNS(cards []neighbour) (ruled []netip.Addr) {
 		}
 	}
 	slices.SortFunc(ruled, netip.Addr.Compare)
-	return ruled
+	return ruled, false
 }
 
 // nameRules reads which names Windows leaves to which DNS servers (NRPT).

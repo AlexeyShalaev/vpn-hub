@@ -96,13 +96,13 @@ func networkOf(m *route.RouteMessage) (netip.Prefix, bool) {
 	return network, !network.Addr().IsMulticast() && !network.Addr().IsLinkLocalUnicast()
 }
 
-func otherDNS(cards []neighbour) []netip.Addr {
+func otherDNS(cards []neighbour) ([]netip.Addr, bool) {
 	if len(cards) == 0 {
-		return nil
+		return nil, false
 	}
 	report, _ := exec.Command("/usr/sbin/scutil", "--dns").Output()
 	readDNS(string(report), cards)
-	return nil
+	return nil, false
 }
 
 var (

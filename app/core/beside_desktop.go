@@ -29,15 +29,6 @@ func inLine(networks []netip.Prefix) []netip.Prefix {
 	return slices.Compact(networks)
 }
 
-func addressesOf(list []string) (out []netip.Addr) {
-	for _, text := range list {
-		if ip, err := netip.ParseAddr(text); err == nil && ip.Is4() {
-			out = append(out, ip)
-		}
-	}
-	return out
-}
-
 // listedPeers reads the answer of "wg show all endpoints": a card, a key and an address in every line.
 func listedPeers(answer string) (peers []netip.AddrPort) {
 	for line := range strings.Lines(answer) {
