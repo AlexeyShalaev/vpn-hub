@@ -109,7 +109,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 
 // watch keeps the VPN on a connection that works, see failover.go, and writes down what happens.
 func watch(ctx context.Context) {
-	last, loaded := "", ""
+	last := ""
 	proxies := tunnel.Proxies()
 	keeper := newKeeper(proxies)
 	for wait := time.Duration(0); keeper.sleep(ctx, wait); {
@@ -118,12 +118,6 @@ func watch(ctx context.Context) {
 		if now := chain[len(chain)-1] + ": " + health; now != last {
 			note("%s", now)
 			last = now
-		}
-		if health == "ok" {
-			if here := fmt.Sprint(networks.Load(), chain); here != loaded {
-				leaveFrozen(ctx, proxies, chain[len(chain)-1])
-				loaded = here
-			}
 		}
 	}
 }

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -45,6 +46,8 @@ type keeper struct {
 	good     map[string]int        // how many checks in a row a better connection has passed
 	need     map[string]int        // how many it takes to come back to it
 	reasons  map[string]string     // of failures, for the journal
+	place    string                // the network and the connection that were last seen
+	loaded   context.CancelFunc    // ends their test by loading, nil before it
 }
 
 func newKeeper(proxies map[string]C.Proxy) *keeper {
@@ -102,7 +105,7 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 	}
 	if all {
 		k.swept = now
-		go k.sweep(ctx, alternatives(k.proxies, name))
+		go k.sweep(ctx, alternatives(k.proxies, name), k.almost(name))
 	}
 	if check || all || health == "down" && now.After(k.due) {
 		k.settle(ctx, name)
@@ -112,10 +115,26 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 		k.comeBack(answers)
 	default:
 	}
+	k.loadHere(ctx)
 	if loading || waiting {
 		return time.Second
 	}
 	return firstWait
+}
+
+// loadHere tests every new place once, see leaveFrozen. The server may die meanwhile, so nothing waits for the result.
+func (k *keeper) loadHere(ctx context.Context) {
+	chain, _, health := state(k.proxies)
+	if place := fmt.Sprint(networks.Load(), chain); place != k.place {
+		if k.loaded != nil {
+			k.loaded()
+		}
+		k.place, k.loaded = place, nil
+	}
+	if health == "ok" && k.loaded == nil {
+		ctx, k.loaded = context.WithCancel(ctx)
+		go leaveFrozen(ctx, k.proxies, chain[len(chain)-1])
+	}
 }
 
 type answer struct {
@@ -263,13 +282,30 @@ func (k *keeper) use(name string) {
 	k.since = time.Now()
 }
 
-func (k *keeper) sweep(ctx context.Context, names []string) {
+// almost lists the better connections that one more good check would bring back.
+func (k *keeper) almost(now string) (names []string) {
+	for _, name := range ranking(k.proxies, now) {
+		if name == now {
+			break
+		}
+		if k.good[name]+1 >= max(k.need[name], 2) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// sweep checks connections, and those that may be used next also by loading: the network may freeze them.
+func (k *keeper) sweep(ctx context.Context, names, almost []string) {
 	answers, all := make(chan answer, len(names)), map[string]error{}
 	for _, name := range names {
 		go k.ask(ctx, name, checkTimeout, answers)
 	}
 	for range names {
 		a := <-answers
+		if a.err == nil && slices.Contains(almost, a.name) && frozen(ctx, k.proxies, a.name) {
+			a.err = errFrozen
+		}
 		all[a.name] = a.err
 	}
 	select {
@@ -294,14 +330,13 @@ func (k *keeper) comeBack(answers map[string]error) {
 		if k.good[name]++; !k.explain(answer{name, err}) {
 			k.good[name] = 0
 		}
+		if errors.Is(err, errFrozen) {
+			k.need[name] = min(2*max(k.need[name], 2), 32)
+		}
 		if k.good[name] < max(k.need[name], 2) {
 			continue
 		}
 		k.good[name] = 0
-		if frozen(k.proxies, name) {
-			k.need[name] = min(2*max(k.need[name], 2), 32)
-			continue
-		}
 		note("%s: works again", name)
 		k.use(name)
 		return

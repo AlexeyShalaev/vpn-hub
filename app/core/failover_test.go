@@ -189,9 +189,16 @@ func (p *person) uses() string {
 
 func TestTheConnectionInUseDies(t *testing.T) {
 	page := make([]byte, probeSize)
-	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(page) }))
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/load" { // still going on when the server dies
+			_, _ = w.Write(page[:1000])
+			w.(http.Flusher).Flush()
+			time.Sleep(500 * time.Millisecond)
+		}
+		_, _ = w.Write(page)
+	}))
 	oldURL, oldURLs := checkURL, probeURLs
-	checkURL, probeURLs = site.URL, []string{site.URL}
+	checkURL, probeURLs = site.URL, []string{site.URL + "/load"}
 	t.Cleanup(func() { site.Close(); checkURL, probeURLs = oldURL, oldURLs })
 
 	part := func(name string, run func(t *testing.T)) {

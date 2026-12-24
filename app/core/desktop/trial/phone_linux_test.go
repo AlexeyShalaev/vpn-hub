@@ -374,7 +374,7 @@ func TestPhone(t *testing.T) {
 			t.Logf("after %.1f s: %s", time.Since(started).Seconds(), code)
 		}
 		took := time.Since(started)
-		if t.Logf("%.1f s without the internet", took.Seconds()); took > 20*time.Second { // seven, and the emulated phone is slow
+		if t.Logf("%.1f s without the internet", took.Seconds()); took > 15*time.Second { // seven, and the emulated phone is slow
 			t.Error("too long")
 		}
 		photo(t, "6-another-server")

@@ -19,12 +19,12 @@ var networks atomic.Int32
 // really works is chosen instead: another way to the same server, or another server if the choice is automatic.
 func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string) {
 	others := alternatives(proxies, now)
-	if len(others) == 0 || !frozen(proxies, now) || ctx.Err() != nil {
+	if len(others) == 0 || !frozen(ctx, proxies, now) || ctx.Err() != nil {
 		return
 	}
 	note("%s: this network freezes it", now)
 	for _, name := range others {
-		_, err := load(proxies[name].DialContext)
+		_, err := load(ctx, proxies[name].DialContext)
 		if ctx.Err() != nil {
 			return
 		}
@@ -38,12 +38,12 @@ func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string) {
 	}
 }
 
-func frozen(proxies map[string]C.Proxy, name string) bool {
+func frozen(ctx context.Context, proxies map[string]C.Proxy, name string) bool {
 	proxy, ok := proxies[name]
 	if !ok {
 		return false
 	}
-	_, err := load(proxy.DialContext)
+	_, err := load(ctx, proxy.DialContext)
 	return errors.Is(err, errFrozen)
 }
 
