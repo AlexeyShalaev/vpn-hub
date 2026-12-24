@@ -84,6 +84,7 @@ type computer struct {
 
 func newComputer(t *testing.T) *computer {
 	t.Helper()
+	client.Path = fmt.Sprintf(`\\.\pipe\vpnhub-test-%d`, time.Now().UnixNano()) // Windows does not release a name at once
 	if runtime.GOOS != "windows" {
 		dir, err := os.MkdirTemp("", "") // the name of a socket has to be short
 		if err != nil {
