@@ -13,7 +13,7 @@ import 'connect.dart';
 import 'servers.dart';
 
 String ownSettingsText(AppModel model) => model.own.isEmpty
-    ? tr('Файл WireGuard для работы, учёбы или дома', 'A WireGuard file for work, studies or home')
+    ? tr('Файл WireGuard для работы', 'A WireGuard file for work')
     : model.own.map((o) => o.name).join(', ');
 
 /// One quiet line on the main screen: what else works next to the VPN.

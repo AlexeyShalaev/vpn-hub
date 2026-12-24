@@ -33,7 +33,7 @@ const (
 	nowhere = "NUL"
 	// places in the window
 	direct, settings, mainButton = "258,411", "314,61", "178,553"
-	hotkeyRow                    = "178,406"
+	hotkeyRow                    = "178,461"
 	confirm, proceed, back       = "178,497", "178,553", "36,57"
 	banks                        = "286,441"
 	updateButton, updateConfirm  = "243,61", "247,404"

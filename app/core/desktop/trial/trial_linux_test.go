@@ -24,7 +24,7 @@ const (
 	names       = "vpnhub|vpn-hub"
 	// places in the window
 	direct, settings, mainButton = "250,379", "306,30", "170,521"
-	hotkeyRow                    = "170,374"
+	hotkeyRow                    = "170,429"
 	confirm, proceed, back       = "170,465", "170,521", "28,26"
 	banks                        = "278,409"
 	updateButton, updateConfirm  = "235,30", "239,372"
