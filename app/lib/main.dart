@@ -13,6 +13,7 @@ import 'screens/connect.dart';
 import 'screens/home.dart';
 import 'screens/servers.dart';
 import 'screens/sites.dart';
+import 'tray.dart';
 import 'ui.dart';
 import 'update.dart';
 
@@ -113,7 +114,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Native.listen(onLink: _openLink, onToggle: model.toggle, onOpen: _openScreen, onCity: _chooseCity);
+    Native.listen(onLink: _openLink, onDo: _do, onOpen: _openScreen, onCity: _chooseCity);
     model.onProblem = (text) {
       final context = navigator.currentContext;
       if (context != null && context.mounted) say(context, text);
@@ -152,34 +153,71 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (looksForUpdates) model.checkUpdate();
   }
 
-  String _tray = '', _trouble = '';
+  String _tray = '', _trouble = '', _hotkey = '';
+  bool? _asked; // the hotkey was pressed to turn the VPN on or off, and the person does not know yet what came out
   late final _screens = _Screens(onComputer ? _updateTray : () {});
 
   void _updateTray() {
-    final view = SwitchView.of(model), on = !model.status.off;
+    if (model.hotkey != _hotkey) {
+      _hotkey = model.hotkey;
+      model.takeHotkey();
+    }
+    final view = SwitchView.of(model), off = model.status.off;
     final look = switch (view.look) {
       Look.on || Look.wait => 'on',
       Look.off => 'off',
       Look.trouble => 'trouble',
     };
-    final toggle = model.hubs.isEmpty
-        ? ''
-        : (on ? tr('Выключить VPN', 'Turn the VPN off') : tr('Включить VPN', 'Turn the VPN on'));
     final home = model.hubs.isNotEmpty && _screens.open < 2;
-    final now = '$look ${view.title} $toggle $home';
-    if (now == _tray) return;
-    _tray = now;
-    Native.tray(look: look, tip: 'VPN Hub: ${view.title}', toggle: toggle, home: home);
+    final menu = trayMenu(model);
+    final now = '$look $home $menu';
+    if (now != _tray) {
+      _tray = now;
+      Native.tray(look: look, tip: 'VPN Hub: ${view.title}', home: home, menu: menu);
+    }
 
     final trouble = look == 'trouble' || model.status.error.isNotEmpty ? view.title : '';
-    if (trouble.isNotEmpty && trouble != _trouble) Native.notify(view.title, view.text);
+    if (trouble.isNotEmpty) {
+      if (trouble != _trouble) {
+        _asked = null;
+        Native.notify(view.title, view.text, buttons: troubleButtons(model.status));
+      }
+    } else if (_asked == !off && view.look != Look.wait) {
+      _asked = null;
+      final text = off ? tr('Интернет идёт напрямую', 'Your internet goes direct') : model.serverInUse?.name;
+      Native.notify(view.title, text ?? '', brief: true);
+    }
     _trouble = trouble;
+  }
+
+  /// What a person chose next to the clock or in a notification, or 'hotkey'.
+  Future<void> _do(String what) async {
+    final [command, ...about] = what.split(' ');
+    switch (command) {
+      case 'cities':
+        await Native.show();
+        _openScreen('cities');
+      case 'city':
+        _tray = ''; // a menu of Linux moves the tick by itself and has to be told again
+        await _chooseCity(about[0], about[1]);
+      case 'hotkey' when model.hubs.isEmpty:
+        await Native.show();
+      case 'on' || 'off' || 'hotkey':
+        await model.poll();
+        final on = command == 'hotkey' ? model.status.off : command == 'on';
+        if (on != model.status.off) return; // it has changed since the person saw it
+        if (command == 'hotkey') _asked = on;
+        if (on) _trouble = ''; // the same trouble once more is news
+        await model.toggle();
+        _updateTray(); // also when it has failed in the same way as before
+    }
   }
 
   void _tick() {
     model.poll();
     _ticks++;
     if (looksForUpdates && _ticks % 3600 == 0) model.checkUpdate();
+    if (model.hotkeyState == 'taken' && _ticks % 60 == 0) model.takeHotkey(); // the other program may be gone
     for (final hub in [...model.hubs]) {
       final preparing = model.profile(hub)?.preparing ?? true;
       // new keys take seconds on the server, everything else can wait
@@ -227,7 +265,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     );
   }
 
-  /// A tap on a city in the widget. The app is behind other apps then and has not looked at the VPN for a while.
+  /// A tap on a city in the widget or next to the clock. The app may not have looked at the VPN for a while.
   Future<bool> _chooseCity(String hubId, String server) async {
     final hub = model.hubs.where((h) => h.id == hubId).firstOrNull;
     if (hub == null) return false;

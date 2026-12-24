@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'api.dart';
+import 'hotkey.dart';
 import 'i18n.dart';
 import 'native.dart';
 import 'update.dart';
@@ -259,6 +260,7 @@ class AppModel extends ChangeNotifier {
   bool onlySites = false, onlyApps = false, lan = true, noAds = false;
   bool autoStart = true; // only on a computer, a phone has its own setting
   bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
+  String hotkey = usualHotkey; // only on a computer
   List<String> sites = [], vpnSites = []; // past the VPN; the only ones in the VPN
   List<String> lists = ['banks', 'gov'];
   List<String> apps = [], vpnApps = [];
@@ -269,6 +271,27 @@ class AppModel extends ChangeNotifier {
   Hub? get active => hubs.where((h) => h.id == activeId).firstOrNull;
   Profile? profile(Hub? hub) => profiles[hub?.id];
   Server? server(Hub? hub, String id) => profile(hub)?.servers.where((s) => s.id == id).firstOrNull;
+
+  /// The server that the internet goes through now. The running VPN may still use the hub that was chosen before.
+  Server? get serverInUse =>
+      server(hubs.where((h) => h.id == status.hub).firstOrNull, status.connection.split('/').first);
+
+  /// What the running VPN has measured last, in ms. Null when it knows nothing, 0 when the server does not answer.
+  int? delay(Hub hub, Server server) {
+    if (!server.ready || status.hub != hub.id) return null;
+    final known = [for (final c in server.connections) ?status.delay('${server.id}/${c.proto}')];
+    return known.isEmpty ? null : known.where((d) => d > 0).fold<int>(0, (a, b) => a == 0 ? b : min(a, b));
+  }
+
+  /// Whether the system gave the hotkey to this app: 'yes', 'taken' by another program, or 'no' where nobody gets one.
+  String hotkeyState = 'yes';
+
+  Future<void> takeHotkey() async {
+    final state = await Native.hotkey(hotkey);
+    if (state == hotkeyState) return;
+    hotkeyState = state;
+    notifyListeners();
+  }
 
   /// A newer version of the app, null when there is none.
   Offer? update;
@@ -369,6 +392,10 @@ class AppModel extends ChangeNotifier {
     noAds = j['noAds'] == true;
     autoStart = j['autoStart'] != false;
     autoUpdate = j['autoUpdate'] != false;
+    hotkey = switch (j['hotkey']) {
+      final String keys when keys.isEmpty || goodHotkey(keys) => keys,
+      _ => usualHotkey,
+    };
     sites = strings('sites', []);
     vpnSites = strings('vpnSites', []);
     lists = strings('lists', ['banks', 'gov']);
@@ -385,7 +412,7 @@ class AppModel extends ChangeNotifier {
     'hubs': [for (final h in hubs) h.toJson()], 'active': activeId, //
     'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'lists': lists,
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps,
-    'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'autoUpdate': autoUpdate, //
+    'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'autoUpdate': autoUpdate, 'hotkey': hotkey, //
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
   };
