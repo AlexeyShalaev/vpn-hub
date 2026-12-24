@@ -1,0 +1,334 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
+)
+
+// status is what the service tells about the VPN, see VPN.status and core.Status.
+type status struct {
+	State  string // off, connecting, on
+	Error  string // no_hub, no_server, failed
+	Hub    string // the one in use
+	Since  int64  // milliseconds
+	Update *int   // percent of a new version
+	Core   struct {
+		Health             string // ok, down, checking
+		Proxy, Beside      string
+		Chain              []string
+		Delays             map[string]int
+		UpTotal, DownTotal int64
+	}
+}
+
+// choices are the parts of the state that the command line reads. It never prints the tokens and the password.
+type choices struct {
+	Hubs      []*hub
+	Active    string
+	OnlySites bool
+	Sites     []string
+	VPNSites  []string
+	Lists     []string
+	Proxy     struct {
+		On       bool
+		Port     int
+		Password string
+	}
+}
+
+type hub struct {
+	ID, URL, Name, Token, Server string
+	HubSites                     bool
+	Protocols                    map[string]string
+
+	revoked bool
+	sites   []string
+	servers []*server
+}
+
+type server struct {
+	ID, Name, Location, State, Reason string
+	Connections                       []struct{ Proto, State, Reason string }
+
+	hub *hub
+}
+
+func (s *server) ready() bool { return s.State == "ready" }
+
+// app is everything that a command may need to know.
+type app struct {
+	status
+	choices
+}
+
+func (c *cli) ask(method string, args, result any) error {
+	question, err := json.Marshal(args)
+	if err != nil {
+		return err
+	}
+	answer, err := c.link.Ask(method, question)
+	if err != nil || result == nil {
+		return err
+	}
+	return json.Unmarshal(answer, result)
+}
+
+func (c *cli) status() (st status, err error) {
+	text := ""
+	if err = c.ask("status", "terminal", &text); err == nil {
+		err = json.Unmarshal([]byte(text), &st)
+	}
+	return st, err
+}
+
+func (c *cli) load() (*app, error) {
+	a := &app{}
+	var err error
+	if a.status, err = c.status(); err != nil {
+		return nil, err
+	}
+	text := ""
+	if err = c.ask("read", "state", &text); err != nil || text == "" {
+		return a, err
+	}
+	if err = json.Unmarshal([]byte(text), &a.choices); err != nil {
+		return nil, err
+	}
+	for _, h := range a.Hubs {
+		if err = c.loadHub(h); err != nil {
+			return nil, err
+		}
+	}
+	return a, nil
+}
+
+// loadHub reads the last answer of the hub, which the service keeps.
+func (c *cli) loadHub(h *hub) error {
+	text := ""
+	if err := c.ask("read", "profile-"+h.ID, &text); err != nil || text == "" {
+		return err
+	}
+	var saved struct {
+		Revoked bool
+		Profile struct {
+			DirectSites []string
+			Servers     []json.RawMessage
+		}
+	}
+	if err := json.Unmarshal([]byte(text), &saved); err != nil {
+		return err
+	}
+	h.revoked, h.sites, h.servers = saved.Revoked, saved.Profile.DirectSites, nil
+	for _, text := range saved.Profile.Servers {
+		s := &server{hub: h}
+		if json.Unmarshal(text, s) == nil { // a newer hub may describe one in a way that this version does not know
+			h.servers = append(h.servers, s)
+		}
+	}
+	return nil
+}
+
+var errChanging = errors.New("the settings are being changed by another program")
+
+// change edits the choices of the person as they are saved now. When the window has changed them in the same moment,
+// the edit is made once more. What this version does not know stays as it is.
+func (c *cli) change(edit func(state map[string]any)) error {
+	for try := range 10 {
+		time.Sleep(time.Duration(try) * 20 * time.Millisecond)
+		text := ""
+		if err := c.ask("read", "state", &text); err != nil {
+			return err
+		}
+		state := map[string]any{}
+		if text != "" {
+			reader := json.NewDecoder(strings.NewReader(text))
+			reader.UseNumber()
+			if err := reader.Decode(&state); err != nil {
+				return err
+			}
+		}
+		edit(state)
+		var next bytes.Buffer
+		writer := json.NewEncoder(&next)
+		writer.SetEscapeHTML(false)
+		if err := writer.Encode(state); err != nil {
+			return err
+		}
+		saved := false
+		err := c.ask("save", map[string]string{"state": strings.TrimSpace(next.String()), "after": client.Revision(text)}, &saved)
+		if err != nil || saved {
+			return err
+		}
+	}
+	return errChanging
+}
+
+// hubIn finds a hub in the state for an edit. It is empty for one that is gone.
+func hubIn(state map[string]any, id string) map[string]any {
+	list, _ := state["hubs"].([]any)
+	for _, one := range list {
+		if h, ok := one.(map[string]any); ok && h["id"] == id {
+			return h
+		}
+	}
+	return map[string]any{}
+}
+
+// again lets a running VPN take the change, and waits until it has.
+func (c *cli) again() error { return c.ask("restart", "wait", nil) }
+
+func (a *app) active() *hub { return a.hub(a.Active) }
+
+func (a *app) hub(id string) *hub {
+	for _, h := range a.Hubs {
+		if h.ID == id {
+			return h
+		}
+	}
+	return nil
+}
+
+func (h *hub) server(id string) *server {
+	if h != nil {
+		for _, s := range h.servers {
+			if s.ID == id {
+				return s
+			}
+		}
+	}
+	return nil
+}
+
+// inUse is the server and the protocol that the internet goes through.
+func (a *app) inUse() (*server, string) {
+	if a.State != "on" || len(a.Core.Chain) == 0 {
+		return nil, ""
+	}
+	id, protocol, _ := strings.Cut(a.Core.Chain[len(a.Core.Chain)-1], "/")
+	return a.hub(a.status.Hub).server(id), protocol
+}
+
+// chosen is the city that the person has chosen, nil for the automatic choice.
+func (a *app) chosen() *server {
+	if h := a.active(); h != nil && h.Server != "" {
+		return h.server(h.Server)
+	}
+	return nil
+}
+
+// delay is what the running VPN has measured last. Nil when it knows nothing, 0 when the server does not answer.
+func (a *app) delay(s *server) *int {
+	var best *int
+	if a.State != "on" || a.status.Hub != s.hub.ID {
+		return nil
+	}
+	for _, one := range s.Connections {
+		if ms, known := a.Core.Delays[s.ID+"/"+one.Proto]; known && (best == nil || *best == 0 || ms > 0 && ms < *best) {
+			best = &ms
+		}
+	}
+	return best
+}
+
+// view is the VPN in one line. The window says the same in SwitchView, lib/screens/home.dart.
+type view struct {
+	state   string // off, connecting, on
+	working bool
+	problem string // for scripts: no_hub, no_server, failed, other_vpn, no_answer
+	text    string
+}
+
+func (c *cli) view(a *app) view {
+	noHub := c.tr("Этот компьютер отключён от хаба, подключите его заново: vpnhub connect", "This computer was disconnected from the hub, connect it again: vpnhub connect")
+	if len(a.Hubs) == 0 {
+		noHub = c.tr("Подключите хаб: vpnhub connect", "Connect a hub: vpnhub connect")
+	}
+	noServer := c.tr("Выбранный город сейчас недоступен. Выберите другой: vpnhub cities", "The chosen city is not available now. Choose another one: vpnhub cities")
+	if h := a.active(); h == nil || h.Server == "" {
+		noServer = c.tr("На хабе сейчас нет готовых серверов", "The hub has no server ready now")
+	}
+	if a.State == "off" {
+		off := view{"off", false, a.Error, c.tr("VPN выключен", "The VPN is off")}
+		switch a.Error {
+		case "no_hub":
+			off.text += ". " + noHub
+		case "no_server":
+			off.text += ". " + noServer
+		case "failed":
+			off.text += ". " + c.tr("Включить не получилось. Попробуйте ещё раз или посмотрите журнал: vpnhub logs", "It did not turn on. Try again or see the log: vpnhub logs")
+		}
+		if len(a.Hubs) == 0 {
+			off.problem, off.text = "no_hub", c.tr("VPN выключен", "The VPN is off")+". "+noHub
+		}
+		return off
+	}
+	trouble := func(id, text string) view {
+		return view{"on", false, id, c.tr("VPN включён, но не работает. ", "The VPN is on but does not work. ") + text}
+	}
+	healthy := a.State == "on" && a.Core.Health == "ok"
+	switch {
+	case a.State != "on":
+	case a.Error == "no_hub" && !(healthy && a.status.Hub != a.Active):
+		return trouble("no_hub", noHub)
+	case a.Core.Beside == "names" || a.Core.Beside == "theirs":
+		return trouble("other_vpn", c.tr("Интернет забрал другой VPN, выключите один из двух", "Another VPN has your internet, turn one of the two off"))
+	case healthy:
+		s, _ := a.inUse()
+		if s == nil {
+			return view{"on", true, "", c.tr("VPN включён", "The VPN is on")}
+		}
+		text := c.tr("VPN включён: ", "The VPN is on: ") + s.Name
+		if ms := a.Core.Delays[a.Core.Chain[len(a.Core.Chain)-1]]; ms > 0 {
+			text += ", " + c.ms(ms)
+		}
+		return view{"on", true, "", text}
+	case a.Error == "no_server":
+		return trouble("no_server", noServer)
+	case a.Core.Health == "down" && a.Core.Beside == "both":
+		return trouble("other_vpn", c.tr("Мешает другой VPN, выключите один из двух", "Another VPN is in the way, turn one of the two off"))
+	case a.Core.Health == "down":
+		return trouble("no_answer", c.tr("Серверы не отвечают, пробуем снова. Проверить: vpnhub check", "No answer from the servers, still trying. To check: vpnhub check"))
+	}
+	return view{"connecting", false, "", c.tr("VPN подключается", "The VPN is connecting")}
+}
+
+// waitWorking returns when the internet really goes through the VPN.
+func (c *cli) waitWorking(limit time.Duration) (*app, error) {
+	started := time.Now()
+	for {
+		a, err := c.load()
+		if err != nil {
+			return nil, err
+		}
+		now := c.view(a)
+		if now.working && a.Error == "" {
+			return a, nil
+		}
+		if now.state == "off" || a.Error != "" { // it would not get better by waiting
+			if a.State == "off" && a.Error == "" {
+				return nil, c.failed("off", "VPN выключили, пока он подключался", "The VPN was turned off while it was connecting")
+			}
+			if now.working { // through the former choice
+				return nil, &problem{failed, a.Error, c.tr("Новый выбор сейчас недоступен. Пока ", "The new choice is not available now. Until then: ") + now.text}
+			}
+			return nil, &problem{failed, now.problem, now.text}
+		}
+		if time.Since(started) > limit {
+			text := now.text
+			if now.state == "connecting" {
+				text = c.tr("VPN всё ещё подключается", "The VPN is still connecting")
+			}
+			id := now.problem
+			if id == "" {
+				id = "timeout"
+			}
+			return nil, &problem{failed, id, text + ". " + c.tr("Он остаётся включённым. Выключить: vpnhub off", "It stays on. To turn it off: vpnhub off")}
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+}

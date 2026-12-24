@@ -7,7 +7,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"time"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
 
 // Only the system can open the files of the service, that is enough without another key.
@@ -16,19 +17,17 @@ func unseal(sealed []byte) ([]byte, error) { return sealed, nil }
 
 // Listen opens the place where the window finds the service.
 func Listen() (net.Listener, error) {
-	_ = os.Remove(socketPath) // left by a run that was interrupted
-	listener, err := net.Listen("unix", socketPath)
+	_ = os.Remove(client.Path) // left by a run that was interrupted
+	listener, err := net.Listen("unix", client.Path)
 	if err != nil {
 		return nil, err
 	}
-	if err := letPeopleIn(socketPath); err != nil {
+	if err := letPeopleIn(client.Path); err != nil {
 		listener.Close()
 		return nil, err
 	}
 	return guarded(listener), nil
 }
-
-func dial() (net.Conn, error) { return net.DialTimeout("unix", socketPath, 2*time.Second) }
 
 func privateDir(dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {

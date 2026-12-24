@@ -3,12 +3,12 @@ package desktop
 import (
 	"encoding/base64"
 	"encoding/json"
-	"errors"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
 
 func asPerson(method string, args json.RawMessage) (any, bool, error) {
@@ -22,17 +22,9 @@ func asPerson(method string, args json.RawMessage) (any, bool, error) {
 	case "uninstall":
 		return nil, true, uninstall()
 	case "url":
-		return nil, true, openURL(text)
+		return nil, true, client.OpenURL(text)
 	}
 	return nil, false, nil
-}
-
-func openURL(text string) error {
-	u, err := url.Parse(text)
-	if err != nil || u.Scheme != "https" {
-		return errors.New("not a web page")
-	}
-	return exec.Command("/usr/bin/open", u.String()).Run()
 }
 
 // uninstall asks for the password of an administrator and removes the app.

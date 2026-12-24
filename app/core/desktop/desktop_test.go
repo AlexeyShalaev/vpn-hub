@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
 
 const profile = `{"schema": 1, "revision": "r1", "device": {"name": "PC"}, "servers": [{"id": "s1", "name": "A", "state": "ready",
@@ -38,7 +39,7 @@ func opened(t *testing.T, address string) *VPN {
 // the window → the helper → the service and back
 func TestWindowTalksToTheService(t *testing.T) {
 	if runtime.GOOS != "windows" {
-		socketPath = filepath.Join(t.TempDir(), "s")
+		client.Path = filepath.Join(t.TempDir(), "s")
 	}
 	listener, err := Listen()
 	if err != nil {
@@ -51,7 +52,7 @@ func TestWindowTalksToTheService(t *testing.T) {
 	go Bridge(in, out)
 	answers := bufio.NewScanner(read)
 	id := 0
-	ask := func(method string, args any) response {
+	ask := func(method string, args any) client.Response {
 		t.Helper()
 		id++
 		text, _ := json.Marshal(map[string]any{"id": id, "method": method, "args": args})
@@ -59,19 +60,19 @@ func TestWindowTalksToTheService(t *testing.T) {
 		if !answers.Scan() {
 			t.Fatal("no answer")
 		}
-		var got response
+		var got client.Response
 		if err := json.Unmarshal(answers.Bytes(), &got); err != nil || got.ID != id {
 			t.Fatal(answers.Text(), err)
 		}
 		return got
 	}
-	if got := ask("device", nil); got.Result.(map[string]any)["version"] != "1.2.3" {
+	if got := ask("device", nil); !strings.Contains(string(got.Result), `"version":"1.2.3"`) {
 		t.Error(got)
 	}
-	if got := ask("site", "https://Shop.ru/x"); got.Result != "shop.ru" {
+	if got := ask("site", "https://Shop.ru/x"); string(got.Result) != `"shop.ru"` {
 		t.Error(got)
 	}
-	if got := ask("read", "profile-none"); got.Result != nil || got.Error != "" {
+	if got := ask("read", "profile-none"); string(got.Result) != "null" || got.Error != "" {
 		t.Error(got)
 	}
 	if got := ask("nonsense", nil); got.Error == "" {
@@ -80,7 +81,11 @@ func TestWindowTalksToTheService(t *testing.T) {
 	ask("start", nil) // no profile yet
 	v.wait(func() {})
 	var status struct{ State, Error string }
-	if err := json.Unmarshal([]byte(ask("status", nil).Result.(string)), &status); err != nil || status.State != off || status.Error != "no_hub" {
+	text := ""
+	if err := json.Unmarshal(ask("status", nil).Result, &text); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(text), &status); err != nil || status.State != off || status.Error != "no_hub" {
 		t.Error(status, err)
 	}
 	listener.Close()
@@ -99,17 +104,16 @@ func TestRequestsOfTheWindow(t *testing.T) {
 	open, secret := httptest.NewServer(handler), httptest.NewTLSServer(handler)
 	defer open.Close()
 	defer secret.Close()
-	ask := func(url string, follow bool) (any, error) {
-		text, _ := json.Marshal(webRequest{Method: "POST", URL: url, Headers: map[string]string{"X-A": "1"}, Body: "тело", Follow: follow})
-		return web(text)
+	ask := func(url string, follow bool) (*client.WebAnswer, error) {
+		return client.Web(client.WebRequest{Method: "POST", URL: url, Headers: map[string]string{"X-A": "1"}, Body: "тело", Follow: follow})
 	}
-	if got, err := ask(open.URL, false); err != nil || fmt.Sprint(got) != "map[body:POST1тело code:418]" {
+	if got, err := ask(open.URL, false); err != nil || *got != (client.WebAnswer{Code: 418, Body: "POST1тело"}) {
 		t.Error(got, err)
 	}
-	if got, err := ask(open.URL+"/moved", false); err != nil || got.(map[string]any)["code"] != 302 {
+	if got, err := ask(open.URL+"/moved", false); err != nil || got.Code != 302 {
 		t.Error("followed a redirect:", got, err)
 	}
-	if got, err := ask(open.URL+"/moved", true); err != nil || got.(map[string]any)["code"] != 418 {
+	if got, err := ask(open.URL+"/moved", true); err != nil || got.Code != 418 {
 		t.Error(got, err)
 	}
 	if _, err := ask(secret.URL, false); err == nil || err.Error() != "certificate" {

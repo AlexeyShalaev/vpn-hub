@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"golang.org/x/sys/windows"
 )
 
@@ -34,7 +35,7 @@ func TestAFolderOfAnotherPersonIsNotUsed(t *testing.T) {
 		t.Error("the foreign folder is in use:", left)
 	}
 	access, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
-	if err != nil || !ownedBySystem(access) || !strings.Contains(access.String(), "D:P") {
+	if err != nil || !client.OwnedBySystem(access) || !strings.Contains(access.String(), "D:P") {
 		t.Error(access, err)
 	}
 	// the own folder stays with its files

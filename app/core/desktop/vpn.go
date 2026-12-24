@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
 )
 
@@ -56,6 +57,9 @@ type VPN struct {
 	loaded       atomic.Int64 // percent, -1 when nothing is loading
 	suits        atomic.Bool  // the moment is good to install it, see auto.go
 	asked        atomic.Int64 // when a window asked for the status, in milliseconds
+
+	saving sync.Mutex
+	signIn signIn
 }
 
 // Open prepares the service to keep its files in dir.
@@ -209,7 +213,10 @@ func (v *VPN) connect() {
 	v.remember(true)
 }
 
+// Tests have no VPN and replace these.
 var (
+	coreStatus, coreConnections, coreProbe = core.Status, core.Connections, core.Probe
+
 	startDesktop = core.StartDesktop
 	startPauses  = []time.Duration{time.Second, 3 * time.Second}
 )
@@ -375,14 +382,46 @@ func (v *VPN) status() string {
 	if v.suits.Load() {
 		out["install"] = true
 	}
+	if text, err := v.store.Read("state"); err == nil {
+		out["saved"] = client.Revision(text)
+	}
 	if out["state"] == on {
-		out["core"] = json.RawMessage(core.Status())
+		out["core"] = json.RawMessage(coreStatus())
 	}
 	text, _ := json.Marshal(out)
 	return string(text)
 }
 
-// Handle answers a request of the window. The methods are the ones of lib/native.dart.
+// save keeps the choices of the person. The window and the command line may change them at the same time. The one
+// that has not seen the last change gets false: it reads the choices and makes its own change again.
+func (v *VPN) save(args json.RawMessage) (bool, error) {
+	text := ""
+	if json.Unmarshal(args, &text) == nil { // the window of a version before 0.11
+		return true, v.store.Write("state", text)
+	}
+	var ask struct{ State, After string }
+	if err := json.Unmarshal(args, &ask); err != nil || ask.State == "" {
+		return false, errors.Join(errors.New("nothing to save"), err)
+	}
+	v.saving.Lock()
+	defer v.saving.Unlock()
+	now, err := v.store.Read("state")
+	if err != nil || client.Revision(now) != ask.After {
+		return false, err
+	}
+	return true, v.store.Write("state", ask.State)
+}
+
+// The command line says this with "start", "restart" and "stop": it goes on when that is done.
+const untilDone = "wait"
+
+func (v *VPN) until(what string) {
+	if what == untilDone {
+		v.wait(func() {})
+	}
+}
+
+// Handle answers a request of the window or of the command line. The methods are the ones of lib/native.dart.
 func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 	text := ""
 	_ = json.Unmarshal(args, &text) // most methods take one text, "probe" takes an object
@@ -400,7 +439,7 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		}
 		return value, err
 	case "save":
-		return nil, v.store.Write("state", text)
+		return v.save(args)
 	case "forget":
 		return nil, v.store.Delete("profile-" + text)
 	case "refresh":
@@ -411,12 +450,15 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		return result, nil
 	case "start":
 		v.start()
+		v.until(text)
 		return true, nil
 	case "restart":
 		v.restart()
+		v.until(text)
 		return nil, nil
 	case "stop":
 		v.stop()
+		v.until(text)
 		return nil, nil
 	case "offer":
 		build, _, err := v.offer()
@@ -427,10 +469,19 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 	case "update":
 		return nil, v.update()
 	case "install":
+		if text == withoutWindow {
+			return nil, v.installFor()
+		}
 		return nil, v.install()
 	case "status":
-		v.asked.Store(time.Now().UnixMilli())
+		if text != withoutWindow {
+			v.asked.Store(time.Now().UnixMilli())
+		}
 		return v.status(), nil
+	case "awaitSignIn":
+		return v.signIn.await(), nil
+	case "signIn":
+		return v.signIn.pass(text), nil
 	case "journal":
 		text := lastLines(filepath.Join(filepath.Dir(v.home), logName))
 		return core.Hide(strings.ToValidUTF8(text, "")) + "\n" + core.Journal(), nil
@@ -438,7 +489,7 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		if state, _ := v.now(); state != on {
 			return "[]", nil
 		}
-		return core.Connections(), nil
+		return coreConnections(), nil
 	case "probe":
 		var ask struct{ Hub, Name string }
 		if err := json.Unmarshal(args, &ask); err != nil {
@@ -453,7 +504,7 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 			return nil, err
 		}
 		tuning, _ := json.Marshal(chosen.Tuning)
-		return core.Probe(filepath.Join(filepath.Dir(v.home), "probe"), string(last.Profile), string(tuning), ask.Name), nil
+		return coreProbe(filepath.Join(filepath.Dir(v.home), "probe"), string(last.Profile), string(tuning), ask.Name), nil
 	case "site":
 		if clean, err := core.NormalizeSite(text); err == nil {
 			return clean, nil

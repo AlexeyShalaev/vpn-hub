@@ -1,0 +1,499 @@
+package desktop
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/cli"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
+)
+
+// The real command line talks to the real service over its socket. Only the core of the VPN is a fake.
+
+const twoCities = `{"revision": "r1", "device": {"name": "PC"}, "directSites": ["shop.example"], "servers": [
+ {"id": "s1", "name": "Амстердам", "location": "Нидерланды", "state": "ready", "connections": [
+  {"proto": "outline", "state": "ready", "core": {"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "key-of-the-server"}}]},
+ {"id": "s2", "name": "Варшава", "location": "Польша", "state": "ready", "connections": [
+  {"proto": "outline", "state": "ready", "core": {"type": "ss", "server": "192.0.2.2", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "key-of-the-server"}}]},
+ {"id": "s3", "name": "Вена", "location": "Австрия", "state": "preparing", "connections": []}]}`
+
+type fakeCore struct {
+	mu       sync.Mutex
+	starts   int
+	settings core.Settings
+	silent   bool
+	proxy    string
+	visits   []map[string]string
+}
+
+func (f *fakeCore) start(_, _, settings string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.starts++
+	f.settings = core.Settings{}
+	f.proxy = ""
+	var door struct{ Proxy struct{ Port int } }
+	_ = json.Unmarshal([]byte(settings), &door)
+	if door.Proxy.Port != 0 {
+		f.proxy = "open"
+	}
+	return json.Unmarshal([]byte(settings), &f.settings)
+}
+
+func (f *fakeCore) city() string {
+	if f.settings.Server != "" {
+		return f.settings.Server
+	}
+	return "s1"
+}
+
+func (f *fakeCore) status() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	health, delay := "ok", 45
+	if f.silent {
+		health, delay = "down", 0
+	}
+	name := f.city() + "/outline"
+	text, _ := json.Marshal(map[string]any{
+		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "",
+		"upTotal": 10, "downTotal": 20,
+	})
+	return string(text)
+}
+
+type computer struct {
+	t    *testing.T
+	v    *VPN
+	core *fakeCore
+	io   cli.IO
+}
+
+func newComputer(t *testing.T) *computer {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		dir, err := os.MkdirTemp("", "") // the name of a socket has to be short
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+		client.Path = filepath.Join(dir, "s")
+	}
+	listener, err := Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := opened(t, "https://hub.example.com")
+	pc := &computer{t: t, v: v, core: &fakeCore{}, io: cli.IO{Env: func(string) string { return "" }, Environ: func() []string { return nil }}}
+	usual := []any{startDesktop, coreStatus, coreConnections, coreProbe}
+	startDesktop, coreStatus = pc.core.start, pc.core.status
+	coreConnections = func() string {
+		text, _ := json.Marshal(pc.core.visits)
+		return string(text)
+	}
+	coreProbe = func(_, _, _, name string) string {
+		if name == "s2/outline" {
+			return `{"error": "frozen"}`
+		}
+		return `{"ms": 120}`
+	}
+	t.Cleanup(func() {
+		listener.Close()
+		v.wait(func() {})
+		startDesktop, coreStatus = usual[0].(func(_, _, _ string) error), usual[1].(func() string)
+		coreConnections, coreProbe = usual[2].(func() string), usual[3].(func(_, _, _, _ string) string)
+	})
+	go func() { _ = v.Serve(listener) }()
+	pc.save(`{"hubs": [{"id": "h1", "url": "https://hub.example.com", "name": "Дом", "token": "secret-token", "server": "", "protocols": {}, "hubSites": true}],
+		"active": "h1", "sites": ["old.example"], "lists": ["banks"], "future": {"kept": 1.50}, "proxy": {"on": false, "port": 11080, "password": "secret-password"}}`)
+	if err := v.store.Write("profile-h1", `{"profile": `+twoCities+`}`); err != nil {
+		t.Fatal(err)
+	}
+	return pc
+}
+
+func (pc *computer) save(state string) {
+	pc.t.Helper()
+	if err := pc.v.store.Write("state", state); err != nil {
+		pc.t.Fatal(err)
+	}
+}
+
+func (pc *computer) state() string {
+	text, _ := pc.v.store.Read("state")
+	return text
+}
+
+// run gives what the command printed, both streams together, and checks that no secret is there.
+func (pc *computer) run(want int, args ...string) string {
+	pc.t.Helper()
+	var out strings.Builder
+	pc.io.Out, pc.io.Err = &out, &out
+	code := cli.Run(args, "1.2.3", pc.io)
+	pc.t.Logf("vpnhub %s → %d\n%s", strings.Join(args, " "), code, out.String())
+	if code != want {
+		pc.t.Errorf("vpnhub %s: the exit code is %d, not %d:\n%s", strings.Join(args, " "), code, want, out.String())
+	}
+	for _, secret := range []string{"secret-token", "secret-password", "key-of-the-server"} {
+		if strings.Contains(out.String(), secret) {
+			pc.t.Errorf("vpnhub %s tells %s", strings.Join(args, " "), secret)
+		}
+	}
+	return out.String()
+}
+
+func (pc *computer) json(want int, args ...string) (out map[string]any) {
+	pc.t.Helper()
+	if err := json.Unmarshal([]byte(pc.run(want, append(args, "--json")...)), &out); err != nil {
+		pc.t.Error(err)
+	}
+	return out
+}
+
+func (pc *computer) expect(text string, parts ...string) {
+	pc.t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(text, part) {
+			pc.t.Errorf("no %q in: %s", part, text)
+		}
+	}
+}
+
+func TestTheSwitchFromATerminal(t *testing.T) {
+	pc := newComputer(t)
+	pc.expect(pc.run(3), "The VPN is off")
+	if got := pc.json(3, "status"); got["state"] != "off" || got["working"] != false || got["city"] != nil || got["since"] != nil {
+		t.Error(got)
+	}
+	pc.expect(pc.run(0, "on"), "Амстердам", "45 ms")
+	got := pc.json(0)
+	if got["state"] != "on" || got["working"] != true || got["city"].(map[string]any)["id"] != "s1" || got["delayMs"] != 45.0 || got["chosen"] != nil || got["problem"] != nil {
+		t.Error(got)
+	}
+	before := pc.core.starts
+	pc.run(0, "on")
+	if pc.core.starts != before {
+		t.Error("a VPN that works was started again")
+	}
+	pc.run(0, "toggle")
+	pc.expect(pc.run(3, "status"), "off")
+	pc.run(0, "toggle")
+	pc.core.silent = true
+	pc.expect(pc.run(3), "does not work")
+	if got := pc.json(3); got["problem"] != "no_answer" || got["working"] != false || got["state"] != "on" {
+		t.Error(got)
+	}
+	pc.run(0, "off")
+	pc.expect(pc.run(1, "on", "--timeout", "1"), "No answer from the servers", "stays on")
+	pc.run(0, "off")
+
+	pc.io.Language = "ru"
+	pc.expect(pc.run(3), "VPN выключен")
+	pc.save(`{"hubs": [], "active": ""}`)
+	pc.expect(pc.run(1, "on"), "vpnhub connect")
+	if got := pc.json(1, "on"); got["error"].(map[string]any)["code"] != "no_hub" {
+		t.Error(got)
+	}
+	for _, args := range [][]string{{"start"}, {"on", "now"}, {"on", "--force"}, {"off", "--timeout", "5"}, {"on", "--timeout"}, {"on", "--timeout", "soon"}, {"direct", "list"}, {"direct", "add"}, {"connect"}, {"run"}, {"completion"}} {
+		pc.run(2, args...)
+	}
+}
+
+func TestCitiesFromATerminal(t *testing.T) {
+	pc := newComputer(t)
+	pc.expect(pc.run(0, "cities"), "Амстердам", "Варшава", "the hub is creating keys")
+	pc.expect(pc.run(0, "city", "warsaw"), "Варшава", "vpnhub on")
+	if pc.core.starts != 0 {
+		t.Error("choosing a city turned the VPN on")
+	}
+	pc.expect(pc.run(0, "on"), "Варшава")
+	if pc.core.settings.Server != "s2" {
+		t.Error(pc.core.settings.Server)
+	}
+	for _, name := range []string{"амс", "AMST", "Amsterdam", "нидер", "netherlands", "s1"} {
+		pc.run(0, "city", "варш")
+		pc.expect(pc.run(0, "city", name), "Амстердам")
+		if pc.core.settings.Server != "s1" {
+			t.Error(name, pc.core.settings.Server)
+		}
+	}
+	pc.expect(pc.run(0, "city"), "Амстердам")
+	pc.expect(pc.run(2, "city", "в"), "several fit: Варшава, Вена")
+	pc.expect(pc.run(1, "city", "вена"), "the hub is creating keys")
+	pc.expect(pc.run(2, "city", "paris"), "no such city", "Амстердам, Варшава, Вена")
+	if got := pc.json(0, "city", "auto"); got["chosen"] != nil || pc.core.settings.Server != "" {
+		t.Error(got)
+	}
+	got := pc.json(0, "cities")
+	first := got["cities"].([]any)[0].(map[string]any)
+	if got["auto"] != true || first["delayMs"] != 45.0 || first["inUse"] != true || first["hub"].(map[string]any)["name"] != "Дом" {
+		t.Error(got)
+	}
+	pc.expect(pc.state(), `"future":{"kept":1.50}`, `"token":"secret-token"`, `"sites":["old.example"]`)
+
+	pc.expect(pc.run(0, "__complete", "city", "ams"), "amsterdam\n")
+	pc.expect(pc.run(0, "__complete", "city", ""), "auto\nАмстердам\nВаршава\n")
+	pc.expect(pc.run(0, "__complete", "ci"), "cities\ncity\n")
+	pc.expect(pc.run(0, "__complete", "on", "--"), "--timeout")
+}
+
+func TestSitesFromATerminal(t *testing.T) {
+	pc := newComputer(t)
+	pc.run(0, "on")
+	pc.expect(pc.run(0, "direct", "add", "https://New.example/page", "192.0.2.9"), "new.example", "192.0.2.9: now")
+	if got := pc.core.settings.Sites; !slices.Equal(got, []string{"new.example", "192.0.2.9/32", "old.example"}) {
+		t.Error("the running VPN has:", got)
+	}
+	before := pc.core.starts
+	pc.expect(pc.run(0, "direct", "add", "old.example"), "already")
+	pc.expect(pc.run(0, "direct", "remove", "none.example"), "was not in the list")
+	if pc.core.starts != before {
+		t.Error("connected again for nothing")
+	}
+	pc.run(0, "direct", "remove", "old.example", "192.0.2.9")
+	if got := pc.run(0, "direct"); got != "new.example\n" {
+		t.Error(got)
+	}
+	if got := pc.json(0, "direct"); fmt.Sprint(got) != "map[hubSites:1 lists:[banks] onlyChosenInVpn:false sites:[new.example] vpnSites:[]]" {
+		t.Error(got)
+	}
+	pc.run(2, "direct", "add", "nonsense")
+}
+
+func TestChecksFromATerminal(t *testing.T) {
+	pc := newComputer(t)
+	pc.expect(pc.run(0, "check"), "Амстердам\tOutline\tworks, 120 ms", "no data comes", "The VPN works")
+	pc.run(0, "city", "варшава")
+	pc.expect(pc.run(1, "check"), "vpnhub city auto")
+	got := pc.json(1, "check")
+	if way := got["connections"].([]any)[1].(map[string]any); got["works"] != false || way["problem"] != "frozen" || way["ms"] != nil {
+		t.Error(got)
+	}
+	journal := filepath.Join(filepath.Dir(pc.v.home), logName)
+	if err := os.WriteFile(journal, []byte("the first line\nthe last line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pc.expect(pc.run(0, "logs"), "the first line\nthe last line\n")
+	if lines := pc.json(0, "logs")["lines"].([]any); lines[1] != "the last line" {
+		t.Error(lines)
+	}
+	pc.expect(pc.run(0, "version"), "vpnhub 1.2.3")
+	if got := pc.json(0, "version"); got["version"] != "1.2.3" || got["service"] != "1.2.3" {
+		t.Error(got)
+	}
+	pc.run(0, "help")
+	pc.run(0, "help", "city")
+	pc.run(0, "--help")
+	pc.expect(pc.run(1, "run", "--yes", "go", "version"), "The VPN is off")
+}
+
+// The window keeps its own copy of the choices. Whoever is late hears that and repeats the change on the new ones.
+func TestTheWindowAndTheTerminalAtTheSameTime(t *testing.T) {
+	pc := newComputer(t)
+	window := func(old, next string) bool {
+		t.Helper()
+		args, _ := json.Marshal(map[string]string{"state": next, "after": client.Revision(old)})
+		saved, err := pc.v.Handle("save", args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved.(bool)
+	}
+	revision := func() string {
+		var now struct{ Saved string }
+		_ = json.Unmarshal([]byte(pc.v.status()), &now)
+		return now.Saved
+	}
+
+	// the terminal first: the window would bring its old copy back
+	copied := pc.state()
+	pc.run(0, "city", "варшава")
+	if revision() == client.Revision(copied) {
+		t.Error("the window does not hear of the change")
+	}
+	if window(copied, strings.Replace(copied, `"active"`, `"noAds": true, "active"`, 1)) {
+		t.Error("the window has overwritten the choice of the terminal")
+	}
+	copied = pc.state()
+	if !window(copied, strings.Replace(copied, `"active"`, `"noAds":true,"active"`, 1)) {
+		t.Error("the second try is refused too")
+	}
+	pc.expect(pc.state(), `"noAds":true`, `"server":"s2"`)
+
+	// the window first, while the terminal has already read the choices
+	pc.run(0, "direct", "add", "one.example")
+	pc.expect(pc.state(), `"noAds":true`, `"server":"s2"`, `"one.example"`)
+	if window("", `{"hubs": []}`) || window(copied, "{}") {
+		t.Error("an old copy is taken")
+	}
+
+	// both all the time: nothing gets lost
+	var both sync.WaitGroup
+	both.Go(func() {
+		for i := range 20 {
+			for {
+				old := pc.state()
+				if window(old, strings.Replace(old, `"vpnSites":[`, fmt.Sprintf(`"vpnSites":["w%d.example",`, i), 1)) {
+					break
+				}
+			}
+		}
+	})
+	copied = pc.state()
+	window(copied, strings.Replace(copied, `"active"`, `"vpnSites":["last"],"active"`, 1))
+	for i := range 20 {
+		args, _ := json.Marshal([]string{"direct", "add", fmt.Sprintf("t%d.example", i)})
+		var words []string
+		_ = json.Unmarshal(args, &words)
+		var out strings.Builder
+		pc.io.Out, pc.io.Err = &out, &out
+		if code := cli.Run(words, "1", pc.io); code != 0 {
+			t.Error(out.String())
+		}
+	}
+	both.Wait()
+	for i := range 20 {
+		pc.expect(pc.state(), fmt.Sprintf("t%d.example", i), fmt.Sprintf("w%d.example", i))
+	}
+}
+
+func TestConnectingAHubFromATerminal(t *testing.T) {
+	pc := newComputer(t)
+	pc.save("") // a new computer
+	_ = pc.v.store.Delete("state")
+	var gone []string
+	routes := http.NewServeMux()
+	say := func(pattern, text string) {
+		routes.HandleFunc(pattern, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, text) })
+	}
+	say("GET /vpn/api/v1/client/info", `{"app": "vpn-hub", "login": ["code", "browser"]}`)
+	say("POST /vpn/api/v1/client/pair/preview", `{"userName": "Мама", "deviceName": ""}`)
+	say("GET /vpn/api/v1/client/profile", twoCities[:strings.LastIndex(twoCities, ",\n")]+"]}")
+	routes.HandleFunc("POST /vpn/api/v1/client/pair", func(w http.ResponseWriter, r *http.Request) {
+		var ask map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&ask)
+		if ask["code"] != "ABCD2345" || ask["name"] == "" || ask["platform"] == "" || ask["appVersion"] != "1.2.3" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"message": "The code has expired"}`)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"token": "secret-token-%d"}`, time.Now().UnixNano())
+	})
+	routes.HandleFunc("DELETE /vpn/api/v1/client/device", func(w http.ResponseWriter, r *http.Request) {
+		gone = append(gone, r.Header.Get("Authorization"))
+		_, _ = io.WriteString(w, `{"ok": true}`)
+	})
+	hub := httptest.NewServer(routes)
+	defer hub.Close()
+
+	link := hub.URL + "/vpn/pair#ABCD2345"
+	pc.expect(pc.run(2, "connect", link), "--yes")
+	pc.expect(pc.run(1, "connect", hub.URL+"/vpn/pair#WRONG", "--yes"), "The code has expired")
+	pc.expect(pc.run(2, "connect", "http://hub.example.com"), "does not look like")
+	pc.expect(pc.run(2, "connect", hub.URL+"/vpn/login"), "--code")
+	pc.expect(pc.run(1, "connect", "http://127.0.0.1:1"), "does not answer")
+	if pc.state() != "" {
+		t.Error("something is saved:", pc.state())
+	}
+	pc.expect(pc.run(0, "connect", link, "--yes"), "Амстердам, Варшава", "vpnhub on")
+	pc.expect(pc.state(), `"lists":["banks","gov"]`, `"user":"Мама"`, `"hubSites":true`)
+	pc.run(0, "city", "варшава")
+	pc.run(0, "on")
+
+	// once more with the address and the code: it takes the place of the first one and its choices
+	var before struct{ Hubs []struct{ ID, Token string } }
+	_ = json.Unmarshal([]byte(pc.state()), &before)
+	got := pc.json(0, "connect", hub.URL+"/vpn/login", "--code", "ABCD2345")
+	if len(got["cities"].([]any)) != 2 || got["hub"].(map[string]any)["url"] != hub.URL+"/vpn" {
+		t.Error(got)
+	}
+	if len(gone) != 1 || gone[0] != "Bearer "+before.Hubs[0].Token {
+		t.Error("the hub still has the old device:", gone)
+	}
+	if text, _ := pc.v.store.Read("profile-" + before.Hubs[0].ID); text != "" || strings.Contains(pc.state(), before.Hubs[0].ID) {
+		t.Error("the old connection is still here")
+	}
+	pc.expect(pc.state(), `"server":"s2"`)
+	pc.expect(pc.run(3), "off")
+	pc.expect(pc.run(0, "on"), "Варшава")
+}
+
+func TestTheAnswerOfTheBrowser(t *testing.T) {
+	var s signIn
+	const link = "vpnhub://signin?code=1"
+	if s.pass(link) {
+		t.Error("nobody waits")
+	}
+	if s.await() != "" || s.pass("https://example.com") || !s.pass(link) || s.await() != link || s.await() != "" {
+		t.Error("the link does not arrive, or more than once")
+	}
+	s.pass(link)
+	s.asked = time.Now().Add(-time.Minute)
+	if s.await() != "" {
+		t.Error("this link was for somebody else")
+	}
+}
+
+func TestAnUpdateFromATerminal(t *testing.T) {
+	v := opened(t, "https://hub.example.com")
+	defer func(usual func(string) error) { startInstaller = usual }(startInstaller)
+	installed := 0
+	startInstaller = func(string) error { installed++; return nil }
+	ask := func(method, args string) any {
+		t.Helper()
+		got, err := v.Handle(method, json.RawMessage(args))
+		if err != nil {
+			t.Error(err)
+		}
+		return got
+	}
+	ask("status", `"terminal"`)
+	if v.asked.Load() != 0 {
+		t.Error("the terminal is taken for a window, and the app would not update itself")
+	}
+	v.ready, v.readyVersion = "file", "2.0.0"
+	ask("install", `"terminal"`)
+	if installed != 1 {
+		t.Error("nobody installs")
+	}
+	ask("status", "null") // a window is open: it installs and opens itself again
+	v.ready = "file"
+	done := make(chan struct{})
+	go func() { defer close(done); ask("install", `"terminal"`) }()
+	for !strings.Contains(ask("status", "null").(string), `"install":true`) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	ask("install", "null")
+	<-done
+	if installed != 2 {
+		t.Error("installed", installed, "times")
+	}
+}
+
+func TestATerminalWithoutTheService(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		client.Path = filepath.Join(t.TempDir(), "none")
+	}
+	pc := &computer{t: t, io: cli.IO{}}
+	if got := pc.json(1, "status"); got["error"].(map[string]any)["code"] != "no_service" {
+		t.Error(got)
+	}
+	if _, err := net.Dial("unix", client.Path); err == nil {
+		t.Error("somebody listens")
+	}
+	pc.run(0, "version")
+	pc.run(0, "help")
+}
