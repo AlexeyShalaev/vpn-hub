@@ -138,7 +138,7 @@ func TestASiteThatIsDownDoesNotSpoilTheCheck(t *testing.T) {
 		for _, path := range strings.Fields(sites) {
 			probeURLs = append(probeURLs, site.URL+path)
 		}
-		_, err := load(dial)
+		_, err := load(context.Background(), dial)
 		if got := fmt.Sprint(err); (want == "") != (err == nil) || !strings.Contains(got, want) {
 			t.Errorf("%s: %v, want %q", sites, err, want)
 		}

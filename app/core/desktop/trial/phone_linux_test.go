@@ -4,6 +4,7 @@ package trial
 
 import (
 	"encoding/xml"
+	"fmt"
 	"net"
 	"net/url"
 	"os"
@@ -205,7 +206,9 @@ func TestPhone(t *testing.T) {
 	address, err := server.open("127.0.0.1:0")
 	must(t, err)
 	_, port, _ := net.SplitHostPort(address)
-	hub := openHub(t, computer, port)
+	number, _ := strconv.Atoi(port)
+	way := openWire(t, "tcp4", number)
+	hub := openHub(t, computer, strconv.Itoa(way.port))
 	home := strings.Replace(hub.URL, "127.0.0.1", computer, 1)
 
 	openApp := func(t *testing.T) {
@@ -359,6 +362,43 @@ func TestPhone(t *testing.T) {
 		}
 		_, err := server.open(address)
 		must(t, err)
+		throughTheVPN(t, 45*time.Second)
+	})
+
+	t.Run("the server dies", func(t *testing.T) {
+		next := &vpnServer{}
+		address, err := next.open("127.0.0.1:0")
+		must(t, err)
+		defer next.close()
+		_, port, _ := net.SplitHostPort(address)
+		refresh := func(more string) {
+			hub.more.Store(more)
+			adb(t, "shell", "input", "keyevent", "HOME")
+			time.Sleep(time.Second)
+			openApp(t) // it asks the hub every time it is opened
+		}
+		refresh(fmt.Sprintf(`, {"id": "s2", "name": "Осло", "location": "Норвегия", "state": "ready", "connections": [{"proto": "outline",
+			"state": "ready", "core": {"type": "ss", "server": %q, "port": %s, "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}`,
+			computer, port, password))
+		for started := time.Now(); next.countAll() == 0; time.Sleep(time.Second) { // the phone checks the new server
+			if time.Since(started) > 40*time.Second {
+				t.Fatal("the phone does not know the new server")
+			}
+		}
+		throughTheVPN(t, 20*time.Second)
+		way.cut.Store(true)
+		started := time.Now()
+		for next.count("example.com") == 0 && time.Since(started) < time.Minute {
+			code, _ := visit("https://example.com")
+			t.Logf("after %.1f s: %s", time.Since(started).Seconds(), code)
+		}
+		took := time.Since(started)
+		if t.Logf("%.1f s without the internet", took.Seconds()); took > 15*time.Second { // seven, and the emulated phone is slow
+			t.Error("too long")
+		}
+		photo(t, "6-another-server")
+		way.cut.Store(false)
+		refresh("")
 		throughTheVPN(t, 45*time.Second)
 	})
 

@@ -33,7 +33,8 @@ const (
 	tick         = 5 * time.Second
 	refreshEvery = time.Hour
 	retryEvery   = 5 * time.Minute  // while the hub has nothing to connect to
-	nextSetAfter = 30 * time.Second // without an answer from any connection of the current set
+	nextSetAfter = 15 * time.Second // without an answer from any connection of the current set
+	allSetsAgain = 2 * time.Minute  // the same when every set has been tried: most likely the network has no internet
 )
 
 // Files of the store besides the ones of the hub package.
@@ -220,7 +221,7 @@ func (p *Phone) NetworkChanged(card string) {
 // keep does what has to happen without the app.
 func (p *Phone) keep(leave chan struct{}) {
 	asked, works := time.Now().Round(0).Add(tick-refreshEvery), time.Now().Round(0) // clocks that go on while the phone sleeps
-	least := uint64(1 << 62)
+	least, tried, network := uint64(1<<62), 0, ""
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	for {
@@ -237,10 +238,18 @@ func (p *Phone) keep(leave chan struct{}) {
 		p.mu.Lock()
 		why, sets, card := p.why, p.sets, p.card
 		p.mu.Unlock()
-		if core.Health() != "down" || card == "" {
+		health, patience := core.Health(), nextSetAfter
+		if health == "ok" || card != network {
+			tried, network = 0, card
+		}
+		if tried >= sets {
+			patience = allSetsAgain
+		}
+		if health != "down" || card == "" {
 			works = now
-		} else if sets > 1 && now.Sub(works) > nextSetAfter {
+		} else if sets > 1 && now.Sub(works) > patience {
 			works = now
+			tried++
 			p.mu.Lock()
 			p.round++
 			p.mu.Unlock()

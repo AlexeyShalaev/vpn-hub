@@ -78,6 +78,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 		forgetInterface() // also when the new one happens to have the same number
 	} // a computer keeps its interface, or everything would go past the VPN until the next one is ready
 	old := tunnel.Proxies()
+	cfg.Proxies[groupTop] = newEntrance(cfg.Proxies[groupTop])
 	kept := running && tun.Equal(listener.LastTunConf)
 	if !kept {
 		freeRoutes()
@@ -106,58 +107,21 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	return nil
 }
 
-// watch looks for a server that is back. The core itself does it every two minutes, too long for a person
-// without the internet.
+// watch keeps the VPN on a connection that works, see failover.go, and writes down what happens.
 func watch(ctx context.Context) {
-	wait, last, loaded := firstWait, "", ""
-	reasons := map[string]string{}
-	var all sync.WaitGroup
-	var lock sync.Mutex
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
-		proxies := tunnel.Proxies()
+	last := ""
+	proxies := tunnel.Proxies()
+	keeper := newKeeper(proxies)
+	for wait := time.Duration(0); keeper.sleep(ctx, wait); {
+		wait = keeper.look(ctx)
 		chain, _, health := state(proxies)
 		if now := chain[len(chain)-1] + ": " + health; now != last {
 			note("%s", now)
 			last = now
 			tellListener()
 		}
-		if health == "ok" {
-			if here := fmt.Sprint(networks.Load(), chain); here != loaded {
-				leaveFrozen(ctx, proxies, chain[len(chain)-1])
-				loaded = here
-			}
-		}
-		if health != "down" {
-			clear(reasons)
-			wait = firstWait
-			continue
-		}
-		wait = min(2*wait, 30*time.Second) // spares the battery
-		test, cancel := context.WithTimeout(ctx, checkTimeout*time.Millisecond)
-		for name, proxy := range proxies {
-			if strings.Contains(name, "/") {
-				all.Go(func() {
-					_, err := proxy.URLTest(test, checkURL, nil)
-					lock.Lock()
-					defer lock.Unlock()
-					if reason := fmt.Sprint(err); err != nil && reasons[name] != reason {
-						note("%s: %v", name, err)
-						reasons[name] = reason
-					}
-				})
-			}
-		}
-		all.Wait()
-		cancel()
 	}
 }
-
-const firstWait = 5 * time.Second
 
 // The core skips an interface whose settings, its number included, did not change since the last run.
 func forgetInterface() {
