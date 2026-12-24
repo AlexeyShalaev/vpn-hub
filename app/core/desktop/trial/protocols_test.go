@@ -3,17 +3,12 @@
 package trial
 
 import (
-	"bytes"
 	"encoding/base64"
-	"encoding/json"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/tunnelserver"
@@ -38,59 +33,6 @@ func (s *vpnServer) HandleUDPPacket(packet C.UDPPacket, metadata *C.Metadata) {
 }
 
 func (s *vpnServer) NatTable() C.NatTable { return nat.New() }
-
-var flows sync.Map // who talks with whom over UDP → net.Conn
-
-// sendUDP sends one packet from the network card and gives every answer back.
-func (s *vpnServer) sendUDP(flow, target string, data []byte, answer func([]byte, net.Addr)) {
-	s.note("udp " + target)
-	if strings.HasSuffix(target, ":53") { // the VPN takes the usual DNS from every program here, this server included
-		question := bytes.Clone(data)
-		go func() {
-			if reply, err := s.ask(question); err == nil {
-				to, _ := net.ResolveUDPAddr("udp4", target)
-				answer(reply, to)
-			}
-		}()
-		return
-	}
-	if conn, ok := flows.Load(flow); ok {
-		_, _ = conn.(net.Conn).Write(data)
-		return
-	}
-	dialer := net.Dialer{Control: s.pastTheVPN}
-	conn, err := dialer.Dial("udp4", target)
-	if err != nil {
-		return
-	}
-	flows.Store(flow, conn)
-	_, _ = conn.Write(data)
-	go func() {
-		defer conn.Close()
-		defer flows.Delete(flow)
-		buffer := make([]byte, 2048)
-		for {
-			_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
-			n, err := conn.Read(buffer)
-			if err != nil {
-				return
-			}
-			answer(buffer[:n], conn.RemoteAddr())
-		}
-	}()
-}
-
-// ask sends a question of DNS over https.
-func (s *vpnServer) ask(question []byte) ([]byte, error) {
-	dialer := net.Dialer{Timeout: 10 * time.Second, Control: s.pastTheVPN}
-	client := http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext, DisableKeepAlives: true}}
-	reply, err := client.Post("https://1.1.1.1/dns-query", "application/dns-message", bytes.NewReader(question))
-	if err != nil {
-		return nil, err
-	}
-	defer reply.Body.Close()
-	return io.ReadAll(reply.Body)
-}
 
 // openOthers starts a server of every protocol that people get from a hub, except OpenVPN, and gives the
 // connections for the profile. The options are the ones that the hub writes, see core_config.py.
@@ -154,21 +96,6 @@ func (s *vpnServer) openOthers(t *testing.T) map[string]map[string]any {
 		Certificate: cert, PrivateKey: key,
 	}))
 	return map[string]map[string]any{"xray": xray, "xray_xhttp": xhttp, "hysteria2": hysteria, "awg": tunnelserver.Open(t, func(conn net.Conn, target string) { s.forward(conn, conn, target) }, s.sendUDP)}
-}
-
-// secondServer is the text that the hub adds to the profile.
-func secondServer(t *testing.T, connections map[string]map[string]any) string {
-	t.Helper()
-	list := []any{}
-	for proto, core := range connections {
-		list = append(list, map[string]any{"proto": proto, "state": "ready", "core": core})
-	}
-	text, err := json.Marshal(map[string]any{
-		"id": "s2", "name": "Лондон", "location": "Великобритания", "state": "ready",
-		"usage": map[string]any{"used": 0, "limit": nil}, "connections": list,
-	})
-	must(t, err)
-	return "," + string(text)
 }
 
 // TestServersOfTheTrial needs no VPN: the core talks to the servers like the check of a connection does.

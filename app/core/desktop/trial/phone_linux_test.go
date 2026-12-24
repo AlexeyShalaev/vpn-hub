@@ -161,6 +161,19 @@ func write(t *testing.T, text string) {
 	t.Fatalf("could not write %q", text)
 }
 
+// addSite writes a site in the open sheet.
+func addSite(t *testing.T, android int, site string) {
+	t.Helper()
+	time.Sleep(time.Second)
+	write(t, site)
+	photo(t, "5-site")
+	if android < 30 { // the older keyboard covers the button with a hint
+		adb(t, "shell", "input", "keyevent", "BACK")
+		time.Sleep(time.Second)
+	}
+	tap(t, "Add")
+}
+
 func photo(t *testing.T, name string) {
 	t.Helper()
 	picture, err := exec.Command("adb", "exec-out", "screencap", "-p").Output()
@@ -304,14 +317,7 @@ func TestPhone(t *testing.T) {
 		tap(t, "Direct")
 		photo(t, "5-past")
 		tap(t, "Add")
-		time.Sleep(time.Second)
-		write(t, "python.org")
-		photo(t, "5-site")
-		if android < 30 { // the older keyboard covers the button with a hint
-			adb(t, "shell", "input", "keyevent", "BACK")
-			time.Sleep(time.Second)
-		}
-		tap(t, "Add")
+		addSite(t, android, "python.org")
 		look(t, "python.org")
 		adb(t, "shell", "input", "keyevent", "BACK")
 		look(t, "VPN is on")
@@ -324,7 +330,9 @@ func TestPhone(t *testing.T) {
 
 	t.Run("Russian sites and apps", func(t *testing.T) { russian(t, android, server) })
 
-	t.Run("a WireGuard file of the person", func(t *testing.T) { ownFile(t, server) })
+	t.Run("a WireGuard file of the person", func(t *testing.T) {
+		ownFile(t, server, func(t *testing.T) { ownWays(t, android, server, address, hub, openApp) })
+	})
 
 	t.Run("the list of open sites", func(t *testing.T) {
 		openPage(t, "Settings", "What uses the VPN")
