@@ -5,6 +5,31 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.22.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.21.0...v0.22.0) (2026-12-24)
+
+
+### Features
+
+* **app:** move to another server within seconds when the one in use dies ([dffe4e1](https://github.com/AlexeyShalaev/vpn-hub/commit/dffe4e1f93d53792d96986059f89a74f614ad6d6))
+* **app:** the way of the internet on the main screen, own order of cities, a small window ([b0092b3](https://github.com/AlexeyShalaev/vpn-hub/commit/b0092b39be70c611ea09ac3bd0bbc0985dc09c17))
+* **app:** widgets, a long press on the icon and buttons in the notification on Android ([4b3363a](https://github.com/AlexeyShalaev/vpn-hub/commit/4b3363ad18e92a9aa70f2349f6fa4e206614325b))
+* **app:** widgets, a long press on the icon and buttons in the notification on Android ([87ecb2b](https://github.com/AlexeyShalaev/vpn-hub/commit/87ecb2b5ec59f361fb19c0d597586c2f1d54a6d6))
+* **app:** work beside another VPN on a computer ([248037e](https://github.com/AlexeyShalaev/vpn-hub/commit/248037e7f400bcad0a0659c60cdd51c1bcab7b5b))
+* **app:** work beside another VPN on a computer ([f510fbe](https://github.com/AlexeyShalaev/vpn-hub/commit/f510fbebb98c37c83426bec4aa96ac6eacf6c0c0))
+* protect servers from CVE-2026-98432 and update their systems ([6b3b0e2](https://github.com/AlexeyShalaev/vpn-hub/commit/6b3b0e28511ff1c6f4635bc6873255cadf423401))
+* the hub knows the system of a server, protects and updates it ([02af9c1](https://github.com/AlexeyShalaev/vpn-hub/commit/02af9c19e73db22742f92853a425852c3085b1ec))
+* the system of a server in the panel ([b3859d8](https://github.com/AlexeyShalaev/vpn-hub/commit/b3859d8510fec289e04f0e1a5fc4b09617015e1a))
+
+
+### Bug Fixes
+
+* **app:** names stay away from the other VPN on Windows, its DNS on a Mac, two VPNs that want everything ([6844af5](https://github.com/AlexeyShalaev/vpn-hub/commit/6844af51b3a4276d654dda7f8bb8fd98c2392b0f))
+* **app:** old and new versions of every system ([1ec9bfb](https://github.com/AlexeyShalaev/vpn-hub/commit/1ec9bfb6c9fdbffac4dc296f9be0c16eb9f1bc64))
+* **app:** tell when another VPN takes the names of all sites ([ac014fd](https://github.com/AlexeyShalaev/vpn-hub/commit/ac014fdbc8e2b123d5dd8c432b3723718232c1ba))
+* **app:** who has the internet, right after the start ([dfaeb8a](https://github.com/AlexeyShalaev/vpn-hub/commit/dfaeb8ae91fafd136b3c36f0239784751625b21b))
+* do not guess about updates before the package lists are read ([005f74a](https://github.com/AlexeyShalaev/vpn-hub/commit/005f74a63ac9b661a0d7231295530f7144e021ca))
+* say plainly when the kernel cannot be judged ([3f155c8](https://github.com/AlexeyShalaev/vpn-hub/commit/3f155c8fe337d290245fffabecaac079193ed610))
+
 ## [0.21.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.20.0...v0.21.0) - 2026-12-23
 
 - A new look of the panel in every section, light and dark
