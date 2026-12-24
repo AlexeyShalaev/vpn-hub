@@ -16,6 +16,7 @@ from starlette.types import Receive, Scope, Send
 
 from vpnhub.api.deps import client_meta, rate_limit, require_admin, require_user, service
 from vpnhub.infra.app_files import APP_FILES, AppFile, open_app_file
+from vpnhub.services.app_lists import AppListService
 from vpnhub.services.auth import Identity
 from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppIdentity, AppInfo, ClientAppService
 from vpnhub.services.direct_sites import DirectSiteService
@@ -68,6 +69,10 @@ class AuthorizeIn(BaseModel):
 class LoginIn(AppIn):
     phone: str = Field("", max_length=64)
     password: str = Field("", max_length=1024)
+
+
+class ListsIn(BaseModel):
+    on: bool
 
 
 class SitesIn(BaseModel):
@@ -166,6 +171,21 @@ async def profile(
     return JSONResponse(body, headers=headers)
 
 
+@router.get("/lists/{name}", dependencies=[Depends(rate_limit("client-lists", 60, 300))])
+async def app_list(
+    name: str,
+    request: Request,
+    _: AppIdentity = Depends(require_app),
+    svc: AppListService = Depends(service(AppListService)),
+) -> Response:
+    """Names of ads or of fraud, one in a line, always compressed. The profile tells the digest of the newest one."""
+    body, digest = await svc.packed(name)
+    headers = {"ETag": f'"{digest}"', "Cache-Control": "private, no-cache"}
+    if digest in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="application/gzip", headers=headers)
+
+
 @router.delete("/device")
 async def disconnect(ident: AppIdentity = Depends(require_app), svc: ClientAppService = Apps) -> dict:
     await svc.disconnect(ident)
@@ -186,6 +206,20 @@ async def put_sites(
     svc: DirectSiteService = Depends(service(DirectSiteService)),
 ) -> dict:
     return await svc.replace(ident, body.items)
+
+
+@router.get("/lists", dependencies=[Depends(require_admin)])
+async def get_lists(svc: AppListService = Depends(service(AppListService))) -> dict:
+    return await svc.current()
+
+
+@router.put("/lists")
+async def put_lists(
+    body: ListsIn,
+    ident: Identity = Depends(require_admin),
+    svc: AppListService = Depends(service(AppListService)),
+) -> dict:
+    return await svc.switch(ident, body.on)
 
 
 @links_router.get("/sub/{token}", include_in_schema=False, dependencies=[Depends(rate_limit("client-link", 60, 300))])

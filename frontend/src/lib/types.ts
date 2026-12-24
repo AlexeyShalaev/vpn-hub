@@ -478,6 +478,11 @@ export interface AuditEvent {
   meta: Record<string, unknown>;
 }
 
+export interface AppLists {
+  on: boolean;
+  lists: { ads?: { count: number; at: number }; fraud?: { count: number; at: number } };
+}
+
 export interface AdminUser {
   id: string;
   phone: string;

@@ -29,6 +29,7 @@ from vpnhub.infra.keyring import resolve_keys
 from vpnhub.infra.providers_store import ProviderStore
 from vpnhub.infra.security import gen_master_key
 from vpnhub.infra.uow import Uow
+from vpnhub.services.app_lists import AppListService
 from vpnhub.services.app_provisioning import AppProvisioner
 from vpnhub.services.audit import AuditService
 from vpnhub.services.backups import BackupService
@@ -111,6 +112,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         hours=24,
         next_run_time=first_daily_run,
         id="audit-retention",
+        max_instances=1,
+        coalesce=True,
+    )
+
+    app_lists = await container.get(AppListService)
+    scheduler.add_job(
+        mx.instrument_job("app-lists", app_lists.run_tick),
+        "interval",
+        hours=1,
+        next_run_time=datetime.now(UTC) + timedelta(minutes=2),
+        id="app-lists",
         max_instances=1,
         coalesce=True,
     )

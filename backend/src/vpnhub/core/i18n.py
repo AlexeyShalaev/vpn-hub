@@ -240,6 +240,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Не похоже на сайт, адрес или подсеть: {value}",
         "en": "Not a site, an address or a subnet: {value}",
     },
+    "appLists.absent": {
+        "ru": "Такого списка нет",
+        "en": "There is no such list",
+    },
     "directSites.too_many": {
         "ru": "В списке может быть не больше {max} строк",
         "en": "The list can hold at most {max} entries",

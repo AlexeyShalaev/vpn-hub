@@ -15,6 +15,7 @@ from vpnhub.infra.events import EventBus, get_event_bus
 from vpnhub.infra.providers_store import ProviderStore
 from vpnhub.infra.uow import Uow, build_uow
 from vpnhub.services.admin import AdminService
+from vpnhub.services.app_lists import AppListService
 from vpnhub.services.app_provisioning import AppProvisioner
 from vpnhub.services.audit import AuditService
 from vpnhub.services.auth import AuthService
@@ -92,6 +93,7 @@ class AppProvider(Provider):
     client_apps = provide(ClientAppService)
     app_provisioner = provide(AppProvisioner)
     direct_sites = provide(DirectSiteService)
+    app_lists = provide(AppListService)
     me = provide(MeService)
     admin = provide(AdminService)
     backups = provide(BackupService)

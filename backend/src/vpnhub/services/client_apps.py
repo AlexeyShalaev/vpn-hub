@@ -16,10 +16,12 @@ from sqlalchemy import delete, select
 from vpnhub.api.config import Settings
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, Forbidden, NotFound, Unauthorized
+from vpnhub.infra.blocklists import BlocklistStore
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import core_config
 from vpnhub.infra.security import hash_token, new_session_token
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services.app_lists import offered
 from vpnhub.services.app_profile import AppProfile, ServerState, is_active
 from vpnhub.services.app_provisioning import AppProvisioner, failure_reason
 from vpnhub.services.audit import AuditService
@@ -70,6 +72,7 @@ class ClientAppService:
         self.uow = uow
         self.settings = settings
         self.profiles = AppProfile(uow, settings)
+        self.lists = BlocklistStore(settings)
         self.provisioner = AppProvisioner(uow, settings)
 
     # ------------------------------------------------------------- pairing ---
@@ -334,6 +337,7 @@ class ClientAppService:
                 "revision": _digest({"connections": running, "directSites": sites}),
                 "device": {"id": device.id, "name": device.name},
                 "directSites": sites,
+                "lists": await offered(tx, self.lists),
                 "servers": [
                     {**server, "usage": {"used": view.used, "limit": view.limit}}
                     for server, view in zip(servers, views, strict=True)

@@ -4,6 +4,7 @@ import type { AddMemberBody } from "./groupMembers";
 import type { AppRequest } from "./pairing";
 import type {
   AdminUser,
+  AppLists,
   AuditEvent,
   AvailableServer,
   AwgBuild,
@@ -336,6 +337,8 @@ export const listEvents = (params?: { type?: string; since?: number; until?: num
 export const directSites = () => http.get<{ items: string[]; max: number }>("/client/direct-sites");
 export const saveDirectSites = (items: string[]) =>
   http.put<{ items: string[]; max: number }>("/client/direct-sites", { items });
+export const appLists = () => http.get<AppLists>("/client/lists");
+export const saveAppLists = (on: boolean) => http.put<AppLists>("/client/lists", { on });
 export const adminUsers = () => http.get<AdminUser[]>("/admin/users");
 export const adminUpdateUser = (id: string, b: Record<string, unknown>) =>
   http.patch<AdminUser>(`/admin/users/${id}`, b);
