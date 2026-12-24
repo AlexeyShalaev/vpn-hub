@@ -103,7 +103,8 @@ class ServerSystemService:
                 return False
             due = now - (old.get("packagesAt") or 0) > PACKAGES_EVERY or old.get("bootId") != facts["bootId"]
             if packages or (packages is None and due and not installing):
-                facts |= {"kernelOffered": None, **await hostsystem.read_packages(ssh), "packagesAt": now}
+                found = await hostsystem.read_packages(ssh)
+                facts |= {**found, "packagesAt": now} if found else {}
         info = {**old, **facts, "checkedAt": now}
         if info.get("kernelOffered") in (info["kernel"], info["kernelInstalled"]):
             info["kernelOffered"] = None

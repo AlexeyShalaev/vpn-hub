@@ -123,6 +123,7 @@ export function ServerSystemCard({ server, disabled }: { server: Server; disable
 
 function stateText(t: TFunc, state: SystemState, s: ServerSystem): string {
   if (state !== "guarded") return t(`sys.text.${state}`);
+  if (!s.kernelInstalled && s.updates == null) return t("sys.text.guarded"); // ещё не смотрели, что вышло
   const next = s.kernelInstalled ? "sys.next.installed" : s.kernelOffered ? "sys.next.offered" : "sys.next.none";
   return `${t("sys.text.guarded")} ${t(next)}`;
 }
