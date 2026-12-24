@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'bridge.dart';
-import 'i18n.dart';
+import 'tray.dart';
 
 /// A computer has a service for the VPN, a phone has it inside the app.
 bool onComputer = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
@@ -26,9 +26,10 @@ class Native {
       onComputer ? await service(method, args) as T? : await _channel.invokeMethod<T>(method, args);
 
   /// [onOpen] and [onCity] come from the home screen of Android: a long press on the icon, a widget, the notification.
+  /// [onDo] comes from a computer: the menu next to the clock, a button of a notification, the hotkey.
   static void listen({
     required void Function(String link) onLink,
-    required void Function() onToggle,
+    required void Function(String what) onDo,
     required void Function(String screen) onOpen,
     required Future<bool> Function(String hub, String city) onCity,
   }) {
@@ -36,22 +37,42 @@ class Native {
       if (call.method == 'open') onOpen(call.arguments as String);
       if (call.method == 'city') return onCity(call.arguments['hub'] as String, call.arguments['city'] as String);
       if (call.method == 'link') onLink(call.arguments as String);
-      if (call.method == 'toggle') onToggle(); // from the icon next to the clock
+      if (call.method == 'do') onDo(call.arguments as String);
     });
   }
 
-  /// The icon next to the clock of a computer. [look] is 'on', 'off' or 'trouble', an empty [toggle] leaves
-  /// the line out of the menu. A window that was opened by the icon closes with a click elsewhere while it is at [home].
-  static Future<void> tray({required String look, required String tip, required String toggle, required bool home}) =>
-      _channel.invokeMethod('tray', {
-        'look': look, 'tip': tip, 'toggle': toggle, 'home': home ? 'yes' : '', //
-        'open': tr('Открыть', 'Open'),
-        'exit': tr('Закрыть приложение', 'Close the app'),
-      });
+  /// The icon next to the clock of a computer. [look] is 'on', 'off' or 'trouble'. A window that was opened by the icon
+  /// closes with a click elsewhere while it is at [home].
+  static Future<void> tray({
+    required String look,
+    required String tip,
+    required bool home,
+    required List<MenuLine> menu,
+  }) => _channel.invokeMethod('tray', {
+    'look': look, 'tip': tip, 'home': home ? 'yes' : '', //
+    'menu': [
+      for (final line in menu) {'title': line.title, 'hint': line.hint, 'do': line.does, 'tick': line.tick},
+    ],
+  });
 
-  /// A message next to the clock, unless the window is in front.
-  static Future<void> notify(String title, String text) =>
-      _channel.invokeMethod('notify', {'title': title, 'text': text});
+  /// A message next to the clock, unless the window is in front. A [brief] one does not stay in the list of messages.
+  static Future<void> notify(
+    String title,
+    String text, {
+    List<({String title, String does})> buttons = const [],
+    bool brief = false,
+  }) => _channel.invokeMethod('notify', {
+    'title': title, 'text': text, 'brief': brief ? 'yes' : '', //
+    'buttons': [
+      for (final button in buttons) {'title': button.title, 'do': button.does},
+    ],
+  });
+
+  /// Brings the window to the front.
+  static Future<void> show() => _channel.invokeMethod('show');
+
+  /// Takes the keys for this app in all programs and gives the former ones back, see [AppModel.hotkeyState].
+  static Future<String> hotkey(String keys) async => await _channel.invokeMethod<String>('hotkey', keys) ?? 'yes';
 
   /// Whether somebody looks at the window: resumed when it is in front, inactive behind another one, or hidden.
   static Future<AppLifecycleState?> look() async => Platform.isWindows

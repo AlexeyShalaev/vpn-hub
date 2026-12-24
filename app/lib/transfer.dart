@@ -53,6 +53,7 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
         'ruApps': file['ruApps'] == true,
         'appsInside': strings('appsInside'),
         'autoStart': file['autoStart'] != false,
+        'hotkey': file['hotkey'],
       },
       'autoUpdate': file['autoUpdate'] != false,
       'lan': file['lan'] != false,
