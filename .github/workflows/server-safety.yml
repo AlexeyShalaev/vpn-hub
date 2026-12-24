@@ -1,0 +1,69 @@
+# The protection against IP options and the update with a restart, on virtual machines with real kernels.
+name: Server safety
+
+on:
+  pull_request:
+    paths:
+      - "backend/src/vpnhub/infra/provisioning/hostsystem.py"
+      - "backend/src/vpnhub/infra/provisioning/scripts/guard_ip_options.sh"
+      - "backend/src/vpnhub/infra/provisioning/scripts/inspect_*.sh"
+      - "backend/src/vpnhub/infra/provisioning/scripts/update_system.sh"
+      - "backend/src/vpnhub/services/server_system.py"
+      - "tools/server-safety/**"
+      - ".github/workflows/server-safety.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-safety-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    name: Trial (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu 22.04, ubuntu 24.04, ubuntu 26.04, debian 12, debian 13]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: vpnhub
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/vpnhub
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.15"
+      - name: Hub
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run alembic upgrade head
+      - name: Virtual server
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          tools/server-safety/vm.sh ${{ matrix.system }} "$RUNNER_TEMP/vm"
+      - name: Trial
+        working-directory: backend
+        run: uv run python -u ../tools/server-safety/trial.py "$RUNNER_TEMP/vm"
+      - name: What the server says
+        if: failure()
+        run: |
+          cd "$RUNNER_TEMP/vm"
+          ssh -i key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null owner@10.77.0.2 \
+            'sudo tail -n 60 /var/lib/vpnhub/update.log; sudo docker ps -a; sudo journalctl -b -p warning --no-pager | tail -n 40' || true
+          tail -n 40 serial.log
