@@ -17,6 +17,7 @@ type status struct {
 	Error  string // no_hub, no_server, failed
 	Hub    string // the one in use
 	Since  int64  // milliseconds
+	Lock   string // the internet past the VPN is "closed", or could not be: "failed"; see desktop/lock.go
 	Update *int   // percent of a new version
 	Core   struct {
 		Health             string // ok, down, checking
@@ -24,6 +25,7 @@ type status struct {
 		Chain              []string
 		Delays             map[string]int
 		UpTotal, DownTotal int64
+		Listed             bool // the network lets through only the sites that it permits
 	}
 }
 
@@ -34,6 +36,7 @@ type choices struct {
 	OnlySites bool
 	Sites     []string
 	VPNSites  []string
+	Inside    []string // in the VPN although a list says otherwise
 	Lists     []string
 	Proxy     struct {
 		On       bool
@@ -252,11 +255,40 @@ func (a *app) delay(s *server) *int {
 type view struct {
 	state   string // off, connecting, on
 	working bool
-	problem string // for scripts: no_hub, no_server, failed, other_vpn, no_answer
+	problem string // for scripts: no_hub, no_server, failed, other_vpn, no_answer, only_permitted_sites, not_closed
 	text    string
+	closed  bool   // there is no internet at all until the VPN works or is turned off
+	lock    string // what to say about that
+}
+
+func (v view) all() string {
+	if v.lock == "" {
+		return v.text
+	}
+	return v.text + ". " + v.lock
 }
 
 func (c *cli) view(a *app) view {
+	now := c.look(a)
+	switch works := a.State == "on" && a.Core.Health == "ok" && now.problem != "other_vpn"; {
+	case a.Lock == "closed" && !works:
+		now.closed = true
+		now.lock = c.tr("Интернет закрыт, пока VPN не работает: так выбрано в настройках. ", "The internet is closed while the VPN does not work: the settings say so. ")
+		if a.State == "off" {
+			now.lock += c.tr("Открыть его: vpnhub off", "To open it: vpnhub off")
+		} else {
+			now.lock += c.tr("Выключить VPN и открыть интернет: vpnhub off", "To turn the VPN off and open the internet: vpnhub off")
+		}
+	case a.Lock == "failed":
+		now.lock = c.tr("Закрыть интернет без VPN не получилось: компьютер не принял запрет", "The internet without the VPN could not be closed: the computer did not take the rules")
+		if now.working {
+			now.problem = "not_closed"
+		}
+	}
+	return now
+}
+
+func (c *cli) look(a *app) view {
 	noHub := c.tr("Этот компьютер отключён от хаба, подключите его заново: vpnhub connect", "This computer was disconnected from the hub, connect it again: vpnhub connect")
 	if len(a.Hubs) == 0 {
 		noHub = c.tr("Подключите хаб: vpnhub connect", "Connect a hub: vpnhub connect")
@@ -266,7 +298,7 @@ func (c *cli) view(a *app) view {
 		noServer = c.tr("На хабе сейчас нет готовых серверов", "The hub has no server ready now")
 	}
 	if a.State == "off" {
-		off := view{"off", false, a.Error, c.tr("VPN выключен", "The VPN is off")}
+		off := view{state: "off", problem: a.Error, text: c.tr("VPN выключен", "The VPN is off")}
 		switch a.Error {
 		case "no_hub":
 			off.text += ". " + noHub
@@ -281,7 +313,7 @@ func (c *cli) view(a *app) view {
 		return off
 	}
 	trouble := func(id, text string) view {
-		return view{"on", false, id, c.tr("VPN включён, но не работает. ", "The VPN is on but does not work. ") + text}
+		return view{state: "on", problem: id, text: c.tr("VPN включён, но не работает. ", "The VPN is on but does not work. ") + text}
 	}
 	healthy := a.State == "on" && a.Core.Health == "ok"
 	switch {
@@ -293,21 +325,25 @@ func (c *cli) view(a *app) view {
 	case healthy:
 		s, _ := a.inUse()
 		if s == nil {
-			return view{"on", true, "", c.tr("VPN включён", "The VPN is on")}
+			return view{state: "on", working: true, text: c.tr("VPN включён", "The VPN is on")}
 		}
 		text := c.tr("VPN включён: ", "The VPN is on: ") + s.Name
 		if ms := a.Core.Delays[a.Core.Chain[len(a.Core.Chain)-1]]; ms > 0 {
 			text += ", " + c.ms(ms)
 		}
-		return view{"on", true, "", text}
+		return view{state: "on", working: true, text: text}
 	case a.Error == "no_server":
 		return trouble("no_server", noServer)
 	case a.Core.Health == "down" && a.Core.Beside == "both":
 		return trouble("other_vpn", c.tr("Мешает другой VPN, выключите один из двух", "Another VPN is in the way, turn one of the two off"))
+	case a.Core.Health == "down" && a.Core.Listed:
+		return trouble("only_permitted_sites", c.tr(
+			"Оператор сейчас пропускает только разрешённые сайты, VPN здесь не подключится. Поможет Wi-Fi. Когда это закончится, VPN заработает сам",
+			"Your operator lets through only permitted sites now, the VPN cannot connect here. Wi-Fi helps. The VPN works again by itself when this ends"))
 	case a.Core.Health == "down":
 		return trouble("no_answer", c.tr("Серверы не отвечают, пробуем снова. Проверить: vpnhub check", "No answer from the servers, still trying. To check: vpnhub check"))
 	}
-	return view{"connecting", false, "", c.tr("VPN подключается", "The VPN is connecting")}
+	return view{state: "connecting", text: c.tr("VPN подключается", "The VPN is connecting")}
 }
 
 // waitWorking returns when the internet really goes through the VPN.
@@ -327,20 +363,23 @@ func (c *cli) waitWorking(limit time.Duration) (*app, error) {
 				return nil, c.failed("off", "VPN выключили, пока он подключался", "The VPN was turned off while it was connecting")
 			}
 			if now.working { // through the former choice
-				return nil, &problem{failed, a.Error, c.tr("Новый выбор сейчас недоступен. Пока ", "The new choice is not available now. Until then: ") + now.text}
+				return nil, &problem{failed, a.Error, c.tr("Новый выбор сейчас недоступен. Пока ", "The new choice is not available now. Until then: ") + now.all()}
 			}
-			return nil, &problem{failed, now.problem, now.text}
+			return nil, &problem{failed, now.problem, now.all()}
 		}
-		if time.Since(started) > limit {
-			text := now.text
+		if time.Since(started) > limit || now.problem == "only_permitted_sites" {
 			if now.state == "connecting" {
-				text = c.tr("VPN всё ещё подключается", "The VPN is still connecting")
+				now.text = c.tr("VPN всё ещё подключается", "The VPN is still connecting")
 			}
 			id := now.problem
 			if id == "" {
 				id = "timeout"
 			}
-			return nil, &problem{failed, id, text + ". " + c.tr("Он остаётся включённым. Выключить: vpnhub off", "It stays on. To turn it off: vpnhub off")}
+			text := now.all()
+			if !now.closed { // that names the way out itself
+				text += ". " + c.tr("Он остаётся включённым. Выключить: vpnhub off", "It stays on. To turn it off: vpnhub off")
+			}
+			return nil, &problem{failed, id, text}
 		}
 		time.Sleep(300 * time.Millisecond)
 	}

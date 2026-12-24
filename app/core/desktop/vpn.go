@@ -540,6 +540,15 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		return nil, nil
 	case "own", "ownName", "ownLook", "ownProbe":
 		return own(method, text, args), nil
+	case "list": // the ready-made list that leads a site past the VPN
+		var ask struct {
+			Site  string
+			Lists []string
+		}
+		if err := json.Unmarshal(args, &ask); err != nil {
+			return nil, err
+		}
+		return core.ReadyList(ask.Site, ask.Lists), nil
 	case "dns":
 		if clean, err := core.NormalizeDNS(text); err == nil {
 			return clean, nil

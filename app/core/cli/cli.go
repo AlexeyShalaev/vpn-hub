@@ -211,7 +211,17 @@ func (c *cli) noService(err error) *problem {
 			"Подождите минуту. Не помогло — перезагрузите компьютер или установите приложение заново",
 			"Wait a minute. If that does not help, restart the computer or install the app again"},
 	}[runtime.GOOS]
-	return &problem{failed, "no_service", c.tr("служба VPN Hub не отвечает. "+text[0], "the VPN Hub service does not answer. "+text[1])}
+	// the command line may not see whether the service has closed the internet
+	open := map[string]string{
+		"darwin": "sudo /Library/PrivilegedHelperTools/vpn-hub-service open",
+		"linux":  "sudo /opt/vpn-hub/vpnhub-service open",
+	}[runtime.GOOS]
+	way := c.tr("Если пропал интернет, откройте его: ", "If there is no internet, open it: ") + open
+	if runtime.GOOS == "windows" {
+		way = c.tr("Если пропал интернет, откройте его в «Терминале (администратор)»: ", "If there is no internet, open it in Terminal (Admin): ") +
+			`& "$env:ProgramFiles\VPN Hub\vpnhub-service.exe" open`
+	}
+	return &problem{failed, "no_service", c.tr("служба VPN Hub не отвечает. "+text[0], "the VPN Hub service does not answer. "+text[1]) + ". " + way}
 }
 
 func (c *cli) say(text string) {

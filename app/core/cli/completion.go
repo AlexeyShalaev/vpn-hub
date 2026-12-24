@@ -82,9 +82,13 @@ func (c *cli) complete(args []string) {
 		found = c.citiesFor(typed)
 	case len(before) == 1 && before[0] == "direct":
 		found = []string{"add", "remove"}
-	case len(before) > 1 && before[0] == "direct" && before[1] == "remove":
+	case len(before) > 1 && before[0] == "direct":
 		if a, err := c.load(); err == nil {
-			for _, site := range a.Sites {
+			list := a.Sites
+			if before[1] == "add" { // those that may go direct again
+				list = a.Inside
+			}
+			for _, site := range list {
 				found = append(found, shown(site))
 			}
 		}
