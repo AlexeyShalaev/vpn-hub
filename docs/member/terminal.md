@@ -9,7 +9,7 @@
 Ставить отдельно ничего не надо. На Windows после установки приложения откройте терминал заново, иначе он не найдёт
 команду. На Linux не перепутайте: `vpnhub` — это команда, а `vpn-hub` открывает окно.
 
-## Десять примеров {#examples}
+## Примеры {#examples}
 
 ```console
 $ vpnhub
@@ -44,6 +44,9 @@ $ vpnhub connect hub.example.com
 Открываем браузер. Войдите на странице хаба и нажмите «Подключить», здесь всё продолжится само.
 Готово. Города: Амстердам, Варшава. Включить VPN: vpnhub on
 
+$ vpnhub pause 15m
+○ VPN на паузе до 15:40, потом включится сам. Включить сейчас: vpnhub on
+
 $ vpnhub off
 ○ VPN выключен
 ```
@@ -60,6 +63,7 @@ $ vpnhub off
 |---|---|
 | `vpnhub`, `vpnhub status` | Говорит, работает ли VPN |
 | `vpnhub on`, `off`, `toggle` | Включает, выключает, переключает |
+| `vpnhub pause <время>` | Выключает VPN на время, потом он [включится сам](app.md#pause): `15m`, `1h`, `1h30m`. Без времени — 15 минут |
 | `vpnhub cities` | Показывает города. Задержка известна, пока VPN включён |
 | `vpnhub city <город>` | Меняет город, `auto` возвращает автоматический выбор |
 | `vpnhub direct` | Показывает сайты, которые идут [мимо VPN](#direct). `add` и `remove` меняют список |
@@ -155,7 +159,7 @@ $ ssh node1.cluster.local
 `--json` работает с любой командой. Поля могут добавляться, а те, что есть, не меняют имени и смысла. Токенов, ключей и
 паролей в ответах нет.
 
-`vpnhub status --json`, тот же ответ дают `on`, `off`, `toggle` и `city`:
+`vpnhub status --json`, тот же ответ дают `on`, `off`, `toggle`, `pause` и `city`:
 
 ```json
 {
@@ -169,6 +173,7 @@ $ ssh node1.cluster.local
   "delayMs": 45,
   "hub": { "name": "Дом", "url": "https://hub.example.com" },
   "since": "2026-12-24T08:48:50Z",
+  "pausedUntil": null,
   "downloadedBytes": 1048576,
   "uploadedBytes": 65536,
   "internetClosed": false,
@@ -185,6 +190,7 @@ $ ssh node1.cluster.local
 | `city` | Город, через который идёт интернет. `null`, если VPN выключен |
 | `chosen` | Город, который выбрали вы. `null` — «Авто» |
 | `through` | [Другой сервер](app.md#through), через который VPN идёт к городу. `null`, если этот путь выключен |
+| `pausedUntil` | Когда закончится [пауза](app.md#pause) и VPN включится сам. `null`, если паузы нет |
 | `internetClosed` | `true`, если интернета сейчас нет совсем: VPN не работает, а [без него он закрыт](#closed) |
 | `own` | [Свои файлы WireGuard](#own): `id`, `name`, `on`, `city` (`true`, если файл для всего интернета), `networks`, `names`, `health` (`ok`, `down` или `null`, если туда давно никто не обращался) |
 | `ways` | [Свой путь](app.md#ways) сайтов и программ: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `city`, `protocol` (`null`, если выбирается сам), `state` (`ok`; `usual`, если город молчит и сайты идут обычным путём; `closed`, если молчит свой файл; `null`, если туда давно никто не обращался) |
