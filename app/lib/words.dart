@@ -1,6 +1,7 @@
 import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
+import 'own.dart';
 
 /// Texts that several screens share.
 
@@ -13,6 +14,7 @@ String protocolName(String id) =>
       'awg_legacy': 'AmneziaWG Legacy',
       'outline': 'Outline',
       'openvpn': 'OpenVPN',
+      Own.proto: 'WireGuard',
     }[id] ??
     id;
 
@@ -46,6 +48,33 @@ String namesOf(List<Server> servers) {
   final names = servers.take(servers.length == 3 ? 3 : 2).map((s) => s.name).join(', ');
   final more = servers.length > 3 ? servers.length - 2 : 0;
   return more == 0 ? names : tr('$names и ещё\u00a0$more', '$names and $more more');
+}
+
+String get throughText => tr('Через другой сервер', 'Through another server');
+String get withoutSecondText => tr('Без второго сервера', 'Without the second server');
+
+/// The person can help with that: the other server is silent, or nothing answers behind it.
+bool throughFails(AppModel model) {
+  final status = model.status;
+  return (model.active?.entry ?? '').isNotEmpty &&
+      (status.off || status.hub == model.activeId) &&
+      (status.error == 'no_server' || (status.state == 'on' && status.health == 'down' && !status.listed)) &&
+      !const ['both', 'theirs', 'names'].contains(status.beside);
+}
+
+/// "Кластер и ещё 2" for the files that work now. Empty when there are none.
+String ownText(AppModel model) {
+  final files = [...model.ownNetworks], silent = files.where(model.ownSilent).firstOrNull;
+  if (files.isEmpty) return '';
+  if (silent != null) return tr('${silent.name}: сервер не отвечает', '${silent.name}: the server does not answer');
+  if (files.length == 1) {
+    return tr('${files.single.name}: через свой файл', '${files.single.name}: through your own file');
+  }
+  final more = files.length - 1;
+  return tr(
+    '${files.first.name} и ещё\u00a0$more: через свои файлы',
+    '${files.first.name} and $more more: through your own files',
+  );
 }
 
 /// True when only the chosen sites or apps use the VPN.

@@ -22,10 +22,13 @@ type status struct {
 	Core   struct {
 		Health             string // ok, down, checking
 		Proxy, Beside      string
+		Entry              string // the server that stands before the city, and its protocol
+		EntryDown          bool
 		Chain              []string
 		Delays             map[string]int
 		UpTotal, DownTotal int64
-		Listed             bool // the network lets through only the sites that it permits
+		Own                map[string]string // the health of the files that are on
+		Listed             bool              // the network lets through only the sites that it permits
 	}
 }
 
@@ -38,6 +41,7 @@ type choices struct {
 	VPNSites  []string
 	Inside    []string // in the VPN although a list says otherwise
 	Lists     []string
+	Own       []*ownFile
 	Proxy     struct {
 		On       bool
 		Port     int
@@ -46,9 +50,9 @@ type choices struct {
 }
 
 type hub struct {
-	ID, URL, Name, Token, Server string
-	HubSites                     bool
-	Protocols                    map[string]string
+	ID, URL, Name, Token, Server, Through string
+	HubSites                              bool
+	Protocols                             map[string]string
 
 	revoked bool
 	sites   []string
@@ -57,10 +61,13 @@ type hub struct {
 
 type server struct {
 	ID, Name, Location, State, Reason string
-	Connections                       []struct{ Proto, State, Reason string }
+	Connections                       []way
 
 	hub *hub
+	own *ownFile // when it is not a server of the hub
 }
+
+type way struct{ Proto, State, Reason string }
 
 func (s *server) ready() bool { return s.State == "ready" }
 
@@ -109,6 +116,7 @@ func (c *cli) load() (*app, error) {
 			return nil, err
 		}
 	}
+	a.addOwnCities(c)
 	return a, nil
 }
 
@@ -229,6 +237,15 @@ func (a *app) inUse() (*server, string) {
 	return a.hub(a.status.Hub).server(id), protocol
 }
 
+// first is the server that stands before the city now, nil without one.
+func (a *app) first() *server {
+	id, _, _ := strings.Cut(a.Core.Entry, "/")
+	if a.State != "on" || id == "" {
+		return nil
+	}
+	return a.hub(a.status.Hub).server(id)
+}
+
 // chosen is the city that the person has chosen, nil for the automatic choice.
 func (a *app) chosen() *server {
 	if h := a.active(); h != nil && h.Server != "" {
@@ -297,6 +314,9 @@ func (c *cli) look(a *app) view {
 	if h := a.active(); h == nil || h.Server == "" {
 		noServer = c.tr("На хабе сейчас нет готовых серверов", "The hub has no server ready now")
 	}
+	if h := a.active(); h != nil && h.Through != "" {
+		noServer += c.tr(". Путь через другой сервер можно выключить в приложении VPN Hub", ". The way through another server can be turned off in the VPN Hub app")
+	}
 	if a.State == "off" {
 		off := view{state: "off", problem: a.Error, text: c.tr("VPN выключен", "The VPN is off")}
 		switch a.Error {
@@ -331,6 +351,9 @@ func (c *cli) look(a *app) view {
 		if ms := a.Core.Delays[a.Core.Chain[len(a.Core.Chain)-1]]; ms > 0 {
 			text += ", " + c.ms(ms)
 		}
+		if first := a.first(); first != nil {
+			text += c.tr(", через другой сервер: ", ", through another server: ") + first.Name
+		}
 		return view{state: "on", working: true, text: text}
 	case a.Error == "no_server":
 		return trouble("no_server", noServer)
@@ -340,6 +363,8 @@ func (c *cli) look(a *app) view {
 		return trouble("only_permitted_sites", c.tr(
 			"Оператор сейчас пропускает только разрешённые сайты, VPN здесь не подключится. Поможет Wi-Fi. Когда это закончится, VPN заработает сам",
 			"Your operator lets through only permitted sites now, the VPN cannot connect here. Wi-Fi helps. The VPN works again by itself when this ends"))
+	case a.Core.Health == "down" && a.Core.EntryDown:
+		return trouble("no_answer", c.tr("Другой сервер, через который он идёт, не отвечает. Пробуем снова, выключить этот путь можно в приложении VPN Hub", "The other server that it goes through does not answer. Still trying, this way can be turned off in the VPN Hub app"))
 	case a.Core.Health == "down":
 		return trouble("no_answer", c.tr("Серверы не отвечают, пробуем снова. Проверить: vpnhub check", "No answer from the servers, still trying. To check: vpnhub check"))
 	}

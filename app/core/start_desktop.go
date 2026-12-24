@@ -15,7 +15,7 @@ import (
 )
 
 // LogTo moves the log of the core: a service has no console.
-func LogTo(file io.Writer) { logrus.SetOutput(file) }
+func LogTo(file io.Writer) { logrus.SetOutput(withoutOwn{file}) }
 
 // StartDesktop runs the profile on a VPN interface that the core makes itself, which takes the rights of an
 // administrator.
@@ -28,6 +28,7 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	if err != nil {
 		return err
 	}
+	knowPrograms(cfg)
 	cfg.Rules = append([]C.Rule{besideRule{}}, cfg.Rules...)
 	tun := LC.Tun{Device: ownCard, AutoRoute: true, AutoDetectInterface: true}
 	if runtime.GOOS != "darwin" {

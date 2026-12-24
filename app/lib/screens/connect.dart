@@ -17,7 +17,20 @@ class ConnectScreen extends StatelessWidget {
   const ConnectScreen({super.key});
 
   Future<void> _scan(BuildContext context) async {
-    final found = await Navigator.push<Invitation>(context, MaterialPageRoute(builder: (_) => const ScanScreen()));
+    final found = await Navigator.push<Invitation>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ScanScreen(
+          read: parseInvitation,
+          hint: tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
+          wrong: tr(
+            'Это другой код. Нужен код из панели VPN Hub',
+            'This is another code. Use the one from the VPN Hub panel',
+          ),
+          instead: tr('Введите адрес хаба вручную.', 'Enter the address of the hub.'),
+        ),
+      ),
+    );
     if (found != null && context.mounted) {
       await Navigator.push(context, MaterialPageRoute(builder: (_) => ConfirmScreen(found)));
     }
@@ -84,23 +97,26 @@ class ConnectScreen extends StatelessWidget {
   );
 }
 
-class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key});
+/// Looks for a code with the camera, until [read] understands one.
+class ScanScreen<T extends Object> extends StatefulWidget {
+  const ScanScreen({super.key, required this.read, required this.hint, required this.wrong, required this.instead});
+  final T? Function(String text) read;
+  final String hint, wrong;
+  final String instead; // what to do without a camera
 
   @override
-  State<ScanScreen> createState() => _ScanScreenState();
+  State<ScanScreen<T>> createState() => _ScanScreenState<T>();
 }
 
-class _ScanScreenState extends State<ScanScreen> {
+class _ScanScreenState<T extends Object> extends State<ScanScreen<T>> {
   bool _found = false, _wrong = false;
 
   void _detected(BarcodeCapture capture) {
     if (_found || !mounted) return;
     for (final code in capture.barcodes) {
-      final invitation = parseInvitation(code.rawValue ?? '');
-      if (invitation != null) {
+      if (widget.read(code.rawValue ?? '') case final found?) {
         _found = true;
-        return Navigator.pop(context, invitation);
+        return Navigator.pop(context, found);
       }
     }
     if (!_wrong) setState(() => _wrong = true);
@@ -123,12 +139,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                 decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(14)),
                 child: Text(
-                  _wrong
-                      ? tr(
-                          'Это другой код. Нужен код из панели VPN Hub',
-                          'This is another code. Use the one from the VPN Hub panel',
-                        )
-                      : tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
+                  _wrong ? widget.wrong : widget.hint,
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white, fontSize: 16),
                 ),
@@ -141,13 +152,10 @@ class _ScanScreenState extends State<ScanScreen> {
               child: Text(
                 error.errorCode == MobileScannerErrorCode.permissionDenied
                     ? trDevice(
-                        'Нет доступа к камере. Разрешите его в настройках телефона или введите адрес хаба вручную.',
-                        'No access to the camera. Allow it in the phone settings or enter the address of the hub.',
+                        'Нет доступа к камере. Разрешите его в настройках телефона. Или так: ${widget.instead}',
+                        'No access to the camera. Allow it in the phone settings. Or: ${widget.instead}',
                       )
-                    : tr(
-                        'Камера не открылась. Введите адрес хаба вручную.',
-                        'The camera did not open. Enter the address of the hub.',
-                      ),
+                    : tr('Камера не открылась. ${widget.instead}', 'The camera did not open. ${widget.instead}'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.4),
               ),

@@ -7,9 +7,11 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../own.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'check.dart';
+import 'own.dart';
 import 'servers.dart';
 import 'settings.dart';
 import 'sites.dart';
@@ -26,7 +28,8 @@ class HomeScreen extends StatelessWidget {
     // the picture tells the rest when everything is fine
     final fine = view.look == Look.on && status.error.isEmpty && status.beside.isEmpty && status.lock != 'failed';
     final text = fine ? '' : view.text;
-    final least = MediaQuery.textScalerOf(context).scale(onComputer ? 240 : 300);
+    final two = _firstStop(model) != null;
+    final least = MediaQuery.textScalerOf(context).scale((onComputer ? 240 : 300) + (two ? 90 : 0));
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
     return Scaffold(
@@ -98,6 +101,7 @@ class HomeScreen extends StatelessWidget {
                                   padding: EdgeInsets.symmetric(vertical: onComputer ? 14 : 24),
                                   child: _Route(
                                     view.look,
+                                    onFirst: () => open(const ThroughScreen()),
                                     onCity: () => open(const ServersScreen()),
                                     onDirect: () => open(const SitesScreen()),
                                   ),
@@ -105,12 +109,20 @@ class HomeScreen extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (!status.off && model.ownNetworks.isNotEmpty) ...[
+                            OwnLine(onTap: () => open(const OwnScreen())),
+                            const SizedBox(height: 6),
+                          ],
                           if (trouble && !status.shut) ...[
                             TextButton(
                               onPressed: () => open(const CheckScreen()),
                               child: Text(tr('Проверить соединение', 'Check the connection')),
                             ),
                             const SizedBox(height: 6),
+                          ],
+                          if (throughFails(model)) ...[
+                            BigButton(withoutSecondText, quiet: true, onPressed: model.goStraight),
+                            const SizedBox(height: 10),
                           ],
                           if (status.shut) ...[
                             BigButton(openInternetText, quiet: true, onPressed: () => _open(context, model)),
@@ -217,10 +229,25 @@ class _News extends StatelessWidget {
   }
 }
 
+/// The server that stands before the city: its name and what is known about it. Null without one.
+(String, String)? _firstStop(AppModel model) {
+  final hub = model.active, status = model.status;
+  final chosen = hub?.entry ?? '';
+  if (hub == null || chosen.isEmpty) return null;
+  final running = status.state == 'on' && status.hub == hub.id;
+  final id = chosen == Hub.anyServer && running && status.health == 'ok' ? status.entry.split('/').first : chosen;
+  return (
+    id == Hub.anyServer
+        ? tr('Авто', 'Automatic')
+        : model.server(hub, id)?.name ?? tr('Сервер убран из хаба', 'Removed from the hub'),
+    running && status.entryDown ? tr('Нет ответа', 'No answer') : tr('Первый сервер', 'First server'),
+  );
+}
+
 class _Route extends StatelessWidget {
-  const _Route(this.look, {required this.onCity, required this.onDirect});
+  const _Route(this.look, {required this.onFirst, required this.onCity, required this.onDirect});
   final Look look;
-  final VoidCallback onCity, onDirect;
+  final VoidCallback onFirst, onCity, onDirect;
 
   @override
   Widget build(BuildContext context) {
@@ -231,6 +258,7 @@ class _Route extends StatelessWidget {
     final device = model.profile(model.active)?.device ?? '';
     final speed = '${tr('с', 's')}   ↑ ${bytes(status.up)}/${tr('с', 's')}';
     final place = _server(model, status.connection);
+    final first = _firstStop(model);
 
     return Stack(
       children: [
@@ -261,8 +289,28 @@ class _Route extends StatelessWidget {
             align: CrossAxisAlignment.start,
           ),
         ),
+        if (first case (final name, final about))
+          Align(
+            alignment: const Alignment(-1, -0.28),
+            child: Semantics(
+              container: true,
+              button: true,
+              label: throughText,
+              child: InkWell(
+                onTap: onFirst,
+                borderRadius: BorderRadius.circular(26),
+                child: _Stop(
+                  icon: Icons.alt_route_rounded,
+                  title: name,
+                  text: about,
+                  color: off ? c.track : (look == Look.trouble ? c.warn : c.ok),
+                  full: on || look == Look.trouble,
+                ),
+              ),
+            ),
+          ),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: Alignment(-1, first == null ? 0 : 0.3),
           child: Semantics(
             container: true,
             button: true,
@@ -300,7 +348,7 @@ class _Route extends StatelessWidget {
           ),
         ),
         Align(
-          alignment: const Alignment(1, 0.52),
+          alignment: Alignment(1, first == null ? 0.52 : 0.66),
           child: Material(
             color: off || direct.isNotEmpty ? c.directBg : c.surface2,
             borderRadius: BorderRadius.circular(12),
@@ -360,7 +408,7 @@ class _Route extends StatelessWidget {
     }
     if (hub == null || profile == null) return (tr('Город', 'City'), tr('Не выбран', 'Not chosen'));
     final about = switch (look) {
-      Look.trouble when !status.off => tr('Нет ответа', 'No answer'),
+      Look.trouble when !status.off && !status.entryDown => tr('Нет ответа', 'No answer'),
       _ => '',
     };
     if (hub.server.isNotEmpty) {
@@ -699,6 +747,16 @@ class SwitchView {
         ),
       );
     }
+    if (status.state == 'on' && status.health == 'down' && status.entryDown && throughFails(model)) {
+      return SwitchView(
+        Look.trouble,
+        tr('Другой сервер не отвечает', 'The other server does not answer'),
+        tr(
+          'Вы выбрали путь через него, поэтому сразу в город VPN не пойдёт. Продолжаем пробовать',
+          'You chose the way through it, so the VPN does not go straight to the city. Still trying',
+        ),
+      );
+    }
     if (status.state == 'on' && status.health == 'down') {
       return SwitchView(
         Look.trouble,
@@ -719,7 +777,12 @@ class SwitchView {
 
 String get openInternetText => tr('Открыть интернет', 'Open the internet');
 
-String _noServer(AppModel model) => model.active?.server.isEmpty ?? true
+String _noServer(AppModel model) => (model.active?.entry ?? '').isNotEmpty
+    ? tr(
+        'Город или другой сервер, через который вы к нему идёте, сейчас недоступен. Выберите другие или выключите второй сервер',
+        'The city, or the other server on the way to it, is not available now. Choose others or turn the second server off',
+      )
+    : model.active?.server.isEmpty ?? true
     ? model.active?.skipped.isNotEmpty == true
           ? tr(
               'Города, которые вы оставили для «Авто», сейчас недоступны. Выберите другой или разрешите больше городов',

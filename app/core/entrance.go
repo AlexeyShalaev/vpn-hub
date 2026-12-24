@@ -27,6 +27,9 @@ type entrance struct {
 	decided chan struct{} // closed when it is clear whether to move
 	slowly  bool          // every program that moves makes a TLS connection of its own
 	turns   turnstile     // for them
+
+	way   map[string]C.Proxy // of the entry, see chain.go: its connections
+	exits map[string]C.Proxy // of the entry: what goes through it
 }
 
 const longestWait = 12 * time.Second // of a program for that
@@ -50,7 +53,11 @@ func (e *entrance) ListenPacketContext(ctx context.Context, target *C.Metadata) 
 	if err != nil {
 		return nil, err
 	}
-	return statistic.NewUDPTracker(conn, e.traffic, target, nil, 0, 0, true), nil
+	conn = statistic.NewUDPTracker(conn, e.traffic, target, nil, 0, 0, true)
+	if e.exits != nil {
+		conn = wholePackets{conn}
+	}
+	return conn, nil
 }
 
 // opened opens a connection. When the server does not answer, the program waits a little longer and gets a connection
@@ -73,7 +80,7 @@ func opened[T any](e *entrance, ctx context.Context, open func(context.Context) 
 	defer cancel()
 	defer context.AfterFunc(place, cancel)()
 	conn, err := open(here)
-	if err == nil || errors.Is(ctx.Err(), context.Canceled) {
+	if err == nil || errors.Is(ctx.Err(), context.Canceled) || e.exits != nil { // programs wait at the exit
 		return conn, err
 	}
 	if e.received() == before {

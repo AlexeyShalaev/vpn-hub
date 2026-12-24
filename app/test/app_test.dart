@@ -102,7 +102,7 @@ class Phone {
             final text = call.arguments as String;
             return text.contains('.') ? text.toLowerCase() : null;
         }
-        return null;
+        return answers[call.method]?.call(call.arguments);
       },
     );
   }
@@ -119,6 +119,9 @@ class Phone {
   String refresh = 'same';
   List<Map<String, Object>> connections = [], apps = [];
   String? saved, file, screen, widget;
+
+  /// To the methods that only some tests need.
+  final answers = <String, Object? Function(Object? args)>{};
   bool full = false, damaged = false, dead = false, canAddWidget = true;
   final calls = <String>[];
 
@@ -340,6 +343,63 @@ void main() {
     await tap(tester, find.text('Вернуть порядок хаба'));
     expect(saved(), [isEmpty, isEmpty]);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('through another server: the choice, the route and the way out', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [
+          {...hub('a', 'Дом'), 'server': 's1'},
+        ],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам'), server('s2', 'Варшава'), server('s3', 'Осло')]),
+      },
+    );
+    final model = await open(tester, phone);
+    Object? saved() => (phone.state!['hubs'] as List).first['through'];
+    Map<String, dynamic> through(String health, {bool entryDown = false}) => {
+      'state': 'on', 'hub': 'a', //
+      'core': {
+        'health': health, 'entry': 's3/xray', 'entryDown': entryDown, //
+        'chain': ['VPN', 's1', 's1/xray'],
+      },
+    };
+    await tap(tester, find.text('Амстердам'));
+    await tap(tester, find.text('Через другой сервер'));
+    expect(find.text('Амстердам'), findsNothing, reason: 'one server is never both ends');
+    expect(find.text('Трафик считается на обоих серверах.'), findsOneWidget);
+    await tap(tester, find.text('Варшава'));
+    expect(saved(), 's2');
+    await tap(tester, find.text('Авто'));
+    expect(saved(), 'auto');
+    navigator.currentState!.popUntil((r) => r.isFirst);
+    phone.status = through('ok');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Осло'), findsOneWidget);
+    expect(find.text('Сайты видят адрес: Амстердам'), findsOneWidget);
+    expect(find.text('Без второго сервера'), findsNothing);
+
+    // the city that stood first is chosen as the city itself
+    await model.change(() => model.active!.through = 's2');
+    await model.choose(model.active!, 's2');
+    expect(model.active!.entry, Hub.anyServer);
+    await model.choose(model.active!, 's1');
+    expect(model.active!.entry, 's2');
+
+    phone.status = through('down', entryDown: true);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Другой сервер не отвечает'), findsOneWidget);
+    expect(find.text('Варшава'), findsOneWidget);
+    final before = phone.calls.where((c) => c == 'restart').length;
+    await tap(tester, find.text('Без второго сервера'));
+    expect(saved(), '');
+    await tester.pump(const Duration(seconds: 2));
+    expect(phone.calls.where((c) => c == 'restart').length, before + 1);
+    expect(find.text('Варшава'), findsNothing);
+    expect(find.text('Серверы не отвечают'), findsOneWidget);
   });
 
   testWidgets('sites: each way keeps its own list, and mistakes are not added', (tester) async {
@@ -1059,7 +1119,10 @@ void main() {
     final phone =
         Phone(
             {
-              'hubs': [hub('a', 'Очень длинное название домашнего хаба'), hub('b', 'Дача')],
+              'hubs': [
+                {...hub('a', 'Очень длинное название домашнего хаба'), 'through': 's1'},
+                hub('b', 'Дача'),
+              ],
               'active': 'a',
               'sites': ['bank.ru'],
             },
@@ -1351,7 +1414,9 @@ void main() {
       ];
     final phone = Phone(
       {
-        'hubs': [hub('a', 'Дом')],
+        'hubs': [
+          {...hub('a', 'Дом'), 'through': 'auto'},
+        ],
         'active': 'a',
         'onlyApps': true,
         'vpnApps': ['org.example'],
@@ -1376,6 +1441,7 @@ void main() {
     navigator.currentState!.popUntil((r) => r.isFirst);
     await tester.pumpAndSettle();
     await tap(tester, find.byIcon(Icons.location_on_rounded));
+    expect(find.text('Через другой сервер'), findsNothing);
     expect(find.text('На iPhone пока не работает'), findsOneWidget); // the server that has nothing else
     expect(find.text('Только Амстердам'), findsOneWidget); // and the automatic choice does not promise it
     navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => PreparingScreen(model.hubs.first)));

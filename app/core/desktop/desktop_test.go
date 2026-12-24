@@ -233,14 +233,14 @@ func TestTheOrderOfTheServersReachesTheVPN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state = strings.Replace(state, `"id"`, `"order": ["s2", "s1"], "skipped": ["s3"], "id"`, 1)
+	state = strings.Replace(state, `"id"`, `"order": ["s2", "s1"], "skipped": ["s3"], "through": "auto", "id"`, 1)
 	for name, text := range map[string]string{"state": state, "profile-h1": `{"profile": ` + profile + `}`} {
 		if err := v.store.Write(name, text); err != nil {
 			t.Fatal(err)
 		}
 	}
 	plan, err := v.store.Plan()
-	if err != nil || !strings.Contains(plan.Settings, `"order":["s2","s1"]`) || !strings.Contains(plan.Settings, `"skipped":["s3"]`) {
+	if err != nil || !strings.Contains(plan.Settings, `"order":["s2","s1"]`) || !strings.Contains(plan.Settings, `"skipped":["s3"]`) || !strings.Contains(plan.Settings, `"through":"auto"`) {
 		t.Error(plan.Settings, err)
 	}
 }

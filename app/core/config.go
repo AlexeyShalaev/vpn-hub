@@ -40,6 +40,7 @@ type Profile struct {
 // Settings are the choices of the person on this device.
 type Settings struct {
 	Server    string            `json:"server"`    // server id, empty for the automatic choice
+	Through   string            `json:"through"`   // the server that stands before it, see chain.go: an id, "auto" or empty
 	Protocols map[string]string `json:"protocols"` // server id → protocol id, absent for the automatic choice
 	Order     []string          `json:"order"`     // server ids the automatic choice tries first; the others follow
 	Skipped   []string          `json:"skipped"`   // server ids the automatic choice never uses
@@ -56,6 +57,7 @@ type Settings struct {
 	// (/usr/bin/telegram-desktop). Phones split apps with the system instead.
 	Apps     []string `json:"apps"`
 	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
+	Own      []Own    `json:"own"`      // WireGuard files of the person, see own.go
 	Tuning
 }
 
@@ -70,8 +72,9 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		return "", fmt.Errorf("settings: %w", err)
 	}
 
-	proxies, groups, servers := []any{}, []any{}, []string{}
-	found := false
+	own := set.ownParts()
+	proxies, servers, connections := []any{}, []string{}, map[string][]string{}
+	found := own.city != nil
 	for _, server := range profile.Servers {
 		names, only := []string{}, set.Protocols[server.ID]
 		for _, conn := range server.Connections {
@@ -88,32 +91,43 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			proxies = append(proxies, proxy)
 		}
 		if len(names) > 0 {
-			groups = append(groups, group(server.ID, names))
+			connections[server.ID] = names
 			servers = append(servers, server.ID)
 			found = found || server.ID == set.Server
 		}
 	}
-	if len(servers) == 0 {
+	if len(servers) == 0 && own.city == nil {
 		return "", errors.New("no server is ready")
 	}
 	if set.Server != "" && !found {
 		// never replace the choice silently: the person may need exactly that country
 		return "", errors.New("the chosen server is not ready")
 	}
-	members := []string{set.Server}
-	if set.Server == "" {
-		if servers = inOrder(servers, set.Order, set.Skipped); len(servers) == 0 {
+	all := servers
+	entries, err := set.entries(servers)
+	if err != nil {
+		return "", err
+	}
+	if set.Server != "" {
+		servers = []string{set.Server}
+	} else {
+		servers = inOrder(servers, set.Order, set.Skipped)
+		if len(entries) == 1 {
+			servers = slices.DeleteFunc(servers, func(id string) bool { return id == entries[0] })
+		}
+		if len(servers) == 0 {
 			return "", errors.New("no server of the automatic choice is ready")
 		}
-		members = append([]string{groupAuto}, servers...)
 	}
-	groups = append([]any{group(groupTop, members)}, groups...)
-	if set.Server == "" {
-		groups = append(groups, group(groupAuto, servers))
+
+	groups := groupsOf(servers, all, connections, set.Server == "")
+	if own.city != nil {
+		groups = append(groups, own.city)
 	}
 
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
 	rules := []string{"IP-CIDR,172.19.0.0/30,REJECT,no-resolve", "IP-CIDR6,::/0,REJECT,no-resolve"}
+	rules = append(rules, own.rules...)
 	rules = append(rules, appRules(set.Apps, set.OnlyApps)...)
 	target, rest := "DIRECT", groupTop
 	sites := set.Sites
@@ -152,24 +166,40 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	rules = append(rules, ready...)
 	rules = append(rules, orNothing("MATCH", rest, "")...)
 
-	nameservers := []string{"https://1.1.1.1/dns-query#" + groupTop, "https://1.0.0.1/dns-query#" + groupTop}
+	nameservers := []string{"https://1.1.1.1/dns-query", "https://1.0.0.1/dns-query"}
 	if set.DNS != "" {
 		own, err := NormalizeDNS(set.DNS)
 		if err != nil {
 			return "", err
 		}
-		nameservers = []string{own + "#" + groupTop}
+		nameservers = []string{own}
+	}
+	through := func(way string) (list []string) {
+		for _, server := range nameservers {
+			list = append(list, server+"#"+way)
+		}
+		return list
 	}
 
-	out, err := json.Marshal(map[string]any{
+	dns := map[string]any{
+		"enable": true, "ipv6": false, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",
+		"default-nameserver": []string{"1.1.1.1", "1.0.0.1"},
+		"nameserver":         through(groupTop),
+		"direct-nameserver":  directDNS,
+	}
+	if len(own.names) > 0 {
+		dns["fake-ip-filter"], dns["nameserver-policy"] = append(own.names, usualFilter...), own.policy
+	}
+	if own.host != "" { // it cannot be asked through the city itself
+		dns["proxy-server-nameserver"] = directDNS
+		if entries != nil { // the network here must not hear which server stands second
+			dns["proxy-server-nameserver-policy"] = map[string]any{own.host: through(groupEntry)}
+		}
+	}
+	config := map[string]any{
 		"mode": "rule", "ipv6": false, "log-level": "error",
 		"profile": map[string]any{"store-selected": false, "store-fake-ip": false},
-		"dns": map[string]any{
-			"enable": true, "ipv6": false, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",
-			"default-nameserver": []string{"1.1.1.1", "1.0.0.1"},
-			"nameserver":         nameservers,
-			"direct-nameserver":  directDNS,
-		},
+		"dns":     dns,
 		// Apps with their own encrypted DNS connect to bare addresses. The name inside the connection still
 		// tells which site it is, so the site lists keep working for them.
 		"sniffer": map[string]any{
@@ -179,10 +209,25 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 				"HTTP": map[string]any{"ports": []string{"80"}},
 			},
 		},
-		"proxies": proxies, "proxy-groups": groups, "rule-providers": providers, "rules": rules,
-	})
+		"proxies": append(own.proxies, proxies...), "proxy-groups": groups,
+		"rule-providers": providers, "rules": rules,
+		"sub-rules": map[string]any{doorRules: append(own.rules, "MATCH,"+groupTop)},
+	}
+	if entries != nil {
+		config[groupEntry] = map[string]any{
+			"proxies": proxies, "proxy-groups": groupsOf(entries, all, connections, len(entries) > 1),
+		}
+	}
+	out, err := json.Marshal(config)
 	return string(out), err
 }
+
+// doorRules lead everything from the proxy of a computer, see door.go, to the VPN, but the networks of a file of the
+// person to that file, see own.go.
+const doorRules = "door"
+
+// usualFilter is what the core itself has there: how Windows finds out whether there is the internet.
+var usualFilter = []string{"dns.msftncsi.com", "www.msftncsi.com", "www.msftconnecttest.com"}
 
 // NormalizeDNS checks the address of a person's own DNS server: 9.9.9.9, https://dns.example/dns-query or
 // tls://dns.example.

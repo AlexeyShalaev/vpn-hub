@@ -21,25 +21,27 @@ type Hub struct {
 	Protocols map[string]string `json:"protocols"`
 	Order     []string          `json:"order"`
 	Skipped   []string          `json:"skipped"`
+	Through   string            `json:"through"`
 }
 
 // State is what the interface saves, see lib/model.dart.
 type State struct {
-	Hubs      []Hub    `json:"hubs"`
-	Active    string   `json:"active"`
-	OnlySites bool     `json:"onlySites"`
-	Sites     []string `json:"sites"`
-	VPNSites  []string `json:"vpnSites"`
-	Inside    []string `json:"inside"`
-	Lists     []string `json:"lists"`
-	OnlyApps  bool     `json:"onlyApps"`
-	Apps      []string `json:"apps"`
-	VPNApps   []string `json:"vpnApps"`
-	LAN       *bool    `json:"lan"`
-	NoAds     bool     `json:"noAds"`
-	DNS       string   `json:"dns"`
-	Lock      bool     `json:"lock"` // no internet without the VPN, see desktop/lock.go
-	AutoStart *bool    `json:"autoStart"`
+	Hubs      []Hub      `json:"hubs"`
+	Active    string     `json:"active"`
+	OnlySites bool       `json:"onlySites"`
+	Sites     []string   `json:"sites"`
+	VPNSites  []string   `json:"vpnSites"`
+	Inside    []string   `json:"inside"`
+	Lists     []string   `json:"lists"`
+	OnlyApps  bool       `json:"onlyApps"`
+	Apps      []string   `json:"apps"`
+	VPNApps   []string   `json:"vpnApps"`
+	LAN       *bool      `json:"lan"`
+	NoAds     bool       `json:"noAds"`
+	DNS       string     `json:"dns"`
+	Own       []core.Own `json:"own"`  // WireGuard files, with their keys
+	Lock      bool       `json:"lock"` // no internet without the VPN, see desktop/lock.go
+	AutoStart *bool      `json:"autoStart"`
 	// new versions are installed without a click
 	AutoUpdate *bool `json:"autoUpdate"`
 	core.Tuning
@@ -130,9 +132,9 @@ func (s *Store) Plan() (Plan, error) {
 		door = st.Proxy.Door
 	}
 	settings, err := json.Marshal(map[string]any{
-		"server": h.Server, "protocols": h.Protocols, "order": h.Order, "skipped": h.Skipped,
+		"server": h.Server, "protocols": h.Protocols, "order": h.Order, "skipped": h.Skipped, "through": h.Through,
 		"hubSites": h.HubSites, "onlySites": st.OnlySites, "sites": sites, "inside": st.Inside, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
-		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door,
+		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door, "own": st.Own,
 		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down,
 	})
 	return Plan{h.ID, last.Revision(), string(last.Profile), string(settings)}, err

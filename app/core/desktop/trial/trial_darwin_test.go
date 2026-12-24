@@ -24,7 +24,7 @@ const (
 	curlID      = "curl"
 	// places in the window
 	direct, settings, mainButton = "250,411", "306,62", "170,553"
-	hotkeyRow                    = "170,407"
+	hotkeyRow                    = "170,462"
 	confirm, proceed, back       = "170,497", "170,553", "28,58"
 	banks                        = "278,441"
 	updateButton, updateConfirm  = "235,62", "239,404"

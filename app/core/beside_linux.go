@@ -17,34 +17,75 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metacubex/mihomo/component/process"
+	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/sagernet/netlink"
 	"github.com/sagernet/netlink/nl"
 	"golang.org/x/sys/unix"
 )
 
-// ofVPN tells that another VPN opened the connection. The core is not asked: it looks for the program by the source of the
-// connection only. Linux gives one source to several connections when they lead to different addresses, and then a site
-// passes for the server of the other VPN: it goes past ours and stays open for everybody, see lock.go.
+// ofVPN tells that another VPN opened the connection. The core is not asked, see programRule: a site would pass for the
+// server of the other VPN, go past ours and stay open for everybody, see lock.go.
 func ofVPN(m *C.Metadata, _ C.RuleMatchHelper) bool {
+	return m.RawSrcAddr != nil && worthAsking() && holderOf(m, vpnProcesses) != ""
+}
+
+// holderOf finds the program that holds the connection, like "/proc/1234", among those that are given.
+func holderOf(m *C.Metadata, among func() []string) string {
 	from, _ := netAddress(m.RawSrcAddr)
 	to, udp := netAddress(m.RawDstAddr) // not DstIP: for a site it is empty here
-	if from == nil || to == nil || !worthAsking() {
-		return false
+	if from == nil || to == nil {
+		return ""
 	}
 	socket := socketOf(from, to, udp)
 	if socket == "" {
-		return false
+		return ""
 	}
-	for _, program := range vpnProcesses() {
+	for _, program := range among() {
 		files, _ := os.ReadDir(program + "/fd")
 		for _, file := range files {
 			if name, _ := os.Readlink(program + "/fd/" + file.Name()); name == socket {
-				return true
+				return program
 			}
 		}
 	}
-	return false
+	return ""
+}
+
+func allProcesses() []string {
+	all, _ := filepath.Glob("/proc/[0-9]*")
+	return all
+}
+
+// programRule finds the program for the rules that come after it, and never matches itself. The core looks for the program
+// by the source of the connection only, and Linux gives one source to several connections when they lead to different
+// addresses: a site would go the way of a program that has nothing to do with it.
+type programRule struct{}
+
+func (programRule) RuleType() C.RuleType    { return C.ProcessPath }
+func (programRule) Adapter() string         { return "DIRECT" }
+func (programRule) Payload() string         { return "the program" }
+func (programRule) ProviderNames() []string { return nil }
+
+func (programRule) Match(m *C.Metadata, _ C.RuleMatchHelper) (bool, string) {
+	if holder := holderOf(m, allProcesses); holder != "" {
+		if file, err := os.Readlink(holder + "/exe"); err == nil {
+			m.Process, m.ProcessPath = filepath.Base(file), file
+		}
+	}
+	return false, ""
+}
+
+// knowPrograms puts it before the rules for programs, see appRules, and leaves the core without its own search.
+func knowPrograms(cfg *config.Config) {
+	cfg.General.FindProcessMode = process.FindProcessOff
+	first := slices.IndexFunc(cfg.Rules, func(rule C.Rule) bool {
+		return slices.Contains([]C.RuleType{C.ProcessName, C.ProcessPath, C.ProcessPathRegex, C.NOT}, rule.RuleType())
+	})
+	if first >= 0 {
+		cfg.Rules = slices.Insert(cfg.Rules, first, C.Rule(programRule{}))
+	}
 }
 
 var programs struct {
@@ -65,8 +106,7 @@ func worthAsking() bool {
 
 // vpnProcesses are the VPN programs that run here, like "/proc/1234".
 func vpnProcesses() (found []string) {
-	all, _ := filepath.Glob("/proc/[0-9]*")
-	for _, one := range all {
+	for _, one := range allProcesses() {
 		text, _ := os.ReadFile(one + "/comm") // the system cuts it to 15 letters
 		name := strings.ToLower(strings.TrimSpace(string(text)))
 		for known := range vpnPrograms {

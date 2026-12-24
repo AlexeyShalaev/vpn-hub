@@ -42,7 +42,7 @@ const (
 )
 
 // allowed lists the only parts of the received config that reach the core.
-var allowed = []string{"dns", "proxies", "proxy-groups", "rule-providers", "rules", "sniffer"}
+var allowed = []string{"dns", "proxies", "proxy-groups", "rule-providers", "rules", "sniffer", "sub-rules"}
 
 var (
 	mu      sync.Mutex
@@ -115,11 +115,12 @@ func run(cfg *config.Config, tun LC.Tun) error {
 
 // watch keeps the VPN on a connection that works, see failover.go, and writes down what happens.
 func watch(ctx context.Context) {
-	last := ""
+	last, own := "", map[string]string{}
 	proxies := tunnel.Proxies()
 	keeper := newKeeper(proxies)
 	for wait := time.Duration(0); keeper.sleep(ctx, wait); {
 		wait = keeper.look(ctx)
+		own = noteOwn(proxies, own)
 		chain, _, health := state(proxies)
 		now := chain[len(chain)-1] + ": " + health
 		if health == "down" && Listed() {
@@ -203,13 +204,22 @@ func NetworkChanged(servers string) {
 	}
 	note("another network")
 	proxies := tunnel.Proxies()
-	for _, proxy := range proxies {
+	first := firstOf(proxies)
+	for _, proxy := range first {
 		renew(proxy)
 	}
-	preferQuiet(proxies)
-	chain, _, _ := state(proxies)
+	preferQuiet(first)
+	exit := inUse(proxies)
+	if entry := entryOf(proxies); entry != nil {
+		for _, proxy := range proxies {
+			renew(proxy)
+		}
+		if !oneEach(proxies[exit]) {
+			entry.cut("")
+		}
+	}
 	door, _ := proxies[groupTop].(*entrance)
-	if door == nil || !loud(proxies[chain[len(chain)-1]]) {
+	if door == nil || !loudWay(proxies, exit) {
 		closeConnections()
 		return
 	}
@@ -259,18 +269,20 @@ func parse(home, text string) (*config.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	var entry *entrance
+	if part, ok := received[groupEntry]; ok {
+		if entry, err = openEntry(part); err != nil {
+			return nil, err
+		}
+	}
 	cfg, err := executor.ParseWithBytes(clean)
 	if err != nil {
 		return nil, err
 	}
-	list, _ := kept["proxies"].([]any)
-	for _, one := range list {
-		if settings, _ := one.(map[string]any); settings["network"] == "xhttp" {
-			name, _ := settings["name"].(string)
-			share(cfg.Proxies[name], settings)
-		}
+	if entry != nil {
+		return cfg, entry.put(cfg.Proxies, kept["proxies"])
 	}
-	return cfg, nil
+	return cfg, finish(cfg.Proxies, kept["proxies"], false, nil)
 }
 
 // Status describes the current run for the main screen as JSON. The last two names in `chain` are the
@@ -278,11 +290,17 @@ func parse(home, text string) (*config.Config, error) {
 func Status() string {
 	up, down := statistic.DefaultManager.Now()
 	upTotal, downTotal := statistic.DefaultManager.Total()
-	chain, delays, health := state(tunnel.Proxies())
+	proxies := tunnel.Proxies()
+	chain, delays, health := state(proxies)
+	entry, dead := "", false
+	if door := entryOf(proxies); door != nil {
+		_, _, first := state(door.way)
+		entry, dead = inUse(door.way), first == "down"
+	}
 	text, _ := json.Marshal(map[string]any{
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
 		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
-		"listed": health == "down" && Listed(),
+		"listed": health == "down" && Listed(), "entry": entry, "entryDown": dead, "own": ownHealth(proxies),
 	})
 	return string(text)
 }
@@ -293,8 +311,7 @@ func Health() string {
 	return health
 }
 
-func state(proxies map[string]C.Proxy) (chain []string, delays map[string]uint16, health string) {
-	chain = []string{}
+func chainOf(proxies map[string]C.Proxy) (chain []string) {
 	for name := groupTop; name != "" && len(chain) < 8; {
 		chain = append(chain, name)
 		proxy, ok := proxies[name]
@@ -307,6 +324,11 @@ func state(proxies map[string]C.Proxy) (chain []string, delays map[string]uint16
 		}
 		name = group.Now()
 	}
+	return chain
+}
+
+func state(proxies map[string]C.Proxy) (chain []string, delays map[string]uint16, health string) {
+	chain = chainOf(proxies)
 	// last measured delay of each connection, 0 when the last check failed
 	delays = map[string]uint16{}
 	for name, proxy := range proxies {
@@ -325,6 +347,11 @@ func state(proxies map[string]C.Proxy) (chain []string, delays map[string]uint16
 		health = "ok"
 	} else if known {
 		health = "down"
+	}
+	if door := entryOf(proxies); door != nil {
+		if _, _, first := state(door.way); first == "down" { // whatever the exit has said before
+			health = first
+		}
 	}
 	return chain, delays, health
 }

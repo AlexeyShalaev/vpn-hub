@@ -12,7 +12,7 @@ var completions = map[string]string{
 _vpnhub() {
   local -a found
   found=("${(@f)$(vpnhub __complete "${(@)words[2,CURRENT]}" 2>/dev/null)}")
-  if [[ -n $found ]]; then compadd -- $found; elif [[ $words[2] == run ]]; then _files; fi
+  if [[ -n $found ]]; then compadd -- $found; elif [[ $words[2] == (run|import) ]]; then _files; fi
 }
 # a file of completions is read when it is needed first
 if [[ $funcstack[1] == _vpnhub ]]; then _vpnhub; else compdef _vpnhub vpnhub; fi
@@ -90,6 +90,14 @@ func (c *cli) complete(args []string) {
 			}
 			for _, site := range list {
 				found = append(found, shown(site))
+			}
+		}
+	case len(before) == 1 && before[0] == "own":
+		found = []string{"on", "off", "remove", "names"}
+	case len(before) == 2 && before[0] == "own":
+		if a, err := c.load(); err == nil {
+			for _, o := range a.Own {
+				found = append(found, o.Name)
 			}
 		}
 	case len(before) == 1 && before[0] == "completion":

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'bridge.dart';
+import 'own.dart';
 import 'tray.dart';
 
 /// A computer has a service for the VPN, a phone has it inside the app.
@@ -137,6 +138,22 @@ class Native {
   static Future<String?> site(String text) => _call('site', text);
   static Future<String?> dns(String text) => _call('dns', text);
 
+  /// WireGuard files of the person, see core/own.go. The first one reads the text of a file, the second gives the clean
+  /// form of a name inside, the third tells whether the server answers.
+  static Future<OwnAnswer> own(String text) async => OwnAnswer((await _call<String>('own', text))!);
+  static Future<String?> ownName(String text) => _call('ownName', text);
+  static Future<Map<String, dynamic>> ownProbe(Own own) async {
+    try {
+      return jsonDecode((await _call<String>('ownProbe', jsonEncode(own.toJson())))!) as Map<String, dynamic>;
+    } on PlatformException {
+      return const {'error': 'connect'};
+    }
+  }
+
+  /// See [OwnFiles.obstacles].
+  static Future<Map<String, dynamic>> ownLook(Map<String, Object> ask) async =>
+      jsonDecode((await _call<String>('ownLook', jsonEncode(ask)))!) as Map<String, dynamic>;
+
   /// Russian ones are known only on Android, see core/lists/apps.txt.
   static Future<List<({String id, String name, bool russian})>> apps() async => [
     for (final app in ((await _call<List>('apps')) ?? const []).cast<Map>())
@@ -197,10 +214,19 @@ class Native {
     return true;
   }
 
-  static Future<String?> importFile() async {
-    if (!onComputer) return _call('importFile');
+  static Future<String?> importFile() async => (await openFile())?.text;
+
+  /// A file that the person has chosen. The name is empty when the system does not tell it.
+  static Future<({String name, String text})?> openFile() async {
+    if (!onComputer) {
+      return switch (await _call<Object>('importFile')) {
+        final String text => (name: '', text: text),
+        {'name': final String name, 'text': final String text} => (name: name, text: text),
+        _ => null,
+      };
+    }
     final file = await FileSelectorPlatform.instance.openFile();
     if (file == null || await file.length() > 4 << 20) return null;
-    return utf8.decode(await file.readAsBytes(), allowMalformed: true);
+    return (name: file.name, text: utf8.decode(await file.readAsBytes(), allowMalformed: true));
   }
 }

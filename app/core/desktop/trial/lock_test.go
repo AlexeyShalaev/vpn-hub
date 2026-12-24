@@ -173,6 +173,20 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		return seen
 	}
 
+	real, err := net.LookupHost("example.com") // a program may keep the address from before the VPN
+	must(t, err)
+	byAddress := func(t *testing.T, open bool) {
+		t.Helper()
+		for _, ip := range real {
+			if strings.Contains(ip, ":") {
+				continue
+			}
+			if code, _ := curl("https://example.com", "-I", "--resolve", "example.com:443:"+ip); !open && code != "000" {
+				t.Error("the site is open by its real address:", ip, code)
+			}
+		}
+	}
+
 	knockLikeApple(t)
 	stop := knock()
 	defer stop()
@@ -232,12 +246,15 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 			time.Sleep(time.Second)
 			w.until("on again", closed)
 			site(t, "ours")
+			byAddress(t, true)
+			time.Sleep(3 * time.Second) // the rules follow the other VPNs, see fitLock
 		})
 	})
 	seen = quiet(func() {
 		step("without the service", func(t *testing.T) {
 			stopService(t)
 			site(t, "closed")
+			byAddress(t, false)
 			if code, ip := curl("http://" + companySite); code != "200" {
 				t.Error("the network of the other VPN is closed:", code, ip)
 			}

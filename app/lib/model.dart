@@ -10,6 +10,7 @@ import 'api.dart';
 import 'hotkey.dart';
 import 'i18n.dart';
 import 'native.dart';
+import 'own.dart';
 import 'update.dart';
 
 /// One connected hub.
@@ -21,6 +22,7 @@ class Hub {
     this.user = '',
     this.hubSites = true,
     this.server = '',
+    this.through = '',
     Map<String, String>? protocols,
     List<String>? order,
     List<String>? skipped,
@@ -39,6 +41,7 @@ class Hub {
         user: j['user'] as String? ?? '',
         hubSites: j['hubSites'] as bool? ?? true,
         server: j['server'] as String? ?? '',
+        through: j['through'] as String? ?? '',
         protocols: (j['protocols'] as Map?)?.cast<String, String>().map(MapEntry.new),
         order: (j['order'] as List?)?.cast<String>().toList(),
         skipped: (j['skipped'] as List?)?.cast<String>(),
@@ -48,6 +51,7 @@ class Hub {
   String name;
   bool hubSites; // take the list of sites past the VPN that the owner of the hub suggests
   String server; // empty: chosen automatically
+  String through; // the server that stands before it: an id, [anyServer], or empty for the straight way
   final Map<String, String> protocols; // server id → protocol id, absent: chosen automatically
   List<String> order; // servers the automatic choice tries first, one after another; the others follow
   final Set<String> skipped; // servers the automatic choice never uses
@@ -63,6 +67,15 @@ class Hub {
     ...inOrder(profile?.servers ?? const []).where((s) => !skipped.contains(s.id) && s.fits),
   ];
 
+  static const anyServer = 'auto';
+
+  /// [through] for the city that is chosen now, because one server never stands at both ends. The same as entries in
+  /// core/config.go. An iPhone has no memory for two servers.
+  String get entry => onIPhone ? '' : (through.isNotEmpty && through == server ? anyServer : through);
+
+  /// The servers that may stand first.
+  List<Server> entries(Profile? profile) => [...automatic(profile).where((s) => s.id != server)];
+
   /// Takes what is saved now, and stays the same object for the screens that show it.
   void _become(Hub saved) {
     protocols.clear();
@@ -74,6 +87,7 @@ class Hub {
     if (sites) hubSites = other.hubSites;
     name = other.name;
     server = other.server;
+    through = other.through;
     protocols.addAll(other.protocols);
     order = other.order;
     skipped.addAll(other.skipped);
@@ -81,7 +95,7 @@ class Hub {
 
   Map<String, dynamic> toJson() => {
     'id': id, 'url': url, 'name': name, 'token': token, 'user': user, //
-    'hubSites': hubSites, 'server': server, 'protocols': protocols, //
+    'hubSites': hubSites, 'server': server, 'through': through, 'protocols': protocols, //
     'order': order, 'skipped': [...skipped],
   };
 
@@ -205,6 +219,9 @@ class Status {
   /// No server answers because the network lets through only the sites of a list, see core/listed.go.
   bool get listed => _core['listed'] == true;
 
+  /// Whether the server of a WireGuard file answers: "ok", "down", or empty when nobody has asked it lately.
+  String own(String id) => (_core['own'] as Map?)?[id] as String? ?? '';
+
   /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
   bool get proxyBusy => _core['proxy'] == 'busy';
 
@@ -214,6 +231,12 @@ class Status {
 
   /// "server id/protocol id" of the connection in use.
   String get connection => ((_core['chain'] as List?)?.lastOrNull as String?) ?? '';
+
+  /// The same for the server that stands first, see [Hub.through]. Empty without one.
+  String get entry => _core['entry'] as String? ?? '';
+
+  /// It does not answer, so nothing else can.
+  bool get entryDown => _core['entryDown'] == true;
 }
 
 /// Changes to the connections for difficult networks; zero and empty mean "as the hub gave it", see
@@ -287,6 +310,7 @@ class LocalProxy {
 
 class AppModel extends ChangeNotifier {
   final hubs = <Hub>[];
+  final own = <Own>[]; // WireGuard files of the person
   final profiles = <String, Profile>{};
   final offline = <String>{}; // hubs that did not answer the last time
   Status status = Status();
@@ -318,7 +342,9 @@ class AppModel extends ChangeNotifier {
 
   Hub? get active => hubs.where((h) => h.id == activeId).firstOrNull;
   Profile? profile(Hub? hub) => profiles[hub?.id];
-  Server? server(Hub? hub, String id) => profile(hub)?.servers.where((s) => s.id == id).firstOrNull;
+  Server? server(Hub? hub, String id) =>
+      profile(hub)?.servers.where((s) => s.id == id).firstOrNull ??
+      ownCities.where((o) => o.id == id).firstOrNull?.city;
 
   /// The server that the internet goes through now. The running VPN may still use the hub that was chosen before.
   Server? get serverInUse =>
@@ -475,6 +501,10 @@ class AppModel extends ChangeNotifier {
       ..clear()
       ..addAll(next);
     activeId = j['active'] as String? ?? '';
+    final files = [for (final o in (j['own'] as List?) ?? const []) Own.fromJson(o as Map<String, dynamic>)];
+    own
+      ..clear()
+      ..addAll(files);
     onlySites = j['onlySites'] == true;
     onlyApps = j['onlyApps'] == true;
     lan = j['lan'] != false;
@@ -507,6 +537,7 @@ class AppModel extends ChangeNotifier {
     'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'inside': inside, 'lists': lists,
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside,
     if (news) 'news': true,
+    if (own.isNotEmpty) 'own': [for (final o in own) o.toJson()],
     'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'lock': lock, 'autoUpdate': autoUpdate, 'hotkey': hotkey, //
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
@@ -544,6 +575,9 @@ class AppModel extends ChangeNotifier {
     activeId = hub.id;
     hub.server = server;
   });
+
+  /// Leaves out the server that stands before the city.
+  Future<void> goStraight() => change(() => active?.through = '');
 
   static String get notSaved => trDevice(
     'Телефон не смог сохранить изменения. Освободите место и попробуйте ещё раз',

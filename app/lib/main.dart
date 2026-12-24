@@ -190,7 +190,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (trouble.isNotEmpty) {
       if (trouble != _trouble) {
         _asked = null;
-        Native.notify(view.title, view.text, buttons: troubleButtons(model.status));
+        Native.notify(view.title, view.text, buttons: troubleButtons(model));
       }
     } else if (_asked == !off && view.look != Look.wait) {
       _asked = null;
@@ -210,6 +210,9 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       case 'city':
         _tray = ''; // a menu of Linux moves the tick by itself and has to be told again
         await _chooseCity(about[0], about[1]);
+      case 'straight':
+        await model.goStraight();
+        _updateTray();
       case 'internet':
         await model.openInternet();
         _updateTray();

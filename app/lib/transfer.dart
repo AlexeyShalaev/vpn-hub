@@ -10,6 +10,7 @@ const _lists = ['banks', 'gov', 'ru'];
 String settingsFile(AppModel model, {String? system}) {
   final all = model.toJson()
     ..remove('hubs')
+    ..remove('own') // WireGuard files have keys
     ..remove('proxy') // it has a password
     ..remove('news')
     ..remove('lock') // on another computer it would leave a person without the internet and without a reason
@@ -68,8 +69,8 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
   return true;
 }
 
-/// Everything as in a new app, but the hubs stay.
+/// Everything as in a new app, but the hubs and the WireGuard files stay.
 Future<void> resetSettings(AppModel model) => model.change(() {
   final all = model.toJson();
-  model.restore({'hubs': all['hubs'], 'active': all['active']});
+  model.restore({'hubs': all['hubs'], 'active': all['active'], 'own': all['own']});
 });

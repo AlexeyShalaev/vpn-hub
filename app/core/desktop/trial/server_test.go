@@ -207,6 +207,12 @@ func (s *vpnServer) count(host string) int {
 	return s.seen[host]
 }
 
+func (s *vpnServer) forget() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seen = nil
+}
+
 func (s *vpnServer) countAll() (all int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
