@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'model.dart';
 import 'native.dart';
+import 'own.dart';
 import 'words.dart';
 
 /// Explains to the owner of a hub why the VPN does not work here. Without keys, addresses and names of sites and apps.
@@ -20,6 +21,11 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     for (final s in servers) ...{
       for (final c in s.connections) '${s.id}/${c.proto}': '${s.name}, ${protocolName(c.proto)}',
     },
+    // the names are private
+    for (final (i, o) in model.own.indexed) ...{
+      '${o.id}/${Own.proto}': 'own connection ${i + 1}',
+      o.id: 'own connection ${i + 1}',
+    },
   };
   names.forEach((id, name) => events = events.replaceAll(id, name));
   final now = DateTime.now();
@@ -28,13 +34,16 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     '$now, UTC${now.timeZoneOffset.isNegative ? '-' : '+'}${now.timeZoneOffset.abs().toString().substring(0, 4)}',
     'VPN: ${status.state}, ${status.health}, ${names[status.connection] ?? 'no connection'}, error: ${status.error}${status.beside.isEmpty ? '' : ', another VPN: ${status.beside}'}${status.listed ? ', only permitted sites open' : ''}',
     'Hub answers: ${hubAnswers ?? 'unknown'}, profile of ${profile?.fetchedAt}, revoked: ${profile?.revoked}, hubs: ${model.hubs.length}',
-    'Server: ${model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, chosen protocols: ${hub?.protocols.length ?? 0}',
+    'Server: ${names[hub?.server] ?? model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, chosen protocols: ${hub?.protocols.length ?? 0}',
     'Sites: ${model.onlySites ? 'only ${model.vpnSites.length} in the VPN' : '${model.sites.length} past the VPN'}, '
         'lists: ${model.lists.join(' ')}, taken back: ${model.inside.length}, list of the hub: ${hub?.hubSites}',
     'Apps: ${model.onlyApps ? 'only ${model.vpnApps.length} in the VPN' : '${model.apps.length} past the VPN'}'
         '${onAndroid ? ', Russian ones past it: ${model.russianAppsPast}, taken back: ${model.appsInside.length}' : ''}',
     'DNS: ${model.dns.isEmpty ? 'default' : 'own'}, home network: ${model.lan}, ads blocked: ${model.noAds}, starts with the computer: ${model.autoStart}, '
         'no internet without the VPN: ${model.lock}${status.lock.isEmpty ? '' : ', now ${status.lock}'}',
+    if (model.own.isNotEmpty)
+      'Own connections: ${model.own.length}, on: ${model.own.where((o) => o.on).length}, '
+          'for the whole internet: ${model.own.where((o) => o.whole).length}, silent: ${model.own.where(model.ownSilent).length}',
     'Tuning: packet ${model.tuning.mtu}, browser ${model.tuning.browser}, speed ${model.tuning.down}/${model.tuning.up}, '
         'proxy: ${model.proxy.on}${status.proxyBusy ? ', its port is busy' : ''}',
     for (final s in servers) ...[

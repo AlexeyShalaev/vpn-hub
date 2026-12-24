@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
+import '../own.dart';
 import '../pairing.dart';
 import '../ui.dart';
 import '../words.dart';
@@ -23,7 +24,34 @@ class ServersScreen extends StatelessWidget {
         quiet: true,
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConnectScreen())),
       ),
-      children: [for (final hub in model.hubs) _HubServers(hub)],
+      children: [
+        for (final hub in model.hubs) _HubServers(hub),
+        if (model.active case final hub? when model.ownCities.isNotEmpty) _OwnCities(hub),
+      ],
+    );
+  }
+}
+
+/// WireGuard files of the person for the whole internet. "Automatic" never takes them.
+class _OwnCities extends StatelessWidget {
+  const _OwnCities(this.hub);
+  final Hub hub;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    return Rows(
+      title: tr('Свои подключения', 'Your own connections'),
+      note: tr('«Авто» их не выбирает, только вы сами.', '"Automatic" does not choose them, only you do.'),
+      [
+        for (final s in model.ownCities.map((o) => o.city))
+          ChoiceTile(
+            s.name,
+            selected: hub.server == s.id,
+            onTap: () => model.choose(hub, s.id),
+            trailing: delayText(context, model, hub, s),
+          ),
+      ],
     );
   }
 }
@@ -79,7 +107,7 @@ class _HubServers extends StatelessWidget {
               enabled: s.ready,
               selected: active && hub.server == s.id,
               onTap: () => choose(s.id),
-              trailing: _delay(context, model, s),
+              trailing: delayText(context, model, hub, s),
             ),
         ],
       ],
@@ -101,15 +129,15 @@ class _HubServers extends StatelessWidget {
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }
+}
 
-  Widget? _delay(BuildContext context, AppModel model, Server s) {
-    final delay = model.delay(hub, s);
-    if (delay == null) return null;
-    return Text(
-      delay == 0 ? tr('не отвечает', 'no answer') : '$delay ${tr('мс', 'ms')}',
-      style: Styles.small(context).copyWith(color: delay == 0 ? context.c.warn : null),
-    );
-  }
+Widget? delayText(BuildContext context, AppModel model, Hub hub, Server s) {
+  final delay = model.delay(hub, s);
+  if (delay == null) return null;
+  return Text(
+    delay == 0 ? tr('не отвечает', 'no answer') : '$delay ${tr('мс', 'ms')}',
+    style: Styles.small(context).copyWith(color: delay == 0 ? context.c.warn : null),
+  );
 }
 
 /// Which cities the automatic choice uses, and which it tries first.

@@ -468,7 +468,7 @@ func TestClashOfOwnFiles(t *testing.T) {
 
 func TestWhatIsInTheWayOfAnOwnFile(t *testing.T) {
 	file := func(id, network string, on bool) Own { return Own{ID: id, On: on, Networks: []string{network}} }
-	got := LookOwn(asText(map[string]any{"id": "a", "home": []string{"192.168.1.0/24"}, "own": []Own{
+	got := LookOwn(asText(map[string]any{"id": "a", "home": []string{"192.168.1.5/24"}, "own": []Own{
 		file("a", "192.168.0.0/16", false), file("b", "192.168.7.0/24", true), file("c", "192.168.8.0/24", false), file("d", "10.0.0.0/8", true),
 	}}))
 	if got != `{"clash":[{"id":"b","what":["192.168.7.0/24"]}],"home":["192.168.1.0/24"]}` {

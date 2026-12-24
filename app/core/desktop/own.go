@@ -12,6 +12,9 @@ import (
 // own is what the window and the command line ask about the WireGuard files of the person, see own.go of the core. They
 // send the text of a file: the service has all rights and must not open files for others.
 func own(method, text string, args json.RawMessage) any {
+	if text != "" { // the window sends an object as a text
+		args = json.RawMessage(text)
+	}
 	switch method {
 	case "own":
 		return core.OwnFile(text)
@@ -44,7 +47,7 @@ func homeNetworks() []string {
 		for _, address := range addresses {
 			network, err := netip.ParsePrefix(address.String())
 			if err == nil && network.Addr().Is4() && network.Bits() < 31 && !strings.HasPrefix(address.String(), core.TunAddress) {
-				out = append(out, network.Masked().String())
+				out = append(out, network.String())
 			}
 		}
 	}

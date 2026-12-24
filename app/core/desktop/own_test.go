@@ -103,7 +103,7 @@ func TestHomeNetworks(t *testing.T) {
 	networks := homeNetworks()
 	for _, text := range networks {
 		network := netip.MustParsePrefix(text)
-		if network.Addr().IsLoopback() || network.Masked() != network {
+		if network.Addr().IsLoopback() {
 			t.Error(text)
 		}
 	}

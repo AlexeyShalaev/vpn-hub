@@ -1,11 +1,13 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"net/netip"
@@ -433,6 +435,15 @@ func (o Own) Clash(other Own) (what []string) {
 	return what
 }
 
+func masked(networks []string) (out []string) {
+	for _, text := range networks {
+		if network, err := netip.ParsePrefix(text); err == nil {
+			out = append(out, network.Masked().String())
+		}
+	}
+	return out
+}
+
 // LookOwn tells what is in the way of a file, for the interface. It gets {"own": all files, "id": which one, "home": the
 // networks of the device} and gives {"clash": [{"id": "…", "what": ["10.0.0.0/8"]}], "home": ["192.168.1.0/24"]}, with
 // only the files that are on.
@@ -458,7 +469,7 @@ func LookOwn(text string) string {
 				out.Clash = append(out.Clash, clash{other.ID, what})
 			}
 		}
-		out.Home = append(out.Home, mine.Clash(Own{Networks: ask.Home})...)
+		out.Home = append(out.Home, mine.Clash(Own{Networks: masked(ask.Home)})...)
 	}
 	answer, _ := json.Marshal(out)
 	return string(answer)
@@ -621,6 +632,17 @@ func ownKnows(name string) bool {
 		}
 	}
 	return false
+}
+
+// withoutOwn keeps out of a log what the core itself says about the files: the names of their servers are there. The
+// journal tells that a server is silent.
+type withoutOwn struct{ io.Writer }
+
+func (w withoutOwn) Write(line []byte) (int, error) {
+	if bytes.Contains(line, []byte("](own-")) {
+		return len(line), nil
+	}
+	return w.Writer.Write(line)
 }
 
 // noteOwn writes the changes into the journal, without the names of files.

@@ -1,0 +1,532 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../i18n.dart';
+import '../main.dart';
+import '../model.dart';
+import '../native.dart';
+import '../own.dart';
+import '../ui.dart';
+import '../words.dart';
+import 'connect.dart';
+import 'servers.dart';
+
+String ownSettingsText(AppModel model) => model.own.isEmpty
+    ? tr('Файл WireGuard для работы, учёбы или дома', 'A WireGuard file for work, studies or home')
+    : model.own.map((o) => o.name).join(', ');
+
+/// One quiet line on the main screen: what else works next to the VPN.
+class OwnLine extends StatelessWidget {
+  const OwnLine({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    final color = model.ownNetworks.any(model.ownSilent) ? context.c.warn : context.c.text2;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: onComputer ? 32 : 44),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.hub_outlined, size: 17, color: color),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                ownText(model),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Styles.small(context).copyWith(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The WireGuard files of the person.
+class OwnScreen extends StatelessWidget {
+  const OwnScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    return Page2(
+      title: tr('Свои подключения', 'Your own connections'),
+      intro: tr(
+        'Файл WireGuard от рабочей сети, учебного проекта или домашнего роутера. Через него идут только его сети, остальное как обычно.',
+        'A WireGuard file for a network at work, a study project or a router at home. Only its networks go through it, the rest as usual.',
+      ),
+      bottom: BigButton(tr('Добавить', 'Add'), onPressed: () => _add(context)),
+      children: [
+        if (model.own.isNotEmpty)
+          Rows(
+            note: model.status.off && model.ownNetworks.isNotEmpty
+                ? tr('Работают, пока включён VPN.', 'They work while the VPN is on.')
+                : null,
+            [
+              for (final o in model.own)
+                RowTile(
+                  o.name,
+                  subtitle: _about(model, o),
+                  subtitleColor: model.ownSilent(o) ? context.c.warn : null,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OwnFileScreen(o.id))),
+                  trailing: Semantics(
+                    label: o.name,
+                    child: Switch(value: o.on, onChanged: (on) => turnOwn(context, o, on)),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  static String _about(AppModel model, Own o) => !o.on
+      ? tr('Выключено', 'Off')
+      : model.ownSilent(o) && (!o.whole || model.active?.server == o.id)
+      ? tr('Сервер не отвечает', 'The server does not answer')
+      : o.whole
+      ? tr('Весь интернет: есть в списке городов', 'The whole internet: it is among the cities')
+      : [...o.networks, ...o.names].take(3).join(', ');
+
+  static Future<void> _add(BuildContext context) async {
+    final model = context.model;
+    final how = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('Откуда взять файл', 'Where the file is'), style: Styles.sheet),
+            const SizedBox(height: 14),
+            Rows(
+              note: tr(
+                'Подойдёт файл .conf от WireGuard и AmneziaWG. Ключи из него останутся только на этом устройстве.',
+                'A .conf file of WireGuard or AmneziaWG. Its keys stay on this device only.',
+              ),
+              [
+                for (final (id, icon, text) in [
+                  ('file', Icons.insert_drive_file_outlined, tr('Выбрать файл', 'Choose a file')),
+                  ('text', Icons.content_paste_rounded, tr('Вставить текст', 'Paste the text')),
+                  if (!onComputer) ('code', Icons.qr_code_scanner_rounded, tr('Сканировать QR-код', 'Scan a QR code')),
+                ])
+                  RowTile(text, leading: Icon(icon), onTap: () => Navigator.pop(context, id)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (how == null || !context.mounted) return;
+    var name = '';
+    String? text;
+    switch (how) {
+      case 'file':
+        try {
+          final file = await Native.openFile();
+          text = file?.text;
+          name = (file?.name ?? '').replaceFirst(RegExp(r'\.[^.]{1,5}$'), '');
+        } on Exception {
+          if (context.mounted) {
+            say(context, tr('Файл не прочитан, попробуйте ещё раз', 'The file was not read, try again'));
+          }
+          return;
+        }
+      case 'text':
+        text = await askText(
+          context,
+          title: tr('Текст файла', 'Text of the file'),
+          action: tr('Дальше', 'Next'),
+          hint: '[Interface]\nPrivateKey = …',
+          lines: 8,
+          check: (text) async => (await Native.own(text)).error(language),
+        );
+      default:
+        text = await Navigator.push<String>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ScanScreen(
+              read: (text) => text.toLowerCase().contains('[interface]') ? text : null,
+              hint: tr('Наведите камеру на QR-код WireGuard', 'Point the camera at the QR code of WireGuard'),
+              wrong: tr('Это другой код, в нём нет файла WireGuard', 'This is another code, it has no WireGuard file'),
+              instead: tr('Выберите файл или вставьте его текст.', 'Choose the file or paste its text.'),
+            ),
+          ),
+        );
+    }
+    if (text == null || !context.mounted) return;
+    final answer = await Native.own(text);
+    if (!context.mounted) return;
+    if (answer.error(language) case final error?) {
+      return showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr('Файл не подходит', 'This file does not fit'), style: Styles.sheet),
+          content: Text(error, style: Styles.body(context)),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Понятно', 'Got it')))],
+        ),
+      );
+    }
+    if (name.isEmpty || name.length > _longest) name = tr('Работа', 'Work');
+    final own = answer.own(model.freeName(name));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => NewOwnScreen(own, answer)));
+  }
+}
+
+const _longest = 40;
+
+String? _wrongName(AppModel model, String name, {String? except}) => name.isEmpty || name.length > _longest
+    ? tr('От 1 до 40 знаков', '1 to 40 characters')
+    : model.own.any((o) => o.id != except && o.name.toLowerCase() == name.toLowerCase())
+    ? tr('Такое название уже есть', 'There is such a name already')
+    : null;
+
+/// Turns a file on or off. When another one has the same networks, the person chooses between them.
+Future<bool> turnOwn(BuildContext context, Own o, bool on) async {
+  final model = context.model;
+  if (!on) {
+    await model.turnOwn(o.id, false);
+    return true;
+  }
+  final rivals = (await model.obstacles(o)).clash;
+  if (rivals.isNotEmpty) {
+    if (!context.mounted || !await _instead(context, o, rivals)) return false;
+  }
+  await model.turnOwn(o.id, true, instead: rivals.map((r) => r.file));
+  return true;
+}
+
+Future<bool> _instead(BuildContext context, Own o, List<({Own file, List<String> what})> rivals) {
+  final names = rivals.map((r) => tr('«${r.file.name}»', r.file.name)).join(', '),
+      what = rivals.expand((r) => r.what).toSet();
+  final shown = [...what.take(3), if (what.length > 3) '…'].join(', ');
+  return confirm(
+    context,
+    title: tr('Одни и те же сети', 'The same networks'),
+    text: tr(
+      '$shown уже идёт через $names. Работать может только одно подключение. Включить «${o.name}» вместо него?',
+      '$shown already goes through $names. Only one connection can have it. Turn ${o.name} on instead?',
+    ),
+    action: tr('Включить «${o.name}»', 'Turn ${o.name} on'),
+    danger: false,
+  );
+}
+
+/// What the person sees before a file is added.
+class NewOwnScreen extends StatefulWidget {
+  const NewOwnScreen(this.own, this.answer, {super.key});
+  final Own own;
+  final OwnAnswer answer;
+
+  @override
+  State<NewOwnScreen> createState() => _NewOwnScreenState();
+}
+
+class _NewOwnScreenState extends State<NewOwnScreen> {
+  late final _name = TextEditingController(text: widget.own.name);
+  Obstacles? _obstacles;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final found = await context.model.obstacles(widget.own);
+      if (mounted) setState(() => _obstacles = found);
+    });
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _add() async {
+    final model = context.model, own = widget.own, name = _name.text.trim();
+    final wrong = _wrongName(model, name);
+    if (wrong != null) return setState(() => _error = wrong);
+    setState(() => _busy = true);
+    own.name = name;
+    final rivals = (await model.obstacles(own)).clash;
+    if (rivals.isNotEmpty) {
+      if (!mounted) return;
+      own.on = await _instead(context, own, rivals); // it is added all the same
+    }
+    await model.addOwn(own, instead: own.on ? rivals.map((r) => r.file) : const []);
+    if (mounted) {
+      unawaited(
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => OwnFileScreen(own.id, check: own.on))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final own = widget.own, answer = widget.answer;
+    return Page2(
+      title: tr('Новое подключение', 'A new connection'),
+      bottom: BigButton(tr('Добавить', 'Add'), busy: _busy, onPressed: _add),
+      children: [
+        TextField(
+          controller: _name,
+          textCapitalization: TextCapitalization.sentences,
+          onSubmitted: (_) => _add(),
+          decoration: InputDecoration(labelText: tr('Название', 'Name'), errorText: _error),
+        ),
+        const SizedBox(height: 18),
+        _Networks(own),
+        if (_obstacles?.home case final home? when home.isNotEmpty) _HomeNote(home),
+        if (answer.commands.isNotEmpty)
+          _Note(
+            tr(
+              'Команды из файла (${answer.commands.join(', ')}) приложение не выполняет.',
+              'The app does not run the commands of the file (${answer.commands.join(', ')}).',
+            ),
+          ),
+        if (answer.rest.isNotEmpty)
+          _Note(
+            tr(
+              'Приложению не нужно и пропущено: ${answer.rest.join(', ')}.',
+              'The app has no use for this and left it out: ${answer.rest.join(', ')}.',
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Networks extends StatelessWidget {
+  const _Networks(this.own);
+  final Own own;
+
+  @override
+  Widget build(BuildContext context) => own.whole
+      ? Rows(note: tr('«Авто» этот город сам не выберет.', '"Automatic" does not choose this city by itself.'), [
+          RowTile(
+            tr('Весь интернет', 'The whole internet'),
+            subtitle: tr('Появится в списке городов', 'It is among the cities'),
+            onTap: context.model.ownFile(own.id) == null
+                ? null
+                : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ServersScreen())),
+          ),
+        ])
+      : Rows(
+          title: tr('Что идёт через это подключение', 'What goes through this connection'),
+          note: tr(
+            'Остальное идёт как обычно. Если сервер молчит, эти адреса не откроются: по другому пути приложение их не пустит.',
+            'The rest goes as usual. If the server is silent, these addresses do not open: the app does not lead them another way.',
+          ),
+          [RowTile(own.networks.take(12).join('\n') + (own.networks.length > 12 ? '\n…' : ''))],
+        );
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text, {this.color});
+  final String text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+    child: Text(text, style: Styles.small(context).copyWith(color: color)),
+  );
+}
+
+class _HomeNote extends StatelessWidget {
+  const _HomeNote(this.networks);
+  final List<String> networks;
+
+  @override
+  Widget build(BuildContext context) => _Note(
+    onComputer
+        ? tr(
+            'В сети, где сейчас компьютер, есть те же адреса: ${networks.join(', ')}. Они откроются в ней, а не через это подключение.',
+            'The network around the computer has the same addresses: ${networks.join(', ')}. They open there and not through this connection.',
+          )
+        : tr(
+            'В сети Wi-Fi, где сейчас телефон, есть те же адреса: ${networks.join(', ')}. Пока подключение включено, принтер и другие устройства с ними не откроются.',
+            'The Wi-Fi around the phone has the same addresses: ${networks.join(', ')}. While this connection is on, the printer and other devices there do not open.',
+          ),
+    color: context.c.warn,
+  );
+}
+
+/// One file: the switch, what goes through it, and the names inside.
+class OwnFileScreen extends StatefulWidget {
+  const OwnFileScreen(this.id, {super.key, this.check = false});
+  final String id;
+  final bool check; // at once
+
+  @override
+  State<OwnFileScreen> createState() => _OwnFileScreenState();
+}
+
+class _OwnFileScreenState extends State<OwnFileScreen> {
+  bool? _answers;
+  bool _checking = false;
+  List<String> _home = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final own = context.model.ownFile(widget.id);
+      if (own == null) return;
+      if (widget.check) unawaited(_check());
+      final found = await context.model.obstacles(own);
+      if (mounted) setState(() => _home = found.home);
+    });
+  }
+
+  Future<void> _check() async {
+    final own = context.model.ownFile(widget.id);
+    if (own == null || _checking) return;
+    setState(() => _checking = true);
+    final result = await Native.ownProbe(own);
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _answers = result.containsKey('ms');
+    });
+  }
+
+  Future<void> _name(Own own) async {
+    final model = context.model;
+    final text = await askText(
+      context,
+      title: tr('Название', 'Name'),
+      action: tr('Сохранить', 'Save'),
+      value: own.name,
+      check: (text) async => _wrongName(model, text, except: own.id),
+    );
+    if (text != null) await model.renameOwn(own.id, text);
+  }
+
+  Future<void> _addNames(Own own) async {
+    final model = context.model;
+    Future<Set<String>> clean(String text) async => {
+      for (final one in text.split(RegExp(r'[\s,;]+')))
+        if (one.isNotEmpty) ?await Native.ownName(one),
+    };
+    final text = await askText(
+      context,
+      title: tr('Имена внутри', 'Names inside'),
+      action: tr('Добавить', 'Add'),
+      hint: 'cluster.local',
+      help: tr(
+        'Имя вместе со всем, что в нём: cluster.local — это и node1.cluster.local. Можно несколько, по одному в строке',
+        'A name with everything in it: cluster.local is also node1.cluster.local. Several are fine, one on a line',
+      ),
+      lines: 4,
+      check: (text) async =>
+          (await clean(text)).isEmpty ? tr('Здесь нет имени сети', 'There is no name of a network here') : null,
+    );
+    if (text != null) await model.nameInOwn(own.id, await clean(text));
+  }
+
+  Future<void> _remove(Own own) async {
+    final model = context.model;
+    final sure = await confirm(
+      context,
+      title: tr('Удалить «${own.name}»?', 'Remove ${own.name}?'),
+      text: tr(
+        'Ключи сотрутся с этого устройства. Чтобы вернуть подключение, понадобится сам файл.',
+        'The keys are erased from this device. To get the connection back you need the file itself.',
+      ),
+      action: tr('Удалить', 'Remove'),
+    );
+    if (!sure || !mounted) return;
+    Navigator.pop(context);
+    await model.removeOwn(own.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model, own = model.ownFile(widget.id);
+    if (own == null) return const Scaffold();
+    final silent = _answers == null ? model.ownSilent(own) : !_answers!;
+    return Page2(
+      title: own.name,
+      children: [
+        Rows([
+          SwitchTile(
+            tr('Включено', 'On'),
+            subtitle: own.on && !own.whole && model.status.off
+                ? tr('Заработает вместе с VPN', 'It works together with the VPN')
+                : null,
+            on: own.on,
+            onChanged: (on) => turnOwn(context, own, on),
+          ),
+          RowTile(
+            tr('Проверить сервер', 'Check the server'),
+            subtitle: _checking
+                ? tr('Ждём ответа…', 'Waiting for the answer…')
+                : silent
+                ? tr(
+                    'Не отвечает. Возможно, этот же файл включён в другой программе или на другом устройстве',
+                    'No answer. The same file may be on in another program or on another device',
+                  )
+                : _answers == true || model.status.own(own.id) == 'ok'
+                ? tr('Отвечает', 'It answers')
+                : null,
+            subtitleColor: silent && !_checking ? context.c.warn : null,
+            onTap: _check,
+            trailing: _checking
+                ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                : !silent && _answers == true
+                ? Icon(Icons.check_circle_rounded, color: context.c.ok)
+                : null,
+          ),
+        ]),
+        _Networks(own),
+        if (_home.isNotEmpty) _HomeNote(_home),
+        if (!own.whole || own.names.isNotEmpty || own.dns.isNotEmpty)
+          Rows(
+            title: tr('Имена внутри', 'Names inside'),
+            note: own.dns.isEmpty
+                ? tr(
+                    'В файле нет своего DNS-сервера, поэтому имена узнаёт обычный. Добавьте сюда имя, которое ведёт в эти сети.',
+                    'The file has no DNS server of its own, so the usual one is asked. Add a name here that leads into these networks.',
+                  )
+                : tr(
+                    'Их знает только DNS-сервер из файла, ${own.dns.join(', ')}. О других сайтах он не узнает. Имя пишите целиком: node1.cluster.local.',
+                    'Only the DNS server of the file, ${own.dns.join(', ')}, knows them. It does not hear about other sites. Write a name in full: node1.cluster.local.',
+                  ),
+            [
+              RowTile(
+                tr('Добавить', 'Add'),
+                leading: const Icon(Icons.add_rounded),
+                onTap: () => _addNames(own),
+                trailing: const SizedBox.shrink(),
+              ),
+              for (final name in own.names)
+                RowTile(
+                  name,
+                  trailing: IconButton(
+                    tooltip: tr('Убрать $name', 'Remove $name'),
+                    onPressed: () => model.nameInOwn(own.id, [name], remove: true),
+                    icon: Icon(Icons.close_rounded, color: context.c.text2, size: 22),
+                  ),
+                ),
+            ],
+          ),
+        Rows([
+          RowTile(tr('Переименовать', 'Rename'), onTap: () => _name(own)),
+          RowTile(tr('Удалить', 'Remove'), color: context.c.danger, onTap: () => _remove(own)),
+        ]),
+      ],
+    );
+  }
+}

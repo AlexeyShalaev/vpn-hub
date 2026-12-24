@@ -38,6 +38,11 @@ class Now private constructor(
     class City(val id: String, val name: String)
 
     companion object {
+        /** The WireGuard files of the person that are for the whole internet, see core/own.go. */
+        private fun ownCities(state: JSONObject) = state.objects("own").filter {
+            it.optBoolean("on") && it.optJSONArray("networks")?.optString(0) == "0.0.0.0/0"
+        }
+
         /** Throws when the storage fails for a moment. */
         fun load(context: Context): Now {
             val store = Store(context)
@@ -51,15 +56,16 @@ class Now private constructor(
             val id = hub?.getString("id").orEmpty()
             val servers = if (hub == null) emptyList() else servers(id)
             val chosen = hub?.optString("server").orEmpty()
+            val own = ownCities(state)
             val name = when {
                 hub == null -> words.getString(R.string.app_name)
-                chosen.isNotEmpty() -> servers.firstOrNull { it.optString("id") == chosen }?.optString("name")
+                chosen.isNotEmpty() -> (servers + own).firstOrNull { it.optString("id") == chosen }?.optString("name")
                 servers.size == 1 -> servers.single().optString("name")
                 else -> null
             } ?: words.getString(R.string.auto)
             val cities = if (servers.isEmpty()) emptyList() else {
                 listOf(City("", words.getString(R.string.auto))) +
-                    servers.filter { it.optString("state") == "ready" || it.optString("id") == chosen }
+                    (servers.filter { it.optString("state") == "ready" || it.optString("id") == chosen } + own)
                         .map { City(it.optString("id"), it.optString("name")) }
             }
             fun now(look: Look, text: Int, city: String = name, about: Int? = null) =
@@ -78,7 +84,7 @@ class Now private constructor(
                     val chain = core.optJSONArray("chain")
                     val used = chain?.optString(chain.length() - 1).orEmpty().substringBefore('/')
                     // it may still run the hub that was chosen before
-                    val city = (if (Vpn.hubId == id) servers else servers(Vpn.hubId))
+                    val city = ((if (Vpn.hubId == id) servers else servers(Vpn.hubId)) + own)
                         .firstOrNull { it.optString("id") == used }?.optString("name")
                     val error = if (Vpn.hubId == id) Vpn.error else ""
                     when {
