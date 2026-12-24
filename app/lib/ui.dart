@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'i18n.dart';
@@ -557,7 +559,8 @@ class _TextSheetState extends State<_TextSheet> {
       20,
       24,
       20,
-      20 + MediaQuery.viewInsetsOf(context).bottom + MediaQuery.viewPaddingOf(context).bottom,
+      // an iPhone says for a moment that a keyboard on its way out is less than nothing
+      20 + math.max(0, MediaQuery.viewInsetsOf(context).bottom) + MediaQuery.viewPaddingOf(context).bottom,
     ),
     child: Column(
       mainAxisSize: MainAxisSize.min,
