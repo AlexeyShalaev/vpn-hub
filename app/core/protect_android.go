@@ -1,7 +1,9 @@
 package core
 
 import (
+	"context"
 	"errors"
+	"net"
 	"syscall"
 
 	"github.com/metacubex/mihomo/component/dialer"
@@ -25,4 +27,9 @@ func protect(host Host) {
 func setSystemDNS(servers []string) {
 	dns.UpdateSystemDNS(servers)
 	dns.FlushCacheWithDefaultResolver()
+}
+
+// Dial has no lock to look at here, see lock.go: on a phone that is a switch of Android.
+func Dial(ctx context.Context, network, address string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, network, address)
 }
