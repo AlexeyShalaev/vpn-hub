@@ -146,6 +146,9 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		steps()
 		time.Sleep(time.Second)
 		seen := look()
+		if !strings.Contains(seen, farServer) { // the other VPN calls it every second
+			t.Error("the network card was not watched, or the other VPN does not reach its server")
+		}
 		for name, trace := range traces {
 			if count := strings.Count(seen, trace); count > 0 {
 				at := strings.Index(seen, trace)
@@ -236,9 +239,6 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 			}
 		})
 	})
-	if !strings.Contains(seen, farServer) {
-		t.Error("the other VPN does not reach its server")
-	}
 	if !strings.Contains(seen, router+".9998") {
 		t.Error("the home network is closed")
 	}
