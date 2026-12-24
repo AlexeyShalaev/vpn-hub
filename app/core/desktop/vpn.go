@@ -395,6 +395,8 @@ func (v *VPN) status() string {
 // save keeps the choices of the person. The window and the command line may change them at the same time. The one
 // that has not seen the last change gets false: it reads the choices and makes its own change again.
 func (v *VPN) save(args json.RawMessage) (bool, error) {
+	v.saving.Lock()
+	defer v.saving.Unlock()
 	text := ""
 	if json.Unmarshal(args, &text) == nil { // the window of a version before 0.11
 		return true, v.store.Write("state", text)
@@ -403,8 +405,6 @@ func (v *VPN) save(args json.RawMessage) (bool, error) {
 	if err := json.Unmarshal(args, &ask); err != nil || ask.State == "" {
 		return false, errors.Join(errors.New("nothing to save"), err)
 	}
-	v.saving.Lock()
-	defer v.saving.Unlock()
 	now, err := v.store.Read("state")
 	if err != nil || client.Revision(now) != ask.After {
 		return false, err
