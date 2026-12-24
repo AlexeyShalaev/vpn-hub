@@ -25,7 +25,8 @@ type status struct {
 		Chain              []string
 		Delays             map[string]int
 		UpTotal, DownTotal int64
-		Listed             bool // the network lets through only the sites that it permits
+		Own                map[string]string // the health of the files that are on
+		Listed             bool              // the network lets through only the sites that it permits
 	}
 }
 
@@ -38,6 +39,7 @@ type choices struct {
 	VPNSites  []string
 	Inside    []string // in the VPN although a list says otherwise
 	Lists     []string
+	Own       []*ownFile
 	Proxy     struct {
 		On       bool
 		Port     int
@@ -57,10 +59,13 @@ type hub struct {
 
 type server struct {
 	ID, Name, Location, State, Reason string
-	Connections                       []struct{ Proto, State, Reason string }
+	Connections                       []way
 
 	hub *hub
+	own *ownFile // when it is not a server of the hub
 }
+
+type way struct{ Proto, State, Reason string }
 
 func (s *server) ready() bool { return s.State == "ready" }
 
@@ -109,6 +114,7 @@ func (c *cli) load() (*app, error) {
 			return nil, err
 		}
 	}
+	a.addOwnCities(c)
 	return a, nil
 }
 
