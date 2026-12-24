@@ -279,8 +279,15 @@ const allTraffic = "0.0.0.0/1, 128.0.0.0/1"
 
 func companyOn(t *testing.T, c *company, networks, zone string) {
 	t.Helper()
-	run(t, wireguard, "/installtunnelservice", c.settings(t, true, networks, zone))
-	time.Sleep(4 * time.Second)
+	settings := c.settings(t, true, networks, zone)
+	for range 5 { // Windows may still be removing the one before
+		if exec.Command(wireguard, "/installtunnelservice", settings).Run() == nil {
+			time.Sleep(4 * time.Second)
+			return
+		}
+		time.Sleep(2 * time.Second)
+	}
+	t.Fatal("the other VPN does not start")
 }
 
 func companyOff(*testing.T) {
