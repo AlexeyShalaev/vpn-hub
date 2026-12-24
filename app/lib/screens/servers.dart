@@ -103,13 +103,11 @@ class _HubServers extends StatelessWidget {
   }
 
   Widget? _delay(BuildContext context, AppModel model, Server s) {
-    if (!s.ready || model.status.hub != hub.id) return null;
-    final known = [for (final c in s.connections) ?model.status.delay('${s.id}/${c.proto}')];
-    if (known.isEmpty) return null;
-    final working = known.where((d) => d > 0);
+    final delay = model.delay(hub, s);
+    if (delay == null) return null;
     return Text(
-      working.isEmpty ? tr('не отвечает', 'no answer') : '${working.reduce((a, b) => a < b ? a : b)} ${tr('мс', 'ms')}',
-      style: Styles.small(context).copyWith(color: working.isEmpty ? context.c.warn : null),
+      delay == 0 ? tr('не отвечает', 'no answer') : '$delay ${tr('мс', 'ms')}',
+      style: Styles.small(context).copyWith(color: delay == 0 ? context.c.warn : null),
     );
   }
 }

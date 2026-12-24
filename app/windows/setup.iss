@@ -34,6 +34,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 [Files]
 Source: "{#Build}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\macos\Runner\Assets.xcassets\AppIcon.appiconset\app_icon_128.png"; DestDir: "{app}\data"; DestName: "message.png"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\VPN Hub"; Filename: "{app}\vpnhub.exe"
@@ -44,6 +45,9 @@ Root: HKLM; Subkey: "Software\Classes\vpnhub"; ValueType: string; ValueData: "UR
 Root: HKLM; Subkey: "Software\Classes\vpnhub"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKLM; Subkey: "Software\Classes\vpnhub\DefaultIcon"; ValueType: string; ValueData: "{app}\vpnhub.exe,0"
 Root: HKLM; Subkey: "Software\Classes\vpnhub\shell\open\command"; ValueType: string; ValueData: """{app}\vpnhub.exe"" ""%1"""
+; what stands above the messages, see runner/toast.cpp
+Root: HKLM; Subkey: "Software\Classes\AppUserModelId\VPNHub.Messages"; ValueType: string; ValueName: "DisplayName"; ValueData: "VPN Hub"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\Classes\AppUserModelId\VPNHub.Messages"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\data\message.png"
 ; the icon next to the clock; can be switched off in the Task Manager
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VPN Hub"; ValueData: """{app}\vpnhub.exe"" --tray"; Flags: uninsdeletevalue
 
