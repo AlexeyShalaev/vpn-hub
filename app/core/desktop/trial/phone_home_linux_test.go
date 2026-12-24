@@ -92,7 +92,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	language := func(t *testing.T, settings, row, name string) {
 		t.Helper()
 		openApp(t)
-		if first, _ := find(5*time.Second, settings); first == nil { // it is where it was left
+		if first, _ := find(15*time.Second, settings); first == nil { // it is where it was left, not still starting
 			press("BACK")
 		}
 		tap(t, settings)
@@ -135,15 +135,25 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		adb(t, "shell", "cmd", "statusbar", "expand-notifications")
 		time.Sleep(3 * time.Second)
 		photo(t, name)
-		adb(t, "shell", "cmd", "statusbar", "collapse")
+		shell("cmd statusbar collapse")
 	}
 	longPress := func(t *testing.T, line ...string) {
 		t.Helper()
-		press("HOME")
-		if android >= 31 {
-			press("ALL_APPS")
-		} else {
-			shell("input swipe 540 1900 540 500 300")
+		openList := func() {
+			press("HOME")
+			if android >= 31 {
+				press("ALL_APPS")
+			} else {
+				shell("input swipe 540 1900 540 500 300")
+			}
+		}
+		openList()
+		if button, _ := find(3*time.Second, "Apps list"); button != nil { // the launcher of Android 11 gets stuck at times
+			launcher, _, _ := strings.Cut(shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1"), "/")
+			t.Logf("the list of apps has not opened, %s starts again", launcher)
+			shell("am force-stop " + launcher)
+			time.Sleep(3 * time.Second)
+			openList()
 		}
 		scroll(t, down, "VPN Hub")
 		time.Sleep(2 * time.Second) // it may still move
@@ -173,7 +183,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	// ready brings the VPN to a known state, so that one failure does not become many
 	ready := func(t *testing.T) {
 		t.Helper()
-		adb(t, "shell", "cmd", "statusbar", "collapse")
+		shell("cmd statusbar collapse")
 		home(t, "Включить VPN", "Выключить VPN")
 		if chosen, _ := find(2*time.Second, "Амстердам, выбран"); chosen == nil {
 			tap(t, "Амстердам")
@@ -240,7 +250,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		look(t, "Город")
 		press("HOME")
 		touch(t, notifications(t, "Выключить"))
-		adb(t, "shell", "cmd", "statusbar", "collapse")
+		shell("cmd statusbar collapse")
 		past(t)
 		home(t, "VPN выключен")
 		touch(t, home(t, "Амстердам"))

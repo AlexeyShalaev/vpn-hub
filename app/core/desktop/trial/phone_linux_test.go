@@ -469,7 +469,7 @@ func TestPhone(t *testing.T) {
 		told(t, "Version 99.0.0 is out. Tap to update")
 		time.Sleep(2 * time.Second)
 		photo(t, "8-told")
-		adb(t, "shell", "cmd", "statusbar", "collapse")
+		output("adb", "shell", "cmd", "statusbar", "collapse")
 		if installed() != first {
 			t.Error("installed without a permission")
 		}
@@ -489,7 +489,7 @@ func TestPhone(t *testing.T) {
 			told(t, "The app is updated. Tap to open it")
 			time.Sleep(2 * time.Second)
 			photo(t, "8-updated")
-			adb(t, "shell", "cmd", "statusbar", "collapse")
+			output("adb", "shell", "cmd", "statusbar", "collapse")
 		}
 		change(func() {
 			// Android does not know yet that this app may install
