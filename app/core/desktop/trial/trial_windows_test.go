@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -216,7 +217,7 @@ func inPath(t *testing.T) bool {
 func completed(t *testing.T, line string) []string {
 	t.Helper()
 	command := exec.Command("powershell", "-NoProfile", "-Command", "$env:Path += ';"+filepath.Dir(commandPath)+"'; vpnhub completion powershell | Out-String | Invoke-Expression; "+
-		"(TabExpansion2 'vpnhub "+line+"').CompletionMatches | ForEach-Object CompletionText")
+		"(TabExpansion2 'vpnhub "+line+"' "+strconv.Itoa(len("vpnhub "+line))+").CompletionMatches | ForEach-Object CompletionText")
 	command.Env = usualEnv()
 	out, err := command.CombinedOutput()
 	if err != nil {

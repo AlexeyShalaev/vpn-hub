@@ -128,6 +128,7 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 		return strings.TrimSpace(terminal(t, 0, "run", "--yes", "--", "curl", "-4", "-s", "-m", "20", "-o", nowhere, "-w", "%{http_code}", "https://"+site))
 	}, true, false)
 	terminal(t, 22, "run", "curl", "-s", "-f", "-o", nowhere, "https://"+site+"/no-such-page")
+	save("apps", []string{})
 
 	// the hub takes this computer once more, by the link of the panel
 	connected := terminalJSON(t, 0, "connect", hub.URL+"/pair#ABCD2345", "--yes")
