@@ -3,6 +3,8 @@
 package trial
 
 import (
+	"bufio"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -145,7 +147,13 @@ func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
 		"or", "host", farServer, "or", "port", "53", "or", "port", "9998")
 	text := &strings.Builder{}
 	command.Stdout = text
+	says, err := command.StderrPipe()
+	must(t, err)
 	must(t, command.Start())
+	// sudo looks for the name of the computer first, that takes ten seconds while the DNS is closed
+	for lines := bufio.NewScanner(says); lines.Scan() && !strings.Contains(lines.Text(), "listening on"); {
+	}
+	go func() { _, _ = io.Copy(io.Discard, says) }()
 	return func() string {
 		_ = output("sudo", "pkill", "-INT", "-x", "tcpdump")
 		_ = command.Wait()
