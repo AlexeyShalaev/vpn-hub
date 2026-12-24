@@ -11,6 +11,7 @@ String settingsFile(AppModel model, {String? system}) {
   final all = model.toJson()
     ..remove('hubs')
     ..remove('proxy') // it has a password
+    ..remove('news')
     ..remove('active');
   return const JsonEncoder.withIndent('  ').convert({
     'vpnHubSettings': 1,
@@ -34,7 +35,7 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
       {for (final site in strings(key).take(5000)) ?await Native.site(site)}.toList();
   T among<T>(String key, List<T> known) => known.contains(file[key]) ? file[key] as T : known.first;
 
-  final past = await sites('sites'), inside = await sites('vpnSites');
+  final past = await sites('sites'), only = await sites('vpnSites'), inside = await sites('inside');
   final dns = file['dns'] is String && file['dns'] != '' ? await Native.dns(file['dns'] as String) : null;
   final sameSystem = file['system'] == (system ?? Platform.operatingSystem);
   await model.change(() {
@@ -42,12 +43,15 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
       ...model.toJson(),
       'onlySites': file['onlySites'] == true,
       'sites': past,
-      'vpnSites': inside,
+      'vpnSites': only,
+      'inside': inside,
       'lists': [..._lists.where(strings('lists').contains)],
       if (sameSystem) ...{
         'onlyApps': file['onlyApps'] == true,
         'apps': strings('apps'),
         'vpnApps': strings('vpnApps'),
+        'ruApps': file['ruApps'] == true,
+        'appsInside': strings('appsInside'),
         'autoStart': file['autoStart'] != false,
         'hotkey': file['hotkey'],
       },

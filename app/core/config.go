@@ -45,6 +45,7 @@ type Settings struct {
 	Skipped   []string          `json:"skipped"`   // server ids the automatic choice never uses
 	OnlySites bool              `json:"onlySites"` // true: only the listed sites use the VPN
 	Sites     []string          `json:"sites"`     // the list of the current mode
+	Inside    []string          `json:"inside"`    // use the VPN whatever the other lists say (not with OnlySites)
 	HubSites  bool              `json:"hubSites"`  // also use the shared list of the Hub (not with OnlySites)
 	Lists     []string          `json:"lists"`     // ids of ready-made lists, see lists.go (not with OnlySites)
 	DNS       string            `json:"dns"`       // own DNS server: address, https:// or tls://; empty for the default
@@ -70,7 +71,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	}
 
 	proxies, groups, servers := []any{}, []any{}, []string{}
-	chosen := false
+	found := false
 	for _, server := range profile.Servers {
 		names, only := []string{}, set.Protocols[server.ID]
 		for _, conn := range server.Connections {
@@ -89,13 +90,13 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		if len(names) > 0 {
 			groups = append(groups, group(server.ID, names))
 			servers = append(servers, server.ID)
-			chosen = chosen || server.ID == set.Server
+			found = found || server.ID == set.Server
 		}
 	}
 	if len(servers) == 0 {
 		return "", errors.New("no server is ready")
 	}
-	if set.Server != "" && !chosen {
+	if set.Server != "" && !found {
 		// never replace the choice silently: the person may need exactly that country
 		return "", errors.New("the chosen server is not ready")
 	}
@@ -121,31 +122,34 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	} else if set.HubSites {
 		sites = append(append([]string{}, sites...), profile.DirectSites...)
 	}
-	for _, site := range sites {
-		clean, err := NormalizeSite(site)
-		if err != nil {
-			continue // a bad line must not switch the VPN off; the app checks lines when they are entered
+	add := func(sites []string, target string) {
+		for _, site := range sites {
+			clean, err := NormalizeSite(site)
+			if err != nil {
+				continue // a bad line must not switch the VPN off; the app checks lines when they are entered
+			}
+			rules = append(rules, siteRule(clean, target)...)
 		}
-		rules = append(rules, siteRule(clean, target)...)
 	}
+	if !set.OnlySites {
+		add(set.Inside, groupTop)
+	}
+	add(sites, target)
 	if set.LAN {
 		for _, network := range privateNetworks {
 			rules = append(rules, "IP-CIDR,"+network+",DIRECT,no-resolve")
 		}
 	}
-	providers := map[string]any{}
-	if set.NoAds { // the lists below have whole zones, so it stands before them
+	chosen := map[string]bool{}
+	for _, id := range set.Lists {
+		chosen[id] = !set.OnlySites
+	}
+	ready, providers := readyLists(chosen)
+	if set.NoAds { // the lists have whole zones, so it stands before them
 		providers["ads"] = map[string]any{"type": "inline", "behavior": "domain", "payload": strings.Fields(ads)}
 		rules = append(rules, "RULE-SET,ads,REJECT")
 	}
-	if !set.OnlySites {
-		for _, id := range set.Lists {
-			if payload, ok := siteLists[id]; ok {
-				providers[id] = map[string]any{"type": "inline", "behavior": "domain", "payload": payload}
-				rules = append(rules, "RULE-SET,"+id+",DIRECT")
-			}
-		}
-	}
+	rules = append(rules, ready...)
 	rules = append(rules, orNothing("MATCH", rest, "")...)
 
 	nameservers := []string{"https://1.1.1.1/dns-query#" + groupTop, "https://1.0.0.1/dns-query#" + groupTop}

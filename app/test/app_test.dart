@@ -13,6 +13,7 @@ import 'package:vpnhub/screens/servers.dart';
 import 'package:vpnhub/screens/sites.dart';
 import 'package:vpnhub/screens/tuning.dart';
 import 'package:vpnhub/transfer.dart';
+import 'package:vpnhub/ui.dart';
 import 'package:vpnhub/update.dart';
 
 Map<String, dynamic> server(String id, String name, {String state = 'ready', String? reason}) => {
@@ -61,6 +62,8 @@ class Phone {
             return '23.12 01:00:00 s1/xray: down';
           case 'connections':
             return jsonEncode(connections);
+          case 'apps':
+            return apps;
           case 'exportFile':
             saved = (call.arguments as Map)['text'] as String;
             return true;
@@ -97,7 +100,7 @@ class Phone {
   final Map<String, Map<String, dynamic>> profiles;
   Map<String, dynamic> status = {'state': 'off'};
   String refresh = 'same';
-  List<Map<String, Object>> connections = [];
+  List<Map<String, Object>> connections = [], apps = [];
   String? saved, file, screen, widget;
   bool full = false, damaged = false, canAddWidget = true;
   final calls = <String>[];
@@ -355,6 +358,110 @@ void main() {
     expect(phone.state!['sites'], ['shop.ru', 'bank.ru']);
   });
 
+  test('only an untouched choice becomes the new usual one, and once', () {
+    Map<String, dynamic> old([Map<String, dynamic> other = const {}]) => {
+      'hubs': [hub('a', 'Дом')],
+      'lists': ['gov', 'banks'],
+      ...other,
+    };
+    final saved = old();
+    expect(AppModel.takeUsualChoice(saved), isTrue);
+    final model = AppModel()..restore(saved);
+    expect(
+      [model.lists, model.russianApps, model.news],
+      [
+        ['banks', 'gov', 'ru'],
+        true,
+        true,
+      ],
+    );
+    expect(AppModel.takeUsualChoice(model.toJson()..['lists'] = <String>[]), isFalse);
+    expect(AppModel.takeUsualChoice(AppModel().toJson()), isFalse, reason: 'a new installation');
+
+    for (final other in <Map<String, dynamic>>[
+      {
+        'lists': ['banks'],
+      },
+      {
+        'sites': ['a.ru'],
+      },
+      {
+        'apps': ['a.b'],
+      },
+      {'onlySites': true},
+      {'onlyApps': true},
+      {
+        'hubs': [
+          {...hub('a', 'Дом'), 'hubSites': false},
+        ],
+      },
+    ]) {
+      final saved = old(other), lists = saved['lists'];
+      expect(AppModel.takeUsualChoice(saved), isFalse, reason: '$other');
+      final model = AppModel()..restore(saved);
+      expect([model.lists, model.russianApps, model.news], [lists, false, false], reason: '$other');
+    }
+  });
+
+  testWidgets('the news of the new usual choice is read once and leads to it', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+        'lists': ['banks', 'gov'],
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    await open(tester, phone);
+    expect(phone.state!['news'], isTrue, reason: 'it stays until somebody has read it');
+    await tap(tester, find.textContaining('теперь открываются без VPN'));
+    expect(find.text('Российские приложения'), findsOneWidget);
+    expect(phone.state!['news'], isNull);
+    expect(phone.calls, isNot(contains('restart')));
+    navigator.currentState!.popUntil((r) => r.isFirst);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('теперь открываются без VPN'), findsNothing);
+  });
+
+  testWidgets('Russian apps are marked by themselves, and the person can take one back', (tester) async {
+    final phone =
+        Phone(
+            {
+              'hubs': [hub('a', 'Дом')],
+              'active': 'a',
+              'lists': ['banks', 'gov'],
+            },
+            {
+              'a': profile([server('s1', 'Амстердам')]),
+            },
+          )
+          ..apps = [
+            {'id': 'com.vk', 'name': 'ВКонтакте', 'russian': true},
+            {'id': 'org.other', 'name': 'Другое', 'russian': false},
+          ];
+    final model = await open(tester, phone);
+    bool on(String name) =>
+        tester.widget<SwitchTile>(find.ancestor(of: find.text(name), matching: find.byType(SwitchTile))).on;
+    await tap(tester, find.textContaining(' напрямую'));
+    await tap(tester, find.text('Приложения'));
+    expect([on('ВКонтакте'), on('Другое')], [true, false]);
+    await tap(tester, find.text('ВКонтакте'));
+    await tap(tester, find.text('Другое'));
+    expect([on('ВКонтакте'), on('Другое')], [false, true]);
+    expect(
+      [model.appsInside, model.apps],
+      [
+        ['com.vk'],
+        ['org.other'],
+      ],
+    );
+    await tap(tester, find.text('ВКонтакте'));
+    expect([model.appsInside, on('ВКонтакте')], [isEmpty, true]);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('an iPhone tells of a keyboard lower than the screen while it goes away', (tester) async {
     final phone = Phone(
       {
@@ -397,6 +504,7 @@ void main() {
             {'id': '1', 'site': 'video.com', 'way': 's1/xray', 'bytes': 1024},
             {'id': '2', 'site': 'video.com', 'way': 's1/xray', 'bytes': 1024},
             {'id': '3', 'site': 'bank.ru', 'way': 'DIRECT', 'bytes': 10},
+            {'id': '4', 'site': '192.168.1.1', 'way': 'DIRECT', 'bytes': 10},
           ];
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
@@ -411,8 +519,23 @@ void main() {
     await tester.pump();
     expect(find.text('4,0 КБ'), findsOneWidget, reason: 'the closed connection still counts');
 
-    await tap(tester, find.text('bank.ru')); // by the ready-made list, there is nothing to change here
+    await tap(tester, find.text('192.168.1.1')); // the home network never uses the VPN
     expect(find.byType(AlertDialog), findsNothing);
+    await tap(tester, find.text('bank.ru')); // by the ready-made list
+    await tap(tester, find.widgetWithText(TextButton, 'Через VPN'));
+    expect(
+      [model.inside, model.sites],
+      [
+        ['bank.ru'],
+        isEmpty,
+      ],
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tap(tester, find.text('bank.ru'));
+    await tap(tester, find.widgetWithText(TextButton, 'Напрямую'));
+    expect([model.inside, model.sites], [isEmpty, isEmpty]);
+    await tester.pump(const Duration(seconds: 2));
+    phone.calls.clear();
     await tap(tester, find.text('video.com'));
     await tap(tester, find.widgetWithText(TextButton, 'Напрямую'));
     expect(model.sites, ['video.com']);
@@ -488,6 +611,9 @@ void main() {
         'vpnSites': ['news.com'],
         'lists': ['ru'],
         'apps': ['ru.bank'],
+        'ruApps': true,
+        'appsInside': ['ru.shop'],
+        'inside': ['forum.ru'],
         'lan': false,
         'theme': 'dark',
       },
@@ -504,7 +630,7 @@ void main() {
 
     await tap(tester, find.text('Вернуть исходные'));
     await tap(tester, find.text('Вернуть'));
-    expect([model.sites, model.lan, model.theme, model.lists.length], [isEmpty, true, 'system', 2]);
+    expect([model.sites, model.lan, model.theme, model.lists.length], [isEmpty, true, 'system', 3]);
     expect(model.active?.name, 'Дом');
     expect(model.profile(model.active)?.servers, hasLength(1));
 
@@ -516,12 +642,14 @@ void main() {
     phone.file = file;
     await tap(tester, find.text('Взять из файла'));
     expect(
-      [model.sites, model.vpnSites, model.lists, model.apps],
+      [model.sites, model.vpnSites, model.lists, model.apps, model.appsInside, model.inside],
       [
         ['bank.ru'],
         ['news.com'],
         ['ru'],
         ['ru.bank'],
+        ['ru.shop'],
+        ['forum.ru'],
       ],
     );
     expect([model.lan, model.theme, model.active?.name], [false, 'dark', 'Дом']);

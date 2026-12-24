@@ -51,24 +51,32 @@ String namesOf(List<Server> servers) {
 /// True when only the chosen sites or apps use the VPN.
 bool usesOnlyChosen(AppModel model) => model.onlySites || (model.onlyApps && model.vpnApps.isNotEmpty);
 
+String _russian(AppModel model, String both) => switch ((model.russianSitesPast, model.russianAppsPast)) {
+  (true, true) => both,
+  (true, false) => tr('российские сайты', 'Russian sites'),
+  (false, true) => tr('российские приложения', 'Russian apps'),
+  _ => '',
+};
+
+String _capital(String text) => '${text[0].toUpperCase()}${text.substring(1)}';
+
 /// What goes past the VPN, short enough for the main screen. Empty when nothing does.
 String directText(AppModel model) {
   final hubList = model.active?.hubSites == true && model.profile(model.active)?.sites.isNotEmpty == true;
   final apps = model.onlyApps ? 0 : model.apps.length;
+  final russian = _russian(model, tr('российское', 'Russian services'));
   final parts = [
-    if (model.lists.contains('banks')) tr('банки', 'banks'),
-    if (model.lists.contains('ru'))
-      tr('российские сайты', 'Russian sites')
-    else if (model.lists.contains('gov'))
-      tr('госуслуги', 'government sites'),
+    if (russian.isNotEmpty) russian,
+    if (!model.russianSitesPast && model.lists.contains('banks')) tr('банки', 'banks'),
+    if (!model.russianSitesPast && model.lists.contains('gov')) tr('госуслуги', 'government sites'),
     if (hubList) tr('список хаба', 'the list of the hub'),
     if (model.sites.isNotEmpty) count(model.sites.length, ('сайт', 'сайта', 'сайтов'), ('site', 'sites')),
     if (apps > 0) count(apps, ('приложение', 'приложения', 'приложений'), ('app', 'apps')),
   ];
   if (parts.isEmpty) return '';
-  final more = parts.length > 2 ? parts.length - 1 : 0;
+  final more = parts.length > (russian.isEmpty ? 2 : 1) ? parts.length - 1 : 0;
   final text = more > 0 ? tr('${parts.first} и ещё\u00a0$more', '${parts.first} and $more more') : parts.join(', ');
-  return tr('${text[0].toUpperCase()}${text.substring(1)} напрямую', 'Direct: $text');
+  return tr('${_capital(text)} напрямую', 'Direct: $text');
 }
 
 String bypassText(AppModel model) {
@@ -80,12 +88,15 @@ String bypassText(AppModel model) {
   }
   if (model.onlyApps && apps > 0) return tr('Через VPN только $appsText', 'Only $appsText in the VPN');
   final lists =
-      model.lists.length +
+      (model.russianSitesPast ? 0 : model.lists.length) +
       (model.active?.hubSites == true && model.profile(model.active)?.sites.isNotEmpty == true ? 1 : 0);
   final parts = [
+    if (_russian(model, tr('российские сайты и приложения', 'Russian sites and apps')) case final text
+        when text.isNotEmpty)
+      text,
     if (lists > 0) count(lists, ('список', 'списка', 'списков'), ('list', 'lists')),
     if (model.sites.isNotEmpty) count(model.sites.length, ('сайт', 'сайта', 'сайтов'), ('site', 'sites')),
     if (apps > 0) appsText,
   ];
-  return parts.isEmpty ? tr('Всё идёт через VPN', 'Everything uses the VPN') : parts.join(', ');
+  return parts.isEmpty ? tr('Всё идёт через VPN', 'Everything uses the VPN') : _capital(parts.join(', '));
 }

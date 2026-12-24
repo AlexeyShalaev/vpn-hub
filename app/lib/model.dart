@@ -265,11 +265,22 @@ class AppModel extends ChangeNotifier {
   bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
   String hotkey = usualHotkey; // only on a computer
   List<String> sites = [], vpnSites = []; // past the VPN; the only ones in the VPN
-  List<String> lists = ['banks', 'gov'];
+  List<String> inside = []; // in the VPN although a list says otherwise
+  List<String> lists = [..._usualLists];
   List<String> apps = [], vpnApps = [];
+  bool russianApps = true; // Android leads them past the VPN by itself, see core/lists/apps.txt
+  List<String> appsInside = []; // of these the person has taken back
+  bool news = false; // the usual choice is another one since the last version, and nobody has read about it yet
   String dns = '', theme = 'system';
   Tuning tuning = Tuning();
   LocalProxy proxy = LocalProxy();
+
+  static const _usualLists = ['banks', 'gov', 'ru'];
+
+  bool get russianSitesPast => !onlySites && lists.contains('ru');
+
+  /// Not while the phone gives no internet past the VPN: they would have none at all.
+  bool get russianAppsPast => onAndroid && russianApps && !onlySites && !onlyApps && !status.lockdown;
 
   Hub? get active => hubs.where((h) => h.id == activeId).firstOrNull;
   Profile? profile(Hub? hub) => profiles[hub?.id];
@@ -363,7 +374,12 @@ class AppModel extends ChangeNotifier {
   Future<void> load() async {
     device = await Native.device();
     final text = await _readState();
-    if (text != null) restore(jsonDecode(text) as Map<String, dynamic>);
+    if (text != null) {
+      final saved = jsonDecode(text) as Map<String, dynamic>;
+      final moved = takeUsualChoice(saved);
+      restore(saved);
+      if (moved) unawaited(change(() {}));
+    }
     for (final hub in hubs) {
       await _readProfile(hub);
     }
@@ -381,6 +397,27 @@ class AppModel extends ChangeNotifier {
         await Future<void>.delayed(const Duration(milliseconds: 400));
       }
     }
+  }
+
+  /// At first only banks and government sites went past the VPN. Whoever has never chosen anything else gets the new
+  /// usual choice. True when that has changed something.
+  static bool takeUsualChoice(Map<String, dynamic> saved) {
+    if (saved.containsKey('ruApps')) return false;
+    bool empty(String key) => (saved[key] as List?)?.isEmpty ?? true;
+    final hubs = (saved['hubs'] as List).cast<Map<String, dynamic>>();
+    final lists = {...?(saved['lists'] as List?)?.cast<String>()};
+    final untouched =
+        lists.length == 2 &&
+        lists.containsAll(const ['banks', 'gov']) &&
+        ['sites', 'vpnSites', 'apps', 'vpnApps'].every(empty) &&
+        saved['onlySites'] != true &&
+        saved['onlyApps'] != true &&
+        hubs.every((h) => h['hubSites'] != false);
+    saved['ruApps'] = untouched;
+    if (!untouched) return false;
+    saved['lists'] = _usualLists;
+    saved['news'] = hubs.isNotEmpty;
+    return true;
   }
 
   void restore(Map<String, dynamic> j) {
@@ -401,9 +438,13 @@ class AppModel extends ChangeNotifier {
     };
     sites = strings('sites', []);
     vpnSites = strings('vpnSites', []);
-    lists = strings('lists', ['banks', 'gov']);
+    inside = strings('inside', []);
+    lists = strings('lists', [..._usualLists]);
     apps = strings('apps', []);
     vpnApps = strings('vpnApps', []);
+    russianApps = j['ruApps'] != false;
+    appsInside = strings('appsInside', []);
+    news = j['news'] == true;
     dns = j['dns'] as String? ?? '';
     theme = j['theme'] as String? ?? 'system';
     tuning = Tuning.fromJson(j);
@@ -413,8 +454,9 @@ class AppModel extends ChangeNotifier {
 
   Map<String, dynamic> toJson() => {
     'hubs': [for (final h in hubs) h.toJson()], 'active': activeId, //
-    'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'lists': lists,
-    'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps,
+    'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'inside': inside, 'lists': lists,
+    'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside,
+    if (news) 'news': true,
     'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'autoUpdate': autoUpdate, 'hotkey': hotkey, //
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),

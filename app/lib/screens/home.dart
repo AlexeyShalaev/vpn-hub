@@ -85,6 +85,10 @@ class HomeScreen extends StatelessWidget {
                               ],
                             ),
                           ),
+                          if (model.news) ...[
+                            const SizedBox(height: 12),
+                            _News(onOpen: () => open(const SitesScreen())),
+                          ],
                           Expanded(
                             child: Center(
                               child: ConstrainedBox(
@@ -131,6 +135,64 @@ class HomeScreen extends StatelessWidget {
     if (!await model.toggle() && context.mounted) {
       say(context, trDevice('Без разрешения телефона VPN не включить', 'The VPN needs the permission of the phone'));
     }
+  }
+}
+
+/// Once after the update that led Russian sites and apps past the VPN.
+class _News extends StatelessWidget {
+  const _News({required this.onOpen});
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    void read() => model.change(() => model.news = false, reconnect: false);
+    return Material(
+      color: context.c.directBg,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          read();
+          onOpen();
+        },
+        child: Row(
+          children: [
+            const SizedBox(width: 14),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text.rich(
+                  TextSpan(
+                    text: model.russianAppsPast
+                        ? tr(
+                            'Российские сайты и приложения теперь открываются без VPN. ',
+                            'Russian sites and apps now open without the VPN. ',
+                          )
+                        : tr(
+                            'Российские сайты теперь открываются без VPN. ',
+                            'Russian sites now open without the VPN. ',
+                          ),
+                    children: [
+                      TextSpan(
+                        text: tr('Изменить', 'Change'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  style: Styles.small(context).copyWith(color: context.c.onDirectBg, height: 1.3),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: tr('Понятно', 'Got it'),
+              onPressed: read,
+              icon: Icon(Icons.close_rounded, size: 20, color: context.c.onDirectBg),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

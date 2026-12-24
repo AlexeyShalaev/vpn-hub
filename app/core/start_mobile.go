@@ -5,6 +5,7 @@ package core
 import (
 	"errors"
 
+	C "github.com/metacubex/mihomo/constant"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"golang.org/x/sys/unix"
 )
@@ -13,6 +14,9 @@ import (
 type Host interface {
 	// Protect keeps a socket of the core itself out of the VPN. False means the socket must not be used.
 	Protect(fd int32) bool
+	// Inside tells whether a connection that came through the interface belongs to an app that uses the VPN. The site is
+	// empty for a bare address.
+	Inside(udp bool, from string, fromPort int32, to string, toPort int32, site string) bool
 }
 
 // Start runs the profile on the VPN interface tunFd that the phone has made. The core works with its own
@@ -27,6 +31,7 @@ func Start(home, profileJSON, settingsJSON string, tunFd int32, host Host) error
 	if err != nil {
 		return err
 	}
+	cfg.Rules = append([]C.Rule{ownerRule{host}}, cfg.Rules...)
 	own, err := unix.FcntlInt(uintptr(tunFd), unix.F_DUPFD_CLOEXEC, 0)
 	if err != nil {
 		return err

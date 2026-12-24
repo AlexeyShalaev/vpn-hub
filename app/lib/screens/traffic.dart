@@ -110,6 +110,10 @@ class _TrafficScreenState extends State<TrafficScreen> {
     );
   }
 
+  static bool _atHome(String site) =>
+      RegExp(r'^(10|127|172\.(1[6-9]|2\d|3[01])|192\.168|169\.254|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.[\d./]+$')
+          .hasMatch(site);
+
   static String _way(AppModel model, String way) => switch (way) {
     'DIRECT' => tr('Напрямую', 'Direct'),
     'REJECT' => tr('Заблокировано', 'Blocked'),
@@ -125,12 +129,15 @@ class _TrafficScreenState extends State<TrafficScreen> {
   Future<void> _change(BuildContext context, AppModel model, _Visit v) async {
     final site = await Native.site(v.site);
     if (site == null || !context.mounted) return;
-    final list = model.onlySites ? model.vpnSites : model.sites;
-    final listed = list.contains(site), past = v.way == 'DIRECT';
-    final toVpn = model.onlySites != listed; // where the change leads
+    final past = v.way == 'DIRECT', own = model.onlySites ? model.vpnSites : model.sites;
+    bool about(String e) => e == site || e.endsWith('.$site') || site.endsWith('.$e');
+    // what is direct because of a ready list goes back into the VPN by the list of exceptions
+    final overruled = !model.onlySites && (model.inside.contains(site) || (past && !own.any(about) && !_atHome(site)));
+    final list = overruled ? model.inside : own, listed = list.contains(site);
+    final toVpn = (model.onlySites || overruled) != listed; // where the change leads
     if (!listed && (v.way == 'REJECT' || past != toVpn)) {
       // the rows show whole sites, and the list may have a part of this one or a zone around it
-      final cause = list.where((e) => e.endsWith('.$site') || site.endsWith('.$e')).firstOrNull;
+      final cause = list.where(about).firstOrNull;
       return say(
         context,
         cause != null && v.way != 'REJECT'

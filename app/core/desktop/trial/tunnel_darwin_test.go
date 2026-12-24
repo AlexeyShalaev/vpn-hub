@@ -56,7 +56,7 @@ func TestTunnelOfAnIPhone(t *testing.T) {
 	}
 	choose := func(server string) {
 		t.Helper()
-		call("save", fmt.Sprintf(`{"hubs": [{"id": "h1", "url": %q, "token": "x", "server": %q}], "active": "h1", "lan": true}`, hub.URL, server))
+		call("save", fmt.Sprintf(`{"hubs": [{"id": "h1", "url": %q, "token": "x", "server": %q}], "active": "h1", "lan": true, "lists": ["banks", "gov", "ru"]}`, hub.URL, server))
 	}
 	choose("")
 	if got := call("refresh", "h1"); got != "updated" {
@@ -113,6 +113,18 @@ func TestTunnelOfAnIPhone(t *testing.T) {
 	}
 	opens(20 * time.Second)
 	memory("on")
+
+	for site, through := range map[string]bool{"https://ya.ru/robots.txt": false, "https://4pda.ru/": true} { // the second is closed in Russia
+		host := strings.Split(site, "/")[2]
+		before := server.count(host)
+		answer, err := client.Get(site)
+		if err == nil {
+			answer.Body.Close()
+		}
+		if used := server.count(host) > before; used != through || (err != nil && !through) {
+			t.Errorf("%s: %v, through the VPN: %v", host, err, used)
+		}
+	}
 
 	answer, err := client.Get("http://" + speedSite + "/")
 	must(t, err)

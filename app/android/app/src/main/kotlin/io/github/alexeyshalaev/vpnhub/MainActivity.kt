@@ -262,7 +262,12 @@ class MainActivity : FlutterActivity() {
                 packageManager.checkPermission(Manifest.permission.INTERNET, it.packageName) ==
                     PackageManager.PERMISSION_GRANTED
             }
-            .map { mapOf("id" to it.packageName, "name" to packageManager.getApplicationLabel(it).toString()) }
+            .map {
+                mapOf(
+                    "id" to it.packageName, "name" to packageManager.getApplicationLabel(it).toString(),
+                    "russian" to Core.isRussianApp(it.packageName),
+                )
+            }
     }
 
     private fun icon(id: String): ByteArray? = runCatching {

@@ -7,7 +7,8 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 - **Several hubs** in one app, each with its own token, keys and settings.
 - **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one, in about seven seconds
   while something is loading (`core/failover.go`). The person decides which cities it uses and in what order.
-- **Direct**, past the VPN: sites, apps, ready-made lists of Russian banks and government sites, and the list of the hub.
+- **Direct**, past the VPN: Russian sites and (on Android) Russian apps from the first start, own sites and apps, and the
+  list of the hub. See `core/lists/README.md`.
 - **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
 - **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
 - **No leaks**: DNS goes through the VPN, IPv6 is refused, and the core opens no local ports.

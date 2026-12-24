@@ -147,7 +147,8 @@ func TestOnlyListedSitesUseTheVPN(t *testing.T) {
 
 func TestReadyListsAndOwnDNS(t *testing.T) {
 	_, rules := built(t, `{"lists": ["banks", "gov", "ru", "unknown"], "dns": "tls://dns.example"}`)
-	if !reflect.DeepEqual(rules, []string{"RULE-SET,banks,DIRECT", "RULE-SET,gov,DIRECT", "RULE-SET,ru,DIRECT", "MATCH,VPN", "MATCH,REJECT"}) {
+	if !reflect.DeepEqual(rules, []string{"RULE-SET,banks,DIRECT", "RULE-SET,gov,DIRECT", "RULE-SET,blocked,VPN", "RULE-SET,blocked,REJECT",
+		"RULE-SET,ru,DIRECT", "RULE-SET,networks,DIRECT,no-resolve", "MATCH,VPN", "MATCH,REJECT"}) {
 		t.Error(rules)
 	}
 	for _, dns := range []string{"dns.example", "http://dns.example", "https://", "https://a/b#DIRECT", "::1"} {
@@ -395,10 +396,10 @@ func TestProgramsOfLinux(t *testing.T) {
 }
 
 func TestNoAds(t *testing.T) {
-	settings := `{"noAds": true, "lists": ["ru"], "sites": ["ads.example"]}`
+	settings := `{"noAds": true, "lists": ["gov"], "sites": ["ads.example"]}`
 	_, rules := built(t, settings)
 	// own sites first, the ready-made lists last: they have whole zones
-	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,ads.example,DIRECT", "RULE-SET,ads,REJECT", "RULE-SET,ru,DIRECT", "MATCH,VPN", "MATCH,REJECT"}) {
+	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,ads.example,DIRECT", "RULE-SET,ads,REJECT", "RULE-SET,gov,DIRECT", "MATCH,VPN", "MATCH,REJECT"}) {
 		t.Error(rules)
 	}
 	if err := Check(t.TempDir(), strings.Replace(hubProfile, `"id": "VPN"`, `"id": "s2"`, 1), settings); err != nil {

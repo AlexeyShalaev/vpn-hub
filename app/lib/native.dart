@@ -126,9 +126,10 @@ class Native {
   static Future<String?> site(String text) => _call('site', text);
   static Future<String?> dns(String text) => _call('dns', text);
 
-  static Future<List<({String id, String name})>> apps() async => [
+  /// Russian ones are known only on Android, see core/lists/apps.txt.
+  static Future<List<({String id, String name, bool russian})>> apps() async => [
     for (final app in ((await _call<List>('apps')) ?? const []).cast<Map>())
-      (id: app['id'] as String, name: app['name'] as String),
+      (id: app['id'] as String, name: app['name'] as String, russian: app['russian'] == true),
   ];
   static Future<Uint8List?> icon(String id) async => switch (await _call<Object>('icon', id)) {
     final String text => base64Decode(text),

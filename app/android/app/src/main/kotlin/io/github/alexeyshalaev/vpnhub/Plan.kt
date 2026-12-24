@@ -1,6 +1,7 @@
 package io.github.alexeyshalaev.vpnhub
 
 import android.content.Context
+import core.Core
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,6 +12,14 @@ class Plan(
 ) {
     val onlyApps = state.optBoolean("onlyApps")
     val apps = state.optJSONArray(if (onlyApps) "vpnApps" else "apps").strings()
+
+    /** Russian apps go past the VPN by themselves, except for those that the person has taken back. */
+    private val russian = state.optBoolean("ruApps") && !onlyApps && !state.optBoolean("onlySites")
+    private val inside = state.optJSONArray("appsInside").strings().toSet()
+
+    /** With [closed] the phone gives no internet past the VPN, so only what the person has marked goes there. */
+    fun marks(app: String, closed: Boolean) =
+        app in apps || (russian && !closed && app !in inside && Core.isRussianApp(app))
 
     companion object {
         /** The hub that the VPN should use. It still runs the one before when this one has nothing ready. */
@@ -33,6 +42,7 @@ class Plan(
                 .put("hubSites", hub.optBoolean("hubSites"))
                 .put("onlySites", onlySites)
                 .put("sites", state.optJSONArray(if (onlySites) "vpnSites" else "sites") ?: JSONArray())
+                .put("inside", state.optJSONArray("inside") ?: JSONArray())
                 .put("lists", state.optJSONArray("lists") ?: JSONArray())
                 .put("lan", state.optBoolean("lan", true))
                 .put("noAds", state.optBoolean("noAds"))
