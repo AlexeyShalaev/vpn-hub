@@ -10,6 +10,15 @@
     <string name="blocked_no_server">The server is not available. No internet until it is back or you turn the VPN off</string>
     <string name="connecting">Connecting…</string>
     <string name="switch_off">Turn off</string>
+    <string name="pause">Pause 15 min</string>
+    <string name="paused">The VPN is paused until %s</string>
+    <string name="paused_short">Paused until %s</string>
+    <string name="paused_about">It comes back by itself</string>
+    <string name="turn_on_now">Turn on now</string>
+    <string name="keep_off">Keep it off</string>
+    <string name="not_back">The VPN is not back after the pause</string>
+    <string name="not_back_other">Another VPN is on now. Tap to turn this one on</string>
+    <string name="not_back_android">Android did not let it turn on without you. Tap to turn it on</string>
     <string name="channel_updated">New version installed</string>
     <string name="updated">The app is updated. Tap to open it</string>
     <string name="channel_new">New versions</string>

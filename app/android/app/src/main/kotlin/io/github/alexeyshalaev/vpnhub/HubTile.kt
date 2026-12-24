@@ -10,6 +10,9 @@ class HubTile : TileService() {
     override fun onStartListening() {
         qsTile?.run {
             state = if (Vpn.state == Vpn.State.OFF) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                subtitle = if (Pause.lasts(this@HubTile)) Words.of(this@HubTile).getString(R.string.paused_short, Pause.time(this@HubTile)) else null
+            }
             updateTile()
         }
     }

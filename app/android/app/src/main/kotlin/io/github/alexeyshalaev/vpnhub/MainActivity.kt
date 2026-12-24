@@ -66,6 +66,7 @@ class MainActivity : FlutterActivity() {
         super.onStart()
         AutoUpdate.plan(this)
         Vpn.watched = true
+        Pause.goOn(this) // if Android has closed the service
         HubWidget.update(this) // the permission may have changed in the settings of the phone
     }
 
@@ -129,9 +130,14 @@ class MainActivity : FlutterActivity() {
                 Vpn.stop(this)
                 result.success(null)
             }
+            "pause" -> {
+                Vpn.pause(this, (call.arguments as Number).toLong() * 1000)
+                result.success(null)
+            }
             "status" -> inBackground(result) {
                 JSONObject().put("state", Vpn.state.name.lowercase()).put("error", Vpn.error)
                     .put("since", Vpn.since).put("hub", Vpn.hubId).put("lockdown", Vpn.lockdown)
+                    .apply { if (Vpn.state == Vpn.State.OFF && Pause.lasts(this@MainActivity)) put("pause", Pause.until(this@MainActivity)) }
                     .apply { if (AppUpdate.percent >= 0) put("update", AppUpdate.percent) }
                     .put("core", if (Vpn.state == Vpn.State.ON) JSONObject(Core.status()) else JSONObject())
                     .toString()
