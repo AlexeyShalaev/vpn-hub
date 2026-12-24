@@ -139,13 +139,21 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	}
 	longPress := func(t *testing.T, line ...string) {
 		t.Helper()
-		press("HOME")
-		if android >= 31 {
-			press("ALL_APPS")
-		} else if shell("input swipe 540 1900 540 500 300"); android >= 28 {
-			if button, _ := find(2*time.Second, "Apps list"); button != nil { // a busy emulator loses the swipe
-				touch(t, *button)
+		openList := func() {
+			press("HOME")
+			if android >= 31 {
+				press("ALL_APPS")
+			} else {
+				shell("input swipe 540 1900 540 500 300")
 			}
+		}
+		openList()
+		if button, _ := find(3*time.Second, "Apps list"); button != nil { // the launcher of Android 11 gets stuck at times
+			launcher, _, _ := strings.Cut(shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1"), "/")
+			t.Logf("the list of apps has not opened, %s starts again", launcher)
+			shell("am force-stop " + launcher)
+			time.Sleep(3 * time.Second)
+			openList()
 		}
 		scroll(t, down, "VPN Hub")
 		time.Sleep(2 * time.Second) // it may still move
