@@ -118,6 +118,11 @@ jobs:
             sudo /Library/PrivilegedHelperTools/vpn-hub-service open || true
             sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service || true
             sudo pfctl -a com.apple/vpnhub -F rules || true
+            # the other VPN of the trial, its server ends with the trial too
+            sudo rm -f /var/run/wireguard/utun77.sock
+            networksetup -listallnetworkservices | tail -n +2 | while read -r card; do
+              sudo networksetup -setdnsservers "$card" empty || true
+            done
           }
           (sleep 1080; open_internet) &
           guard=$!

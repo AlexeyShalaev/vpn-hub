@@ -135,6 +135,7 @@ jobs:
             sudo timeout 30 /opt/vpn-hub/vpnhub-service open || true
             sudo systemctl stop vpn-hub.service || true
             sudo nft delete table inet vpnhub 2>/dev/null || true
+            sudo ip link del corp0 2>/dev/null || true # the other VPN of the trial, its server ends with the trial too
           }
           (sleep 1080; open) &
           guard=$!

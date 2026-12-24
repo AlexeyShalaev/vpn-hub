@@ -5,42 +5,119 @@ package core
 import (
 	"context"
 	"encoding/binary"
+	"encoding/hex"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	C "github.com/metacubex/mihomo/constant"
 	"github.com/sagernet/netlink"
 	"github.com/sagernet/netlink/nl"
 	"golang.org/x/sys/unix"
 )
 
-// worthAsking is true when a VPN program runs here: finding the program of a connection takes a while on Linux.
-func worthAsking() bool {
-	programs.Lock()
-	defer programs.Unlock()
-	if time.Since(programs.seen) < time.Second {
-		return programs.found
+// ofVPN tells that another VPN opened the connection. The core is not asked: it looks for the program by the source of the
+// connection only. Linux gives one source to several connections when they lead to different addresses, and then a site
+// passes for the server of the other VPN: it goes past ours and stays open for everybody, see lock.go.
+func ofVPN(m *C.Metadata, _ C.RuleMatchHelper) bool {
+	from, _ := netAddress(m.RawSrcAddr)
+	to, udp := netAddress(m.RawDstAddr) // not DstIP: for a site it is empty here
+	if from == nil || to == nil || !worthAsking() {
+		return false
 	}
-	programs.seen, programs.found = time.Now(), false
-	list, _ := os.ReadDir("/proc")
-	for _, one := range list {
-		if name := one.Name(); name[0] < '0' || name[0] > '9' {
-			continue
-		}
-		text, _ := os.ReadFile("/proc/" + one.Name() + "/comm") // the system cuts it to 15 letters
-		name := strings.ToLower(strings.TrimSpace(string(text)))
-		for known := range vpnPrograms {
-			if name != "" && name == known[:min(15, len(known))] {
-				programs.found = true
+	socket := socketOf(from, to, udp)
+	if socket == "" {
+		return false
+	}
+	for _, program := range vpnProcesses() {
+		files, _ := os.ReadDir(program + "/fd")
+		for _, file := range files {
+			if name, _ := os.Readlink(program + "/fd/" + file.Name()); name == socket {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+var programs struct {
+	sync.Mutex
+	seen  time.Time
+	found bool
+}
+
+// worthAsking is true when a VPN program runs here: finding the program of a connection takes a while on Linux.
+func worthAsking() bool {
+	programs.Lock()
+	defer programs.Unlock()
+	if time.Since(programs.seen) > time.Second {
+		programs.seen, programs.found = time.Now(), len(vpnProcesses()) > 0
+	}
+	return programs.found
+}
+
+// vpnProcesses are the VPN programs that run here, like "/proc/1234".
+func vpnProcesses() (found []string) {
+	all, _ := filepath.Glob("/proc/[0-9]*")
+	for _, one := range all {
+		text, _ := os.ReadFile(one + "/comm") // the system cuts it to 15 letters
+		name := strings.ToLower(strings.TrimSpace(string(text)))
+		for known := range vpnPrograms {
+			if name != "" && name == known[:min(15, len(known))] {
+				if program, _ := os.Readlink(one + "/exe"); isVPN(filepath.Base(program), nil) {
+					found = append(found, one)
+				}
+				break
+			}
+		}
+	}
+	return found
+}
+
+// socketOf finds the socket of exactly this connection, like "socket:[5678]". A UDP socket may also serve all addresses.
+func socketOf(from, to *net.TCPAddr, udp bool) (found string) {
+	network := "tcp"
+	if udp {
+		network = "udp"
+	}
+	for _, version := range []string{"", "6"} {
+		list, _ := os.ReadFile("/proc/net/" + network + version)
+		for line := range strings.Lines(string(list)) {
+			words := strings.Fields(line)
+			if len(words) < 10 || words[9] == "0" { // closed already
+				continue
+			}
+			socket := "socket:[" + words[9] + "]"
+			if inProc(words[1], from.IP, from.Port) && inProc(words[2], to.IP, to.Port) {
+				return socket
+			}
+			everywhere := inProc(words[1], net.IPv4zero, from.Port) || inProc(words[1], net.IPv6zero, from.Port)
+			if udp && strings.HasSuffix(words[2], ":0000") && (everywhere && found == "" || inProc(words[1], from.IP, from.Port)) {
+				found = socket
+			}
+		}
+	}
+	return found
+}
+
+// inProc compares an address with one in /proc/net: "0100007F:1F90" is 127.0.0.1:8080.
+func inProc(text string, ip net.IP, port int) bool {
+	address, end, _ := strings.Cut(text, ":")
+	raw, err := hex.DecodeString(address)
+	if err != nil || len(raw)%4 != 0 || end != fmt.Sprintf("%04X", port) {
+		return false
+	}
+	for i := 0; i < len(raw); i += 4 {
+		binary.NativeEndian.PutUint32(raw[i:], binary.BigEndian.Uint32(raw[i:]))
+	}
+	return ip.Equal(raw)
 }
 
 // otherCards are those that may belong to another VPN. ordinary tells that a usual card has a default route.

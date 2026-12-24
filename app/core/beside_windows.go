@@ -16,8 +16,6 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-func worthAsking() bool { return true } // finding the program of a connection is quick here
-
 const (
 	propVirtual  = 53 // the cards of WireGuard, OpenVPN and most others
 	hardwareCard = 1  // in InterfaceAndOperStatusFlags

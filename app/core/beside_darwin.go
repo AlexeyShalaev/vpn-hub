@@ -13,8 +13,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func worthAsking() bool { return true } // finding the program of a connection is quick here
-
 // otherCards are those that may belong to another VPN. ordinary tells that a usual card has a default route.
 func otherCards() (cards []neighbour, ordinary bool) {
 	list, _ := net.Interfaces()
