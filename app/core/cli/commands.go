@@ -192,6 +192,7 @@ type statusJSON struct {
 	Uploaded   int64     `json:"uploadedBytes"`
 	Closed     bool      `json:"internetClosed"`
 	Own        []ownJSON `json:"own"`
+	Ways       []wayJSON `json:"ways"`
 }
 
 // tell prints the VPN as it is now: one line, or the same object for every command that changes it.
@@ -203,7 +204,7 @@ func (c *cli) tell(a *app) error {
 	}
 	out := statusJSON{
 		State: now.state, Working: now.working, Chosen: cityOf(a.chosen()), Hub: hubOf(a.active()),
-		Downloaded: a.Core.DownTotal, Uploaded: a.Core.UpTotal, Closed: now.closed, Own: a.ownList(),
+		Downloaded: a.Core.DownTotal, Uploaded: a.Core.UpTotal, Closed: now.closed, Own: a.ownList(), Ways: a.wayList(),
 	}
 	if now.problem != "" {
 		out.Problem = &now.problem
@@ -248,6 +249,11 @@ func (c *cli) showStatus(args []string) error {
 	for _, o := range a.Own {
 		if a.State == "on" && a.Core.Own[o.ID] == "down" && (!o.whole() || a.chosen() != nil && a.chosen().own == o) {
 			c.say(c.silentOwn(o))
+		}
+	}
+	if a.State == "on" && !c.json {
+		for _, w := range a.Ways {
+			c.say(c.wayLine(a, w))
 		}
 	}
 	return nil
@@ -574,7 +580,13 @@ func (c *cli) direct(args []string) error {
 	}
 	for _, site := range sites {
 		name, is, cause := shown(site), slices.Contains(changed, site), causes[site]
+		way, err := c.ownWayOf(a, site)
+		if err != nil {
+			return err
+		}
 		switch {
+		case way != nil && add:
+			c.say(name + c.tr(": в списке, но у него свой путь, он важнее. ", ": is in the list, but it has a way of its own, which comes first. ") + c.wayLine(a, way))
 		case add && cause != "":
 			c.say(name + c.tr(": в списке, но идёт через VPN из-за "+cause+". Пустить напрямую и его: ", ": is in the list but uses the VPN because of "+cause+". To let that go direct too: ") + "vpnhub direct add " + cause)
 		case add && is:
@@ -845,6 +857,10 @@ func (c *cli) checkSite(a *app, text string) error {
 			answer += c.tr("напрямую, мимо VPN", "direct, past the VPN")
 		case seen == "REJECT":
 			out.Way = "blocked"
+			if way, _ := c.ownWayOf(a, site); way != nil {
+				answer += c.wayLine(a, way)
+				break
+			}
 			answer += c.tr("закрыт, это реклама или слежка", "blocked, it is advertising or tracking")
 		case a.ownFile(seen) != nil:
 			out.Way, out.Own = "own", &a.ownFile(seen).Name

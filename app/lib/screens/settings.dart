@@ -17,6 +17,7 @@ import 'own.dart';
 import 'sites.dart';
 import 'traffic.dart';
 import 'tuning.dart';
+import 'ways.dart';
 
 const _source = 'https://github.com/AlexeyShalaev/vpn-hub/tree/master/app';
 
@@ -40,6 +41,12 @@ class SettingsScreen extends StatelessWidget {
         Rows([
           RowTile(tr('Хабы', 'Hubs'), value: '${model.hubs.length}', onTap: () => open(const HubsScreen())),
           RowTile(tr('Напрямую', 'Direct'), subtitle: bypassText(model), onTap: () => open(const SitesScreen())),
+          if (!onIPhone)
+            RowTile(
+              tr('Свой путь', 'Own ways'),
+              subtitle: waysSettingsText(model),
+              onTap: () => open(const WaysScreen()),
+            ),
           if (!onIPhone)
             RowTile(
               tr('Свои подключения', 'Your own connections'),

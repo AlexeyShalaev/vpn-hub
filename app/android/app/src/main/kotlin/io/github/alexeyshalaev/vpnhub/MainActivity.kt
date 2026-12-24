@@ -154,6 +154,7 @@ class MainActivity : FlutterActivity() {
             "ownLook" -> inBackground(result) {
                 Core.lookOwn(JSONObject(text).put("home", JSONArray(homeNetworks())).toString())
             }
+            "led" -> inBackground(result) { Core.ledSites(text) }
             "apps" -> inBackground(result) { apps() }
             "icon" -> inBackground(result) { icon(text) }
             "alwaysOn" -> result.success(open(Intent(Settings.ACTION_VPN_SETTINGS)))

@@ -6,6 +6,7 @@ import '../main.dart';
 import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
+import '../ways.dart';
 
 typedef _App = ({String id, String name, bool russian});
 
@@ -18,7 +19,6 @@ class AppsScreen extends StatefulWidget {
 }
 
 class _AppsScreenState extends State<AppsScreen> {
-  static final _icons = <String, Future<Uint8List?>>{};
   List<_App>? _apps;
   Set<String> _first = {}; // chosen when the screen was opened: rows must not jump under the finger
   String _filter = '';
@@ -167,7 +167,11 @@ class _AppsScreenState extends State<AppsScreen> {
                   itemBuilder: (context, i) => SwitchTile(
                     rows[i].name,
                     key: ValueKey(rows[i].id),
-                    leading: _icon(rows[i].id),
+                    leading: appIcon(rows[i].id),
+                    subtitle: switch (model.appWay(rows[i].id)) {
+                      final way? => tr('Свой путь: ${model.placeOf(way)}', 'Its own way: ${model.placeOf(way)}'),
+                      null => null,
+                    },
                     on: _marked(model, rows[i]),
                     onChanged: (on) => model.change(() => _mark(model, rows[i], on)),
                   ),
@@ -179,14 +183,16 @@ class _AppsScreenState extends State<AppsScreen> {
       ),
     );
   }
-
-  Widget _icon(String id) => SizedBox.square(
-    dimension: 36,
-    child: FutureBuilder(
-      future: _icons[id] ??= Native.icon(id),
-      builder: (_, icon) => icon.data == null
-          ? const SizedBox.shrink()
-          : Image.memory(icon.data!, gaplessPlayback: true, excludeFromSemantics: true),
-    ),
-  );
 }
+
+final _icons = <String, Future<Uint8List?>>{};
+
+Widget appIcon(String id) => SizedBox.square(
+  dimension: 36,
+  child: FutureBuilder(
+    future: _icons[id] ??= Native.icon(id),
+    builder: (_, icon) => icon.data == null
+        ? const SizedBox.shrink()
+        : Image.memory(icon.data!, gaplessPlayback: true, excludeFromSemantics: true),
+  ),
+);

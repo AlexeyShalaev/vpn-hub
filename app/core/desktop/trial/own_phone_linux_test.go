@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// ownFile adds a WireGuard file from the memory of the phone and opens what is inside.
-func ownFile(t *testing.T, server *vpnServer) {
+// ownFile adds a WireGuard file from the memory of the phone and opens what is inside. more is tried while it works.
+func ownFile(t *testing.T, server *vpnServer, more func(t *testing.T)) {
 	place := openCluster(t)
 	path := filepath.Join(t.TempDir(), "cluster.conf")
 	must(t, os.WriteFile(path, []byte(place.file(computer)), 0o600))
@@ -62,6 +62,7 @@ func ownFile(t *testing.T, server *vpnServer) {
 	back()
 	look(t, "cluster: through your own file")
 	photo(t, "5-own-home")
+	t.Run("several ways at the same time", more)
 
 	place.stop()
 	for _, site := range []string{insideSite, "node1.cluster.example"} {

@@ -72,7 +72,10 @@ extension OwnFiles on AppModel {
   bool ownSilent(Own o) => o.on && status.state == 'on' && status.own(o.id) == 'down';
 
   /// Whether the running VPN has something to do with the file.
-  bool _used(Own o) => o.on && (!o.whole || active?.server == o.id);
+  bool _used(Own o) => o.on && (!o.whole || active?.server == o.id || leadsWays(o));
+
+  /// Whether some sites or programs have it as their own way.
+  bool leadsWays(Own o) => ways.any((w) => w.server == o.id);
 
   Future<Obstacles> obstacles(Own o) async {
     final others = own.where((e) => e.id != o.id);
@@ -101,7 +104,7 @@ extension OwnFiles on AppModel {
 
   Future<void> turnOwn(String id, bool on, {Iterable<Own> instead = const []}) {
     final off = {for (final e in instead) e.id}, o = ownFile(id);
-    return change(reconnect: o != null && (!o.whole || _used(o)), () {
+    return change(reconnect: o != null && (!o.whole || leadsWays(o) || _used(o)), () {
       if (on) {
         _turnOff(off);
         ownFile(id)?.on = true;

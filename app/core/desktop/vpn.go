@@ -540,6 +540,8 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		return nil, nil
 	case "own", "ownName", "ownLook", "ownProbe":
 		return own(method, text, args), nil
+	case "led":
+		return core.LedSites(text), nil
 	case "list": // the ready-made list that leads a site past the VPN
 		var ask struct {
 			Site  string

@@ -9,8 +9,10 @@ import '../model.dart';
 import '../native.dart';
 import '../own.dart';
 import '../ui.dart';
+import '../ways.dart';
 import '../words.dart';
 import 'own.dart';
+import 'ways.dart';
 
 /// A site and the way it goes, with the connections to it that are open now.
 class _Visit {
@@ -139,6 +141,12 @@ class _TrafficScreenState extends State<TrafficScreen> {
     }
     final site = await Native.site(v.site);
     if (site == null || !context.mounted) return;
+    if ((await model.led([site])).isNotEmpty) {
+      if (!context.mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const WaysScreen()));
+      return;
+    }
+    if (!context.mounted) return;
     final past = v.way == 'DIRECT', own = model.onlySites ? model.vpnSites : model.sites;
     bool about(String e) => e == site || e.endsWith('.$site') || site.endsWith('.$e');
     // what is direct because of a ready list goes back into the VPN by the list of exceptions

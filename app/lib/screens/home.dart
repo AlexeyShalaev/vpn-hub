@@ -15,6 +15,7 @@ import 'own.dart';
 import 'servers.dart';
 import 'settings.dart';
 import 'sites.dart';
+import 'ways.dart';
 
 /// The way of the internet as a picture: this device, the city, the internet, and the line that goes past the city.
 class HomeScreen extends StatelessWidget {
@@ -111,6 +112,10 @@ class HomeScreen extends StatelessWidget {
                           ),
                           if (!status.off && model.ownNetworks.isNotEmpty) ...[
                             OwnLine(onTap: () => open(const OwnScreen())),
+                            const SizedBox(height: 6),
+                          ],
+                          if (!status.off && model.ways.isNotEmpty && !onIPhone) ...[
+                            WaysLine(onTap: () => open(const WaysScreen())),
                             const SizedBox(height: 6),
                           ],
                           if (trouble && !status.shut) ...[

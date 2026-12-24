@@ -96,6 +96,28 @@ func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 	return hub
 }
 
+// secondServer is the text that the hub adds to the profile.
+func secondServer(t *testing.T, connections map[string]map[string]any) string {
+	t.Helper()
+	list := []any{}
+	for proto, core := range connections {
+		list = append(list, map[string]any{"proto": proto, "state": "ready", "core": core})
+	}
+	text, err := json.Marshal(map[string]any{
+		"id": "s2", "name": "Лондон", "location": "Великобритания", "state": "ready",
+		"usage": map[string]any{"used": 0, "limit": nil}, "connections": list,
+	})
+	must(t, err)
+	return "," + string(text)
+}
+
+// shadowsocks is a server of the profile with one connection.
+func shadowsocks(id, name, host, port string) string {
+	return fmt.Sprintf(`, {"id": %q, "name": %q, "location": "", "state": "ready", "usage": {"used": 0, "limit": null}, "connections": [{"proto": "outline",
+		"state": "ready", "core": {"type": "ss", "server": %q, "port": %s, "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}`,
+		id, name, host, port, password)
+}
+
 func certificate(t *testing.T, name string, parent *x509.Certificate, parentKey *ecdsa.PrivateKey) (*x509.Certificate, *ecdsa.PrivateKey) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

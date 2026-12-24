@@ -28,6 +28,7 @@ type status struct {
 		Delays             map[string]int
 		UpTotal, DownTotal int64
 		Own                map[string]string // the health of the files that are on
+		Ways               map[string]string // the state of the servers of the own ways: ok, away or nothing
 		Listed             bool              // the network lets through only the sites that it permits
 	}
 }
@@ -42,6 +43,7 @@ type choices struct {
 	Inside    []string // in the VPN although a list says otherwise
 	Lists     []string
 	Own       []*ownFile
+	Ways      []*ownWay
 	Proxy     struct {
 		On       bool
 		Port     int

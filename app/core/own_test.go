@@ -154,12 +154,16 @@ type strangers struct {
 }
 
 func (s *strangers) DialContext(_ context.Context, to *C.Metadata) (C.Conn, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.asked = append(s.asked, to.RemoteAddress())
+	s.note(to.RemoteAddress())
 	near, far := net.Pipe()
 	far.Close()
 	return outbound.NewConn(near, s), nil
+}
+
+func (s *strangers) note(what string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.asked = append(s.asked, what)
 }
 
 func (s *strangers) heard(what string) bool {

@@ -17,9 +17,14 @@ class Plan(
     private val russian = state.optBoolean("ruApps") && !onlyApps && !state.optBoolean("onlySites")
     private val inside = state.optJSONArray("appsInside").strings().toSet()
 
+    /** Apps with a way of their own, see core/ways.go: they use the VPN whatever else is said about them. */
+    val led = state.objects("ways").map { it.optString("app") }.filter(String::isNotEmpty).toSet()
+
     /** With [closed] the phone gives no internet past the VPN, so only what the person has marked goes there. */
-    fun marks(app: String, closed: Boolean) =
-        app in apps || (russian && !closed && app !in inside && Core.isRussianApp(app))
+    fun marks(app: String, closed: Boolean) = when {
+        app in led -> onlyApps && apps.isNotEmpty()
+        else -> app in apps || (russian && !closed && app !in inside && Core.isRussianApp(app))
+    }
 
     companion object {
         /** The hub that the VPN should use. It still runs the one before when this one has nothing ready. */
@@ -46,6 +51,7 @@ class Plan(
                 .put("inside", state.optJSONArray("inside") ?: JSONArray())
                 .put("lists", state.optJSONArray("lists") ?: JSONArray())
                 .put("own", state.optJSONArray("own") ?: JSONArray())
+                .put("ways", state.optJSONArray("ways") ?: JSONArray())
                 .put("lan", state.optBoolean("lan", true))
                 .put("noAds", state.optBoolean("noAds"))
                 .put("dns", state.optString("dns"))

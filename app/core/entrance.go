@@ -30,6 +30,7 @@ type entrance struct {
 
 	way   map[string]C.Proxy // of the entry, see chain.go: its connections
 	exits map[string]C.Proxy // of the entry: what goes through it
+	whole map[string]C.Proxy // of an own way, see ways.go: the connections of the whole VPN
 }
 
 const longestWait = 12 * time.Second // of a program for that

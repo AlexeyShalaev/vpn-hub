@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -118,6 +117,9 @@ func watch(ctx context.Context) {
 	last, own := "", map[string]string{}
 	proxies := tunnel.Proxies()
 	keeper := newKeeper(proxies)
+	for _, lane := range lanesOf(proxies) {
+		go lane.watch(ctx)
+	}
 	for wait := time.Duration(0); keeper.sleep(ctx, wait); {
 		wait = keeper.look(ctx)
 		own = noteOwn(proxies, own)
@@ -218,14 +220,32 @@ func NetworkChanged(servers string) {
 			entry.cut("")
 		}
 	}
-	door, _ := proxies[groupTop].(*entrance)
-	if door == nil || !loudWay(proxies, exit) {
-		closeConnections()
-		return
+	for _, l := range lanesOf(proxies) { // a tunnel would find out only after fifteen seconds
+		if way := singleOf(first[inUse(l.ways)]); way != nil && (entryOf(proxies) == nil || inUse(first) != inUse(l.ways)) {
+			way.drop()
+		}
 	}
-	through := func(c statistic.Tracker) bool { return slices.Contains(c.Chains(), groupTop) }
-	breakOff(statistic.DefaultManager, nil, func(c statistic.Tracker) bool { return !through(c) })
-	breakOff(statistic.DefaultManager, &door.turns, through)
+	inTurns := map[string]*turnstile{}
+	if door, _ := proxies[groupTop].(*entrance); door != nil && loudWay(proxies, exit) {
+		inTurns[groupTop] = &door.turns
+	}
+	for _, l := range lanesOf(proxies) {
+		if loud(l.ways[inUse(l.ways)]) {
+			inTurns[l.Name()] = &l.turns
+		}
+	}
+	through := func(c statistic.Tracker) string {
+		for _, name := range c.Chains() {
+			if inTurns[name] != nil {
+				return name
+			}
+		}
+		return ""
+	}
+	breakOff(statistic.DefaultManager, nil, func(c statistic.Tracker) bool { return through(c) == "" })
+	for name, turns := range inTurns {
+		breakOff(statistic.DefaultManager, turns, func(c statistic.Tracker) bool { return through(c) == name })
+	}
 }
 
 func closeConnections() {
@@ -279,10 +299,17 @@ func parse(home, text string) (*config.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	ways, _ := received[waysPart].([]any)
 	if entry != nil {
-		return cfg, entry.put(cfg.Proxies, kept["proxies"])
+		err = entry.put(cfg.Proxies, kept["proxies"])
+	} else {
+		err = finish(cfg.Proxies, kept["proxies"], len(ways) > 0, nil)
 	}
-	return cfg, finish(cfg.Proxies, kept["proxies"], false, nil)
+	if err != nil {
+		return nil, err
+	}
+	openLanes(cfg.Proxies, ways)
+	return cfg, nil
 }
 
 // Status describes the current run for the main screen as JSON. The last two names in `chain` are the
@@ -301,6 +328,7 @@ func Status() string {
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
 		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
 		"listed": health == "down" && Listed(), "entry": entry, "entryDown": dead, "own": ownHealth(proxies),
+		"ways": waysHealth(proxies),
 	})
 	return string(text)
 }

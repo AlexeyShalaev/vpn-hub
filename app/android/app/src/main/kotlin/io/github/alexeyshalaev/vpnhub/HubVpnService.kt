@@ -1,5 +1,6 @@
 package io.github.alexeyshalaev.vpnhub
 
+import android.annotation.TargetApi
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -116,6 +117,7 @@ class HubVpnService : VpnService(), Host {
     private lateinit var watcher: NetworkWatcher
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     @Volatile private var divided = false // some apps are in the VPN and some are not
+    @Volatile private var led = emptySet<String>() // apps with a way of their own
 
     override fun onCreate() {
         super.onCreate()
@@ -232,6 +234,7 @@ class HubVpnService : VpnService(), Host {
         val apps = packageManager.getInstalledApplications(0).map { it.packageName }
             .filter { it != packageName && plan.marks(it, Vpn.lockdown) }
         divided = apps.isNotEmpty()
+        led = plan.led
         if (plan.onlyApps && apps.isNotEmpty()) {
             apps.forEach(builder::addAllowedApplication)
         } else {
@@ -247,17 +250,30 @@ class HubVpnService : VpnService(), Host {
     override fun inside(udp: Boolean, from: String, fromPort: Int, to: String, toPort: Int, site: String): Boolean {
         if (!divided || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
         return try {
-            // tells only about apps that are in this VPN
-            val owner = connectivity.getConnectionOwnerUid(
-                if (udp) OsConstants.IPPROTO_UDP else OsConstants.IPPROTO_TCP,
-                InetSocketAddress(from, fromPort), InetSocketAddress(to, toPort),
-            )
             // Android itself asks the private DNS of the person, also for the only apps of the VPN
-            owner != Process.INVALID_UID || (site.isNotEmpty() &&
+            owner(udp, from, fromPort, to, toPort) != Process.INVALID_UID || (site.isNotEmpty() &&
                 site == connectivity.activeNetwork?.let(connectivity::getLinkProperties)?.privateDnsServerName)
         } catch (e: Exception) {
             Log.w(TAG, "the owner of a connection is unknown: ${e.message}")
             true
+        }
+    }
+
+    /** Tells only about apps that are in this VPN. */
+    @TargetApi(Build.VERSION_CODES.Q)
+    private fun owner(udp: Boolean, from: String, fromPort: Int, to: String, toPort: Int) = connectivity.getConnectionOwnerUid(
+        if (udp) OsConstants.IPPROTO_UDP else OsConstants.IPPROTO_TCP,
+        InetSocketAddress(from, fromPort), InetSocketAddress(to, toPort),
+    )
+
+    /** Which app with a way of its own has opened a connection, see core/ways.go. */
+    override fun program(udp: Boolean, from: String, fromPort: Int, to: String, toPort: Int): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return ""
+        return try {
+            packageManager.getPackagesForUid(owner(udp, from, fromPort, to, toPort))?.firstOrNull { it in led } ?: ""
+        } catch (e: Exception) {
+            Log.w(TAG, "the owner of a connection is unknown: ${e.message}")
+            ""
         }
     }
 

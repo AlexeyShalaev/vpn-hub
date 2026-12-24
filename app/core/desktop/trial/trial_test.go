@@ -381,6 +381,8 @@ func TestInstalledApp(t *testing.T) {
 
 	part("a WireGuard file of the person", func(t *testing.T) { ownFile(t, w, server) })
 
+	part("several ways at the same time", func(t *testing.T) { ownWays(t, w, server, address, hub, choices, save, again) })
+
 	// the protocols that the servers of people really have, each with a site, 64 KB and UDP
 	part("other protocols", func(t *testing.T) {
 		connections := server.openOthers(t)

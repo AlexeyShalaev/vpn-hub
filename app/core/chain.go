@@ -366,10 +366,8 @@ func (k *keeper) backThrough() {
 func quit(proxies map[string]C.Proxy, name string) {
 	way := singleOf(proxies[name])
 	door, _ := proxies[groupTop].(*entrance)
-	if way == nil || door == nil || inUse(proxies) == name {
+	if way == nil || door == nil || inUse(proxies) == name || carries(door.traffic, name) || laneNeeds(proxies, name) {
 		return
 	}
-	if busy := tracked(door.traffic, func(c statistic.Tracker) bool { return slices.Contains(c.Chains(), name) }); len(busy) == 0 {
-		way.drop()
-	}
+	way.drop()
 }

@@ -7,6 +7,7 @@ Ready-made lists of the app. In the lists of sites `+.` means "with subdomains".
 | `networks.txt` | Networks of VK with MAX and Mail, and of Yandex | `asn` of the same source |
 | `blocked.txt` | Sites with Russian names that do not open in Russia, or not from there | [Re-filter](https://github.com/1andrevich/Re-filter-lists) (MIT) and the community list of [antifilter](https://github.com/runetfreedom/russia-blocked-geosite) (GPL-3.0) |
 | `apps.txt` | Russian apps for Android; `*` is any end, `-` takes back | Our own, each entry checked in RuStore or Google Play |
+| `sets.txt` | YouTube, Telegram and AI services for "Own ways": the main names, and the networks of Telegram | [domain-list-community](https://github.com/v2fly/domain-list-community) (MIT), [the list of Telegram](https://core.telegram.org/resources/cidr.txt) |
 
 `tool/site_lists.py` makes `ru.txt`, `networks.txt` and `blocked.txt` anew. Do it before a release and look at the difference.
 

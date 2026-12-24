@@ -315,6 +315,42 @@ class SwitchTile extends StatelessWidget {
   );
 }
 
+/// One line under the picture of the main screen.
+class QuietLine extends StatelessWidget {
+  const QuietLine(this.icon, this.text, {super.key, required this.warn, required this.onTap});
+  final IconData icon;
+  final String text;
+  final bool warn;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = warn ? context.c.warn : context.c.text2;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: onComputer ? 32 : 44),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 17, color: color),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Styles.small(context).copyWith(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// One of several: a mark on the right, the way phones show it.
 class ChoiceTile extends StatelessWidget {
   const ChoiceTile(
