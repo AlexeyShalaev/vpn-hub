@@ -5,6 +5,7 @@ package core
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	C "github.com/metacubex/mihomo/constant"
 	"github.com/sagernet/netlink"
 	"github.com/sagernet/netlink/nl"
 	"golang.org/x/sys/unix"
@@ -36,6 +38,31 @@ func worthAsking() bool {
 		for known := range vpnPrograms {
 			if name != "" && name == known[:min(15, len(known))] {
 				programs.found = true
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reallyHas checks what the core says about the program of a connection. When the connection is closed already, the core
+// takes a socket of any program with the same port at another address. An address that is taken for the server of another
+// VPN goes past ours and stays open for everybody, see lock.go.
+func reallyHas(m *C.Metadata) bool {
+	if !m.SrcIP.Is4() {
+		return true
+	}
+	ip := m.SrcIP.As4()
+	address, port := fmt.Sprintf("%02X%02X%02X%02X", ip[3], ip[2], ip[1], ip[0]), fmt.Sprintf(":%04X", m.SrcPort)
+	for _, version := range []string{"", "6"} {
+		list, _ := os.ReadFile("/proc/net/" + m.NetWork.String() + version)
+		for line := range strings.Lines(string(list)) {
+			words := strings.Fields(line)
+			if len(words) < 10 || !strings.HasSuffix(words[1], port) || words[9] == "0" { // without a program
+				continue
+			}
+			from := strings.TrimSuffix(words[1], port)
+			if strings.HasSuffix(from, address) || m.NetWork == C.UDP && strings.Trim(from, "0") == "" {
 				return true
 			}
 		}

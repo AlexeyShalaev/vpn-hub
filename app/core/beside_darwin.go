@@ -9,11 +9,14 @@ import (
 	"strings"
 	"syscall"
 
+	C "github.com/metacubex/mihomo/constant"
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 )
 
 func worthAsking() bool { return true } // finding the program of a connection is quick here
+
+func reallyHas(*C.Metadata) bool { return true } // the core takes no other program here
 
 // otherCards are those that may belong to another VPN. ordinary tells that a usual card has a default route.
 func otherCards() (cards []neighbour, ordinary bool) {

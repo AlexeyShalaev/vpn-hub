@@ -241,7 +241,7 @@ func (besideRule) Match(m *C.Metadata, helper C.RuleMatchHelper) (bool, string) 
 	found := m.NetWork == C.UDP && toPeer(m)
 	if !found && helper.FindProcess != nil && worthAsking() {
 		helper.FindProcess()
-		found = isVPN(m.Process, m)
+		found = isVPN(m.Process, m) && reallyHas(m)
 	}
 	if found {
 		rememberServer(m.DstIP)
