@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -482,6 +483,25 @@ func TestInstalledApp(t *testing.T) {
 			if ip != "" || time.Since(started) > 20*time.Second {
 				t.Fatal(code, ip, network(), serviceLog())
 			}
+		}
+	})
+
+	part("the interface of the service before is still there", func(t *testing.T) {
+		if runtime.GOOS != "darwin" {
+			t.Skip("it disturbs only on a Mac")
+		}
+		w.ask("stop", nil)
+		w.until("off", func(s status) bool { return s.State == "off" })
+		goes := leaveCard(t)
+		w.ask("start", nil)
+		time.Sleep(7 * time.Second)
+		if got := w.status(); got.State != "connecting" {
+			t.Errorf("it must wait: %+v", got)
+		}
+		goes()
+		w.until("on", working)
+		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+			t.Error(code, ip, network(), serviceLog())
 		}
 	})
 

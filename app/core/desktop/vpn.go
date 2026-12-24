@@ -211,6 +211,7 @@ func (v *VPN) connect() {
 
 var (
 	startDesktop = core.StartDesktop
+	awaitOldCard = core.AwaitOldCard
 	startPauses  = []time.Duration{time.Second, 3 * time.Second}
 )
 
@@ -224,6 +225,7 @@ func (v *VPN) startCore(p hub.Plan) error {
 		}
 		log.Printf("cannot start, one more try: %v", err)
 		time.Sleep(pause)
+		awaitOldCard()
 		err = startDesktop(v.home, p.Profile, p.Settings)
 	}
 	if err != nil {

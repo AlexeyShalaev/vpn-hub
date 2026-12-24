@@ -178,6 +178,8 @@ func TestIcon(t *testing.T) {
 	}
 }
 
+func leaveCard(*testing.T) func() { return nil }
+
 func loseDNS(t *testing.T) bool {
 	t.Helper()
 	run(t, "sudo", "resolvectl", "revert", "vpnhub")
