@@ -189,7 +189,9 @@ const allTraffic = "0.0.0.0/0"
 func companyOn(t *testing.T, c *company, networks, zone string) {
 	t.Helper()
 	wg(t, "ip", "link", "add", companyCard, "type", "wireguard")
-	wg(t, "wg", "setconf", companyCard, c.settings(t, false, networks, zone))
+	// where people keep it: since Ubuntu 26.04 AppArmor lets wg read no other folder
+	wg(t, "install", "-D", "-m", "600", c.settings(t, false, networks, zone), companyFile)
+	wg(t, "wg", "setconf", companyCard, companyFile)
 	wg(t, "ip", "address", "add", "10.77.0.2/32", "dev", companyCard)
 	wg(t, "ip", "link", "set", companyCard, "mtu", "1280", "up")
 	wg(t, "ip", "route", "add", "10.78.0.0/24", "dev", companyCard)
@@ -216,6 +218,8 @@ func companyOn(t *testing.T, c *company, networks, zone string) {
 	}
 }
 
+const companyFile = "/etc/wireguard/" + companyCard + ".conf"
+
 var usualNames []byte // what /etc/resolv.conf was
 
 func companyOff(*testing.T) {
@@ -223,6 +227,7 @@ func companyOff(*testing.T) {
 		_ = os.WriteFile("/etc/resolv.conf", usualNames, 0o644)
 	}
 	_ = output("sudo", "ip", "link", "del", companyCard)
+	_ = output("sudo", "rm", "-f", companyFile)
 	_ = output("sudo", "ip", "rule", "del", "not", "fwmark", "51820", "table", "51820")
 }
 
