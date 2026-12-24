@@ -76,6 +76,9 @@ func holdConnections(t *testing.T, file string) (c sameSource) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = program.Process.Kill(); _ = program.Wait() })
+	programs.Lock()
+	programs.seen = time.Time{} // the test before has looked a moment ago
+	programs.Unlock()
 	return c
 }
 

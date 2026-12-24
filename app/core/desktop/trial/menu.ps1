@@ -124,7 +124,7 @@ switch ($What) {
     if ([Environment]::OSVersion.Version.Build -lt 22000) { Key 0x5B, 0x41 }
     Start-Sleep 3
     $folded = Buttons | Where-Object { $_.Current.AutomationId -eq 'ExpandButton' } | Select-Object -First 1 |
-      Where-Object { $_.Current.Name -like 'Expand*' } # the same button folds an open one
+      Where-Object { $_.Current.Name -like '*Expand*' } # the same button folds an open one
     if ($folded) {
       $place = $folded.Current.BoundingRectangle
       Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
