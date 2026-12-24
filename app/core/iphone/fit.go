@@ -90,6 +90,7 @@ func ownSettings(settingsJSON string) (string, error) {
 	delete(set, "apps")
 	delete(set, "onlyApps")
 	delete(set, "through")
+	delete(set, "own") // no trial of it on an iPhone yet
 	text, err := json.Marshal(set)
 	return string(text), err
 }

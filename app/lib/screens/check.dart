@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../own.dart';
 import '../report.dart';
 import '../ui.dart';
 import '../words.dart';
@@ -29,9 +30,13 @@ class _CheckScreenState extends State<CheckScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
   }
 
+  static List<Server> _servers(AppModel model) => [
+    ...?model.profile(model.active)?.servers,
+    for (final o in model.ownCities) o.city,
+  ];
+
   Future<void> _check() async {
-    final hub = context.model.active;
-    final servers = context.model.profile(hub)?.servers ?? const <Server>[];
+    final model = context.model, hub = model.active, servers = _servers(model);
     if (hub == null) return;
     final run = ++_run;
     bool gone() => !mounted || run != _run;
@@ -47,7 +52,8 @@ class _CheckScreenState extends State<CheckScreen> {
         () async {
           for (final c in s.connections.where((c) => c.ready)) {
             if (gone()) return;
-            final result = await Native.probe(hub.id, '${s.id}/${c.proto}');
+            final own = model.ownFile(s.id);
+            final result = await (own == null ? Native.probe(hub.id, '${s.id}/${c.proto}') : Native.ownProbe(own));
             if (gone()) return;
             setState(() => _results['${s.id}/${c.proto}'] = result);
           }
@@ -76,13 +82,13 @@ class _CheckScreenState extends State<CheckScreen> {
   @override
   Widget build(BuildContext context) {
     final model = context.model;
-    final servers = model.profile(model.active)?.servers ?? const <Server>[];
+    final servers = _servers(model);
     final worked = _results.values.where((r) => r['ms'] != null).length;
     final hub = model.active;
     // what the VPN may use with the server and the protocol that the person has chosen
     final usable = servers.any(
       (s) =>
-          (hub!.server.isEmpty || hub.server == s.id) &&
+          (hub!.server.isEmpty && model.ownFile(s.id) == null || hub.server == s.id) &&
           s.connections.any(
             (c) =>
                 (hub.protocols[s.id] ?? c.proto) == c.proto &&

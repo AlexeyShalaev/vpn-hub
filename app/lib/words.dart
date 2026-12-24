@@ -1,6 +1,7 @@
 import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
+import 'own.dart';
 
 /// Texts that several screens share.
 
@@ -13,6 +14,7 @@ String protocolName(String id) =>
       'awg_legacy': 'AmneziaWG Legacy',
       'outline': 'Outline',
       'openvpn': 'OpenVPN',
+      Own.proto: 'WireGuard',
     }[id] ??
     id;
 
@@ -58,6 +60,21 @@ bool throughFails(AppModel model) {
       (status.off || status.hub == model.activeId) &&
       (status.error == 'no_server' || (status.state == 'on' && status.health == 'down' && !status.listed)) &&
       !const ['both', 'theirs', 'names'].contains(status.beside);
+}
+
+/// "Кластер и ещё 2" for the files that work now. Empty when there are none.
+String ownText(AppModel model) {
+  final files = [...model.ownNetworks], silent = files.where(model.ownSilent).firstOrNull;
+  if (files.isEmpty) return '';
+  if (silent != null) return tr('${silent.name}: сервер не отвечает', '${silent.name}: the server does not answer');
+  if (files.length == 1) {
+    return tr('${files.single.name}: через свой файл', '${files.single.name}: through your own file');
+  }
+  final more = files.length - 1;
+  return tr(
+    '${files.first.name} и ещё\u00a0$more: через свои файлы',
+    '${files.first.name} and $more more: through your own files',
+  );
 }
 
 /// True when only the chosen sites or apps use the VPN.

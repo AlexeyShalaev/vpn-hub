@@ -324,6 +324,8 @@ func TestPhone(t *testing.T) {
 
 	t.Run("Russian sites and apps", func(t *testing.T) { russian(t, android, server) })
 
+	t.Run("a WireGuard file of the person", func(t *testing.T) { ownFile(t, server) })
+
 	t.Run("the list of open sites", func(t *testing.T) {
 		openPage(t, "Settings", "What uses the VPN")
 		tap(t, "What uses the VPN")

@@ -7,8 +7,10 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../own.dart';
 import '../ui.dart';
 import '../words.dart';
+import 'own.dart';
 
 /// A site and the way it goes, with the connections to it that are open now.
 class _Visit {
@@ -117,6 +119,10 @@ class _TrafficScreenState extends State<TrafficScreen> {
   static String _way(AppModel model, String way) => switch (way) {
     'DIRECT' => tr('Напрямую', 'Direct'),
     'REJECT' => tr('Заблокировано', 'Blocked'),
+    _ when model.ownFile(way) != null => tr(
+      'Через своё подключение: ${model.ownFile(way)!.name}',
+      'Through your own connection: ${model.ownFile(way)!.name}',
+    ),
     _ =>
       tr('Через VPN', 'In the VPN') +
           switch (way.split('/')) {
@@ -127,6 +133,10 @@ class _TrafficScreenState extends State<TrafficScreen> {
   };
 
   Future<void> _change(BuildContext context, AppModel model, _Visit v) async {
+    if (model.ownFile(v.way) case final own?) {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => OwnFileScreen(own.id)));
+      return;
+    }
     final site = await Native.site(v.site);
     if (site == null || !context.mounted) return;
     final past = v.way == 'DIRECT', own = model.onlySites ? model.vpnSites : model.sites;

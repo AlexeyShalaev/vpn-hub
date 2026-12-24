@@ -84,6 +84,7 @@ func commands() []command {
 			more:     [2]string{"Паролей, ключей и посещённых сайтов в них нет. С -f показывает новые, пока не нажать Ctrl+C.", "There are no passwords, keys or visited sites in them. With -f it shows new ones until Ctrl+C."},
 			examples: []string{"vpnhub logs", "vpnhub logs -f"}, run: (*cli).logs,
 		},
+		ownCommands()[0], ownCommands()[1],
 		{name: "update", about: [2]string{"поставить новую версию приложения", "install a new version of the app"}, examples: []string{"vpnhub update"}, run: (*cli).update},
 		{name: "version", about: [2]string{"версия", "the version"}, examples: []string{"vpnhub version"}, run: (*cli).showVersion},
 		{
@@ -138,7 +139,7 @@ func (c *cli) arguments(one command) string {
 	if one.args == "" {
 		return ""
 	}
-	words := strings.NewReplacer("<name>", "<город>", "<site>", "<сайт>", "<link|address>", "<ссылка|адрес>", "<command>", "<команда>", "<shell>", "<оболочка>")
+	words := strings.NewReplacer("<name>", "<город>", "<site>", "<сайт>", "<link|address>", "<ссылка|адрес>", "<command>", "<команда>", "<shell>", "<оболочка>", "<file>", "<файл>")
 	return " " + c.tr(words.Replace(one.args), one.args)
 }
 
@@ -189,6 +190,7 @@ type statusJSON struct {
 	Downloaded int64     `json:"downloadedBytes"`
 	Uploaded   int64     `json:"uploadedBytes"`
 	Closed     bool      `json:"internetClosed"`
+	Own        []ownJSON `json:"own"`
 }
 
 // tell prints the VPN as it is now: one line, or the same object for every command that changes it.
@@ -200,7 +202,7 @@ func (c *cli) tell(a *app) error {
 	}
 	out := statusJSON{
 		State: now.state, Working: now.working, Chosen: cityOf(a.chosen()), Hub: hubOf(a.active()),
-		Downloaded: a.Core.DownTotal, Uploaded: a.Core.UpTotal, Closed: now.closed,
+		Downloaded: a.Core.DownTotal, Uploaded: a.Core.UpTotal, Closed: now.closed, Own: a.ownList(),
 	}
 	if now.problem != "" {
 		out.Problem = &now.problem
@@ -239,7 +241,15 @@ func (c *cli) showStatus(args []string) error {
 	if !c.view(a).working {
 		c.exit = notOn
 	}
-	return c.tell(a)
+	if err := c.tell(a); err != nil {
+		return err
+	}
+	for _, o := range a.Own {
+		if a.State == "on" && a.Core.Own[o.ID] == "down" && (!o.whole() || a.chosen() != nil && a.chosen().own == o) {
+			c.say(c.silentOwn(o))
+		}
+	}
+	return nil
 }
 
 func (c *cli) turnOn(args []string) error {
@@ -713,17 +723,9 @@ func (c *cli) check(args []string) error {
 					found[i] = append(found[i], next)
 					continue
 				}
-				text, answer := "", struct {
-					MS    *int
-					Error *string
-				}{}
-				if c.ask("probe", map[string]string{"hub": h.ID, "name": s.ID + "/" + way.Proto}, &text) != nil || json.Unmarshal([]byte(text), &answer) != nil {
-					silent := "connect"
-					answer.Error = &silent
-				}
-				next.MS, next.Problem = answer.MS, answer.Error
+				next.MS, next.Problem = c.probe(s, way.Proto)
 				chosen := h.Protocols[s.ID]
-				next.usable = answer.MS != nil && (h.Server == "" || h.Server == s.ID) && (chosen == "" || chosen == way.Proto)
+				next.usable = next.MS != nil && (h.Server == "" && s.own == nil || h.Server == s.ID) && (chosen == "" || chosen == way.Proto)
 				found[i] = append(found[i], next)
 			}
 		})
@@ -821,6 +823,7 @@ func (c *cli) checkSite(a *app, text string) error {
 		Way      string    `json:"way"`
 		City     *cityJSON `json:"city"`
 		Protocol *string   `json:"protocol"`
+		Own      *string   `json:"own"`
 	}{Site: site, Opens: opens == nil, Way: "direct"}
 	if out.Opens {
 		out.MS = &ms
@@ -842,6 +845,9 @@ func (c *cli) checkSite(a *app, text string) error {
 		case seen == "REJECT":
 			out.Way = "blocked"
 			answer += c.tr("закрыт, это реклама или слежка", "blocked, it is advertising or tracking")
+		case a.ownFile(seen) != nil:
+			out.Way, out.Own = "own", &a.ownFile(seen).Name
+			answer += c.tr("через свой файл ", "through your own file ") + a.ownFile(seen).Name
 		case seen == "":
 			out.Way = "unknown"
 			answer += c.tr("путь не виден", "the way cannot be seen")

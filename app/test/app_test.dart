@@ -102,7 +102,7 @@ class Phone {
             final text = call.arguments as String;
             return text.contains('.') ? text.toLowerCase() : null;
         }
-        return null;
+        return answers[call.method]?.call(call.arguments);
       },
     );
   }
@@ -119,6 +119,9 @@ class Phone {
   String refresh = 'same';
   List<Map<String, Object>> connections = [], apps = [];
   String? saved, file, screen, widget;
+
+  /// To the methods that only some tests need.
+  final answers = <String, Object? Function(Object? args)>{};
   bool full = false, damaged = false, dead = false, canAddWidget = true;
   final calls = <String>[];
 

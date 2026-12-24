@@ -13,6 +13,7 @@ import '../words.dart';
 import 'check.dart';
 import 'connect.dart';
 import 'hotkey.dart';
+import 'own.dart';
 import 'sites.dart';
 import 'traffic.dart';
 import 'tuning.dart';
@@ -39,6 +40,12 @@ class SettingsScreen extends StatelessWidget {
         Rows([
           RowTile(tr('Хабы', 'Hubs'), value: '${model.hubs.length}', onTap: () => open(const HubsScreen())),
           RowTile(tr('Напрямую', 'Direct'), subtitle: bypassText(model), onTap: () => open(const SitesScreen())),
+          if (!onIPhone)
+            RowTile(
+              tr('Свои подключения', 'Your own connections'),
+              subtitle: ownSettingsText(model),
+              onTap: () => open(const OwnScreen()),
+            ),
         ]),
         Rows(title: tr('Подключение', 'Connection'), [
           if (onComputer) ...[
@@ -262,8 +269,8 @@ class SettingsScreen extends StatelessWidget {
       context,
       title: tr('Вернуть исходные настройки?', 'Back to the default settings?'),
       text: tr(
-        'Свои списки сайтов и приложений сотрутся. Хабы, выбранные серверы и ключи останутся.',
-        'Your lists of sites and apps are erased. Hubs, chosen servers and keys stay.',
+        'Свои списки сайтов и приложений сотрутся. Хабы, свои подключения, выбранные серверы и ключи останутся.',
+        'Your lists of sites and apps are erased. Hubs, your own connections, chosen servers and keys stay.',
       ),
       action: tr('Вернуть', 'Reset'),
     );

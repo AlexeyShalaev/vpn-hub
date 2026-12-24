@@ -1,6 +1,7 @@
 import 'hotkey.dart';
 import 'i18n.dart';
 import 'model.dart';
+import 'own.dart';
 import 'screens/home.dart';
 import 'words.dart';
 
@@ -37,6 +38,7 @@ List<MenuLine> trayMenu(AppModel model) {
 /// The ones that can be used now, and the chosen one also when it cannot.
 List<Server> _all(AppModel model, Hub hub) => [
   ...?model.profile(hub)?.servers.where((s) => s.ready || s.id == hub.server),
+  for (final o in model.ownCities) o.city,
 ];
 
 Iterable<MenuLine> _cities(

@@ -45,6 +45,7 @@ class Plan(
                 .put("sites", state.optJSONArray(if (onlySites) "vpnSites" else "sites") ?: JSONArray())
                 .put("inside", state.optJSONArray("inside") ?: JSONArray())
                 .put("lists", state.optJSONArray("lists") ?: JSONArray())
+                .put("own", state.optJSONArray("own") ?: JSONArray())
                 .put("lan", state.optBoolean("lan", true))
                 .put("noAds", state.optBoolean("noAds"))
                 .put("dns", state.optString("dns"))

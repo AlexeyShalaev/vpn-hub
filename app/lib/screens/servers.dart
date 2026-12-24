@@ -4,6 +4,7 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../own.dart';
 import '../pairing.dart';
 import '../ui.dart';
 import '../words.dart';
@@ -26,6 +27,7 @@ class ServersScreen extends StatelessWidget {
       ),
       children: [
         for (final hub in model.hubs) _HubServers(hub),
+        if (model.active case final hub? when model.ownCities.isNotEmpty) _OwnCities(hub),
         if (model.active case final hub? when _offered(model, hub))
           Rows([
             RowTile(
@@ -44,9 +46,12 @@ class ServersScreen extends StatelessWidget {
   }
 }
 
-/// Two servers one after another need two servers, and more memory than an iPhone gives.
-bool _offered(AppModel model, Hub hub) =>
-    !onIPhone && (hub.through.isNotEmpty || (model.profile(hub)?.servers.where((s) => s.fits).length ?? 0) > 1);
+/// Two servers one after another need two servers, and more memory than an iPhone gives. The second one may be of an own
+/// connection.
+bool _offered(AppModel model, Hub hub) {
+  final others = model.profile(hub)?.servers.where((s) => s.fits && s.id != hub.server).length ?? 0;
+  return !onIPhone && (hub.through.isNotEmpty || others > (hub.server.isEmpty ? 1 : 0));
+}
 
 /// Which server stands before the chosen city.
 class ThroughScreen extends StatelessWidget {
@@ -65,7 +70,7 @@ class ThroughScreen extends StatelessWidget {
         'Your internet goes to another server first, and from there to your city. The operator sees only the first server, sites see only the city. It is slower than the straight way.',
       ),
       children: [
-        Rows(note: tr('Трафик считается на обоих серверах.', 'Traffic is counted at both servers.'), [
+        Rows(note: _throughNote(model, hub), [
           ChoiceTile(
             tr('Выключено', 'Off'),
             subtitle: tr('Сразу в выбранный город', 'Straight to the chosen city'),
@@ -92,6 +97,44 @@ class ThroughScreen extends StatelessWidget {
                 onTap: () => choose(s.id),
               ),
         ]),
+      ],
+    );
+  }
+}
+
+String _throughNote(AppModel model, Hub hub) => [
+  model.ownFile(hub.server) == null
+      ? tr('Трафик считается на обоих серверах.', 'Traffic is counted at both servers.')
+      : tr(
+          'Хаб считает трафик только на первом сервере. Без первого на ваш сервер ничего не пойдёт.',
+          'The hub counts the traffic at the first server only. Without it nothing goes to your own one.',
+        ),
+  if (model.ownNetworks.isNotEmpty)
+    tr(
+      'Сети из ваших файлов WireGuard открываются сразу, без другого сервера.',
+      'The networks of your WireGuard files open straight, without another server.',
+    ),
+].join(' ');
+
+/// WireGuard files of the person for the whole internet. "Automatic" never takes them.
+class _OwnCities extends StatelessWidget {
+  const _OwnCities(this.hub);
+  final Hub hub;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    return Rows(
+      title: tr('Свои подключения', 'Your own connections'),
+      note: tr('«Авто» их не выбирает, только вы сами.', '"Automatic" does not choose them, only you do.'),
+      [
+        for (final s in model.ownCities.map((o) => o.city))
+          ChoiceTile(
+            s.name,
+            selected: hub.server == s.id,
+            onTap: () => model.choose(hub, s.id),
+            trailing: delayText(context, model, hub, s),
+          ),
       ],
     );
   }
@@ -148,7 +191,7 @@ class _HubServers extends StatelessWidget {
               enabled: s.ready,
               selected: active && hub.server == s.id,
               onTap: () => choose(s.id),
-              trailing: _delay(context, model, s),
+              trailing: delayText(context, model, hub, s),
             ),
         ],
       ],
@@ -170,15 +213,15 @@ class _HubServers extends StatelessWidget {
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }
+}
 
-  Widget? _delay(BuildContext context, AppModel model, Server s) {
-    final delay = model.delay(hub, s);
-    if (delay == null) return null;
-    return Text(
-      delay == 0 ? tr('не отвечает', 'no answer') : '$delay ${tr('мс', 'ms')}',
-      style: Styles.small(context).copyWith(color: delay == 0 ? context.c.warn : null),
-    );
-  }
+Widget? delayText(BuildContext context, AppModel model, Hub hub, Server s) {
+  final delay = model.delay(hub, s);
+  if (delay == null) return null;
+  return Text(
+    delay == 0 ? tr('не отвечает', 'no answer') : '$delay ${tr('мс', 'ms')}',
+    style: Styles.small(context).copyWith(color: delay == 0 ? context.c.warn : null),
+  );
 }
 
 /// Which cities the automatic choice uses, and which it tries first.

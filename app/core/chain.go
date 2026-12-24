@@ -102,6 +102,12 @@ var alone = []C.AdapterType{C.WireGuard, C.OpenVPN}
 // AmneziaWG or Hysteria2 that stands first, and one lost would cost both.
 const insideMTU = 1180
 
+func fitInside(connection map[string]any) {
+	if mtu, ok := connection["mtu"].(int); !ok || mtu > insideMTU {
+		connection["mtu"] = insideMTU
+	}
+}
+
 // finish adds to the connections of the core what it cannot do itself. Pair is for a way through two servers.
 func finish(proxies map[string]C.Proxy, list any, pair bool, through C.Dialer) error {
 	options := []adapter.ProxyOption{}
@@ -116,10 +122,14 @@ func finish(proxies map[string]C.Proxy, list any, pair bool, through C.Dialer) e
 		if !ok {
 			continue
 		}
-		if through != nil && slices.Contains(alone, whole.Type()) {
-			if mtu, ok := connection["mtu"].(int); !ok || mtu > insideMTU {
-				connection["mtu"] = insideMTU
+		if connection["names"] != nil {
+			if err := watchOwn(whole, connection, through); err != nil {
+				return err
 			}
+			continue
+		}
+		if through != nil && slices.Contains(alone, whole.Type()) {
+			fitInside(connection)
 		}
 		open := func() (C.ProxyAdapter, error) {
 			next, err := adapter.ParseProxy(connection, options...)
@@ -204,6 +214,9 @@ func (s *single) Close() error {
 	s.closed = true
 	return s.now.Close()
 }
+
+// keepsOne tells that what programs have open at an exit outlives another entry.
+func keepsOne(proxy C.Proxy) bool { return proxy != nil && slices.Contains(alone, proxy.Type()) }
 
 func singleOf(proxy C.Proxy) *single {
 	if proxy == nil {
@@ -301,7 +314,7 @@ func (k *keeper) throughAnother(exit string) {
 
 // bring takes the programs to the exit through the entry in use.
 func (k *keeper) bring(exit string) {
-	if singleOf(k.proxies[exit]) != nil { // the exit follows, and what programs have open goes on
+	if keepsOne(k.proxies[exit]) { // the exit follows, and what programs have open goes on
 		k.decide(true, false, 0)
 		return
 	}
@@ -341,7 +354,7 @@ func (k *keeper) backThrough() {
 		k.entry.comeBack(answers)
 		if exit := k.proxies[inUse(k.proxies)]; inUse(k.entry.proxies) != was && !oneEach(exit) {
 			renew(exit)
-			if singleOf(exit) != nil {
+			if keepsOne(exit) {
 				k.entry.cut(was)
 			}
 		}

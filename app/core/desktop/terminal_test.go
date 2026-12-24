@@ -36,6 +36,7 @@ type fakeCore struct {
 	starts   int
 	settings core.Settings
 	silent   bool
+	ownDown  string
 	listed   bool
 	proxy    string
 	visits   []map[string]string
@@ -71,7 +72,7 @@ func (f *fakeCore) status() string {
 	}
 	name := f.city() + "/outline"
 	text, _ := json.Marshal(map[string]any{
-		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "listed": f.listed,
+		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed,
 		"upTotal": 10, "downTotal": 20,
 	})
 	return string(text)

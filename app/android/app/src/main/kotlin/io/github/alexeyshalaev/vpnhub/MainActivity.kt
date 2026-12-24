@@ -9,20 +9,25 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.provider.Settings
 import core.Core
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.net.Inet4Address
 import java.util.concurrent.Executors
 
 /** Everything the interface asks from Android goes through one channel. */
@@ -143,6 +148,12 @@ class MainActivity : FlutterActivity() {
             }
             "site" -> inBackground(result) { runCatching { Core.normalizeSite(text) }.getOrNull() }
             "dns" -> inBackground(result) { runCatching { Core.normalizeDNS(text) }.getOrNull() }
+            "own" -> inBackground(result) { Core.ownFile(text) }
+            "ownName" -> inBackground(result) { runCatching { Core.normalizeOwnName(text) }.getOrNull() }
+            "ownProbe" -> inBackground(result) { Core.probeOwn(text) }
+            "ownLook" -> inBackground(result) {
+                Core.lookOwn(JSONObject(text).put("home", JSONArray(homeNetworks())).toString())
+            }
             "apps" -> inBackground(result) { apps() }
             "icon" -> inBackground(result) { icon(text) }
             "alwaysOn" -> result.success(open(Intent(Settings.ACTION_VPN_SETTINGS)))
@@ -231,7 +242,7 @@ class MainActivity : FlutterActivity() {
             requestCode == CONSENT -> result.success(false)
             resultCode != Activity.RESULT_OK || uri == null -> result.success(null)
             requestCode == IMPORT -> inBackground(result) {
-                contentResolver.openInputStream(uri)!!.use { input ->
+                val text = contentResolver.openInputStream(uri)!!.use { input ->
                     val bytes = ByteArray(MAX_FILE)
                     var size = 0
                     while (size < MAX_FILE) {
@@ -241,12 +252,29 @@ class MainActivity : FlutterActivity() {
                     }
                     String(bytes, 0, size)
                 }
+                mapOf("name" to nameOf(uri), "text" to text)
             }
             else -> inBackground(result) {
                 contentResolver.openOutputStream(uri, "wt")!!.use { it.write(fileText.toByteArray()) }
                 true
             }
         }
+    }
+
+    private fun nameOf(uri: Uri): String = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)!!.use {
+            it.moveToFirst()
+            it.getString(0)
+        }
+    }.getOrNull().orEmpty()
+
+    /** The networks around the phone. This app is outside its own VPN, so it sees the one below. */
+    private fun homeNetworks(): List<String> {
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val now = manager.activeNetwork ?: return emptyList()
+        if (manager.getNetworkCapabilities(now)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) != false) return emptyList()
+        return manager.getLinkProperties(now)?.linkAddresses.orEmpty()
+            .filter { it.address is Inet4Address }.map { "${it.address.hostAddress}/${it.prefixLength}" }
     }
 
     // --- installed apps ---

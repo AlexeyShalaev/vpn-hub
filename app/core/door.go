@@ -63,7 +63,7 @@ func openDoor(asked Door) (C.InboundListener, error) {
 	}
 	next, err := inbound.NewMixed(&inbound.MixedOption{
 		BaseOption: inbound.BaseOption{
-			NameStr: "door", Listen: "127.0.0.1", Port: strconv.Itoa(asked.Port), SpecialProxy: groupTop,
+			NameStr: "door", Listen: "127.0.0.1", Port: strconv.Itoa(asked.Port), SpecialRules: doorRules,
 		},
 		Users: inbound.AuthUsers{{Username: DoorUser, Password: asked.Password}},
 		// no UDP: its part of SOCKS5 does not ask for the password

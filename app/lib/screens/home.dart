@@ -7,9 +7,11 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../own.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'check.dart';
+import 'own.dart';
 import 'servers.dart';
 import 'settings.dart';
 import 'sites.dart';
@@ -107,6 +109,10 @@ class HomeScreen extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (!status.off && model.ownNetworks.isNotEmpty) ...[
+                            OwnLine(onTap: () => open(const OwnScreen())),
+                            const SizedBox(height: 6),
+                          ],
                           if (trouble && !status.shut) ...[
                             TextButton(
                               onPressed: () => open(const CheckScreen()),

@@ -42,7 +42,7 @@ const (
 )
 
 // allowed lists the only parts of the received config that reach the core.
-var allowed = []string{"dns", "proxies", "proxy-groups", "rule-providers", "rules", "sniffer"}
+var allowed = []string{"dns", "proxies", "proxy-groups", "rule-providers", "rules", "sniffer", "sub-rules"}
 
 var (
 	mu      sync.Mutex
@@ -115,11 +115,12 @@ func run(cfg *config.Config, tun LC.Tun) error {
 
 // watch keeps the VPN on a connection that works, see failover.go, and writes down what happens.
 func watch(ctx context.Context) {
-	last := ""
+	last, own := "", map[string]string{}
 	proxies := tunnel.Proxies()
 	keeper := newKeeper(proxies)
 	for wait := time.Duration(0); keeper.sleep(ctx, wait); {
 		wait = keeper.look(ctx)
+		own = noteOwn(proxies, own)
 		chain, _, health := state(proxies)
 		now := chain[len(chain)-1] + ": " + health
 		if health == "down" && Listed() {
@@ -299,7 +300,7 @@ func Status() string {
 	text, _ := json.Marshal(map[string]any{
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
 		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
-		"listed": health == "down" && Listed(), "entry": entry, "entryDown": dead,
+		"listed": health == "down" && Listed(), "entry": entry, "entryDown": dead, "own": ownHealth(proxies),
 	})
 	return string(text)
 }

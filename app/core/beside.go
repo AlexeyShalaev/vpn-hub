@@ -305,7 +305,7 @@ func (s besideDNS) ServeMsg(ctx context.Context, question *D.Msg) (*D.Msg, error
 		return s.usual.ServeMsg(ctx, question)
 	}
 	name := strings.ToLower(strings.TrimSuffix(question.Question[0].Name, "."))
-	if strings.HasPrefix(name, testStart) && strings.Contains(name, testEnd) {
+	if strings.HasPrefix(name, testStart) && strings.Contains(name, testEnd) || ownKnows(name) {
 		return s.usual.ServeMsg(ctx, question)
 	}
 	if _, found := gateways.Load(name); found && question.Question[0].Qtype == D.TypeA {

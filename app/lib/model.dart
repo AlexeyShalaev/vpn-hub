@@ -10,6 +10,7 @@ import 'api.dart';
 import 'hotkey.dart';
 import 'i18n.dart';
 import 'native.dart';
+import 'own.dart';
 import 'update.dart';
 
 /// One connected hub.
@@ -218,6 +219,9 @@ class Status {
   /// No server answers because the network lets through only the sites of a list, see core/listed.go.
   bool get listed => _core['listed'] == true;
 
+  /// Whether the server of a WireGuard file answers: "ok", "down", or empty when nobody has asked it lately.
+  String own(String id) => (_core['own'] as Map?)?[id] as String? ?? '';
+
   /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
   bool get proxyBusy => _core['proxy'] == 'busy';
 
@@ -306,6 +310,7 @@ class LocalProxy {
 
 class AppModel extends ChangeNotifier {
   final hubs = <Hub>[];
+  final own = <Own>[]; // WireGuard files of the person
   final profiles = <String, Profile>{};
   final offline = <String>{}; // hubs that did not answer the last time
   Status status = Status();
@@ -337,7 +342,9 @@ class AppModel extends ChangeNotifier {
 
   Hub? get active => hubs.where((h) => h.id == activeId).firstOrNull;
   Profile? profile(Hub? hub) => profiles[hub?.id];
-  Server? server(Hub? hub, String id) => profile(hub)?.servers.where((s) => s.id == id).firstOrNull;
+  Server? server(Hub? hub, String id) =>
+      profile(hub)?.servers.where((s) => s.id == id).firstOrNull ??
+      ownCities.where((o) => o.id == id).firstOrNull?.city;
 
   /// The server that the internet goes through now. The running VPN may still use the hub that was chosen before.
   Server? get serverInUse =>
@@ -494,6 +501,10 @@ class AppModel extends ChangeNotifier {
       ..clear()
       ..addAll(next);
     activeId = j['active'] as String? ?? '';
+    final files = [for (final o in (j['own'] as List?) ?? const []) Own.fromJson(o as Map<String, dynamic>)];
+    own
+      ..clear()
+      ..addAll(files);
     onlySites = j['onlySites'] == true;
     onlyApps = j['onlyApps'] == true;
     lan = j['lan'] != false;
@@ -526,6 +537,7 @@ class AppModel extends ChangeNotifier {
     'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'inside': inside, 'lists': lists,
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside,
     if (news) 'news': true,
+    if (own.isNotEmpty) 'own': [for (final o in own) o.toJson()],
     'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'lock': lock, 'autoUpdate': autoUpdate, 'hotkey': hotkey, //
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
