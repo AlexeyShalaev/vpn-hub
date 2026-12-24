@@ -119,12 +119,13 @@ switch ($What) {
   'press' { Key 0x11, 0x12, 0x10, 0x56 }
   'button' { Button $Name $Text }
   'center' {
+    [void][M]::SetCursorPos(400, 400) # it stays while the mouse is over it
     Start-Sleep 12 # it has gone from the screen
     Key 0x5B, 0x4E # Win+N, and Win+A before Windows 11
     if ([Environment]::OSVersion.Version.Build -lt 22000) { Key 0x5B, 0x41 }
     Start-Sleep 3
     $folded = Buttons | Where-Object { $_.Current.AutomationId -eq 'ExpandButton' } | Select-Object -First 1 |
-      Where-Object { $_.Current.Name -like 'Expand*' } # the same button folds an open one
+      Where-Object { $_.Current.Name -like '*Expand*' } # the same button folds an open one
     if ($folded) {
       $place = $folded.Current.BoundingRectangle
       Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
