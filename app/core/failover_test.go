@@ -87,11 +87,12 @@ func (w *wire) open(t *testing.T) {
 
 func (w *wire) carry(to, from net.Conn, answer bool) {
 	defer to.Close()
-	data := make([]byte, 32<<10)
+	data, last := make([]byte, 32<<10), time.Time{}
 	for {
 		n, err := from.Read(data)
-		if answer {
-			time.Sleep(time.Duration(w.slow.Load()))
+		if slow := time.Duration(w.slow.Load()); answer && time.Since(last) > slow { // the rest comes together with it
+			time.Sleep(slow)
+			last = time.Now()
 		}
 		for w.state.Load() == silent { // TCP sends it again
 			time.Sleep(50 * time.Millisecond)
@@ -264,6 +265,20 @@ func TestTheConnectionInUseDies(t *testing.T) {
 		}
 	})
 
+	part("the network is lost while it is being tested", func(t *testing.T) {
+		p := newPerson(t, 3, checkEvery)
+		time.Sleep(200 * time.Millisecond) // the test takes half a second
+		for _, w := range p.wires {
+			w.set(t, silent)
+		}
+		time.Sleep(probeTimeout + time.Second/2)
+		for _, w := range p.wires {
+			w.set(t, works)
+		}
+		p.visits(4 * time.Second)
+		want(t, p, "s1/p")
+	})
+
 	part("a short break of the network", func(t *testing.T) {
 		p := newPerson(t, 3, checkEvery)
 		for _, lost := range []time.Duration{1, 3, 4, 5} {
@@ -283,7 +298,7 @@ func TestTheConnectionInUseDies(t *testing.T) {
 
 	part("a slow server", func(t *testing.T) {
 		p := newPerson(t, 2, 5*time.Second)
-		for _, slow := range []time.Duration{500 * time.Millisecond, 1500 * time.Millisecond, 2200 * time.Millisecond} {
+		for _, slow := range []time.Duration{500 * time.Millisecond, 1500 * time.Millisecond, 3 * time.Second} {
 			p.wires[0].slow.Store(int64(slow))
 			p.visits(8 * time.Second)
 			want(t, p, "s1/p")

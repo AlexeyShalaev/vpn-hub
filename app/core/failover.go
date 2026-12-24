@@ -15,15 +15,15 @@ import (
 // vain, or never, and would come back to an unstable one after every single answer.
 const (
 	checkTimeout = 6 * time.Second
-	checkEvery   = 2 * time.Minute         // all connections, while programs use the VPN
-	firstWait    = 5 * time.Second         // between two looks while nothing is loading
-	silence      = 3 * time.Second         // programs ask and nothing comes back: time to check
-	longSilence  = time.Minute             // the same for programs that only send, after many checks in vain
-	headStart    = time.Second             // of the connection in use, before the others are asked too
-	lastChance   = 2500 * time.Millisecond // for the connection in use, after another one has answered
-	grace        = 500 * time.Millisecond  // for a slower one that stands earlier in the order
-	longestPause = 30 * time.Second        // between the checks while nothing works
-	stable       = time.Hour               // after that much work a connection is trusted again
+	checkEvery   = 2 * time.Minute        // all connections, while programs use the VPN
+	firstWait    = 5 * time.Second        // between two looks while nothing is loading
+	silence      = 3 * time.Second        // programs ask and nothing comes back: time to check
+	longSilence  = time.Minute            // the same for programs that only send, after many checks in vain
+	headStart    = time.Second            // of the connection in use, before the others are asked too
+	lastChance   = 3 * time.Second        // for the connection in use, after another one has answered
+	grace        = 500 * time.Millisecond // for a slower one that stands earlier in the order
+	longestPause = 30 * time.Second       // between the checks while nothing works
+	stable       = time.Hour              // after that much work a connection is trusted again
 )
 
 // Tests replace it.
@@ -206,12 +206,6 @@ func (k *keeper) settle(ctx context.Context, name string) {
 		return
 	}
 
-	if cancel(); !silent {
-		select { // or its failure would be written down after the next answer
-		case <-mine:
-		case <-time.After(grace):
-		}
-	}
 	again := make(chan answer, 1)
 	go k.ask(ctx, name, min(max(lastChance, 3*usual, 3*time.Since(asked)), checkTimeout), again)
 	failed, order := false, time.After(grace)
@@ -219,8 +213,20 @@ func (k *keeper) settle(ctx context.Context, name string) {
 		select {
 		case <-ctx.Done():
 			return
+		case a := <-mine: // a slow server may still answer the first question
+			if silent = true; k.explain(a) {
+				k.stay()
+				return
+			}
 		case a := <-again:
 			if a.err == nil {
+				if !silent { // the end of the first question is written down as a failure, so the last word is a new one
+					cancel()
+					go func() {
+						<-mine
+						k.ask(ctx, name, checkTimeout, make(chan answer, 1))
+					}()
+				}
 				k.stay()
 				return
 			}

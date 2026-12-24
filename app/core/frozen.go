@@ -43,6 +43,11 @@ func frozen(ctx context.Context, proxies map[string]C.Proxy, name string) bool {
 	if !ok {
 		return false
 	}
+	if _, err := load(ctx, proxy.DialContext); !errors.Is(err, errFrozen) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout/2) // once more: the network or the server was lost meanwhile?
+	defer cancel()
 	_, err := load(ctx, proxy.DialContext)
 	return errors.Is(err, errFrozen)
 }
