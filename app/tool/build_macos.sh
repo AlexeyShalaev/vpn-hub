@@ -18,11 +18,16 @@ for arch in arm64 amd64; do
   (cd core && CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath \
     -tags with_gvisor,no_easytier,no_tailscale,no_zerotier \
     -ldflags "-s -w -X main.version=$version" -o "../build/macos-setup/$arch" ./cmd/vpnhub-service)
+  (cd core && CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath \
+    -ldflags "-s -w -X main.version=$version" -o "../build/macos-setup/cli-$arch" ./cmd/vpnhub)
 done
 lipo -create build/macos-setup/arm64 build/macos-setup/amd64 -output "$service"
 codesign --force --sign - --identifier "$id.service" "$service"
 cp "$service" "$app/Contents/MacOS/vpnhub-service" # the helper between the window and the service
 codesign --force --sign - --identifier "$id.bridge" "$app/Contents/MacOS/vpnhub-service"
+# the command for the terminal, macos/setup/scripts/postinstall puts it into the PATH
+lipo -create build/macos-setup/cli-arm64 build/macos-setup/cli-amd64 -output "$app/Contents/MacOS/vpnhub"
+codesign --force --sign - --identifier "$id.cli" "$app/Contents/MacOS/vpnhub"
 codesign --force --sign - --preserve-metadata=entitlements "$app"
 codesign --verify --deep --strict "$app"
 

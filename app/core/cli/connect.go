@@ -100,7 +100,7 @@ func (c *cli) api(method, address string, body map[string]string, token string) 
 		return got, nil
 	}
 	if text, _ := got["message"].(string); text != "" {
-		return nil, &problem{failed, "hub_refused", text}
+		return nil, &problem{failed, "hub_refused", plain(text)}
 	}
 	if answer.Code >= 500 {
 		return nil, c.failed("hub_offline", "хаб сейчас не работает. Попробуйте через пару минут", "the hub is not working right now. Try again in a few minutes")
@@ -128,7 +128,7 @@ func (c *cli) connect(args []string) error {
 		}
 		user, _ := who["userName"].(string)
 		// a link can come from anybody
-		about := c.tr("Хаб: ", "The hub: ") + hostOf(from.url) + c.tr("\nУчётная запись: ", "\nThe account: ") + user
+		about := c.tr("Хаб: ", "The hub: ") + hostOf(from.url) + c.tr("\nУчётная запись: ", "\nThe account: ") + plain(user)
 		if !c.has("--yes") {
 			if !c.Reads {
 				return c.misused(c.tr("чтобы подключить без вопроса, добавьте --yes", "add --yes to connect without a question"))

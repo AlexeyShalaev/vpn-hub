@@ -15,19 +15,22 @@ import (
 )
 
 const (
-	id         = "io.github.alexeyshalaev.vpnhub"
-	helperPath = "/Applications/VPN Hub.app/Contents/MacOS/vpnhub-service"
-	service    = "/Library/PrivilegedHelperTools/vpn-hub-service"
-	data       = "/Library/Application Support/VPN Hub"
-	curlID     = "curl"
+	id          = "io.github.alexeyshalaev.vpnhub"
+	helperPath  = "/Applications/VPN Hub.app/Contents/MacOS/vpnhub-service"
+	commandPath = "/usr/local/bin/vpnhub"
+	nowhere     = "/dev/null"
+	service     = "/Library/PrivilegedHelperTools/vpn-hub-service"
+	data        = "/Library/Application Support/VPN Hub"
+	curlID      = "curl"
 	// places in the window
 	direct, settings, mainButton = "250,411", "306,62", "170,553"
 	confirm, proceed, back       = "170,497", "170,553", "28,58"
+	banks                        = "278,441"
 	updateButton, updateConfirm  = "235,62", "239,404"
 )
 
 var everything = []string{
-	"/Applications/VPN Hub.app", service, data, "/var/run/vpnhub.sock",
+	"/Applications/VPN Hub.app", service, data, "/var/run/vpnhub.sock", commandPath,
 	"/Library/LaunchDaemons/" + id + ".service.plist", "/Library/LaunchAgents/" + id + ".tray.plist",
 }
 
@@ -132,10 +135,22 @@ func asOrdinaryPerson(t *testing.T) string {
 	command.Stdin = strings.NewReader(`{"id": 1, "method": "device"}` + "\n")
 	out, err := command.CombinedOutput()
 	must(t, err)
+	out = append(out, terminal(t, 0, "--json")...)
 	if _, err := os.ReadDir(data); err != nil {
 		return string(out) + "STORE CLOSED"
 	}
 	return string(out)
+}
+
+func inPath(*testing.T) bool {
+	found, err := exec.LookPath("vpnhub")
+	return err == nil && found == commandPath
+}
+
+func completed(t *testing.T, line string) []string {
+	t.Helper()
+	return strings.Fields(output("bash", "-c", `eval "$(vpnhub completion bash)"
+		COMP_WORDS=(vpnhub `+line+`); COMP_CWORD=$((${#COMP_WORDS[@]} - 1)); _vpnhub; echo "${COMPREPLY[@]}"`))
 }
 
 func loseDNS(*testing.T) bool { return false }

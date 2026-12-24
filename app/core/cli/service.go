@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
@@ -100,11 +101,22 @@ func (c *cli) load() (*app, error) {
 		return nil, err
 	}
 	for _, h := range a.Hubs {
+		h.Name = plain(h.Name)
 		if err = c.loadHub(h); err != nil {
 			return nil, err
 		}
 	}
 	return a, nil
+}
+
+// plain keeps the words of a hub from giving orders to the terminal.
+func plain(text string) string {
+	return strings.Map(func(sign rune) rune {
+		if unicode.IsControl(sign) {
+			return -1
+		}
+		return sign
+	}, text)
 }
 
 // loadHub reads the last answer of the hub, which the service keeps.
@@ -127,6 +139,7 @@ func (c *cli) loadHub(h *hub) error {
 	for _, text := range saved.Profile.Servers {
 		s := &server{hub: h}
 		if json.Unmarshal(text, s) == nil { // a newer hub may describe one in a way that this version does not know
+			s.Name, s.Location = plain(s.Name), plain(s.Location)
 			h.servers = append(h.servers, s)
 		}
 	}

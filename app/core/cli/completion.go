@@ -14,7 +14,8 @@ _vpnhub() {
   found=("${(@f)$(vpnhub __complete "${(@)words[2,CURRENT]}" 2>/dev/null)}")
   if [[ -n $found ]]; then compadd -- $found; elif [[ $words[2] == run ]]; then _files; fi
 }
-compdef _vpnhub vpnhub
+# a file of completions is read when it is needed first
+if [[ $funcstack[1] == _vpnhub ]]; then _vpnhub; else compdef _vpnhub vpnhub; fi
 `,
 	"bash": `_vpnhub() {
   local line
@@ -35,7 +36,7 @@ complete -o default -F _vpnhub vpnhub
   [Console]::OutputEncoding = [Text.Encoding]::UTF8
   try { $found = @(vpnhub __complete @words 2>$null) } finally { [Console]::OutputEncoding = $before }
   $found | Where-Object { $_ } | ForEach-Object {
-    $text = if ($_ -match '\s') { "'$_'" } else { $_ }
+    $text = if ($_ -match '^[\w.-]+$') { $_ } else { "'" + $_.Replace("'", "''") + "'" }
     [Management.Automation.CompletionResult]::new($text, $_, 'ParameterValue', $_)
   }
 }

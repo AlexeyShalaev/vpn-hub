@@ -20,6 +20,10 @@ if [ ! -S /var/run/vpnhub.sock ]; then
   exit 1
 fi
 
+# the command for the terminal; a program of somebody else with this name stays
+mkdir -p /usr/local/bin
+[ -e /usr/local/bin/vpnhub ] || ln -sfn "/Applications/VPN Hub.app/Contents/MacOS/vpnhub" /usr/local/bin/vpnhub
+
 person=$(stat -f %u /dev/console)
 if [ "$person" -ge 500 ] && [ -z "$COMMAND_LINE_INSTALL" ]; then
   launchctl asuser "$person" sudo -u "#$person" open "/Applications/VPN Hub.app"

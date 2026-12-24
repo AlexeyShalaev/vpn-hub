@@ -69,7 +69,8 @@ func updateByItself(t *testing.T) {
 		return file
 	}
 	killProgram(t)
-	replaceService(t, oldService())
+	old := oldService()
+	replaceService(t, old)
 
 	w := openWindow(t)
 	w.until("on with the old service", working)
@@ -135,4 +136,18 @@ func updateByItself(t *testing.T) {
 	startWindow(t) // it has come back as the icon
 	shot(t, "8-updated-without-a-click")
 	installed()
+
+	// and from the terminal, without any window
+	killProgram(t)
+	replaceService(t, old)
+	openWindow(t).until("on with the old service", working)
+	terminal(t, 0, "update")
+	started = time.Now()
+	wait("from the terminal", 3*time.Minute, func() bool {
+		var now struct{ Version, Service string }
+		_ = json.Unmarshal([]byte(output(commandPath, "version", "--json")), &now)
+		return now.Version == device.Version && now.Service == device.Version
+	})
+	installed()
+	startWindow(t)
 }

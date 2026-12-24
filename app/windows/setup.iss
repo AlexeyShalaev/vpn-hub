@@ -22,6 +22,7 @@ Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=force
 RestartApplications=no
+ChangesEnvironment=yes
 OutputDir=..\build\windows-setup
 OutputBaseFilename=vpn-hub-setup
 
@@ -46,6 +47,8 @@ Root: HKLM; Subkey: "Software\Classes\vpnhub\DefaultIcon"; ValueType: string; Va
 Root: HKLM; Subkey: "Software\Classes\vpnhub\shell\open\command"; ValueType: string; ValueData: """{app}\vpnhub.exe"" ""%1"""
 ; the icon next to the clock; can be switched off in the Task Manager
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VPN Hub"; ValueData: """{app}\vpnhub.exe"" --tray"; Flags: uninsdeletevalue
+; the command for the terminal
+Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}\cli"; Flags: preservestringtype; Check: NotInPath
 
 [Run]
 Filename: "{app}\vpnhub.exe"; Description: "{cm:LaunchProgram,VPN Hub}"; Flags: postinstall nowait skipifsilent runasoriginaluser
@@ -70,6 +73,39 @@ en.FilesBusy=Another program does not release the files of VPN Hub. Wait a minut
 [Code]
 var
   Before: String; { where the previous version waits until the new one is complete }
+
+const
+  Environment = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
+
+{ where the folder of the command begins in ";" + Path + ";", or 0 }
+function PlaceIn(Path: String): Integer;
+begin
+  Result := Pos(Lowercase(ExpandConstant(';{app}\cli;')), Lowercase(';' + Path + ';'));
+end;
+
+function NotInPath: Boolean;
+var
+  Path: String;
+begin
+  Result := RegQueryStringValue(HKEY_LOCAL_MACHINE, Environment, 'Path', Path) and (PlaceIn(Path) = 0);
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Path: String;
+  Place: Integer;
+begin
+  if (Step <> usUninstall) or not RegQueryStringValue(HKEY_LOCAL_MACHINE, Environment, 'Path', Path) then
+    exit;
+  Place := PlaceIn(Path);
+  if Place = 0 then
+    exit;
+  Path := ';' + Path;
+  Delete(Path, Place, Length(ExpandConstant(';{app}\cli')));
+  if Pos(';', Path) = 1 then
+    Delete(Path, 1, 1);
+  RegWriteExpandStringValue(HKEY_LOCAL_MACHINE, Environment, 'Path', Path);
+end;
 
 function Service(Command: String): Boolean;
 var

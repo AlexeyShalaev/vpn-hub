@@ -357,6 +357,8 @@ func TestInstalledApp(t *testing.T) {
 		again()
 	})
 
+	part("the terminal", func(t *testing.T) { inTheTerminal(t, w, server, hub, save) })
+
 	// the protocols that the servers of people really have, each with a site, 64 KB and UDP
 	part("other protocols", func(t *testing.T) {
 		connections := server.openOthers(t)
@@ -514,7 +516,7 @@ func TestInstalledApp(t *testing.T) {
 
 	part("a person without the rights of an administrator", func(t *testing.T) {
 		out := asOrdinaryPerson(t)
-		if !strings.Contains(out, `"version"`) || !strings.Contains(out, "STORE CLOSED") {
+		if !strings.Contains(out, `"version"`) || !strings.Contains(out, "STORE CLOSED") || !strings.Contains(out, `"state":"on"`) {
 			t.Error(out)
 		}
 	})
@@ -580,6 +582,9 @@ func TestInstalledApp(t *testing.T) {
 		if serviceExists() {
 			t.Error("the service is left behind")
 		}
+		if inPath(t) {
+			t.Error("the command is left behind")
+		}
 		if code, ip := curl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
 			t.Error("the internet is not back:", code, ip)
 		}
@@ -609,6 +614,7 @@ func TestInstalledApp(t *testing.T) {
 		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
 			t.Error(code, ip, serviceLog())
 		}
+		terminal(t, 0)
 		startWindow(t)
 		shot(t, "9-after-the-published")
 		remove(t)

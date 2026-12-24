@@ -19,6 +19,7 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 | `core/` | Go library around [mihomo](https://github.com/MetaCubeX/mihomo). Turns the profile of a hub and the settings of a person into a config, and runs it |
 | `android/` | Kotlin: the VPN service, the tile, encrypted storage, refreshing the profile |
 | `core/desktop/` | Go: the same for a computer, as a system service (`core/cmd/vpnhub-service`). The window talks to it through a named pipe on Windows and a socket elsewhere |
+| `core/cli/` | Go: `vpnhub`, the command for a terminal (`core/cmd/vpnhub`). It asks the same service as the window, through `core/desktop/client`, and keeps nothing itself. The window learns of its changes by a revision in the status |
 | `core/hub/` | Go: the saved hubs and choices, refreshing the profile. Computers and the iPhone share it |
 | `core/iphone/`, `ios/` | Go and Swift: the VPN extension, as many connections as fit into its memory |
 | `windows/` | C++: the window and the icon next to the clock; `setup.iss` is the installer |

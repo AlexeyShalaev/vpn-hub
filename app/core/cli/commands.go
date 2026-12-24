@@ -97,7 +97,7 @@ func commands() []command {
 }
 
 const completionLines = `  zsh          ~/.zshrc                  autoload -Uz compinit && compinit; source <(vpnhub completion zsh)
-  bash         ~/.bashrc                 source <(vpnhub completion bash)
+  bash         ~/.bashrc                 eval "$(vpnhub completion bash)"
   fish         ~/.config/fish/config.fish    vpnhub completion fish | source
   PowerShell   $PROFILE                  vpnhub completion powershell | Out-String | Invoke-Expression`
 
@@ -390,7 +390,7 @@ func (c *cli) cities(args []string) error {
 	}
 	c.table(head, rows)
 	if chosen := a.chosen(); chosen != nil {
-		c.note(c.tr("Выбран ", "Chosen: ") + chosen.Name + c.tr(". Вернуть автоматический выбор: vpnhub city auto", ". Back to the automatic choice: vpnhub city auto"))
+		c.note(c.tr("Выбран город: ", "Chosen: ") + chosen.Name + c.tr(". Вернуть автоматический выбор: vpnhub city auto", ". Back to the automatic choice: vpnhub city auto"))
 	} else if a.State != "on" {
 		c.note(c.tr("Выбрано «Авто». Задержки видны, пока VPN включён, или измерьте их: vpnhub check", "The choice is automatic. The delays are known while the VPN is on, or measure them: vpnhub check"))
 	}

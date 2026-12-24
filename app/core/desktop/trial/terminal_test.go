@@ -1,0 +1,145 @@
+//go:build trial && !phone
+
+package trial
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// terminal runs the installed command and gives what it says. There is no terminal here, as in a script.
+func terminal(t *testing.T, want int, args ...string) string {
+	t.Helper()
+	var out, more strings.Builder
+	command := exec.Command(commandPath, args...)
+	command.Stdout, command.Stderr = &out, &more
+	err := command.Run()
+	code := 0
+	if ended := new(exec.ExitError); errors.As(err, &ended) {
+		code = ended.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("vpnhub %s → %d\n%s%s", strings.Join(args, " "), code, out.String(), more.String())
+	if code != want {
+		t.Errorf("vpnhub %v: the exit code is %d, not %d", args, code, want)
+	}
+	return out.String()
+}
+
+func terminalJSON(t *testing.T, want int, args ...string) (out map[string]any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(terminal(t, want, append(args, "--json")...)), &out); err != nil {
+		t.Error(err)
+	}
+	return out
+}
+
+func cityIn(out map[string]any, name string) string {
+	city, _ := out[name].(map[string]any)
+	id, _ := city["id"].(string)
+	return id
+}
+
+// inTheTerminal is a person who works with the command line while the window is open.
+func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save func(string, any)) {
+	const site = "www.python.org"
+	if !inPath(t) {
+		t.Error("the command is not in the PATH")
+	}
+	second := &vpnServer{card: first.card}
+	address, err := second.open("127.0.0.1:0")
+	must(t, err)
+	defer second.close()
+	_, port, _ := net.SplitHostPort(address)
+	hub.more.Store(fmt.Sprintf(`, {"id": "s2", "name": "Варшава", "location": "Польша", "state": "ready", "usage": {"used": 0, "limit": null},
+		"connections": [{"proto": "outline", "state": "ready", "core": {"type": "ss", "server": "127.0.0.1", "port": %s,
+		"cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}`, port, password))
+	w.ask("refresh", "hub-trial")
+	defer func() { // the other parts need the first server
+		hub.more.Store("")
+		save("active", "hub-trial")
+		w.ask("refresh", "hub-trial")
+		w.ask("restart", nil)
+		w.ask("start", nil)
+		w.until("on", working)
+	}()
+	goes := func(what string, visit func() string, firstToo, secondToo bool) {
+		t.Helper()
+		a, b := first.count(site), second.count(site)
+		code := visit()
+		if a, b = first.count(site)-a, second.count(site)-b; code != "200" || a > 0 != firstToo || b > 0 != secondToo {
+			t.Errorf("%s: %s, %d times through the first server and %d through the second", what, code, a, b)
+		}
+	}
+	plain := func() string { code, _ := curl("https://" + site); return code }
+
+	terminal(t, 0, "off")
+	terminal(t, 3)
+	goes("off", plain, false, false)
+	terminal(t, 0, "on")
+	goes("on", plain, true, false)
+
+	// the window has read the choices before, and changes them after the terminal
+	shot(t, "none", direct)
+	terminal(t, 0, "city", "varsh")
+	goes("another city", plain, false, true)
+	terminal(t, 0, "direct", "add", site)
+	goes("past the VPN", plain, false, false)
+	if got := terminalJSON(t, 0, "check", site); got["way"] != "direct" {
+		t.Error(got)
+	}
+	shot(t, "7-direct-with-the-terminal", banks)
+	got := terminalJSON(t, 0, "direct")
+	if lists := fmt.Sprint(got["lists"]); lists != "[gov]" || fmt.Sprint(got["sites"]) != "["+site+"]" {
+		t.Error("the window and the terminal together:", got)
+	}
+	if now := terminalJSON(t, 0, "status"); cityIn(now, "city") != "s2" || cityIn(now, "chosen") != "s2" {
+		t.Error("the window has lost the city of the terminal:", now)
+	}
+	terminal(t, 0, "direct", "remove", site)
+	goes("in the VPN again", plain, false, true)
+	shot(t, "7-city-of-the-terminal", back)
+	if got := terminalJSON(t, 0, "check", site); got["way"] != "vpn" || cityIn(got, "city") != "s2" {
+		t.Error(got)
+	}
+
+	terminal(t, 0, "city", "auto")
+	goes("the automatic choice", plain, true, false)
+	terminal(t, 0, "cities")
+	terminal(t, 0, "check")
+	terminal(t, 0, "version")
+	if lines := terminalJSON(t, 0, "logs")["lines"].([]any); len(lines) < 5 {
+		t.Error(lines)
+	}
+	terminal(t, 2, "city", "paris")
+
+	save("apps", []string{curlID})
+	w.ask("restart", nil)
+	w.until("on", working)
+	goes("a program past the VPN", plain, false, false)
+	goes("the same one with run", func() string {
+		return strings.TrimSpace(terminal(t, 0, "run", "--yes", "--", "curl", "-4", "-s", "-m", "20", "-o", nowhere, "-w", "%{http_code}", "https://"+site))
+	}, true, false)
+	terminal(t, 22, "run", "curl", "-s", "-f", "-o", nowhere, "https://"+site+"/no-such-page")
+
+	// the hub takes this computer once more, by the link of the panel
+	connected := terminalJSON(t, 0, "connect", hub.URL+"/pair#ABCD2345", "--yes")
+	if cities, _ := connected["cities"].([]any); len(cities) != 2 {
+		t.Error(connected)
+	}
+	if text := string(w.ask("read", "state")); strings.Contains(text, "hub-trial") || !strings.Contains(text, "token-of-the-invitation") {
+		t.Error("the new connection does not replace the old one:", text)
+	}
+	terminal(t, 0, "on")
+	goes("connected by the terminal", plain, true, false)
+	if words := completed(t, "city ams"); words != nil && !slices.Contains(words, "amsterdam") {
+		t.Error("the completion:", words)
+	}
+}
