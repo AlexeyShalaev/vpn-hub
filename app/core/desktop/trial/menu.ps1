@@ -120,7 +120,8 @@ switch ($What) {
   'button' { Button $Name $Text }
   'center' {
     [void][M]::SetCursorPos(400, 400) # it stays while the mouse is over it
-    Start-Sleep 12 # it has gone from the screen
+    Start-Sleep 12 # it goes from the screen, or a click would find it instead of the list
+    for ($i = 0; $i -lt 40 -and (Buttons | Where-Object { $_.Current.Name -eq $Text }); $i++) { Start-Sleep 1 }
     Key 0x5B, 0x4E # Win+N, and Win+A before Windows 11
     if ([Environment]::OSVersion.Version.Build -lt 22000) { Key 0x5B, 0x41 }
     Start-Sleep 3
