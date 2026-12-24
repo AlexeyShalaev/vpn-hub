@@ -183,6 +183,7 @@ type statusJSON struct {
 	Problem    *string   `json:"problem"`
 	City       *cityJSON `json:"city"`
 	Chosen     *cityJSON `json:"chosen"`
+	Through    *cityJSON `json:"through"`
 	Protocol   *string   `json:"protocol"`
 	DelayMS    *int      `json:"delayMs"`
 	Hub        *hubJSON  `json:"hub"`
@@ -211,7 +212,7 @@ func (c *cli) tell(a *app) error {
 		since := time.UnixMilli(a.Since).UTC().Format(time.RFC3339)
 		out.Since, out.Hub = &since, hubOf(a.hub(a.status.Hub))
 		if s, protocol := a.inUse(); s != nil {
-			out.City, out.Protocol = cityOf(s), &protocol
+			out.City, out.Protocol, out.Through = cityOf(s), &protocol, cityOf(a.first())
 			if ms := a.Core.Delays[s.ID+"/"+protocol]; ms > 0 {
 				out.DelayMS = &ms
 			}

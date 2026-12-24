@@ -22,6 +22,7 @@ type status struct {
 	Core   struct {
 		Health             string // ok, down, checking
 		Proxy, Beside      string
+		Entry              string // the server that stands before the city, and its protocol
 		EntryDown          bool
 		Chain              []string
 		Delays             map[string]int
@@ -236,6 +237,15 @@ func (a *app) inUse() (*server, string) {
 	return a.hub(a.status.Hub).server(id), protocol
 }
 
+// first is the server that stands before the city now, nil without one.
+func (a *app) first() *server {
+	id, _, _ := strings.Cut(a.Core.Entry, "/")
+	if a.State != "on" || id == "" {
+		return nil
+	}
+	return a.hub(a.status.Hub).server(id)
+}
+
 // chosen is the city that the person has chosen, nil for the automatic choice.
 func (a *app) chosen() *server {
 	if h := a.active(); h != nil && h.Server != "" {
@@ -340,6 +350,9 @@ func (c *cli) look(a *app) view {
 		text := c.tr("VPN включён: ", "The VPN is on: ") + s.Name
 		if ms := a.Core.Delays[a.Core.Chain[len(a.Core.Chain)-1]]; ms > 0 {
 			text += ", " + c.ms(ms)
+		}
+		if first := a.first(); first != nil {
+			text += c.tr(", через другой сервер: ", ", through another server: ") + first.Name
 		}
 		return view{state: "on", working: true, text: text}
 	case a.Error == "no_server":

@@ -155,6 +155,7 @@ $ ssh node1.cluster.local
   "problem": null,
   "city": { "id": "s1", "name": "Амстердам", "location": "Нидерланды" },
   "chosen": null,
+  "through": null,
   "protocol": "xray",
   "delayMs": 45,
   "hub": { "name": "Дом", "url": "https://hub.example.com" },
@@ -173,6 +174,7 @@ $ ssh node1.cluster.local
 | `problem` | `null` или причина, см. ниже |
 | `city` | Город, через который идёт интернет. `null`, если VPN выключен |
 | `chosen` | Город, который выбрали вы. `null` — «Авто» |
+| `through` | [Другой сервер](app.md#through), через который VPN идёт к городу. `null`, если этот путь выключен |
 | `internetClosed` | `true`, если интернета сейчас нет совсем: VPN не работает, а [без него он закрыт](#closed) |
 | `own` | [Свои файлы WireGuard](#own): `id`, `name`, `on`, `city` (`true`, если файл для всего интернета), `networks`, `names`, `health` (`ok`, `down` или `null`, если туда давно никто не обращался) |
 

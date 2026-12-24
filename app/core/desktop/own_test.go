@@ -75,6 +75,17 @@ func TestOwnFilesFromATerminal(t *testing.T) {
 	if !strings.HasPrefix(server, "own-") {
 		t.Error(server)
 	}
+	if got := pc.json(0); got["through"] != nil {
+		t.Error(got)
+	}
+	pc.core.first = "s2/outline"
+	pc.expect(run(0), "Дача, 45 ms, through another server: Варшава")
+	if got := pc.json(0); got["through"].(map[string]any)["id"] != "s2" || got["city"].(map[string]any)["id"] != server {
+		t.Error(got)
+	}
+	pc.core.silent = true
+	pc.expect(run(3), "The other server that it goes through does not answer")
+	pc.core.silent, pc.core.first = false, ""
 	pc.expect(run(0, "own", "remove", "Дача"), "removed with its keys")
 	if pc.core.settings.Server != "" || strings.Contains(pc.state(), server) {
 		t.Error("the city is gone, but it is chosen:", pc.state())
