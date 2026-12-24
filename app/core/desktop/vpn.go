@@ -538,6 +538,8 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 			return clean, nil
 		}
 		return nil, nil
+	case "own", "ownName", "ownLook", "ownProbe":
+		return own(method, text, args), nil
 	case "dns":
 		if clean, err := core.NormalizeDNS(text); err == nil {
 			return clean, nil

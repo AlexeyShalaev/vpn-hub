@@ -433,6 +433,37 @@ func (o Own) Clash(other Own) (what []string) {
 	return what
 }
 
+// LookOwn tells what is in the way of a file, for the interface. It gets {"own": all files, "id": which one, "home": the
+// networks of the device} and gives {"clash": [{"id": "…", "what": ["10.0.0.0/8"]}], "home": ["192.168.1.0/24"]}, with
+// only the files that are on.
+func LookOwn(text string) string {
+	type clash struct {
+		ID   string   `json:"id"`
+		What []string `json:"what"`
+	}
+	var ask struct {
+		Own  []Own
+		ID   string
+		Home []string
+	}
+	out := struct {
+		Clash []clash  `json:"clash"`
+		Home  []string `json:"home"`
+	}{[]clash{}, []string{}}
+	_ = json.Unmarshal([]byte(text), &ask)
+	if i := slices.IndexFunc(ask.Own, func(o Own) bool { return o.ID == ask.ID }); i >= 0 {
+		mine := ask.Own[i]
+		for _, other := range ask.Own {
+			if what := mine.Clash(other); other.On && other.ID != mine.ID && len(what) > 0 {
+				out.Clash = append(out.Clash, clash{other.ID, what})
+			}
+		}
+		out.Home = append(out.Home, mine.Clash(Own{Networks: ask.Home})...)
+	}
+	answer, _ := json.Marshal(out)
+	return string(answer)
+}
+
 // --- a file at work ---
 
 // ownWay is a file at work.
