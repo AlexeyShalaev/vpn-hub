@@ -118,6 +118,9 @@ class Server(BaseTable, DatetimeColumnsMixin):
     probe_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
     service_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
     vpn_reports: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    # Факты о системе сервера (hostsystem.parse_system) и ход её обновления (services/server_system).
+    system_info: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    system_update: Mapped[dict[str, Any] | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
     # Байт-бюджет (квота трафика тарифа) на биллинг-период, NULL = без квоты (безлимитный тариф).
     bandwidth_quota_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # День сброса биллинг-периода (1..31); NULL → считать с 1-го числа месяца.

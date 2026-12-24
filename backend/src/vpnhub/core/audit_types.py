@@ -18,6 +18,8 @@ PASSKEY_REMOVE = "passkey.remove"
 SERVER_PROTECTION = "server.protection"
 SERVER_ARCHIVE = "server.archive"
 SERVER_UNARCHIVE = "server.unarchive"
+SERVER_GUARD = "server.guard"
+SERVER_UPDATE = "server.update"
 DEVICE_CONNECT = "device.connect"
 DEVICE_DISCONNECT = "device.disconnect"
 DIRECT_SITES = "hub.direct_sites"
@@ -35,6 +37,8 @@ LABELS: dict[str, str] = {
     SERVER_PROTECTION: "Изменение защиты сервера",
     SERVER_ARCHIVE: "Сервер в архиве",
     SERVER_UNARCHIVE: "Сервер возвращён из архива",
+    SERVER_GUARD: "Включена защита сервера от опасных пакетов",
+    SERVER_UPDATE: "Обновление системы сервера",
     DEVICE_CONNECT: "Подключено приложение",
     DEVICE_DISCONNECT: "Отключено приложение",
     DIRECT_SITES: "Изменён список сайтов мимо VPN",

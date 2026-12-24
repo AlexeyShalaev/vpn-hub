@@ -53,6 +53,12 @@ FIXES: dict[str, FixScript] = {
         ok_marker="FIX_DOCKER_ACTIVE",
         fail_hint="Не удалось запустить службу Docker. Посмотрите `journalctl -u docker` на сервере.",
     ),
+    # чинит сервер, а не протокол: переустановка не нужна (см. ServerSystemService.protect)
+    "guard_ip_options": FixScript(
+        script="guard_ip_options.sh",
+        ok_marker="FIX_GUARD_OK",
+        fail_hint="Не удалось включить правило. На сервере нужны systemd и nftables или iptables.",
+    ),
 }
 
 
