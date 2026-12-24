@@ -31,14 +31,20 @@ func ownFile(t *testing.T, server *vpnServer) {
 		tap(t, "Downloads", "Download")
 		photo(t, "5-own-downloads")
 	}
-	file := look(t, "cluster.conf")
-	touch(t, file)
-	if found, _ := find(8*time.Second, "A new connection"); found == nil { // the picker of Android 11 has files that a touch does not open
-		t.Log("the file has not opened: ", output("adb", "logcat", "-d", "-t", "60", "*:W"))
-		at := number.FindAllString(file.Bounds, 4)
-		adb(t, "shell", "input", "swipe", at[0], at[1], at[0], at[1], "1200")
-		photo(t, "5-own-chosen")
-		tap(t, "Select", "Open")
+	tap(t, "cluster.conf")
+	opened := func() bool { found, _ := find(6*time.Second, "A new connection"); return found != nil }
+	if !opened() { // the picker of Android 11 does not feel every touch
+		t.Log("the picker: ", output("adb", "shell", "logcat -d -t 4000 | grep -i -E 'document|picker|InputDispatcher' | tail -40"))
+		tap(t, "List view")
+		tap(t, "cluster.conf")
+		if photo(t, "5-own-picker"); !opened() {
+			adb(t, "shell", "input", "keyevent", "TAB")
+			for range 8 {
+				adb(t, "shell", "input", "keyevent", "DPAD_DOWN")
+			}
+			adb(t, "shell", "input", "keyevent", "ENTER")
+			photo(t, "5-own-keys")
+		}
 	}
 	look(t, "A new connection")
 	photo(t, "5-own-new")
