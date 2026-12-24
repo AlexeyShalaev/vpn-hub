@@ -49,7 +49,7 @@ export function AppListsView({
       <div className="section-label" style={{ marginBottom: 12 }}>
         {t("appLists.title")}
       </div>
-      <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 4 }}>
+      <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
         {t("appLists.hint")}
       </p>
       <div className="card-row">
