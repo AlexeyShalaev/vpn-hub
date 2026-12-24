@@ -173,7 +173,12 @@ final class TrialTests: XCTestCase {
         tap("Войти через браузер")
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         let allow = safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Allow this phone")).firstMatch
-        XCTAssertTrue(allow.waitForExistence(timeout: 60), "the page of the hub is not open")
+        for _ in 0..<3 { // the first start of Safari takes long on a busy machine, and the touch may be lost
+            if allow.waitForExistence(timeout: 60) { break }
+            shot("10-no-page")
+            if app.state == .runningForeground { tap("Войти через браузер") }
+        }
+        XCTAssertTrue(allow.exists, "the page of the hub is not open")
         shot("10-safari")
         let open = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "Открыть"])).firstMatch
         for _ in 0..<3 { // Safari drops a touch that comes before it has drawn the page

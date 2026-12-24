@@ -127,7 +127,7 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	goes("the same one with run", func() string {
 		return strings.TrimSpace(terminal(t, 0, "run", "--yes", "--", "curl", "-4", "-s", "-m", "20", "-o", nowhere, "-w", "%{http_code}", "https://"+site))
 	}, true, false)
-	terminal(t, 22, "run", "curl", "-s", "-f", "-o", nowhere, "https://"+site+"/no-such-page")
+	terminal(t, 37, "run", "curl", "-s", "-o", nowhere, "file:///no-such-file") // what the program says comes through
 	save("apps", []string{})
 
 	// the hub takes this computer once more, by the link of the panel

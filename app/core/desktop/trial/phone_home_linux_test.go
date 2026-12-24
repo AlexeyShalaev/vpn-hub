@@ -148,12 +148,20 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 			}
 		}
 		openList()
-		if button, _ := find(3*time.Second, "Apps list"); button != nil { // the launcher of Android 11 gets stuck at times
+		// the launcher of Android 11 gets stuck at times: its own button helps, or a new start
+		if button, _ := find(3*time.Second, "Apps list"); button != nil {
+			t.Log("the list of apps has not opened, by the button")
+			touch(t, *button)
+		}
+		if button, _ := find(3*time.Second, "Apps list"); button != nil {
 			launcher, _, _ := strings.Cut(shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1"), "/")
 			t.Logf("the list of apps has not opened, %s starts again", launcher)
 			shell("am force-stop " + launcher)
 			time.Sleep(3 * time.Second)
 			openList()
+			if button, _ := find(3*time.Second, "Apps list"); button != nil {
+				touch(t, *button)
+			}
 		}
 		scroll(t, down, "VPN Hub")
 		time.Sleep(2 * time.Second) // it may still move
@@ -230,7 +238,13 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		through(t, amsterdam)
 		inTheApp(t, "Амстердам")
 		photo(t, "home-app")
+		adb(t, "logcat", "-c")
 		touch(t, home(t, "Ещё", "Сменить город"))
+		if found, _ := find(8*time.Second, "Город"); found == nil { // the launcher drops a touch while it draws the widget anew
+			t.Log("the list of cities has not opened, once more:\n", shell("logcat -d -s ActivityTaskManager:* ActivityManager:* AppWidgetServiceImpl:* InputDispatcher:*"))
+			photo(t, "home-more-lost")
+			touch(t, home(t, "Ещё", "Сменить город"))
+		}
 		look(t, "Город")
 		photo(t, "home-more")
 	})

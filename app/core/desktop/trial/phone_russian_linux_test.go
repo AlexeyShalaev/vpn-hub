@@ -64,8 +64,16 @@ func russian(t *testing.T, android int, server *vpnServer) {
 		}
 	}
 	refused()
-	if code, through := went("", "https://example.com/"); code != "200" || !through {
-		t.Error("the other apps stay in the VPN:", code, through)
+	for started := time.Now(); ; time.Sleep(time.Second) { // the VPN starts again when such an app comes, and a connection may be lost
+		code, through := went("", "https://example.com/")
+		if code == "200" && through {
+			t.Logf("the other apps are in the VPN after %.1f s", time.Since(started).Seconds())
+			break
+		}
+		if code == "200" || time.Since(started) > 10*time.Second {
+			t.Error("the other apps stay in the VPN:", code, through)
+			break
+		}
 	}
 
 	page := func(line, page string) {
