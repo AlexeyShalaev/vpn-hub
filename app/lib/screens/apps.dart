@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../i18n.dart';
 import '../main.dart';
+import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
 
-typedef _App = ({String id, String name});
+typedef _App = ({String id, String name, bool russian});
 
 /// Which apps go past the VPN, or which are the only ones in it.
 class AppsScreen extends StatefulWidget {
@@ -30,7 +31,7 @@ class _AppsScreenState extends State<AppsScreen> {
       final model = context.model, known = {for (final a in apps) a.id};
       // marked, but removed from here since then: it must stay possible to clear the mark
       for (final id in {...model.apps, ...model.vpnApps}.difference(known)) {
-        apps.add((id: id, name: id.split('/').lastWhere((part) => part.isNotEmpty, orElse: () => id)));
+        apps.add((id: id, name: id.split('/').lastWhere((part) => part.isNotEmpty, orElse: () => id), russian: false));
       }
       setState(() {
         _apps = apps..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -39,15 +40,28 @@ class _AppsScreenState extends State<AppsScreen> {
     });
   }
 
-  void _pin() {
-    final model = context.model;
-    _first = (model.onlyApps ? model.vpnApps : model.apps).toSet();
+  void _pin() => _first = {
+    for (final a in _apps ?? const <_App>[])
+      if (_marked(context.model, a)) a.id,
+  };
+
+  /// Russian apps are marked by themselves, until the person clears the mark.
+  static bool _itself(AppModel model, _App app) => app.russian && model.russianAppsPast;
+
+  static bool _marked(AppModel model, _App app) =>
+      (model.onlyApps ? model.vpnApps : model.apps).contains(app.id) ||
+      (_itself(model, app) && !model.appsInside.contains(app.id));
+
+  static void _mark(AppModel model, _App app, bool on) {
+    final chosen = model.onlyApps ? model.vpnApps : model.apps, itself = _itself(model, app);
+    if (!on) chosen.remove(app.id);
+    if (on && !itself) chosen.add(app.id);
+    if (itself) on ? model.appsInside.remove(app.id) : model.appsInside.add(app.id);
   }
 
   @override
   Widget build(BuildContext context) {
     final model = context.model;
-    final chosen = model.onlyApps ? model.vpnApps : model.apps;
     final shown = [
       for (final a in _apps ?? const <_App>[])
         if (a.name.toLowerCase().contains(_filter) || a.id.contains(_filter)) a,
@@ -85,6 +99,11 @@ class _AppsScreenState extends State<AppsScreen> {
                         ? tr(
                             'Остальные приложения ходят в интернет напрямую.',
                             'All other apps use the internet directly.',
+                          )
+                        : model.russianAppsPast
+                        ? tr(
+                            'Отмеченные приложения ходят в интернет напрямую. Российские отмечены сразу: с VPN они часто не работают. Снимите отметку, чтобы вернуть приложение в VPN.',
+                            'Marked apps use the internet directly. Russian ones are marked already: they often refuse to work with a VPN. Clear the mark to take an app back into the VPN.',
                           )
                         : tr(
                             'Отмеченное приложение ходит в интернет напрямую. Это помогает, если банк не работает через VPN.',
@@ -149,8 +168,8 @@ class _AppsScreenState extends State<AppsScreen> {
                     rows[i].name,
                     key: ValueKey(rows[i].id),
                     leading: _icon(rows[i].id),
-                    on: chosen.contains(rows[i].id),
-                    onChanged: (on) => model.change(() => on ? chosen.add(rows[i].id) : chosen.remove(rows[i].id)),
+                    on: _marked(model, rows[i]),
+                    onChanged: (on) => model.change(() => _mark(model, rows[i], on)),
                   ),
                 ),
               ),
