@@ -30,6 +30,7 @@ type State struct {
 	OnlySites bool     `json:"onlySites"`
 	Sites     []string `json:"sites"`
 	VPNSites  []string `json:"vpnSites"`
+	Inside    []string `json:"inside"`
 	Lists     []string `json:"lists"`
 	OnlyApps  bool     `json:"onlyApps"`
 	Apps      []string `json:"apps"`
@@ -129,7 +130,7 @@ func (s *Store) Plan() (Plan, error) {
 	}
 	settings, err := json.Marshal(map[string]any{
 		"server": h.Server, "protocols": h.Protocols, "order": h.Order, "skipped": h.Skipped,
-		"hubSites": h.HubSites, "onlySites": st.OnlySites, "sites": sites, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
+		"hubSites": h.HubSites, "onlySites": st.OnlySites, "sites": sites, "inside": st.Inside, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
 		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door,
 		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down,
 	})
