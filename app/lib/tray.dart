@@ -70,9 +70,10 @@ Iterable<MenuLine> _cities(
 /// What helps when the VPN has a problem. Nothing for the ones that only the owner of the hub or a new start can solve.
 List<({String title, String does})> troubleButtons(Status status) {
   final again = status.off && (status.error == 'failed' || status.error == 'permission');
-  final otherVpn = const ['both', 'theirs', 'names'].contains(status.beside); // it is in the way in every city
+  // another VPN or the operator is in the way in every city
+  final everywhere = const ['both', 'theirs', 'names'].contains(status.beside) || status.listed;
   return [
-    if (!again && !otherVpn && status.error != 'no_hub' && status.error != 'no_service')
+    if (!again && !everywhere && status.error != 'no_hub' && status.error != 'no_service')
       (title: tr('Сменить город', 'Change city'), does: 'cities'),
     if (again) (title: tr('Включить', 'Turn on'), does: 'on'),
     if (!status.off) (title: tr('Выключить', 'Turn off'), does: 'off'),
