@@ -193,11 +193,14 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			},
 		},
 		"proxies": proxies, "proxy-groups": groups, "rule-providers": providers, "rules": rules,
-		// for the proxy of a computer, see door.go
 		"sub-rules": map[string]any{doorRules: append(own.rules, "MATCH,"+groupTop)},
 	})
 	return string(out), err
 }
+
+// doorRules lead everything from the proxy of a computer, see door.go, to the VPN, but the networks of a file of the
+// person to that file, see own.go.
+const doorRules = "door"
 
 // usualFilter is what the core itself has there: how Windows finds out whether there is the internet.
 var usualFilter = []string{"dns.msftncsi.com", "www.msftncsi.com", "www.msftconnecttest.com"}

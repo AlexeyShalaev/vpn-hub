@@ -21,9 +21,6 @@ type Door struct {
 	Password string `json:"password"`
 }
 
-// doorRules lead all of it to the VPN, but the networks of a file of the person to that file, see own.go.
-const doorRules = "door"
-
 // DoorUser is the login of the proxy.
 const DoorUser = "vpnhub"
 
