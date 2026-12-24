@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.22.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.21.0...v0.22.0) - 2026-12-24
+
+- The hub watches the systems of your servers: the running kernel, waiting updates and the dangerous hole CVE-2026-98432. The Overview says when something needs to be done
+- One button on the page of a server turns on a filter against break-ins through this hole, and the VPN keeps working. New servers get it by themselves
+- Update and restart updates the system of a server: it says beforehand who will be without VPN and then checks that everything works again
+
 ## [0.21.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.20.0...v0.21.0) - 2026-12-23
 
 - A new look of the panel in every section, light and dark

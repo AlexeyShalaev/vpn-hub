@@ -22,6 +22,7 @@ const (
 	curlID     = "curl"
 	// places in the window
 	direct, settings, mainButton = "250,411", "306,62", "170,553"
+	hotkeyRow                    = "170,407"
 	confirm, proceed, back       = "170,497", "170,553", "28,58"
 	updateButton, updateConfirm  = "235,62", "239,404"
 )
@@ -259,3 +260,15 @@ var brew = func() string {
 	}
 	return "/usr/local/bin"
 }()
+
+// next uses what is in the menu bar, see menu.sh.
+func next(t *testing.T, what string, args ...string) string {
+	t.Helper()
+	return run(t, "bash", append([]string{"menu.sh", what}, args...)...)
+}
+
+func otherProgram() *exec.Cmd { return exec.Command("bash", "menu.sh", "hold") }
+
+var messageButtons = [][2]string{{"button", "Сменить город"}, {"button", "Выключить"}}
+
+func secondLanguage(*testing.T, bool) bool { return false }

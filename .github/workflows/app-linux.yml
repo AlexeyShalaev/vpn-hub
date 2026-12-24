@@ -82,7 +82,8 @@ jobs:
       - name: A screen, a mouse and a panel
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq xvfb openbox xdotool wmctrl imagemagick dbus-x11 python3-gi
+          sudo apt-get install -yq xvfb openbox xdotool wmctrl imagemagick dbus-x11 python3-gi \
+            gir1.2-gtk-3.0 gir1.2-dbusmenu-gtk3-0.4 notification-daemon x11-xkb-utils
       - name: Install
         run: |
           sudo apt-get install -yq ./build/linux-setup/vpn-hub.deb
@@ -92,6 +93,26 @@ jobs:
       - name: The version that people have now
         shell: bash
         run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub.deb" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub.deb
+      - name: Trial of the menu, the hotkey and the messages
+        working-directory: app/core/desktop/trial
+        env:
+          MENU: "yes"
+          SHOTS: ${{ github.workspace }}/shots
+          DISPLAY: ":8"
+          LANG: C.UTF-8
+        run: |
+          mkdir -p "$SHOTS"
+          go test -c -o trial.test -tags $TAGS,trial .
+          Xvfb :8 -screen 0 1280x1000x24 &
+          sleep 2
+          openbox &
+          (sleep 400; sudo systemctl stop vpn-hub.service) &
+          guard=$!
+          code=0
+          dbus-run-session -- bash message_linux.sh around ./trial.test -test.v -test.timeout=6m '-test.run=^TestMenu$' || code=$?
+          kill $guard || true
+          [ $code = 0 ] || sudo systemctl stop vpn-hub.service || true
+          exit $code
       - name: Another VPN for the trial
         run: sudo apt-get install -yq --no-install-recommends wireguard-tools
       - name: Trial

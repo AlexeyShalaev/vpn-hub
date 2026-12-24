@@ -48,6 +48,11 @@ def _b64url(nbytes: int) -> str:
     return base64.urlsafe_b64encode(bytes(RND.getrandbits(8) for _ in range(nbytes))).decode().rstrip("=")
 
 
+# система серверов: ядро без известных дыр, обновлять нечего
+SYSTEM = {"os": "ubuntu", "osName": "Ubuntu 24.04.4 LTS", "kernel": "6.8.0-149-generic", "bootId": "demo",
+          "apt": True, "guard": True, "updates": 0, "securityUpdates": 0, "checkedAt": NOW, "packagesAt": NOW}
+
+
 def _hex(nbytes: int) -> str:
     return "".join(f"{RND.getrandbits(8):02x}" for _ in range(nbytes))
 
@@ -173,7 +178,8 @@ async def main() -> None:
                            location=loc, status=status, latency_ms=lat,
                            last_check_at=NOW - RND.uniform(30, 180),
                            bandwidth_quota_bytes=quota, billing_day=bday,
-                           provider_metadata={"plan": f"{prov} VPS", "source": "demo"})
+                           provider_metadata={"plan": f"{prov} VPS", "source": "demo"},
+                           system_info=SYSTEM)
             db.add(srv)
             await db.flush()
             servers.append(srv)

@@ -94,6 +94,21 @@ jobs:
       - name: The version that people have now
         shell: bash
         run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub-setup.exe" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub-setup.exe
+      - name: Trial of the menu, the hotkey and the messages
+        shell: pwsh
+        working-directory: app/core/desktop/trial
+        env:
+          MENU: "yes"
+          SHOTS: ${{ github.workspace }}\shots
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File desk.ps1
+          go test -c -o trial.exe -tags "$env:TAGS,trial" .
+          $guard = Start-Process powershell '-NoProfile -Command "Start-Sleep 400; & .\rescue.ps1 *> rescue.log"' -PassThru -WindowStyle Hidden
+          .\trial.exe "-test.v" "-test.timeout=6m" "-test.run=^TestMenu$"
+          $code = $LASTEXITCODE
+          Stop-Process $guard -ErrorAction SilentlyContinue
+          if ($code) { .\rescue.ps1 }
+          exit $code
       - name: Another VPN for the trial
         shell: pwsh
         run: |

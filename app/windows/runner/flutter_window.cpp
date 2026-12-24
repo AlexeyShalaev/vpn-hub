@@ -1,29 +1,52 @@
 #include "flutter_window.h"
 
+#include <cstdlib>
 #include <optional>
+#include <sstream>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "toast.h"
 
 namespace {
 
-constexpr UINT kIconMessage = WM_APP + 1;
-constexpr UINT kOpen = 1, kToggle = 2, kExit = 3;
+constexpr UINT kIconMessage = WM_APP + 1, kToastMessage = WM_APP + 2;
+constexpr int kHotkey = 1;
+
+template <typename T>
+const T* Find(const flutter::EncodableMap& map, const char* key) {
+  const auto found = map.find(flutter::EncodableValue(key));
+  return found == map.end() ? nullptr : std::get_if<T>(&found->second);
+}
+
+std::string Name(const flutter::EncodableMap& map, const char* key) {
+  const auto* text = Find<std::string>(map, key);
+  return text ? *text : "";
+}
 
 std::wstring Text(const flutter::EncodableMap& map, const char* key) {
-  const auto found = map.find(flutter::EncodableValue(key));
-  if (found == map.end()) {
+  const std::string text = Name(map, key);
+  if (text.empty()) {
     return L"";
   }
-  const auto* text = std::get_if<std::string>(&found->second);
-  if (!text || text->empty()) {
-    return L"";
-  }
-  const int size = static_cast<int>(text->size());
-  std::wstring wide(::MultiByteToWideChar(CP_UTF8, 0, text->data(), size, nullptr, 0), 0);
-  ::MultiByteToWideChar(CP_UTF8, 0, text->data(), size, wide.data(),
+  const int size = static_cast<int>(text.size());
+  std::wstring wide(::MultiByteToWideChar(CP_UTF8, 0, text.data(), size, nullptr, 0), 0);
+  ::MultiByteToWideChar(CP_UTF8, 0, text.data(), size, wide.data(),
                         static_cast<int>(wide.size()));
   return wide;
+}
+
+// The lines of a menu or the buttons of a message.
+std::vector<MenuLine> Lines(const flutter::EncodableMap& map, const char* key) {
+  std::vector<MenuLine> lines;
+  if (const auto* list = Find<flutter::EncodableList>(map, key)) {
+    for (const auto& value : *list) {
+      const auto& line = std::get<flutter::EncodableMap>(value);
+      const bool* tick = Find<bool>(line, "tick");
+      lines.push_back({Text(line, "title"), Text(line, "hint"), Name(line, "do"), tick && *tick});
+    }
+  }
+  return lines;
 }
 
 }  // namespace
@@ -84,12 +107,16 @@ void FlutterWindow::Handle(
     const bool used = front && ::GetAncestor(front, GA_ROOTOWNER) == window;
     result.Success(flutter::EncodableValue(
         std::string(!seen ? "hidden" : used ? "resumed" : "inactive")));
+  } else if (call.method_name() == "show") {
+    Open();
+    result.Success();
+  } else if (call.method_name() == "hotkey") {
+    result.Success(flutter::EncodableValue(
+        TakeHotkey(std::get<std::string>(*call.arguments())) ? "yes" : "taken"));
   } else if (!args) {
     result.NotImplemented();
   } else if (call.method_name() == "tray") {
-    open_ = Text(*args, "open");
-    toggle_ = Text(*args, "toggle");
-    exit_ = Text(*args, "exit");
+    menu_ = Lines(*args, "menu");
     home_ = !Text(*args, "home").empty();
     const std::wstring look = Text(*args, "look");
     const int id = look == L"on"        ? IDI_TRAY_ON
@@ -109,8 +136,16 @@ void FlutterWindow::Handle(
     result.Success();
   } else if (call.method_name() == "notify") {
     // somebody who looks at the window sees it there
-    if (added_ && !(::IsWindowVisible(GetHandle()) &&
-                    ::GetForegroundWindow() == GetHandle())) {
+    const HWND window = GetHandle();
+    if (::IsWindowVisible(window) && ::GetForegroundWindow() == window) {
+      return result.Success();
+    }
+    buttons_ = Lines(*args, "buttons");
+    const auto chosen = [window](size_t button) {  // on another thread
+      ::PostMessage(window, kToastMessage, button, 0);
+    };
+    if (!ShowToast(Text(*args, "title"), Text(*args, "text"), buttons_,
+                   !Name(*args, "brief").empty(), chosen) && added_) {
       NOTIFYICONDATA message = icon_;
       message.uFlags = NIF_INFO;
       message.dwInfoFlags = NIIF_WARNING | NIIF_RESPECT_QUIET_TIME;
@@ -136,15 +171,58 @@ void FlutterWindow::AddIcon() {
   }
 }
 
-void FlutterWindow::ShowMenu() {
-  HMENU menu = ::CreatePopupMenu();
-  ::AppendMenu(menu, MF_STRING, kOpen, open_.c_str());
-  if (!toggle_.empty()) {
-    ::AppendMenu(menu, MF_STRING, kToggle, toggle_.c_str());
+bool FlutterWindow::TakeHotkey(const std::string& keys) {
+  ::UnregisterHotKey(GetHandle(), kHotkey);
+  if (keys.empty()) {
+    return true;
   }
-  ::AppendMenu(menu, MF_SEPARATOR, 0, nullptr);
-  ::AppendMenu(menu, MF_STRING, kExit, exit_.c_str());
-  ::SetMenuDefaultItem(menu, kOpen, FALSE);
+  UINT helpers = MOD_NOREPEAT, key = 0;
+  std::istringstream parts(keys);
+  for (std::string part; std::getline(parts, part, '+');) {
+    if (part == "ctrl") {
+      helpers |= MOD_CONTROL;
+    } else if (part == "alt") {
+      helpers |= MOD_ALT;
+    } else if (part == "shift") {
+      helpers |= MOD_SHIFT;
+    } else if (part == "meta") {
+      helpers |= MOD_WIN;
+    } else if (part.size() == 1) {
+      key = ::toupper(part[0]);  // letters and digits are their own codes
+    } else {
+      key = VK_F1 + ::atoi(part.c_str() + 1) - 1;
+    }
+  }
+  return ::RegisterHotKey(GetHandle(), kHotkey, helpers, key);
+}
+
+void FlutterWindow::Do(const std::string& what) {
+  if (what == "open") {
+    Open();
+  } else if (what == "exit") {
+    Destroy();
+  } else if (channel_) {
+    channel_->InvokeMethod("do", std::make_unique<flutter::EncodableValue>(what));
+  }
+}
+
+void FlutterWindow::ShowMenu() {
+  const std::vector<MenuLine> lines = menu_;  // the VPN may change them while the menu is open
+  HMENU menu = ::CreatePopupMenu();
+  for (size_t i = 0; i < lines.size(); i++) {
+    const MenuLine& line = lines[i];
+    std::wstring text;
+    for (const wchar_t sign : line.title) {
+      text += sign == L'&' ? L"&&" : std::wstring(1, sign);  // one alone underlines the next letter
+    }
+    if (!line.hint.empty()) {
+      text += L"\t" + line.hint;
+    }
+    ::AppendMenu(menu,
+                 (text.empty() ? MF_SEPARATOR : MF_STRING) |
+                     (line.does.empty() ? MF_GRAYED : 0) | (line.tick ? MF_CHECKED : 0),
+                 i + 1, text.c_str());
+  }
   POINT mouse;
   ::GetCursorPos(&mouse);
   ::SetForegroundWindow(GetHandle());  // or a click elsewhere leaves it open
@@ -152,12 +230,8 @@ void FlutterWindow::ShowMenu() {
       menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
       mouse.x, mouse.y, 0, GetHandle(), nullptr);
   ::DestroyMenu(menu);
-  if (chosen == kOpen) {
-    Open();
-  } else if (chosen == kToggle && channel_) {
-    channel_->InvokeMethod("toggle", nullptr);
-  } else if (chosen == kExit) {
-    Destroy();
+  if (chosen > 0) {
+    Do(lines[chosen - 1].does);
   }
 }
 
@@ -179,7 +253,12 @@ void FlutterWindow::Open() {
   hidden_ = false;
   from_icon_ = false;
   ::ShowWindow(GetHandle(), ::IsIconic(GetHandle()) ? SW_RESTORE : SW_SHOW);
-  ::SetForegroundWindow(GetHandle());
+  if (!::SetForegroundWindow(GetHandle())) {
+    // Windows did not give it the keyboard, then it is at least above the others
+    for (const HWND place : {HWND_TOPMOST, HWND_NOTOPMOST}) {
+      ::SetWindowPos(GetHandle(), place, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+  }
 }
 
 void FlutterWindow::OnDestroy() {
@@ -230,6 +309,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       } else if (LOWORD(lparam) == WM_CONTEXTMENU) {
         ShowMenu();
       }
+      return 0;
+    case kToastMessage:
+      Do(wparam < buttons_.size() ? buttons_[wparam].does : "open");
+      return 0;
+    case WM_HOTKEY:
+      Do("hotkey");
       return 0;
     case WM_ACTIVATE:
       // The other screens may wait for a file or a copied text.

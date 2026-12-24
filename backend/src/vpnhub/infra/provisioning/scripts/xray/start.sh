@@ -2,6 +2,9 @@
 
 # This scripts copied from Amnezia client to Docker container to /opt/amnezia and launched every time container starts
 
+# Go 1.24+ listens with MPTCP unless told otherwise: fewer ways into the kernel (CVE-2026-98432)
+export GODEBUG=multipathtcp=0
+
 echo "Container startup"
 #ifconfig eth0:0 $SERVER_IP_ADDRESS netmask 255.255.255.255 up
 

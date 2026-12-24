@@ -12,6 +12,7 @@ import '../update.dart';
 import '../words.dart';
 import 'check.dart';
 import 'connect.dart';
+import 'hotkey.dart';
 import 'sites.dart';
 import 'traffic.dart';
 import 'tuning.dart';
@@ -73,6 +74,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               onTap: Native.openVpnSettings,
             ),
+          if (onComputer) const HotkeyTile(),
           SwitchTile(
             tr('Доступ к домашней сети', 'Home network'),
             subtitle: tr('Принтер, телевизор, роутер', 'Printer, TV, router'),

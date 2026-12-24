@@ -162,10 +162,10 @@ func (v *VPN) start() {
 func (v *VPN) stop() {
 	v.setWanted(false)
 	v.jobs <- func() {
-		v.shutDown("")
-		if !v.isWanted() {
+		if !v.isWanted() { // first of all, or the window would see the internet closed for a moment
 			v.openNet()
 		}
+		v.shutDown("")
 	}
 }
 
