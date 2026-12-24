@@ -68,6 +68,7 @@ func openVPN(t *testing.T) string {
 	}
 	run(t, "go", "build", "-tags", "trial", "-o", file, "./relay")
 	relay := exec.Command(file)
+	relay.Stderr = os.Stderr
 	out, err := relay.StdoutPipe()
 	must(t, err)
 	must(t, relay.Start())
