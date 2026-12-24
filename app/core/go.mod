@@ -1,6 +1,8 @@
 module github.com/AlexeyShalaev/vpn-hub/app/core
 
-go 1.26.4
+// Not older than 1.26.12: with 1.26.4 the core now and then died on 32-bit
+// devices with "found bad pointer in Go heap".
+go 1.26.12
 
 require (
 	github.com/metacubex/amneziawg-go v0.0.0-20260908071407-0c1c6f40ecd7
