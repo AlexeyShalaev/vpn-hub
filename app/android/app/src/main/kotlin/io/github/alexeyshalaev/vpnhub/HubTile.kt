@@ -11,7 +11,8 @@ class HubTile : TileService() {
         qsTile?.run {
             state = if (Vpn.state == Vpn.State.OFF) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                subtitle = if (Pause.lasts(this@HubTile)) Words.of(this@HubTile).getString(R.string.paused_short, Pause.time(this@HubTile)) else null
+                val paused = Pause.lasts(this@HubTile)
+                subtitle = if (paused) Words.of(this@HubTile).getString(R.string.paused_short, Pause.time(this@HubTile)) else null
             }
             updateTile()
         }

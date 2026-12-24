@@ -60,7 +60,7 @@ function Menu {
     if ($menu -ne [IntPtr]::Zero -and [M]::IsWindowVisible($menu)) {
       $title = New-Object Text.StringBuilder 200
       [void][M]::GetMenuString([M]::SendMessage($menu, 0x1E1, [IntPtr]0, [IntPtr]0), 0, $title, 200, 0x400)
-      if ("$title" -like 'VPN*') { return $menu }
+      if ("$title" -like 'VPN*' -or [int]"$title"[0] -eq 0x41F) { return $menu } # the letter of a pause
       Key 0x1B
     }
     Start-Sleep -Milliseconds 200

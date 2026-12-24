@@ -40,7 +40,8 @@ func (v *VPN) lockAtStart() {
 	}
 }
 
-// closedBefore also closes after a pause that has ended while there was no service. It is false when the files cannot be read: a person without their hubs needs the internet to get them back.
+// closedBefore is also true after a pause that has ended while there was no service. It is false when the files cannot be
+// read: a person without their hubs needs the internet to get them back.
 func closedBefore(store *hub.Store) bool {
 	st, err := store.State()
 	mark, e := store.Read(closedFile)

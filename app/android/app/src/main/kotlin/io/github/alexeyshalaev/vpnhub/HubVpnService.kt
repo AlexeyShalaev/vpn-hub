@@ -226,7 +226,7 @@ class HubVpnService : VpnService(), Host {
         val end = SystemClock.elapsedRealtime() + Pause.left(this)
         try {
             alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, TAG, lookAtAlarm, main)
-        } catch (e: SecurityException) { // Android 12 and 13 want a permission for it, and allow no less than ten minutes
+        } catch (e: SecurityException) { // Android 12 and 13 want a permission for it, without one it may be ten minutes late
             alarms.setWindow(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, 10 * 60_000, TAG, lookAtAlarm, main)
         }
         lookAtPause()
@@ -245,7 +245,10 @@ class HubVpnService : VpnService(), Host {
     }
 
     private fun endPause() {
-        if (connectivity.allNetworks.any { connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }) {
+        val other = connectivity.allNetworks.any {
+            connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+        if (other) {
             Log.i(TAG, "another VPN is on after the pause")
             forgetPause()
             Pause.sayNotBack(this, R.string.not_back_other)
@@ -555,7 +558,9 @@ class HubVpnService : VpnService(), Host {
             )
             .apply {
                 // the phone itself would allow no internet meanwhile
-                if (!Vpn.lockdown) addAction(Notification.Action.Builder(null, words.getString(R.string.pause), order(PAUSE)).build())
+                if (!Vpn.lockdown) {
+                    addAction(Notification.Action.Builder(null, words.getString(R.string.pause), order(PAUSE)).build())
+                }
             }
             .addAction(Notification.Action.Builder(null, words.getString(R.string.switch_off), order(STOP)).build())
             .build()
