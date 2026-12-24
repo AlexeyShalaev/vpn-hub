@@ -27,6 +27,24 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.22.0",
+        "date": "2026-12-24",
+        "notes": [
+            {
+                "ru": "Хаб следит за системой серверов: какое ядро работает, есть ли обновления и нет ли опасной дыры CVE-2026-98432. Если нужно что-то сделать, об этом скажет «Обзор»",  # noqa: E501
+                "en": "The hub watches the systems of your servers: the running kernel, waiting updates and the dangerous hole CVE-2026-98432. The Overview says when something needs to be done",  # noqa: E501
+            },
+            {
+                "ru": "Фильтр от взлома через эту дыру включается одной кнопкой на странице сервера, VPN не прерывается. На новых серверах он включается сам",  # noqa: E501
+                "en": "One button on the page of a server turns on a filter against break-ins through this hole, and the VPN keeps working. New servers get it by themselves",  # noqa: E501
+            },
+            {
+                "ru": "Кнопка «Обновить и перезапустить» обновляет систему сервера: заранее говорит, кто останется без VPN, а потом проверяет, что всё снова работает",  # noqa: E501
+                "en": "Update and restart updates the system of a server: it says beforehand who will be without VPN and then checks that everything works again",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.21.0",
         "date": "2026-12-23",
         "notes": [
