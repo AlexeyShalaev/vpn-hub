@@ -29,10 +29,16 @@ HOST = "10.77.0.2"
 OPTIONS = b"\x01\x01\x01\x00"  # three times "no operation" and the end of the list: harmless, but options
 WORK = Path(sys.argv[1])
 KEY = (WORK / "key").read_text()
-MPTCP = "sudo nsenter -t $(sudo docker inspect -f '{{.State.Pid}}' amnezia-xray) -n ss -HMln"
+XRAY = "$(sudo docker inspect -f '{{.State.Pid}}' amnezia-xray)"
+# 127.0.0.11 is the name server of Docker itself, nobody outside reaches it. Some kernels cannot list MPTCP
+# sockets for ss, so they are also counted.
+MPTCP = f"sudo nsenter -t {XRAY} -n ss -HMln | grep -v ' 127[.]0[.]0[.]11:'"
+MPTCP_COUNT = f"sudo awk '$1 == \"MPTCP\" {{ print $3 }}' /proc/{XRAY}/net/protocols"
+IPTABLES_RULE = "PREROUTING -p tcp -m u32 --u32 '0>>24&0x0f=6:15' -j DROP"
 DROP_GUARD = (
     "sudo systemctl disable -q --now vpnhub-guard; sudo rm -f /usr/local/sbin/vpnhub-guard "
-    "/etc/systemd/system/vpnhub-guard.service; sudo systemctl daemon-reload; sudo nft delete table ip vpnhub_guard"
+    "/etc/systemd/system/vpnhub-guard.service; sudo systemctl daemon-reload; sudo nft delete table ip vpnhub_guard; "
+    f"sudo iptables -t raw -D {IPTABLES_RULE}"
 )
 failed: list[str] = []
 
@@ -167,7 +173,8 @@ async def main() -> None:
         "sudo docker exec amnezia-xray sed -i /multipathtcp/d /opt/amnezia/start.sh; sudo docker restart amnezia-xray"
     )
     await asyncio.sleep(5)
-    print("MPTCP listeners before:", await sh(MPTCP))
+    many = int(await sh(MPTCP_COUNT))
+    print(f"MPTCP before: {many} sockets; {await sh(MPTCP)}")
     await packets(False, "before")
     check("before: seen as unprotected", not (await facts(packages=False))["guard"])
     async with Outage() as outage:
@@ -178,20 +185,22 @@ async def main() -> None:
     check("the VPN did not stop", outage.longest < 2, f"{outage.longest:.1f} s")
     await packets(True, "protected")
     print(await sh("sudo nft list table ip vpnhub_guard; systemctl is-enabled vpnhub-guard"))
-    await sh("sudo iptables -F; sudo iptables -t raw -F; sudo systemctl restart nftables")
-    await asyncio.sleep(1)
-    check("stays when other rules are cleared", not opens(22, OPTIONS) and opens(22))
-    await sh("sudo systemctl disable -q --now nftables; sudo systemctl restart docker")
+    if has_nft := await sh("test -x /usr/sbin/nft && echo yes") == "yes":
+        await sh("sudo iptables -F; sudo iptables -t raw -F; sudo systemctl restart nftables")
+        await asyncio.sleep(1)
+        check("stays when other rules are cleared", not opens(22, OPTIONS) and opens(22))
+        await sh("sudo systemctl disable -q --now nftables; sudo systemctl restart docker")
 
-    print("== without nft: iptables", flush=True)
+    print(f"== without nft: iptables (nft was {'there' if has_nft else 'not there'})", flush=True)
     await sh("sudo nft delete table ip vpnhub_guard; printf '#!/bin/sh\\nexit 1\\n' | sudo tee /usr/local/sbin/nft")
     await sh("sudo chmod +x /usr/local/sbin/nft; sudo vpnhub-guard; sudo vpnhub-guard")
     await asyncio.sleep(10)
     print(await sh("sudo iptables --version; sudo iptables -t raw -S PREROUTING"))
-    check("one rule", (await sh("sudo iptables -t raw -S PREROUTING")).count("u32") == 1)
+    check("one rule", (await sh("sudo iptables -t raw -S PREROUTING")).count("--u32") == 1)
     await packets(True, "iptables")
     check("iptables: seen as protected", (await facts(packages=False))["guard"])
-    await sh("sudo rm /usr/local/sbin/nft; sudo iptables -t raw -F; sudo systemctl restart vpnhub-guard")
+    await sh(f"sudo rm /usr/local/sbin/nft; sudo iptables -t raw -D {IPTABLES_RULE}")
+    await sh("sudo systemctl restart vpnhub-guard")
 
     print("== update with a restart", flush=True)
     await servers.protocol_op(uid, sid, pc.OPENVPN.id, "stop")
@@ -218,6 +227,8 @@ async def main() -> None:
     await packets(True, "after the restart")
     check("Xray works again", reality_answers())
     check("Xray listens without MPTCP now", not await sh(MPTCP), await sh(MPTCP))
+    left = int(await sh(MPTCP_COUNT))
+    check("fewer MPTCP sockets than before", left < many, f"{many} -> {left}")
     check("my settings are kept", "# mine" in await sh("sudo cat /etc/ssh/sshd_config"))
     boxes = await sh("sudo docker ps --format '{{.Names}}'")
     check("what the owner stopped stays stopped", "openvpn" not in boxes, " ".join(boxes.split()))
