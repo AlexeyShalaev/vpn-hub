@@ -139,6 +139,7 @@ def _route(measurements: Sequence[dict[str, Any]]) -> tuple[str, str]:
 def reset_evidence(server: m.Server) -> None:
     server.status, server.latency_ms, server.last_check_at = "unknown", None, None
     server.probe_evidence = server.service_evidence = server.vpn_reports = None
+    server.system_info = server.system_update = None
 
 
 _RESULTS = {

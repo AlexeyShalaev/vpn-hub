@@ -98,7 +98,21 @@ class SyncService:
     async def sync_server(self, server_id: str) -> dict:
         # сериализуем sync одного сервера (см. _SERVER_SYNC_LOCKS)
         async with _server_sync_lock(server_id):
+            async with self.uow.query() as tx:
+                server = await tx.servers.get(server_id)
+                # containers are down while the system is updated and restarted: nothing to conclude from that
+                if server and (server.system_update or {}).get("phase") in ("updating", "restarting"):
+                    return {"server": server_id, "reachable": False, "error": "system update"}
             return await self._sync_server_impl(server_id)
+
+    async def read_system(self, server_id: str, *, packages: bool | None = None) -> None:
+        """Facts about the operating system after a sync: best effort. packages — see refresh()."""
+        from vpnhub.services.server_system import ServerSystemService  # noqa: PLC0415 — it calls sync itself
+
+        try:
+            await ServerSystemService(self.uow, self.settings, self.bus).refresh(server_id, packages=packages)
+        except Exception as e:
+            log.warning("sync: system facts failed", server=server_id, error=str(e))
 
     async def _sync_server_impl(self, server_id: str) -> dict:
         prov = ProvisioningService(self.uow, self.settings)
@@ -539,13 +553,18 @@ class SyncService:
         }
 
     async def run_tick(self) -> int:
+        from vpnhub.services.server_system import ServerSystemService  # noqa: PLC0415 — it calls sync itself
+
+        await ServerSystemService(self.uow, self.settings, self.bus).resume()
         async with self.uow.query() as tx:
             ids = [s.id for s in await tx.servers.active() if s.protection_mode == "normal"]  # архивные не сверяем
         done = 0
         for sid in ids:
             try:
-                await self.sync_server(sid)
+                result = await self.sync_server(sid)
                 done += 1
+                if result.get("reachable"):
+                    await self.read_system(sid)
             except Exception as e:  # один сбойный сервер не должен ронять тик
                 log.warning("sync tick: server failed", server=sid, error=str(e))
         if ids:

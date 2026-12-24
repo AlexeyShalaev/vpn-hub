@@ -120,6 +120,8 @@ const ru = {
   "events.typePasskeyAdd": "Добавлен ключ доступа",
   "events.typePasskeyRemove": "Удалён ключ доступа",
   "events.typeServerArchive": "Сервер в архиве",
+  "events.typeServerGuard": "Включён фильтр от взлома",
+  "events.typeServerUpdate": "Обновление системы сервера",
   "events.typeServerUnarchive": "Возврат из архива",
   "events.actorAdmin": "администратор",
   "events.actorUser": "пользователь",
@@ -176,6 +178,17 @@ const ru = {
   "attention.backup": "Нет резервных копий",
   "attention.backupSub": "Если сервер с хабом сломается, доступы придётся раздавать заново.",
   "attention.update": "Вышла версия {version}",
+  "attention.exposed": "{name}: в системе опасная дыра",
+  "attention.exposedSub":
+    "Через неё сервер могут взломать из интернета. Фильтр от взлома включается одной кнопкой, VPN при этом не прервётся.",
+  "attention.guarded": "{name}: систему нужно обновить",
+  "attention.guardedSub": "Фильтр от взлома включён, но сама дыра закроется только после обновления и перезапуска.",
+  "attention.oldKernel": "{name} давно ждёт обновления",
+  "attention.oldKernelSub": "Для сервера есть новое ядро системы. Оно заработает после перезапуска.",
+  "attention.updateFailed": "{name}: система не обновилась",
+  "attention.updateFailedSub": "Что случилось и что делать, написано на странице сервера.",
+  "attention.notUp": "{name}: после перезапуска работает не всё",
+  "attention.notUpSub": "Какие протоколы не поднялись, написано на странице сервера.",
   "attention.look": "Посмотреть",
   "attention.fix": "Починить",
   "attention.setUp": "Настроить",
@@ -1500,6 +1513,89 @@ const ru = {
   "srvDetail.showTrafficChart": "Показать график трафика",
   "srvDetail.speedDownUp": "Скорость ↓/↑",
   "srvDetail.spendFor30Days": "Расход за 30 дней",
+  // система сервера: ядро, защита, обновление
+  "sys.title": "Система сервера",
+  "sys.check": "Проверить",
+  "sys.noData":
+    "Панель ещё не смотрела, какая система на сервере. Это происходит при синхронизации, раз в несколько минут.",
+  "sys.kernel": "Ядро {kernel}",
+  "sys.updates": { one: "{n} обновление", two: "{n} обновления", five: "{n} обновлений" },
+  "sys.badge.exposed": "Опасная дыра",
+  "sys.badge.guarded": "Фильтр включён, нужно обновить",
+  "sys.badge.restart": "Нужен перезапуск",
+  "sys.badge.updates": "Есть обновления",
+  "sys.badge.unknown": "Проверить нельзя",
+  "sys.badge.fine": "Всё в порядке",
+  "sys.text.exposed":
+    "В ядре Linux на этом сервере есть дыра CVE-2026-98432: через неё сервер могут взломать из интернета. Сначала включите фильтр от взлома: это займёт несколько секунд, VPN не прервётся. Потом обновите систему.",
+  "sys.text.guarded":
+    "Фильтр отбрасывает пакеты, которыми взламывают через дыру CVE-2026-98432. Сама дыра закроется после обновления и перезапуска.",
+  "sys.text.restart": "Новое ядро уже установлено, но сервер работает на старом. Нужен перезапуск.",
+  "sys.text.updates": "Дыр, о которых знает панель, в работающем ядре нет. Для системы вышли обновления безопасности.",
+  "sys.text.unknown":
+    "Панель не может сказать, закрыта ли в этом ядре дыра CVE-2026-98432: его собирал хостер или автор другой системы. Спросите об этом поддержку хостера. Фильтр от взлома можно включить на всякий случай: он ничему не мешает.",
+  "sys.text.fine": "Дыр, о которых знает панель, в работающем ядре нет.",
+  "sys.next.installed": "Новое ядро уже установлено.",
+  "sys.next.offered": "Новое ядро готово к установке.",
+  "sys.next.none":
+    "Нового ядра сервер пока не видит. Если после обновления ничего не изменится, система слишком старая: переезжайте на новый сервер.",
+  "sys.protect": "Включить фильтр от взлома",
+  "sys.protected": "Фильтр от взлома включён",
+  "sys.update": "Обновить и перезапустить",
+  "sys.devices": { one: "{n} устройство", two: "{n} устройства", five: "{n} устройств" },
+  "sys.external": {
+    one: "ещё {n} ключ, выданный не через панель",
+    two: "ещё {n} ключа, выданных не через панель",
+    five: "ещё {n} ключей, выданных не через панель",
+  },
+  "sys.confirmTitle": "Обновить систему на «{name}» и перезапустить сервер?",
+  "sys.confirmTime":
+    "Обычно это занимает от 3 до 15 минут. VPN на этом сервере пропадёт на 1–3 минуты: пока он перезапускается, а иногда и раньше, на несколько секунд.",
+  "sys.confirmPeople": "Без VPN на это время останутся: {people}.",
+  "sys.confirmNobody": "Ключей этого сервера ни у кого нет, так что никто ничего не заметит.",
+  "sys.confirmAuto": "Приложения в режиме «Авто» сами перейдут на другой город, если он им доступен.",
+  "sys.confirmChains": "Через этот сервер выходят в интернет: {servers}. На них VPN тоже пропадёт.",
+  "sys.confirmLost":
+    "Изредка сервер после перезапуска не возвращается. Тогда его включают в личном кабинете хостера, поэтому проверьте, что можете туда войти.",
+  "sys.step.lists": "Узнаю, что обновилось",
+  "sys.step.space": "Проверяю место на диске",
+  "sys.step.packages": "Ставлю обновления",
+  "sys.step.restarting": "Перезапускаю сервер",
+  "sys.step.checking": "Проверяю, что VPN снова работает",
+  "sys.progressHint": "Страницу можно закрыть: обновление от неё не зависит.",
+  "sys.done": "Готово: система обновлена, сервер перезапущен, VPN работает.",
+  "sys.done.old_kernel":
+    "Обновления установлены, сервер перезапущен, VPN работает. Но сервер снова запустил старое ядро: видимо, его выбирает хостер. Попросите поддержку хостера загружать сервер с ядром, установленным в системе.",
+  "sys.error.busy": "На сервере слишком долго работала другая установка. Ничего не изменилось. Попробуйте через час.",
+  "sys.error.boot_space":
+    "В разделе /boot мало места для нового ядра. Ничего не изменилось. Удалите старые ядра командой «sudo apt autoremove --purge» и попробуйте снова.",
+  "sys.error.disk_space":
+    "На диске сервера меньше 1 ГБ свободного места. Ничего не изменилось. Освободите место и попробуйте снова.",
+  "sys.error.packages":
+    "Обновления установились не полностью, поэтому сервер не перезапущен и VPN работает как раньше. Нажмите «Обновить и перезапустить» ещё раз. Если не поможет, выполните на сервере «sudo apt -f install».",
+  "sys.error.kernel":
+    "Новое ядро установилось не полностью, поэтому сервер не перезапущен и VPN работает как раньше. Не перезапускайте его и вручную: выполните на сервере «sudo update-initramfs -u -k all» и попробуйте снова.",
+  "sys.error.interrupted":
+    "Обновление на сервере прервалось, перезапуска не было. Нажмите «Обновить и перезапустить» ещё раз: оно продолжится с того же места.",
+  "sys.error.timeout":
+    "Обновление идёт дольше 45 минут, панель перестала ждать и сервер не перезапустила. Проверьте его через час и попробуйте снова.",
+  "sys.error.not_back":
+    "Сервер не вернулся за 10 минут после перезапуска. Зайдите в личный кабинет хостера: включите сервер или перезапустите его ещё раз и посмотрите на его экран (VNC, «консоль»). Если он не загружается, выберите в меню загрузки предыдущее ядро или напишите в поддержку. Панель заметит его возвращение сама.",
+  "sys.error.not_restarted":
+    "Обновления установлены, но сервер не перезапустился. VPN работает. Перезапустите сервер в личном кабинете хостера.",
+  "sys.error.protocols_down":
+    "Сервер обновлён и перезапущен, но эти протоколы не заработали. Подождите пару минут и нажмите «Синхронизировать». Если не поможет, остановите протокол и запустите его снова.",
+  "sys.error.stopped": "Обновление остановлено: сервер убрали в архив или запретили его менять.",
+  "sys.error.ssh": "Обновление прервалось: панель не смогла выполнить команду на сервере. Попробуйте ещё раз.",
+  "sys.byHand.hub":
+    "На этом сервере работает сама панель, и перезапускать себя она не станет. Зайдите на сервер по SSH и выполните эти команды. VPN и панель вернутся сами через несколько минут.",
+  "sys.byHand.kubernetes":
+    "Это узел Kubernetes, поэтому панель его не перезапускает. Выполните эти команды сами. Вместо NODE подставьте имя узла. Если узел один, строки с kubectl не нужны.",
+  "sys.byHand.container":
+    "Это не отдельная машина, а контейнер на общем ядре хостера. Обновить ядро может только он: напишите в поддержку и спросите про CVE-2026-98432.",
+  "sys.byHand.unsupported":
+    "Сама панель обновляет только Ubuntu и Debian. Обновите эту систему её командами и перезапустите сервер.",
+
   "srvDetail.sshConnection": "Подключение SSH",
   "srvDetail.sshKey": "SSH-ключ",
   "srvDetail.startAction": "Запустить",
@@ -2073,6 +2169,8 @@ const en = {
   "events.typePasskeyAdd": "Passkey added",
   "events.typePasskeyRemove": "Passkey removed",
   "events.typeServerArchive": "Server archived",
+  "events.typeServerGuard": "Filter against break-ins turned on",
+  "events.typeServerUpdate": "Server system update",
   "events.typeServerUnarchive": "Server restored",
   "events.actorAdmin": "admin",
   "events.actorUser": "user",
@@ -2130,6 +2228,17 @@ const en = {
   "attention.backup": "There are no backups",
   "attention.backupSub": "If the machine with the hub breaks, access has to be given out again.",
   "attention.update": "Version {version} is out",
+  "attention.exposed": "{name}: the system has a dangerous hole",
+  "attention.exposedSub":
+    "The server can be broken into through it from the internet. One button turns on a filter against it, and the VPN keeps working.",
+  "attention.guarded": "{name}: the system needs an update",
+  "attention.guardedSub": "The filter against break-ins is on, but only an update and a restart close the hole itself.",
+  "attention.oldKernel": "{name} has been waiting for an update",
+  "attention.oldKernelSub": "There is a new system kernel for the server. It starts working after a restart.",
+  "attention.updateFailed": "{name}: the system was not updated",
+  "attention.updateFailedSub": "The page of the server says what happened and what to do.",
+  "attention.notUp": "{name}: not everything works after the restart",
+  "attention.notUpSub": "The page of the server says which protocols did not start.",
   "attention.look": "Look",
   "attention.fix": "Fix",
   "attention.setUp": "Set up",
@@ -3452,6 +3561,91 @@ const en = {
   "srvDetail.showTrafficChart": "Show traffic chart",
   "srvDetail.speedDownUp": "Speed ↓/↑",
   "srvDetail.spendFor30Days": "Spend over 30 days",
+  // the system of a server: kernel, protection, update
+  "sys.title": "Server system",
+  "sys.check": "Check",
+  "sys.noData":
+    "The panel has not looked at the system of this server yet. It does so while synchronizing, every few minutes.",
+  "sys.kernel": "Kernel {kernel}",
+  "sys.updates": { one: "{n} update", two: "{n} updates", five: "{n} updates" },
+  "sys.badge.exposed": "Dangerous hole",
+  "sys.badge.guarded": "Filter is on, needs an update",
+  "sys.badge.restart": "Needs a restart",
+  "sys.badge.updates": "Updates available",
+  "sys.badge.unknown": "Cannot be checked",
+  "sys.badge.fine": "All is well",
+  "sys.text.exposed":
+    "The Linux kernel of this server has the hole CVE-2026-98432: the server can be broken into through it from the internet. First turn on the filter against break-ins: it takes a few seconds and the VPN keeps working. Then update the system.",
+  "sys.text.guarded":
+    "The filter throws away the packets used to break in through the hole CVE-2026-98432. An update and a restart close the hole itself.",
+  "sys.text.restart": "A new kernel is installed, but the server still runs the old one. It needs a restart.",
+  "sys.text.updates":
+    "The running kernel has no holes the panel knows about. There are security updates for the system.",
+  "sys.text.unknown":
+    "The panel cannot tell whether the hole CVE-2026-98432 is closed in this kernel: it was built by the hoster or for another system. Ask the support of the hoster. You can turn on the filter against break-ins just in case: it gets in the way of nothing.",
+  "sys.text.fine": "The running kernel has no holes the panel knows about.",
+  "sys.next.installed": "A new kernel is already installed.",
+  "sys.next.offered": "A new kernel is ready to be installed.",
+  "sys.next.none":
+    "The server sees no new kernel yet. If an update changes nothing, the system is too old: move to a new server.",
+  "sys.protect": "Turn on the filter",
+  "sys.protected": "The filter is on",
+  "sys.update": "Update and restart",
+  "sys.devices": { one: "{n} device", two: "{n} devices", five: "{n} devices" },
+  "sys.external": {
+    one: "{n} more key given out outside the panel",
+    two: "{n} more keys given out outside the panel",
+    five: "{n} more keys given out outside the panel",
+  },
+  "sys.confirmTitle": "Update the system of “{name}” and restart the server?",
+  "sys.confirmTime":
+    "It usually takes 3 to 15 minutes. The VPN on this server is gone for 1–3 minutes while it restarts, and sometimes for a few seconds before that.",
+  "sys.confirmPeople": "Without VPN for that time: {people}.",
+  "sys.confirmNobody": "Nobody has keys of this server, so nobody will notice.",
+  "sys.confirmAuto": "Apps in the automatic mode switch to another city by themselves if they have one.",
+  "sys.confirmChains": "These servers reach the internet through this one: {servers}. Their VPN is gone too.",
+  "sys.confirmLost":
+    "Once in a while a server does not come back after a restart. Then it is switched on in your account at the hoster, so make sure you can sign in there.",
+  "sys.step.lists": "Looking for updates",
+  "sys.step.space": "Checking the disk space",
+  "sys.step.packages": "Installing updates",
+  "sys.step.restarting": "Restarting the server",
+  "sys.step.checking": "Checking that the VPN works again",
+  "sys.progressHint": "You can close this page: the update does not depend on it.",
+  "sys.done": "Done: the system is updated, the server has restarted and the VPN works.",
+  "sys.done.old_kernel":
+    "The updates are installed, the server has restarted and the VPN works. But the server has started the old kernel again: it is probably chosen by the hoster. Ask their support to boot the server with the kernel installed in the system.",
+  "sys.error.busy":
+    "Another installation was running on the server for too long. Nothing has changed. Try again in an hour.",
+  "sys.error.boot_space":
+    "There is little space in /boot for a new kernel. Nothing has changed. Remove old kernels with “sudo apt autoremove --purge” and try again.",
+  "sys.error.disk_space":
+    "The disk of the server has less than 1 GB free. Nothing has changed. Free some space and try again.",
+  "sys.error.packages":
+    "Not all updates were installed, so the server was not restarted and the VPN works as before. Press “Update and restart” again. If that does not help, run “sudo apt -f install” on the server.",
+  "sys.error.kernel":
+    "The new kernel was not installed completely, so the server was not restarted and the VPN works as before. Do not restart it by hand either: run “sudo update-initramfs -u -k all” on the server and try again.",
+  "sys.error.interrupted":
+    "The update on the server was interrupted and there was no restart. Press “Update and restart” again: it goes on from the same place.",
+  "sys.error.timeout":
+    "The update takes longer than 45 minutes. The panel has stopped waiting and has not restarted the server. Check it in an hour and try again.",
+  "sys.error.not_back":
+    "The server did not come back within 10 minutes after the restart. Sign in to your account at the hoster: switch the server on or restart it once more and look at its screen (VNC, “console”). If it does not boot, choose the previous kernel in the boot menu or write to the support. The panel will notice by itself when it is back.",
+  "sys.error.not_restarted":
+    "The updates are installed, but the server has not restarted. The VPN works. Restart the server in your account at the hoster.",
+  "sys.error.protocols_down":
+    "The server is updated and has restarted, but these protocols do not work. Wait a couple of minutes and press “Synchronize”. If that does not help, stop the protocol and start it again.",
+  "sys.error.stopped": "The update was stopped: the server was archived or changes to it were forbidden.",
+  "sys.error.ssh": "The update was interrupted: the panel could not run a command on the server. Try again.",
+  "sys.byHand.hub":
+    "The panel itself runs on this server and will not restart itself. Connect to the server over SSH and run these commands. The VPN and the panel come back by themselves in a few minutes.",
+  "sys.byHand.kubernetes":
+    "This is a Kubernetes node, so the panel does not restart it. Run these commands yourself, with the name of the node instead of NODE. If it is the only node, leave out the lines with kubectl.",
+  "sys.byHand.container":
+    "This is not a machine of its own but a container on a kernel shared by the hoster. Only they can update it: ask their support about CVE-2026-98432.",
+  "sys.byHand.unsupported":
+    "The panel itself updates only Ubuntu and Debian. Update this system with its own commands and restart the server.",
+
   "srvDetail.sshConnection": "SSH connection",
   "srvDetail.sshKey": "SSH key",
   "srvDetail.startAction": "Start",
