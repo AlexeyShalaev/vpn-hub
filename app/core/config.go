@@ -56,6 +56,7 @@ type Settings struct {
 	// (/usr/bin/telegram-desktop). Phones split apps with the system instead.
 	Apps     []string `json:"apps"`
 	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
+	Own      []Own    `json:"own"`      // WireGuard files of the person, see own.go
 	Tuning
 }
 
@@ -70,8 +71,12 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		return "", fmt.Errorf("settings: %w", err)
 	}
 
-	proxies, groups, servers := []any{}, []any{}, []string{}
-	found := false
+	own := set.ownParts()
+	proxies, groups, servers := append([]any{}, own.proxies...), []any{}, []string{}
+	found := own.city != nil
+	if found {
+		groups, servers = append(groups, own.city), append(servers, set.Server)
+	}
 	for _, server := range profile.Servers {
 		names, only := []string{}, set.Protocols[server.ID]
 		for _, conn := range server.Connections {
@@ -114,6 +119,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
 	rules := []string{"IP-CIDR,172.19.0.0/30,REJECT,no-resolve", "IP-CIDR6,::/0,REJECT,no-resolve"}
+	rules = append(rules, own.rules...)
 	rules = append(rules, appRules(set.Apps, set.OnlyApps)...)
 	target, rest := "DIRECT", groupTop
 	sites := set.Sites
@@ -161,15 +167,22 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		nameservers = []string{own + "#" + groupTop}
 	}
 
+	dns := map[string]any{
+		"enable": true, "ipv6": false, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",
+		"default-nameserver": []string{"1.1.1.1", "1.0.0.1"},
+		"nameserver":         nameservers,
+		"direct-nameserver":  directDNS,
+	}
+	if len(own.names) > 0 {
+		dns["fake-ip-filter"], dns["nameserver-policy"] = append(own.names, usualFilter...), own.policy
+	}
+	if own.direct {
+		dns["proxy-server-nameserver"] = directDNS
+	}
 	out, err := json.Marshal(map[string]any{
 		"mode": "rule", "ipv6": false, "log-level": "error",
 		"profile": map[string]any{"store-selected": false, "store-fake-ip": false},
-		"dns": map[string]any{
-			"enable": true, "ipv6": false, "enhanced-mode": "fake-ip", "fake-ip-range": "198.18.0.1/16",
-			"default-nameserver": []string{"1.1.1.1", "1.0.0.1"},
-			"nameserver":         nameservers,
-			"direct-nameserver":  directDNS,
-		},
+		"dns":     dns,
 		// Apps with their own encrypted DNS connect to bare addresses. The name inside the connection still
 		// tells which site it is, so the site lists keep working for them.
 		"sniffer": map[string]any{
@@ -180,9 +193,14 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			},
 		},
 		"proxies": proxies, "proxy-groups": groups, "rule-providers": providers, "rules": rules,
+		// for the proxy of a computer, see door.go
+		"sub-rules": map[string]any{doorRules: append(own.rules, "MATCH,"+groupTop)},
 	})
 	return string(out), err
 }
+
+// usualFilter is what the core itself has there: how Windows finds out whether there is the internet.
+var usualFilter = []string{"dns.msftncsi.com", "www.msftncsi.com", "www.msftconnecttest.com"}
 
 // NormalizeDNS checks the address of a person's own DNS server: 9.9.9.9, https://dns.example/dns-query or
 // tls://dns.example.

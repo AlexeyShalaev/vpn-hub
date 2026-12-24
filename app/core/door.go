@@ -21,6 +21,9 @@ type Door struct {
 	Password string `json:"password"`
 }
 
+// doorRules lead all of it to the VPN, but the networks of a file of the person to that file, see own.go.
+const doorRules = "door"
+
 // DoorUser is the login of the proxy.
 const DoorUser = "vpnhub"
 
@@ -63,7 +66,7 @@ func openDoor(asked Door) (C.InboundListener, error) {
 	}
 	next, err := inbound.NewMixed(&inbound.MixedOption{
 		BaseOption: inbound.BaseOption{
-			NameStr: "door", Listen: "127.0.0.1", Port: strconv.Itoa(asked.Port), SpecialProxy: groupTop,
+			NameStr: "door", Listen: "127.0.0.1", Port: strconv.Itoa(asked.Port), SpecialRules: doorRules,
 		},
 		Users: inbound.AuthUsers{{Username: DoorUser, Password: asked.Password}},
 		// no UDP: its part of SOCKS5 does not ask for the password

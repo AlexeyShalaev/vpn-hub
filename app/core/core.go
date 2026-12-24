@@ -42,7 +42,7 @@ const (
 )
 
 // allowed lists the only parts of the received config that reach the core.
-var allowed = []string{"dns", "proxies", "proxy-groups", "rule-providers", "rules", "sniffer"}
+var allowed = []string{"dns", "proxies", "proxy-groups", "rule-providers", "rules", "sniffer", "sub-rules"}
 
 var (
 	mu      sync.Mutex
@@ -115,11 +115,12 @@ func run(cfg *config.Config, tun LC.Tun) error {
 
 // watch keeps the VPN on a connection that works, see failover.go, and writes down what happens.
 func watch(ctx context.Context) {
-	last := ""
+	last, own := "", map[string]string{}
 	proxies := tunnel.Proxies()
 	keeper := newKeeper(proxies)
 	for wait := time.Duration(0); keeper.sleep(ctx, wait); {
 		wait = keeper.look(ctx)
+		own = noteOwn(proxies, own)
 		chain, _, health := state(proxies)
 		now := chain[len(chain)-1] + ": " + health
 		if health == "down" && Listed() {
@@ -265,9 +266,14 @@ func parse(home, text string) (*config.Config, error) {
 	}
 	list, _ := kept["proxies"].([]any)
 	for _, one := range list {
-		if settings, _ := one.(map[string]any); settings["network"] == "xhttp" {
-			name, _ := settings["name"].(string)
+		settings, _ := one.(map[string]any)
+		name, _ := settings["name"].(string)
+		if settings["network"] == "xhttp" {
 			share(cfg.Proxies[name], settings)
+		} else if settings["names"] != nil {
+			if err := watchOwn(cfg.Proxies[name], settings); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return cfg, nil
@@ -278,11 +284,12 @@ func parse(home, text string) (*config.Config, error) {
 func Status() string {
 	up, down := statistic.DefaultManager.Now()
 	upTotal, downTotal := statistic.DefaultManager.Total()
-	chain, delays, health := state(tunnel.Proxies())
+	proxies := tunnel.Proxies()
+	chain, delays, health := state(proxies)
 	text, _ := json.Marshal(map[string]any{
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
 		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
-		"listed": health == "down" && Listed(),
+		"listed": health == "down" && Listed(), "own": ownHealth(proxies),
 	})
 	return string(text)
 }
