@@ -37,8 +37,10 @@ final class TrialTests: XCTestCase {
             app.typeText(text)
             if field.waitForExistence(timeout: 5) { return }
             print("the keys were lost, turn \(turn)")
+            shot("missing-\(turn)")
+            // what a person would do; if this helps, the field had only looked ready
+            app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1")).firstMatch.tap()
         }
-        shot("missing")
         XCTFail("the text is not in the field: \(text)", line: line)
     }
 
