@@ -5,6 +5,11 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.23.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.22.0...v0.23.0) - 2026-12-24
+
+- The VPN Hub app stands out less in the network: Xray connections look like Firefox, and XHTTP takes all programs through one connection to the server. Some providers slow a VPN down by the number of its connections. Nothing has to be changed on the servers
+- App 0.12.0 is out: Russian sites open without the VPN from the first start, and computers get the switch No internet without the VPN and the command vpnhub for the terminal
+
 ## [0.22.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.21.0...v0.22.0) - 2026-12-24
 
 - The hub watches the systems of your servers: the running kernel, waiting updates and the dangerous hole CVE-2026-98432. The Overview says when something needs to be done

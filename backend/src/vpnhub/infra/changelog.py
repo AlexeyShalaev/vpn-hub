@@ -27,6 +27,20 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.23.0",
+        "date": "2026-12-24",
+        "notes": [
+            {
+                "ru": "Приложение VPN Hub меньше заметно в сети: подключения Xray похожи на Firefox, а XHTTP ведёт все программы через одно подключение к серверу. Некоторые провайдеры тормозят VPN именно по числу подключений. На серверах ничего менять не нужно",  # noqa: E501
+                "en": "The VPN Hub app stands out less in the network: Xray connections look like Firefox, and XHTTP takes all programs through one connection to the server. Some providers slow a VPN down by the number of its connections. Nothing has to be changed on the servers",  # noqa: E501
+            },
+            {
+                "ru": "Вышло приложение 0.12.0: российские сайты открываются без VPN с первого запуска, на компьютерах появились переключатель «Без VPN интернета нет» и команда vpnhub для терминала",  # noqa: E501
+                "en": "App 0.12.0 is out: Russian sites open without the VPN from the first start, and computers get the switch No internet without the VPN and the command vpnhub for the terminal",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.22.0",
         "date": "2026-12-24",
         "notes": [
