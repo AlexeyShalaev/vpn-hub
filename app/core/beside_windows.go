@@ -11,15 +11,10 @@ import (
 	"time"
 	"unsafe"
 
-	C "github.com/metacubex/mihomo/constant"
 	tun "github.com/metacubex/sing-tun"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
-
-func worthAsking() bool { return true } // finding the program of a connection is quick here
-
-func reallyHas(*C.Metadata) bool { return true } // the core takes no other program here
 
 const (
 	propVirtual  = 53 // the cards of WireGuard, OpenVPN and most others
