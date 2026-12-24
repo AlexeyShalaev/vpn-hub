@@ -85,7 +85,7 @@ export function ServerSystemCard({ server, disabled }: { server: Server; disable
             </div>
             <span className="muted-3 small" style={{ overflowWrap: "anywhere" }}>
               {t("sys.kernel", { kernel: system.kernel })}
-              {system.updates != null && ` · ${t("sys.updates", { n: system.updates })}`}
+              {!!system.updates && ` · ${t("sys.updates", { n: system.updates })}`}
             </span>
           </div>
           {updating ? <Progress system={system} /> : <Result system={system} />}
@@ -100,7 +100,7 @@ export function ServerSystemCard({ server, disabled }: { server: Server; disable
                       disabled={off}
                       onClick={() => act.mutate("protect")}
                     >
-                      {pending === "protect" ? <Spinner /> : <Icon name="lock" size={16} />}
+                      {pending === "protect" ? <Spinner /> : <Icon name="shield" size={16} />}
                       {t("sys.protect")}
                     </Btn>
                   )}

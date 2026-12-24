@@ -22,8 +22,8 @@ export type SystemState = "exposed" | "guarded" | "restart" | "updates" | "unkno
 export function systemState(s: ServerSystem): SystemState {
   if (s.kernelState === "vulnerable") return s.guard ? "guarded" : "exposed";
   if (s.rebootPending) return "restart";
-  if (s.kernelOffered || s.securityUpdates) return "updates";
-  return s.kernelState === "unknown" ? "unknown" : "fine";
+  if (s.kernelState === "unknown") return "unknown";
+  return s.kernelOffered || s.securityUpdates ? "updates" : "fine";
 }
 
 /** Есть ли что делать кнопке «Обновить и перезапустить». */

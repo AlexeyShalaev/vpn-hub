@@ -1871,8 +1871,10 @@ a.overview-row:hover {
   display: grid;
   grid-template-columns: 20px 1fr;
   align-items: center;
-  justify-items: start;
   gap: 8px;
+}
+.sys-steps li > :first-child {
+  justify-self: center;
 }
 .sys-steps .done {
   color: var(--text-2);

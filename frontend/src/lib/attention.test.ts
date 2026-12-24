@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { attention, onlineNow } from "./attention";
+import { systemState } from "./serverSystem";
 import type { Monitoring, MonitoringClient, Protocol, Server, ServerSystem } from "./types";
 
 const server = (id: string, over: Partial<Server> = {}): Server =>
@@ -96,6 +97,14 @@ describe("attention: the system of a server", () => {
     expect(seen({ kernelState: "fixed", update: { ...update, code: "protocols_down" } })).toEqual([
       ["system:a", "attention.notUp", true],
     ]);
+  });
+});
+
+describe("systemState", () => {
+  it("does not promise a kernel without holes when it cannot know", () => {
+    const facts = { kernelState: "unknown", guard: false, securityUpdates: 3 } as ServerSystem;
+    expect(systemState(facts)).toBe("unknown");
+    expect(systemState({ ...facts, kernelState: "fixed" })).toBe("updates");
   });
 });
 

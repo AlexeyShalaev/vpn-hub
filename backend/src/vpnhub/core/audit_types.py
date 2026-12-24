@@ -37,7 +37,7 @@ LABELS: dict[str, str] = {
     SERVER_PROTECTION: "Изменение защиты сервера",
     SERVER_ARCHIVE: "Сервер в архиве",
     SERVER_UNARCHIVE: "Сервер возвращён из архива",
-    SERVER_GUARD: "Включена защита сервера от опасных пакетов",
+    SERVER_GUARD: "Включён фильтр от взлома",
     SERVER_UPDATE: "Обновление системы сервера",
     DEVICE_CONNECT: "Подключено приложение",
     DEVICE_DISCONNECT: "Отключено приложение",
