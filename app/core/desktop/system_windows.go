@@ -10,48 +10,19 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/tailscale/go-winio"
 	"golang.org/x/sys/windows"
 )
 
-var socketPath = `\\.\pipe\vpnhub`
-
 // People who are logged in at this computer may talk to the service, but not over the network, and they
 // cannot pretend to be the service (0x12019b is reading and writing without creating a pipe of that name). The
-// owner is what dial looks at.
+// owner is what the other side looks at.
 const pipeAccess = "O:BAD:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12019b;;;IU)"
 
 // Listen opens the place where the window finds the service.
 func Listen() (net.Listener, error) {
-	return winio.ListenPipe(socketPath, &winio.PipeConfig{SecurityDescriptor: pipeAccess})
-}
-
-func dial() (net.Conn, error) {
-	timeout := 2 * time.Second
-	conn, err := winio.DialPipe(socketPath, &timeout)
-	if err != nil {
-		return nil, err
-	}
-	// while the service is down, another program could take its place and get the keys
-	pipe, ok := conn.(interface{ Fd() uintptr })
-	if !ok {
-		conn.Close()
-		return nil, errNotTheService
-	}
-	info, err := windows.GetSecurityInfo(windows.Handle(pipe.Fd()), windows.SE_KERNEL_OBJECT, windows.OWNER_SECURITY_INFORMATION)
-	if err != nil || !ownedBySystem(info) {
-		conn.Close()
-		return nil, errors.Join(errNotTheService, err)
-	}
-	return conn, nil
-}
-
-var errNotTheService = errors.New("the pipe does not belong to the service")
-
-func ownedBySystem(info *windows.SECURITY_DESCRIPTOR) bool {
-	owner, _, err := info.Owner()
-	return err == nil && owner != nil &&
-		(owner.IsWellKnown(windows.WinLocalSystemSid) || owner.IsWellKnown(windows.WinBuiltinAdministratorsSid))
+	return winio.ListenPipe(client.Path, &winio.PipeConfig{SecurityDescriptor: pipeAccess})
 }
 
 // DataDir is where the service keeps its files. Only the system and administrators can open it.
@@ -97,7 +68,7 @@ func madeByUs(dir string, info os.FileInfo) bool {
 		return false
 	}
 	security, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
-	return err == nil && ownedBySystem(security)
+	return err == nil && client.OwnedBySystem(security)
 }
 
 // seal encrypts with a key that Windows keeps for the account of the service.

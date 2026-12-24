@@ -2,7 +2,9 @@
 # An update replaces files that are in use: the window and the service end first. The service starts again after
 # the update and turns the VPN on if it was on.
 set -e
-pkill -x 'vpnhub|vpn-hub' || true
+for pid in $(pgrep -x 'vpnhub|vpn-hub'); do # not the command for the terminal, it may run another one or wait
+  [ "$(readlink "/proc/$pid/exe")" = /usr/bin/vpnhub ] || kill "$pid" || true
+done
 if [ -d /run/systemd/system ]; then
   systemctl stop vpn-hub.service || true
   [ "$1" = upgrade ] || systemctl disable vpn-hub.service vpn-hub-lock.service || true

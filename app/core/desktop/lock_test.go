@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
 
 // theirServer is of another VPN.
@@ -38,9 +39,9 @@ const (
 
 func TestTheInternetIsClosedFromTheSwitchToTheSwitch(t *testing.T) {
 	closed := watchLock(t)
-	before := socketPath
-	socketPath += "-of-no-service" // the app may be installed on this very computer
-	t.Cleanup(func() { socketPath = before })
+	before := client.Path
+	client.Path += "-of-no-service" // the app may be installed on this very computer
+	t.Cleanup(func() { client.Path = before })
 	v := opened(t, "https://hub.example.com")
 	started := errors.New("no")
 	startDesktop = func(string, string, string) error { return started }
@@ -56,7 +57,7 @@ func TestTheInternetIsClosedFromTheSwitchToTheSwitch(t *testing.T) {
 		if *closed != want {
 			t.Errorf("%s: closed is %v", what, *closed)
 		}
-		if isClosed(v.status()) != want {
+		if isClosed(asJSON(v.status())) != want {
 			t.Errorf("%s: %s", what, v.status())
 		}
 	}

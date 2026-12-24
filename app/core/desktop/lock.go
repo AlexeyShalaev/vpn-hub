@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
 )
 
@@ -105,13 +106,13 @@ func OpenInternet(dir string) error {
 	silent := errors.New("the service does not answer, remove the app or restart the computer")
 	done := make(chan error, 1)
 	go func() {
-		var service link
-		if _, err := service.ask("stop", nil); err != nil {
+		var service client.Link
+		if _, err := service.Ask("stop", nil); err != nil {
 			done <- nil // there is no service
 			return
 		}
 		for range 50 {
-			if now, err := service.ask("status", nil); err != nil || !isClosed(now) {
+			if now, err := service.Ask("status", nil); err != nil || !isClosed(now) {
 				done <- nil
 				return
 			}
@@ -136,10 +137,10 @@ func LockAtStart(dir string) error {
 	return nil
 }
 
-func isClosed(status any) bool {
+func isClosed(status json.RawMessage) bool {
+	var text string
 	var now struct{ Lock string }
-	text, _ := status.(string)
-	return json.Unmarshal([]byte(text), &now) == nil && now.Lock != ""
+	return json.Unmarshal(status, &text) == nil && json.Unmarshal([]byte(text), &now) == nil && now.Lock != ""
 }
 
 func storeIn(dir string) hub.Store {

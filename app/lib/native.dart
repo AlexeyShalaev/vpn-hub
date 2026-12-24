@@ -93,7 +93,15 @@ class Native {
   static Future<Map<String, String>> device() async => (await _call<Map>('device'))!.cast<String, String>();
 
   static Future<String?> read(String name) => _call('read', name);
-  static Future<void> save(String state) => _call('save', state);
+
+  /// On a computer the terminal changes the choices too. False when they are not those with the revision [after] any
+  /// more, and then nothing is saved.
+  static Future<bool> save(String state, String after) async {
+    if (onComputer) return await _call<bool>('save', {'state': state, 'after': after}) ?? true;
+    await _call<Object>('save', state);
+    return true;
+  }
+
   static Future<void> forget(String hubId) => _call('forget', hubId);
 
   /// 'updated', 'same', 'revoked' or 'offline'.
@@ -174,6 +182,9 @@ class Native {
     await openUrl(url);
     return null;
   }
+
+  /// Gives the answer of a browser to the service. True when "vpnhub connect" waits for it in a terminal.
+  static Future<bool> signInElsewhere(String link) async => onComputer && await _call<bool>('signIn', link) == true;
 
   /// The last events of the VPN, without sites and addresses.
   static Future<String> journal() async => await _call<String>('journal') ?? '';

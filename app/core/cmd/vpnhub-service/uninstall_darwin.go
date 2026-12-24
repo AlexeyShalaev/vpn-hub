@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
@@ -26,6 +27,10 @@ func uninstall() error {
 	const id = "io.github.alexeyshalaev.vpnhub"
 	_ = exec.Command("/bin/launchctl", "bootout", "system/"+id+".service").Run()
 	_ = exec.Command("/usr/bin/pkill", "-x", "VPN Hub").Run()
+	const command = "/usr/local/bin/vpnhub"
+	if to, _ := os.Readlink(command); strings.HasPrefix(to, "/Applications/VPN Hub.app/") {
+		_ = os.Remove(command)
+	}
 	errs := []error{core.OpenInternet()}
 	for _, path := range []string{
 		"/Library/LaunchDaemons/" + id + ".service.plist", "/Library/LaunchAgents/" + id + ".tray.plist",

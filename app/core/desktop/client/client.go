@@ -1,0 +1,120 @@
+// Package client is the way to the service of the VPN for programs that a person starts: the helper of the window
+// and the command line. The core of the VPN is not in it, so the command line stays small.
+package client
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"sync"
+)
+
+// Request is a line that the service gets, Response is one that it answers.
+type Request struct {
+	ID     int             `json:"id"`
+	Method string          `json:"method"`
+	Args   json.RawMessage `json:"args"`
+}
+
+type Response struct {
+	ID     int             `json:"id"`
+	Result json.RawMessage `json:"result"`
+	Error  string          `json:"error,omitempty"`
+}
+
+// LineLimit is the longest of them.
+const LineLimit = 8 << 20
+
+// ErrNoService comes with the reason: errors.Is(err, fs.ErrPermission) means that this account may not use it.
+var ErrNoService = errors.New("no service")
+
+// Revision names the choices of the person as they are saved, so that nobody replaces those that they have not seen.
+// The window counts it in the same way, see lib/model.dart.
+func Revision(state string) string {
+	if state == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(state))
+	return hex.EncodeToString(sum[:8])
+}
+
+// OpenURL opens a web page in the browser of the person.
+func OpenURL(text string) error {
+	u, err := url.Parse(text)
+	if err != nil || u.Scheme != "https" {
+		return errors.New("not a web page")
+	}
+	return open(u.String())
+}
+
+// Link is the connection to the service. It is opened again after the service was restarted.
+type Link struct {
+	mu      sync.Mutex
+	conn    net.Conn
+	next    int
+	waiting map[int]chan Response
+}
+
+// Ask is one question to the service. Several may wait for their answers at once.
+func (l *Link) Ask(method string, args json.RawMessage) (json.RawMessage, error) {
+	reply := make(chan Response, 1)
+	l.mu.Lock()
+	if l.conn == nil {
+		conn, err := dial()
+		if err != nil {
+			l.mu.Unlock()
+			return nil, fmt.Errorf("%w: %w", ErrNoService, err)
+		}
+		l.conn, l.waiting = conn, map[int]chan Response{}
+		go l.listen(conn)
+	}
+	l.next++
+	id := l.next
+	l.waiting[id] = reply
+	text, err := json.Marshal(Request{ID: id, Method: method, Args: args})
+	if err == nil {
+		_, err = l.conn.Write(append(text, '\n'))
+	}
+	if err != nil {
+		l.conn.Close() // listen answers everybody who waits
+	}
+	l.mu.Unlock()
+	got, ok := <-reply
+	if !ok {
+		return nil, ErrNoService
+	}
+	if got.Error != "" {
+		return nil, errors.New(got.Error)
+	}
+	return got.Result, nil
+}
+
+func (l *Link) listen(conn net.Conn) {
+	lines := bufio.NewScanner(conn)
+	lines.Buffer(make([]byte, 64<<10), LineLimit)
+	for lines.Scan() {
+		var got Response
+		if json.Unmarshal(lines.Bytes(), &got) != nil {
+			break
+		}
+		l.mu.Lock()
+		reply := l.waiting[got.ID]
+		delete(l.waiting, got.ID)
+		l.mu.Unlock()
+		if reply != nil {
+			reply <- got
+		}
+	}
+	conn.Close()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, reply := range l.waiting {
+		close(reply)
+	}
+	l.conn, l.waiting = nil, nil
+}

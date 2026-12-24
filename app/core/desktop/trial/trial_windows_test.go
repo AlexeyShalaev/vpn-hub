@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,19 +20,22 @@ import (
 )
 
 var (
-	setupArgs  = []string{"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"}
-	program    = filepath.Join(os.Getenv("ProgramFiles"), "VPN Hub")
-	data       = filepath.Join(os.Getenv("ProgramData"), "VPN Hub")
-	helperPath = filepath.Join(program, "vpnhub-service.exe")
-	everything = []string{program, data}
+	setupArgs   = []string{"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"}
+	program     = filepath.Join(os.Getenv("ProgramFiles"), "VPN Hub")
+	data        = filepath.Join(os.Getenv("ProgramData"), "VPN Hub")
+	helperPath  = filepath.Join(program, "vpnhub-service.exe")
+	commandPath = filepath.Join(program, "cli", "vpnhub.exe")
+	everything  = []string{program, data}
 )
 
 const (
-	curlID = "curl.exe"
+	curlID  = "curl.exe"
+	nowhere = "NUL"
 	// places in the window
 	direct, settings, mainButton = "258,411", "314,61", "178,553"
 	hotkeyRow                    = "178,406"
 	confirm, proceed, back       = "178,497", "178,553", "36,57"
+	banks                        = "286,441"
 	updateButton, updateConfirm  = "243,61", "247,404"
 )
 
@@ -272,6 +276,29 @@ func asOrdinaryPerson(t *testing.T) string {
 }
 
 func leaveCard(*testing.T) func() { return nil }
+
+// inPath looks at what new programs get; this one is older than the setup.
+func inPath(t *testing.T) bool {
+	t.Helper()
+	all := run(t, "powershell", "-NoProfile", "-Command", "[Environment]::GetEnvironmentVariable('Path', 'Machine')")
+	if !strings.Contains(strings.ToLower(all), `\system32`) {
+		t.Error("the PATH is broken:", all)
+	}
+	return slices.Contains(strings.Split(strings.TrimSpace(all), ";"), filepath.Dir(commandPath))
+}
+
+// completed is what PowerShell offers after Tab.
+func completed(t *testing.T, line string) []string {
+	t.Helper()
+	command := exec.Command("powershell", "-NoProfile", "-Command", "$env:Path += ';"+filepath.Dir(commandPath)+"'; vpnhub completion powershell | Out-String | Invoke-Expression; "+
+		"(TabExpansion2 'vpnhub "+line+"' "+strconv.Itoa(len("vpnhub "+line))+").CompletionMatches | ForEach-Object CompletionText")
+	command.Env = usualEnv()
+	out, err := command.CombinedOutput()
+	if err != nil {
+		t.Errorf("%v\n%s", err, out)
+	}
+	return strings.Fields(string(out))
+}
 
 func loseDNS(*testing.T) bool { return false }
 

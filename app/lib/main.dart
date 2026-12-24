@@ -238,9 +238,14 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     }
   }
 
-  void _openLink(String link) {
+  Future<void> _openLink(String link) async {
     if (BrowserSignIn.isAnswer(link)) {
-      if (!BrowserSignIn.answer(link)) {
+      if (BrowserSignIn.answer(link)) return;
+      if (await Native.signInElsewhere(link).onError<PlatformException>((_, _) => false)) {
+        model.onProblem?.call(
+          tr('Вернитесь в терминал: он продолжит сам', 'Go back to the terminal: it goes on there'),
+        );
+      } else {
         // Android may have closed the app while the browser was open
         model.onProblem?.call(
           tr(

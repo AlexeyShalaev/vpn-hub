@@ -7,8 +7,6 @@ import (
 	"syscall"
 )
 
-var socketPath = "/run/vpnhub/service.sock"
-
 // letPeopleIn opens the switch for every person of this computer. The other services on it stay out, see
 // peopleOnly.
 func letPeopleIn(path string) error { return os.Chmod(path, 0o666) }

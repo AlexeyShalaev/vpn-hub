@@ -15,20 +15,23 @@ import (
 )
 
 const (
-	helperPath = "/opt/vpn-hub/vpnhub-service"
-	service    = "vpn-hub.service"
-	data       = "/var/lib/vpnhub"
-	curlID     = "/usr/bin/curl"
-	names      = "vpnhub|vpn-hub"
+	helperPath  = "/opt/vpn-hub/vpnhub-service"
+	commandPath = "/usr/bin/vpnhub"
+	nowhere     = "/dev/null"
+	service     = "vpn-hub.service"
+	data        = "/var/lib/vpnhub"
+	curlID      = "/usr/bin/curl"
+	names       = "vpnhub|vpn-hub"
 	// places in the window
 	direct, settings, mainButton = "250,379", "306,30", "170,521"
 	hotkeyRow                    = "170,374"
 	confirm, proceed, back       = "170,465", "170,521", "28,26"
+	banks                        = "278,409"
 	updateButton, updateConfirm  = "235,30", "239,372"
 )
 
 var everything = []string{
-	"/opt/vpn-hub", data, "/run/vpnhub", "/usr/bin/vpn-hub", "/usr/lib/systemd/system/" + service,
+	"/opt/vpn-hub", data, "/run/vpnhub", "/usr/bin/vpn-hub", commandPath, "/usr/lib/systemd/system/" + service,
 	"/usr/share/applications/io.github.alexeyshalaev.vpnhub.desktop", "/etc/xdg/autostart/io.github.alexeyshalaev.vpnhub.desktop",
 }
 
@@ -195,6 +198,10 @@ func asOrdinaryPerson(t *testing.T) string {
 	if other, _ := command.CombinedOutput(); strings.Contains(string(other), `"version"`) {
 		t.Error("the switch is open for services: ", string(other))
 	}
+	if said := output("sudo", "-u", "www-data", commandPath); !strings.HasPrefix(said, "vpnhub: ") {
+		t.Error("the terminal of a service: ", said)
+	}
+	out = append(out, terminal(t, 0, "--json")...)
 	if _, err := os.ReadDir(data); err != nil {
 		return string(out) + "STORE CLOSED"
 	}
@@ -220,6 +227,17 @@ func TestIcon(t *testing.T) {
 }
 
 func leaveCard(*testing.T) func() { return nil }
+
+func inPath(*testing.T) bool {
+	found, err := exec.LookPath("vpnhub")
+	return err == nil && found == commandPath
+}
+
+func completed(t *testing.T, line string) []string {
+	t.Helper()
+	return strings.Fields(output("bash", "-c", `eval "$(vpnhub completion bash)"
+		COMP_WORDS=(vpnhub `+line+`); COMP_CWORD=$((${#COMP_WORDS[@]} - 1)); _vpnhub; echo "${COMPREPLY[@]}"`))
+}
 
 func loseDNS(t *testing.T) bool {
 	t.Helper()

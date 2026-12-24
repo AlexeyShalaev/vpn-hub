@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,8 +14,8 @@ import 'package:vpnhub/screens/servers.dart';
 import 'package:vpnhub/screens/sites.dart';
 import 'package:vpnhub/screens/tuning.dart';
 import 'package:vpnhub/transfer.dart';
-import 'package:vpnhub/ui.dart';
 import 'package:vpnhub/update.dart';
+import 'package:vpnhub/ui.dart';
 
 Map<String, dynamic> server(String id, String name, {String state = 'ready', String? reason}) => {
   'id': id, 'name': name, 'location': '', 'state': state, 'reason': reason, //
@@ -48,6 +49,11 @@ class Phone {
             return value == null ? null : jsonEncode(value);
           case 'save':
             if (full) throw PlatformException(code: 'no space');
+            if (call.arguments case final Map<Object?, Object?> onComputer) {
+              if (onComputer['after'] != revision) return false;
+              state = jsonDecode(onComputer['state']! as String) as Map<String, dynamic>;
+              return true;
+            }
             state = jsonDecode(call.arguments as String) as Map<String, dynamic>;
           case 'refresh':
             return refresh;
@@ -59,7 +65,10 @@ class Phone {
           case 'stop':
             status = {'state': 'off'};
           case 'status':
-            return jsonEncode(status);
+            return jsonEncode({...status, if (onComputer) 'saved': revision});
+          case 'signIn':
+            passed = call.arguments as String;
+            return terminal;
           case 'journal':
             return '23.12 01:00:00 s1/xray: down';
           case 'connections':
@@ -99,6 +108,12 @@ class Phone {
   }
 
   Map<String, dynamic>? state;
+
+  /// As core/desktop/client counts it.
+  String get revision =>
+      state == null ? '' : sha256.convert(utf8.encode(jsonEncode(state))).toString().substring(0, 16);
+  bool terminal = false;
+  String? passed;
   final Map<String, Map<String, dynamic>> profiles;
   Map<String, dynamic> status = {'state': 'off'};
   String refresh = 'same';
@@ -1160,6 +1175,106 @@ void main() {
     expect(waits, isTrue, reason: 'something must open the window again, and only for a good file');
     expect(find.text('Устанавливаем…'), findsOneWidget);
     await tester.pump(const Duration(minutes: 3)); // here nobody ends the program
+  });
+
+  group('the terminal of a computer', () {
+    late Phone computer;
+    late AppModel model;
+    Future<void> start(WidgetTester tester) async {
+      final usual = Native.service;
+      addTearDown(() => Native.service = usual);
+      Native.service = const MethodChannel('vpnhub').invokeMethod;
+      onComputer = true;
+      addTearDown(() => onComputer = false);
+      computer = Phone(
+        {
+          'hubs': [hub('a', 'Дом')],
+          'active': 'a',
+          'sites': ['old.example'],
+        },
+        {
+          'a': profile([server('s1', 'Амстердам'), server('s2', 'Варшава')]),
+          'b': profile([server('s3', 'Прага')]),
+        },
+      );
+      model = await open(tester, computer);
+    }
+
+    void terminal(void Function(Map<String, dynamic> state) edit) {
+      final next = jsonDecode(jsonEncode(computer.state)) as Map<String, dynamic>;
+      edit(next);
+      computer.state = next;
+    }
+
+    Map<String, dynamic> ofHub(int i) => (computer.state!['hubs'] as List)[i] as Map<String, dynamic>;
+
+    testWidgets('changes something, and the open window shows it', (tester) async {
+      await start(tester);
+      expect(find.text('Авто'), findsWidgets);
+      navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SitesScreen()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      (computer.profiles['a']!['profile'] as Map)['servers'].add(server('s4', 'Осло'));
+      terminal((state) {
+        ((state['hubs'] as List)[0] as Map)['server'] = 's4';
+        (state['hubs'] as List).add(hub('b', 'Дача'));
+        state['sites'] = ['new.example', 'old.example'];
+      });
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(model.hubs.map((h) => h.server), ['s4', '']);
+      expect(model.server(model.hubs.first, 's4')?.name, 'Осло');
+      expect(model.profile(model.hubs.last)?.servers.single.name, 'Прага');
+      await tester.scrollUntilVisible(find.text('new.example'), 200, scrollable: find.byType(Scrollable).last);
+
+      // and the next change in the window keeps all that
+      await tap(
+        tester,
+        find.descendant(of: find.widgetWithText(RowTile, 'old.example'), matching: find.byType(IconButton)),
+      );
+      expect(computer.state!['sites'], ['new.example']);
+      expect(ofHub(0)['server'], 's4');
+      expect(computer.state!['hubs'], hasLength(2));
+    });
+
+    testWidgets('is a moment faster than the window', (tester) async {
+      await start(tester);
+      final home = model.hubs.single;
+      terminal((state) => ((state['hubs'] as List)[0] as Map)['server'] = 's2');
+      // the window does not know yet
+      await model.change(() => model.sites.insert(0, 'window.example'));
+      expect(computer.state!['sites'], ['window.example', 'old.example']);
+      expect(ofHub(0)['server'], 's2');
+
+      terminal((state) => state['noAds'] = true);
+      final both = [model.choose(home, 's1'), model.change(() => home.name = 'Семья')];
+      await Future.wait(both);
+      expect((ofHub(0)['server'], ofHub(0)['name'], computer.state!['noAds']), ('s1', 'Семья', true));
+      expect(model.hubs.single, same(home), reason: 'open screens hold it');
+    });
+
+    testWidgets('waits for a sign-in in the browser', (tester) async {
+      await start(tester);
+      Future<void> link() async {
+        const codec = StandardMethodCodec();
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+          'vpnhub',
+          codec.encodeMethodCall(const MethodCall('link', 'vpnhub://signin?url=https%3A%2F%2Fa.example&code=C')),
+          (_) {},
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      computer.terminal = true;
+      await link();
+      expect(computer.passed, contains('code=C'));
+      expect(find.textContaining('Вернитесь в терминал'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      computer.terminal = false;
+      await link();
+      expect(find.textContaining('уже не действует'), findsOneWidget);
+    });
   });
 
   testWidgets('a computer updates itself, but not under the eyes of the person', (tester) async {

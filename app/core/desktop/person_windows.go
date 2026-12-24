@@ -3,14 +3,13 @@ package desktop
 import (
 	_ "embed"
 	"encoding/json"
-	"errors"
-	"net/url"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"golang.org/x/sys/windows"
 )
 
@@ -32,7 +31,7 @@ func asPerson(method string, args json.RawMessage) (any, bool, error) {
 	case "open":
 		return nil, true, openWithoutService()
 	case "url":
-		return nil, true, openURL(text)
+		return nil, true, client.OpenURL(text)
 	}
 	return nil, false, nil
 }
@@ -48,19 +47,6 @@ func openWithoutService() error {
 	command.Env = append(os.Environ(), "VPNHUB="+program)
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	return command.Run()
-}
-
-func openURL(text string) error {
-	u, err := url.Parse(text)
-	if err != nil || u.Scheme != "https" {
-		return errors.New("not a web page")
-	}
-	verb, _ := windows.UTF16PtrFromString("open")
-	target, err := windows.UTF16PtrFromString(u.String())
-	if err != nil {
-		return err
-	}
-	return windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL)
 }
 
 // programs lists what is in the Start menu and what is running, by file name.

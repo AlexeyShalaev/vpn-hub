@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
 
 var icons sync.Map // id of a program → file of its picture
@@ -28,17 +28,9 @@ func asPerson(method string, args json.RawMessage) (any, bool, error) {
 	case "open": // the service does not answer, an administrator can open the internet without it
 		return nil, true, exec.Command("pkexec", "/opt/vpn-hub/vpnhub-service", "open").Run()
 	case "url":
-		return nil, true, openURL(text)
+		return nil, true, client.OpenURL(text)
 	}
 	return nil, false, nil
-}
-
-func openURL(text string) error {
-	u, err := url.Parse(text)
-	if err != nil || u.Scheme != "https" {
-		return errors.New("not a web page")
-	}
-	return exec.Command("xdg-open", u.String()).Run()
 }
 
 func menuFolders() []string {

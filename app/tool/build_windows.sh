@@ -9,6 +9,8 @@ flutter build windows --release
 build=build/windows/x64/runner/Release
 (cd core && CGO_ENABLED=0 go build -trimpath -tags with_gvisor,no_easytier,no_tailscale,no_zerotier \
   -ldflags "-s -w -H windowsgui -X main.version=$version" -o "../$build/vpnhub-service.exe" ./cmd/vpnhub-service)
+# the command for the terminal has a folder of its own, because the window has the same name
+(cd core && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "../$build/cli/vpnhub.exe" ./cmd/vpnhub)
 
 # the C++ library of Microsoft, which a fresh Windows does not have
 runtime=$(ls -d "/c/Program Files/Microsoft Visual Studio/"*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | tail -1)
