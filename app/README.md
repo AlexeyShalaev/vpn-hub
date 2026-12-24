@@ -48,6 +48,11 @@ flutter analyze && flutter test
 Computers may have another VPN on at the same time. `core/beside.go` leaves it its networks, its names and its own
 connection; the trials check this with a second WireGuard. The names of VPN programs are listed there.
 
+"No internet without the VPN" is a switch for computers. `core/desktop/lock.go` decides when the internet is closed,
+`core/lock.go` who gets through, `core/lock_<system>.go` how: filters of Windows, pf on a Mac, nftables on Linux. The rules
+outlive the service, so `vpnhub-service open` and every uninstaller must remove them. The trial (`lock_test.go`) watches
+the network card like the provider does.
+
 A computer has one VPN for everybody who uses it: any account on it can turn the VPN on and off and read its settings,
 keys included. On a computer shared with people you do not trust, do not connect a hub.
 

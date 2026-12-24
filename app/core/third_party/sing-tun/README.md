@@ -23,5 +23,9 @@ it when they are gone. With the port open Windows asks them about all names, so 
 **The fourth change:** the routes for a Mac in `tun_rules.go`. WireGuard and others that want all traffic add 0.0.0.0/1 and
 128.0.0.0/1. A Mac does not take the same route twice, so ours did not turn on after them. Now 128.0.0.0/1 is two halves.
 
+**The fifth change:** `lock_windows.go`, a file of its own. The rules above live as long as the interface. These ones stay in
+Windows when the service crashes, is replaced, and when the computer starts again: "No internet without the VPN", see
+`core/lock.go`. Their provider names the service `VPNHub`, so Windows itself leaves them out when that service is gone.
+
 To update: copy the version that `go.mod` of mihomo asks for, repeat the changes if they are still needed, and run the trial
 on Windows (`desktop/trial`), its part "switching while other programs load".

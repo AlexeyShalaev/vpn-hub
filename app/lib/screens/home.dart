@@ -101,7 +101,7 @@ class HomeScreen extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (trouble) ...[
+                          if (trouble && !status.shut) ...[
                             TextButton(
                               onPressed: () => open(const CheckScreen()),
                               child: Text(tr('Проверить соединение', 'Check the connection')),

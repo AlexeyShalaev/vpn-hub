@@ -50,8 +50,8 @@ class SettingsScreen extends StatelessWidget {
             SwitchTile(
               tr('Без VPN интернета нет', 'No internet without the VPN'),
               subtitle: tr(
-                'Если VPN прервётся, программы не выйдут в интернет мимо него, даже после перезагрузки. Когда вы сами выключите VPN, интернет откроется',
-                'If the VPN breaks off, programs do not reach the internet past it, even after a restart. When you turn the VPN off yourself, the internet opens',
+                'Если VPN прервётся, программы не выйдут в интернет мимо него, даже после перезагрузки. Выключите VPN сами, и интернет откроется',
+                'If the VPN breaks off, programs do not get past it, even after a restart. Turn the VPN off yourself, and the internet opens',
               ),
               on: model.lock,
               onChanged: (on) => model.change(() => model.lock = on, reconnect: false),
