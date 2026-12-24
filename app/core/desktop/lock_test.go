@@ -3,19 +3,30 @@ package desktop
 import (
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 )
 
-// watchLock counts what the service asks the system for.
+// theirServer is of another VPN.
+var theirServer = []netip.Addr{netip.MustParseAddr("203.0.113.7")}
+
+// watchLock stands for the system, where another VPN is connected to its server.
 func watchLock(t *testing.T) (closed *bool) {
 	closed = new(bool)
-	before := []func() error{closeInternet, openInternet}
-	closeInternet = func() error { *closed = true; return nil }
+	beforeClose, beforeOpen := closeInternet, openInternet
+	closeInternet = func(known []netip.Addr, keep func([]netip.Addr)) error {
+		*closed = true
+		if keep(known); known == nil {
+			keep(theirServer)
+		}
+		return nil
+	}
 	openInternet = func() error { *closed = false; return nil }
-	t.Cleanup(func() { closeInternet, openInternet = before[0], before[1] })
+	t.Cleanup(func() { closeInternet, openInternet = beforeClose, beforeOpen })
 	return closed
 }
 
@@ -75,6 +86,9 @@ func TestTheInternetIsClosedFromTheSwitchToTheSwitch(t *testing.T) {
 	}
 	if !*closed || !next.isWanted() {
 		t.Error("the next start does not continue")
+	}
+	if known := serversIn(&next.store); !slices.Equal(known, theirServer) {
+		t.Error("the next start cuts the other VPN off", known)
 	}
 	if err := OpenInternet(dirOf(v)); err != nil || *closed {
 		t.Error("the way out does not work", err)

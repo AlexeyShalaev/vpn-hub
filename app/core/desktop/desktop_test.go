@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -24,7 +25,8 @@ const profile = `{"schema": 1, "revision": "r1", "device": {"name": "PC"}, "serv
 
 // no test may touch the network of this computer
 func init() {
-	closeInternet, openInternet, lockError = func() error { return nil }, func() error { return nil }, func() error { return nil }
+	closeInternet = func([]netip.Addr, func([]netip.Addr)) error { return nil }
+	openInternet, lockError = func() error { return nil }, func() error { return nil }
 }
 
 func opened(t *testing.T, address string) *VPN {

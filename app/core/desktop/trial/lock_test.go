@@ -147,7 +147,7 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		steps()
 		time.Sleep(time.Second)
 		seen := look()
-		if !strings.Contains(seen, farServer) { // the other VPN calls it every second
+		if !strings.Contains(seen, farServer) { // the other VPN calls it every five seconds
 			t.Error("the network card was not watched, or the other VPN does not reach its server")
 		}
 		for name, trace := range traces {

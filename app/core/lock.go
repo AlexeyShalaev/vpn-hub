@@ -35,6 +35,8 @@ var lock struct {
 	leave   context.CancelFunc
 	servers []netip.Addr // the last ones that programs of other VPNs were connected to
 	dns     []netip.Addr
+	keep    func(servers []netip.Addr) // for the next start of the service
+	kept    []netip.Addr
 }
 
 const serversLimit = 64
@@ -45,10 +47,14 @@ var homeNetworks6 = []string{"fe80::/10", "fc00::/7", "ff00::/8"}
 // homeNetworks4 adds what a computer needs to find others at home.
 var homeNetworks4 = append([]string{"255.255.255.255/32"}, privateNetworks...)
 
-// CloseInternet leaves programs no way past the VPN. After an error it goes on trying.
-func CloseInternet() error {
+// CloseInternet leaves programs no way past the VPN. After an error it goes on trying. servers are those that keep got
+// before: until a new service sees the connections of other VPNs, it would cut them.
+func CloseInternet(servers []netip.Addr, keep func(servers []netip.Addr)) error {
+	for _, ip := range servers {
+		rememberServer(ip)
+	}
 	lock.Lock()
-	if !lock.closed {
+	if lock.keep = keep; !lock.closed {
 		var ctx context.Context
 		ctx, lock.leave = context.WithCancel(context.Background())
 		lock.closed = true
@@ -66,7 +72,7 @@ func OpenInternet() error {
 	if lock.closed {
 		lock.leave()
 	}
-	lock.closed, lock.set, lock.err = false, nil, nil
+	lock.closed, lock.set, lock.err, lock.kept = false, nil, nil, nil
 	return openSystem()
 }
 
@@ -113,6 +119,10 @@ func fitLock() {
 	now := passesNow()
 	if lock.set != nil && reflect.DeepEqual(*lock.set, now) {
 		return
+	}
+	if lock.kept == nil || !slices.Equal(lock.kept, now.Servers) {
+		lock.kept = append([]netip.Addr{}, now.Servers...)
+		lock.keep(lock.kept)
 	}
 	err := closeSystem(now)
 	if err != nil && (lock.err == nil || lock.err.Error() != err.Error()) {

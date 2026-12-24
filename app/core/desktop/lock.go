@@ -3,8 +3,11 @@ package desktop
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
+	"net/netip"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
@@ -16,7 +19,8 @@ import (
 
 var closeInternet, openInternet, lockError = core.CloseInternet, core.OpenInternet, core.LockError
 
-// closedFile is there while the internet is closed, so that the next start of the service closes it again.
+// closedFile is there while the internet is closed, so that the next start of the service closes it again. It holds the
+// servers of other VPNs, see core.CloseInternet.
 const closedFile = "closed"
 
 func locks(st hub.State) bool { return st.Lock && len(st.Hubs) > 0 }
@@ -36,6 +40,16 @@ func closedBefore(store *hub.Store) bool {
 	st, err := store.State()
 	mark, e := store.Read(closedFile)
 	return err == nil && e == nil && mark != "" && locks(st)
+}
+
+func serversIn(store *hub.Store) (servers []netip.Addr) {
+	text, _ := store.Read(closedFile)
+	for one := range strings.FieldsSeq(text) {
+		if ip, err := netip.ParseAddr(one); err == nil {
+			servers = append(servers, ip)
+		}
+	}
+	return servers
 }
 
 // fitLock is for every change of the settings and of the switch.
@@ -58,11 +72,12 @@ func (v *VPN) closeNet() {
 	if v.closed.Load() {
 		return
 	}
-	if err := v.store.Write(closedFile, "1"); err != nil {
-		log.Printf("cannot remember that the internet is closed: %v", err)
-	}
 	v.closed.Store(true)
-	_ = closeInternet() // it is in the log and in the status
+	_ = closeInternet(serversIn(&v.store), func(servers []netip.Addr) { // the error is in the log and in the status
+		if err := v.store.Write(closedFile, strings.Trim(fmt.Sprint(servers), "[]")+"\n"); err != nil {
+			log.Printf("cannot remember that the internet is closed: %v", err)
+		}
+	})
 	log.Print("the internet past the VPN is closed")
 }
 
@@ -116,7 +131,7 @@ func OpenInternet(dir string) error {
 // LockAtStart closes the internet when the computer starts, before there is a network and before the service.
 func LockAtStart(dir string) error {
 	if store := storeIn(dir); closedBefore(&store) {
-		return closeInternet()
+		return closeInternet(serversIn(&store), func([]netip.Addr) {})
 	}
 	return nil
 }
