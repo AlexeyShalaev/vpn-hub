@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -60,6 +61,13 @@ class Hub {
   List<Server> automatic(Profile? profile) => [
     ...inOrder(profile?.servers ?? const []).where((s) => !skipped.contains(s.id) && s.fits),
   ];
+
+  /// Takes what is saved now, and stays the same object for the screens that show it.
+  void _become(Hub saved) {
+    protocols.clear();
+    skipped.clear();
+    takeSettings(saved, sites: true);
+  }
 
   void takeSettings(Hub other, {bool sites = false}) {
     if (sites) hubSites = other.hubSites;
@@ -155,10 +163,14 @@ class Status {
       error = j['error'] as String? ?? '',
       hub = j['hub'] as String? ?? '',
       lockdown = j['lockdown'] == true,
+      saved = j['saved'] as String?,
       loading = j['update'] as int?,
       install = j['install'] == true,
       _core = j['core'] as Map<String, dynamic>? ?? const {};
   final String state, error, hub;
+
+  /// The revision of the saved choices, only on a computer. See client.Revision in core/desktop/client.
+  final String? saved;
 
   /// How much of a new version is loaded, in percent. Null when nothing is loading.
   final int? loading;
@@ -216,6 +228,13 @@ class Tuning {
   int mtu, up, down;
   String browser;
 
+  void _become(Tuning saved) {
+    mtu = saved.mtu;
+    browser = saved.browser;
+    up = saved.up;
+    down = saved.down;
+  }
+
   Map<String, dynamic> toJson() => {'mtu': mtu, 'browser': browser, 'up': up, 'down': down};
 }
 
@@ -239,6 +258,12 @@ class LocalProxy {
 
   String get link => 'http://$user:$password@127.0.0.1:$port';
 
+  void _become(LocalProxy saved) {
+    on = saved.on;
+    port = saved.port;
+    password = saved.password;
+  }
+
   void newPassword() {
     const signs = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     final random = Random.secure();
@@ -259,12 +284,12 @@ class AppModel extends ChangeNotifier {
   bool onlySites = false, onlyApps = false, lan = true, noAds = false;
   bool autoStart = true; // only on a computer, a phone has its own setting
   bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
-  List<String> sites = [], vpnSites = []; // past the VPN; the only ones in the VPN
-  List<String> lists = ['banks', 'gov'];
-  List<String> apps = [], vpnApps = [];
+  final sites = <String>[], vpnSites = <String>[]; // past the VPN; the only ones in the VPN
+  final lists = ['banks', 'gov'];
+  final apps = <String>[], vpnApps = <String>[];
   String dns = '', theme = 'system';
-  Tuning tuning = Tuning();
-  LocalProxy proxy = LocalProxy();
+  final tuning = Tuning();
+  final proxy = LocalProxy();
 
   Hub? get active => hubs.where((h) => h.id == activeId).firstOrNull;
   Profile? profile(Hub? hub) => profiles[hub?.id];
@@ -336,8 +361,9 @@ class AppModel extends ChangeNotifier {
 
   Future<void> load() async {
     device = await Native.device();
-    final text = await _readState();
-    if (text != null) restore(jsonDecode(text) as Map<String, dynamic>);
+    final text = await _readState() ?? '';
+    _known = _revision(text);
+    if (text.isNotEmpty) restore(jsonDecode(text) as Map<String, dynamic>);
     for (final hub in hubs) {
       await _readProfile(hub);
     }
@@ -357,11 +383,23 @@ class AppModel extends ChangeNotifier {
     }
   }
 
+  /// The lists and the hubs stay the same objects, because open screens hold them.
   void restore(Map<String, dynamic> j) {
-    List<String> strings(String key, List<String> otherwise) => (j[key] as List?)?.cast<String>().toList() ?? otherwise;
+    void fill(List<String> list, String key, [List<String> otherwise = const []]) {
+      final next = [...(j[key] as List?)?.cast<String>() ?? otherwise];
+      list
+        ..clear()
+        ..addAll(next);
+    }
+
+    final next = <Hub>[];
+    for (final h in j['hubs'] as List) {
+      final saved = Hub.fromJson(h as Map<String, dynamic>), here = hubs.where((h) => h.id == saved.id).firstOrNull;
+      next.add((here?.._become(saved)) ?? saved);
+    }
     hubs
       ..clear()
-      ..addAll([for (final h in j['hubs'] as List) Hub.fromJson(h as Map<String, dynamic>)]);
+      ..addAll(next);
     activeId = j['active'] as String? ?? '';
     onlySites = j['onlySites'] == true;
     onlyApps = j['onlyApps'] == true;
@@ -369,15 +407,15 @@ class AppModel extends ChangeNotifier {
     noAds = j['noAds'] == true;
     autoStart = j['autoStart'] != false;
     autoUpdate = j['autoUpdate'] != false;
-    sites = strings('sites', []);
-    vpnSites = strings('vpnSites', []);
-    lists = strings('lists', ['banks', 'gov']);
-    apps = strings('apps', []);
-    vpnApps = strings('vpnApps', []);
+    fill(sites, 'sites');
+    fill(vpnSites, 'vpnSites');
+    fill(lists, 'lists', ['banks', 'gov']);
+    fill(apps, 'apps');
+    fill(vpnApps, 'vpnApps');
     dns = j['dns'] as String? ?? '';
     theme = j['theme'] as String? ?? 'system';
-    tuning = Tuning.fromJson(j);
-    proxy = LocalProxy.fromJson(j['proxy']);
+    tuning._become(Tuning.fromJson(j));
+    proxy._become(LocalProxy.fromJson(j['proxy']));
     chosenLanguage = j['language'] as String? ?? 'system';
   }
 
@@ -391,6 +429,12 @@ class AppModel extends ChangeNotifier {
   };
 
   Future<void> _saving = Future.value();
+  final _unsaved = <void Function()>[];
+  String _known = ''; // the revision of the saved choices that this window has seen last
+
+  static String _revision(String text) =>
+      text.isEmpty ? '' : sha256.convert(utf8.encode(text)).toString().substring(0, 16);
+
   Timer? _restart;
 
   /// Saves the choices. With [reconnect] a running VPN picks them up, a moment later so that several quick
@@ -398,7 +442,7 @@ class AppModel extends ChangeNotifier {
   Future<void> change(void Function() edit, {bool reconnect = true}) async {
     edit();
     notifyListeners();
-    final saving = _save();
+    final saving = _save(edit);
     if (reconnect && !status.off) {
       _restart?.cancel();
       _restart = Timer(const Duration(milliseconds: 900), () => _saving.then((_) => Native.restart()));
@@ -425,11 +469,41 @@ class AppModel extends ChangeNotifier {
   /// Shows a text to the person.
   void Function(String text)? onProblem;
 
-  Future<void> _save() {
-    final text = jsonEncode(toJson());
-    final saving = _saving.then((_) => Native.save(text)); // one after another, or an older one could win
+  Future<void> _save(void Function() edit) {
+    _unsaved.add(edit);
+    final saving = _saving.then((_) => _saveAll()); // one after another, or an older one could win
     _saving = saving.catchError((_) {});
     return saving;
+  }
+
+  /// When the terminal was faster, its changes come first and the new ones are made once more on top of them.
+  Future<void> _saveAll() async {
+    for (var left = 5; _unsaved.isNotEmpty; left--) {
+      final count = _unsaved.length, text = jsonEncode(toJson());
+      if (await Native.save(text, _known)) {
+        _known = _revision(text);
+        _unsaved.removeRange(0, count);
+      } else if (left == 0) {
+        throw PlatformException(code: 'busy');
+      } else {
+        await _reload();
+      }
+    }
+  }
+
+  /// Takes the choices that another program has saved.
+  Future<void> _reload() async {
+    final text = await Native.read('state') ?? '';
+    if (text.isEmpty || _revision(text) == _known) return;
+    _known = _revision(text);
+    restore(jsonDecode(text) as Map<String, dynamic>);
+    for (final edit in _unsaved) {
+      edit();
+    }
+    for (final hub in [...hubs]) {
+      if (profile(hub) == null) await _readProfile(hub);
+    }
+    notifyListeners();
   }
 
   // --- hubs ---
@@ -440,11 +514,16 @@ class AppModel extends ChangeNotifier {
     final older = hubs.where((h) => h.url == hub.url).toList();
     if (older.firstOrNull case final same?) hub.takeSettings(same, sites: keepSites);
     final busy = !status.off && !older.any((h) => h.id == status.hub), before = activeId;
-    hubs.add(hub);
-    if (!busy) activeId = hub.id;
+    void join() {
+      if (!hubs.contains(hub)) hubs.add(hub);
+      if (!busy) activeId = hub.id;
+    }
+
+    join();
     try {
-      await _save();
+      await _save(join);
     } on PlatformException {
+      _unsaved.remove(join);
       hubs.remove(hub);
       activeId = before;
       unawaited(Api.disconnect(hub).catchError((_) {})); // or the hub would keep a device that nobody uses
@@ -513,6 +592,9 @@ class AppModel extends ChangeNotifier {
       next = Status(const {'state': 'off', 'error': 'no_service'});
     }
     if (next.install && onComputer) unawaited(installQuietly());
+    if (next.saved != null && next.saved != _known && _unsaved.isEmpty) {
+      _saving = _saving.then((_) => _reload()).catchError((Object e) => debugPrint('choices: $e'));
+    }
     if (next.same(status)) return;
     status = next;
     notifyListeners();
