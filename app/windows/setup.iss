@@ -22,6 +22,7 @@ Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=force
 RestartApplications=no
+ChangesEnvironment=yes
 OutputDir=..\build\windows-setup
 OutputBaseFilename=vpn-hub-setup
 
@@ -50,6 +51,8 @@ Root: HKLM; Subkey: "Software\Classes\AppUserModelId\VPNHub.Messages"; ValueType
 Root: HKLM; Subkey: "Software\Classes\AppUserModelId\VPNHub.Messages"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\data\message.png"
 ; the icon next to the clock; can be switched off in the Task Manager
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VPN Hub"; ValueData: """{app}\vpnhub.exe"" --tray"; Flags: uninsdeletevalue
+; the command for the terminal
+Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}\cli"; Flags: preservestringtype; Check: NotInPath
 
 [Run]
 Filename: "{app}\vpnhub.exe"; Description: "{cm:LaunchProgram,VPN Hub}"; Flags: postinstall nowait skipifsilent runasoriginaluser
@@ -59,6 +62,8 @@ Filename: "{app}\vpnhub.exe"; Description: "{cm:LaunchProgram,VPN Hub}"; Flags: 
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM vpnhub.exe"; Flags: runhidden waituntilterminated; RunOnceId: "window"
 Filename: "{app}\vpnhub-service.exe"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "service"
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM vpnhub-service.exe"; Flags: runhidden waituntilterminated; RunOnceId: "helper"
+; when the program above did not work: without the service Windows drops the rules of "No internet without the VPN" at its next start
+Filename: "{sys}\sc.exe"; Parameters: "delete VPNHub"; Flags: runhidden waituntilterminated; RunOnceId: "rules"
 
 [UninstallDelete]
 ; keys and the addresses of hubs
@@ -74,6 +79,39 @@ en.FilesBusy=Another program does not release the files of VPN Hub. Wait a minut
 [Code]
 var
   Before: String; { where the previous version waits until the new one is complete }
+
+const
+  Environment = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
+
+{ where the folder of the command begins in ";" + Path + ";", or 0 }
+function PlaceIn(Path: String): Integer;
+begin
+  Result := Pos(Lowercase(ExpandConstant(';{app}\cli;')), Lowercase(';' + Path + ';'));
+end;
+
+function NotInPath: Boolean;
+var
+  Path: String;
+begin
+  Result := RegQueryStringValue(HKEY_LOCAL_MACHINE, Environment, 'Path', Path) and (PlaceIn(Path) = 0);
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Path: String;
+  Place: Integer;
+begin
+  if (Step <> usUninstall) or not RegQueryStringValue(HKEY_LOCAL_MACHINE, Environment, 'Path', Path) then
+    exit;
+  Place := PlaceIn(Path);
+  if Place = 0 then
+    exit;
+  Path := ';' + Path;
+  Delete(Path, Place, Length(ExpandConstant(';{app}\cli')));
+  if Pos(';', Path) = 1 then
+    Delete(Path, 1, 1);
+  RegWriteExpandStringValue(HKEY_LOCAL_MACHINE, Environment, 'Path', Path);
+end;
 
 function Service(Command: String): Boolean;
 var
@@ -150,15 +188,17 @@ begin
   Names.Free;
   RemoveDir(Before);
   Before := '';
-  Service('install');
+  if not Service('install') then
+    Service('open'); { without the service nobody would open the internet }
 end;
 
-{ an update that the service itself has started cannot close the windows of people the usual way }
+{ "leave" keeps the internet closed when the person wants none without the VPN; older versions do not know it.
+  An update that the service itself has started cannot close the windows of people the usual way }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   EndProgram('vpnhub.exe');
-  if FileExists(ExpandConstant('{app}\vpnhub-service.exe')) and not Service('uninstall') then begin
+  if FileExists(ExpandConstant('{app}\vpnhub-service.exe')) and not Service('leave') and not Service('uninstall') then begin
     Service('install'); { it tries once more, and brings the previous version back }
     Result := CustomMessage('ServiceFailed');
   end;
@@ -176,8 +216,10 @@ begin
   if Before <> '' then
     DelTree(Before, True, True, True);
   Before := '';
-  if not Service('install') then
+  if not Service('install') then begin
+    Service('open');
     SuppressibleMsgBox(CustomMessage('ServiceFailed'), mbError, MB_OK, IDOK);
+  end;
 end;
 
 { the setup was stopped, or the disk is full }

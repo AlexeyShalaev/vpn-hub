@@ -17,8 +17,14 @@ cp -r build/linux/*/release/bundle "$root/opt/vpn-hub"
 (cd core && CGO_ENABLED=0 go build -trimpath -tags with_gvisor,no_easytier,no_tailscale,no_zerotier \
   -ldflags "-s -w -X main.version=$version" -o "../$root/opt/vpn-hub/vpnhub-service" ./cmd/vpnhub-service)
 
+# vpn-hub opens the window, vpnhub is the command for the terminal
 ln -s /opt/vpn-hub/vpnhub "$root/usr/bin/vpn-hub"
-cp linux/setup/vpn-hub.service "$root/usr/lib/systemd/system/"
+(cd core && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "../$root/usr/bin/vpnhub" ./cmd/vpnhub)
+for place in bash:bash-completion/completions/vpnhub zsh:zsh/vendor-completions/_vpnhub fish:fish/vendor_completions.d/vpnhub.fish; do
+  mkdir -p "$(dirname "$root/usr/share/${place#*:}")"
+  "$root/usr/bin/vpnhub" completion "${place%%:*}" >"$root/usr/share/${place#*:}"
+done
+cp linux/setup/vpn-hub.service linux/setup/vpn-hub-lock.service "$root/usr/lib/systemd/system/"
 cp "linux/setup/$id.desktop" "$root/usr/share/applications/"
 cp linux/setup/autostart.desktop "$root/etc/xdg/autostart/$id.desktop"
 cp LICENSE "$root/usr/share/doc/vpn-hub/copyright"
@@ -39,11 +45,13 @@ Maintainer: AlexeyShalaev <75322386+AlexeyShalaev@users.noreply.github.com>
 Homepage: https://github.com/AlexeyShalaev/vpn-hub
 Installed-Size: $(du -sk "$root" | cut -f1)
 Depends: libc6 (>= 2.34), libgtk-3-0, libegl1, libgles2, libstdc++6, libayatana-appindicator3-1, procps, systemd, xdg-utils
+Recommends: nftables, pkexec | policykit-1
 Description: VPN with one switch for all servers of your VPN Hub
  Enter the address of your hub, sign in, and servers and keys appear by themselves.
 END
 find "$root" -type d -exec chmod 755 {} +
 find "$root/opt" "$root/usr" "$root/etc" -type f -exec chmod u=rwX,go=rX {} +
-chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm" "$root/DEBIAN/postrm" "$root/opt/vpn-hub/vpnhub" "$root/opt/vpn-hub/vpnhub-service"
+chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm" "$root/DEBIAN/postrm" "$root/opt/vpn-hub/vpnhub" "$root/opt/vpn-hub/vpnhub-service" \
+  "$root/usr/bin/vpnhub"
 dpkg-deb --root-owner-group --build "$root" build/linux-setup/vpn-hub.deb
 ls -l build/linux-setup/*.deb

@@ -1,0 +1,16 @@
+[Unit]
+Description=VPN Hub: no internet without the VPN, if the person wants it so
+# Before there is a network. The service itself comes later and then takes over. In the rescue mode nothing is closed.
+DefaultDependencies=no
+After=local-fs.target nftables.service
+Before=network-pre.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+ConditionPathExists=!/run/vpnhub/service.sock
+
+[Service]
+Type=oneshot
+ExecStart=/opt/vpn-hub/vpnhub-service lock
+
+[Install]
+WantedBy=multi-user.target

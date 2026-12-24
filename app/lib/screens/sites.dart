@@ -47,7 +47,12 @@ class SitesScreen extends StatelessWidget {
     final (good, bad) = await _clean(lines.take(5000));
     final list = model.onlySites ? model.vpnSites : model.sites;
     final fresh = good.toSet().difference(list.toSet());
-    if (fresh.isNotEmpty) await model.change(() => list.insertAll(0, fresh));
+    if (fresh.isNotEmpty) {
+      await model.change(() {
+        list.insertAll(0, fresh);
+        if (!model.onlySites) model.inside.removeWhere(fresh.contains);
+      });
+    }
     if (!context.mounted || (fresh.length == 1 && bad == 0)) return;
     final added = tr('Добавлено: ${fresh.length}', 'Added: ${fresh.length}');
     say(context, bad == 0 ? added : '$added. ${tr('Не похоже на сайт: $bad', 'Not a site: $bad')}');
@@ -78,6 +83,7 @@ class SitesScreen extends StatelessWidget {
     final model = context.model;
     final hub = model.active, hubSites = model.profile(hub)?.sites ?? const [];
     final own = model.onlySites ? model.vpnSites : model.sites;
+    final phoneCloses = model.status.lockdown && !model.onlyApps;
     SwitchTile ready(String id, String title, String about) => SwitchTile(
       title,
       subtitle: about,
@@ -103,6 +109,8 @@ class SitesScreen extends StatelessWidget {
               tr('Приложения', 'Apps'),
               value: model.onlyApps && model.vpnApps.isNotEmpty
                   ? tr('Только ${model.vpnApps.length}', 'Only ${model.vpnApps.length}')
+                  : model.russianAppsPast
+                  ? tr('Российские', 'Russian') + (model.apps.isEmpty ? '' : ' + ${model.apps.length}')
                   : model.onlyApps || model.apps.isEmpty
                   ? tr('Все через VPN', 'All in the VPN')
                   : '${model.apps.length}',
@@ -121,19 +129,33 @@ class SitesScreen extends StatelessWidget {
             onTap: () => model.change(() => model.onlySites = true),
           ),
         ]),
-        if (!model.onlySites)
-          Rows(title: tr('Готовые списки', 'Ready-made lists'), [
-            ready(
-              'banks',
-              tr('Российские банки', 'Russian banks'),
-              tr('Сбер, Т-Банк, ВТБ и другие', 'Sber, T-Bank, VTB and others'),
-            ),
-            ready('gov', tr('Госуслуги и госсайты', 'Government sites'), 'gosuslugi.ru, nalog.gov.ru, mos.ru'),
+        if (!model.onlySites) ...[
+          Rows(title: tr('Напрямую, без VPN', 'Directly, without the VPN'), [
             ready(
               'ru',
-              tr('Все российские сайты', 'All Russian sites'),
-              tr('Зоны .ru, .рф, .su и сервисы Яндекса, VK', 'Zones .ru, .рф, .su and services of Yandex, VK'),
+              tr('Российские сайты', 'Russian sites'),
+              tr('Яндекс, VK, магазины, банки, Госуслуги', 'Yandex, VK, shops, banks, state services'),
             ),
+            if (onAndroid && !model.onlyApps)
+              SwitchTile(
+                tr('Российские приложения', 'Russian apps'),
+                subtitle: phoneCloses
+                    ? tr(
+                        'Сейчас через VPN: телефону запрещён интернет без него',
+                        'In the VPN now: the phone forbids the internet without it',
+                      )
+                    : tr('И те, что вы установите потом', 'Also those you install later'),
+                on: model.russianApps,
+                onChanged: (on) => model.change(() => model.russianApps = on),
+              ),
+            if (!model.lists.contains('ru')) ...[
+              ready(
+                'banks',
+                tr('Российские банки', 'Russian banks'),
+                tr('Сбер, Т-Банк, ВТБ и другие', 'Sber, T-Bank, VTB and others'),
+              ),
+              ready('gov', tr('Госуслуги и госсайты', 'Government sites'), 'gosuslugi.ru, nalog.gov.ru, mos.ru'),
+            ],
             if (hub != null && hubSites.isNotEmpty)
               SwitchTile(
                 tr('Список хаба «${hub.name}»', 'List of ${hub.name}'),
@@ -142,6 +164,11 @@ class SitesScreen extends StatelessWidget {
                 onChanged: (on) => model.change(() => hub.hubSites = on),
               ),
           ]),
+          if (model.inside.isNotEmpty)
+            Rows(title: tr('Всё равно через VPN', 'In the VPN anyway'), [
+              for (final site in model.inside) _row(context, site, () => model.change(() => model.inside.remove(site))),
+            ]),
+        ],
         Rows(
           title: tr('Свои сайты', 'Your sites'),
           note:
@@ -158,15 +185,7 @@ class SitesScreen extends StatelessWidget {
               onTap: () => _add(context, model),
               trailing: const SizedBox.shrink(),
             ),
-            for (final site in own)
-              RowTile(
-                _shown(site),
-                trailing: IconButton(
-                  tooltip: tr('Убрать $site', 'Remove $site'),
-                  onPressed: () => model.change(() => own.remove(site)),
-                  icon: Icon(Icons.close_rounded, color: context.c.text2, size: 22),
-                ),
-              ),
+            for (final site in own) _row(context, site, () => model.change(() => own.remove(site))),
           ],
         ),
         Row(
@@ -194,6 +213,15 @@ class SitesScreen extends StatelessWidget {
       ],
     );
   }
+
+  static Widget _row(BuildContext context, String site, VoidCallback remove) => RowTile(
+    _shown(site),
+    trailing: IconButton(
+      tooltip: tr('Убрать $site', 'Remove $site'),
+      onPressed: remove,
+      icon: Icon(Icons.close_rounded, color: context.c.text2, size: 22),
+    ),
+  );
 
   static String _shown(String site) => site.endsWith('/32') ? site.substring(0, site.length - 3) : site;
 }

@@ -8,8 +8,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var socketPath = "/var/run/vpnhub.sock"
-
 // letPeopleIn allows every person of this Mac to use the switch: they all belong to the group staff.
 func letPeopleIn(path string) error {
 	const staff = 20

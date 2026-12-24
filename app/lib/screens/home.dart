@@ -24,7 +24,8 @@ class HomeScreen extends StatelessWidget {
     final view = SwitchView.of(model);
     final trouble = view.look == Look.trouble || (status.off && status.error.isNotEmpty);
     // the picture tells the rest when everything is fine
-    final text = view.look == Look.on && status.error.isEmpty && status.beside.isEmpty ? '' : view.text;
+    final fine = view.look == Look.on && status.error.isEmpty && status.beside.isEmpty && status.lock != 'failed';
+    final text = fine ? '' : view.text;
     final least = MediaQuery.textScalerOf(context).scale(onComputer ? 240 : 300);
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
@@ -85,6 +86,10 @@ class HomeScreen extends StatelessWidget {
                               ],
                             ),
                           ),
+                          if (model.news) ...[
+                            const SizedBox(height: 12),
+                            _News(onOpen: () => open(const SitesScreen())),
+                          ],
                           Expanded(
                             child: Center(
                               child: ConstrainedBox(
@@ -100,15 +105,23 @@ class HomeScreen extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (trouble) ...[
+                          if (trouble && !status.shut) ...[
                             TextButton(
                               onPressed: () => open(const CheckScreen()),
                               child: Text(tr('Проверить соединение', 'Check the connection')),
                             ),
                             const SizedBox(height: 6),
                           ],
+                          if (status.shut) ...[
+                            BigButton(openInternetText, quiet: true, onPressed: () => _open(context, model)),
+                            const SizedBox(height: 10),
+                          ],
                           BigButton(
-                            status.off ? tr('Включить VPN', 'Turn the VPN on') : tr('Выключить', 'Turn off'),
+                            status.off
+                                ? tr('Включить VPN', 'Turn the VPN on')
+                                : status.lock == 'closed' && view.look != Look.on
+                                ? tr('Выключить и открыть интернет', 'Turn off and open the internet')
+                                : tr('Выключить', 'Turn off'),
                             color: status.off ? context.c.ok : null,
                             quiet: !status.off,
                             onPressed: () => _toggle(context, model),
@@ -126,11 +139,81 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  static Future<void> _open(BuildContext context, AppModel model) async {
+    if (!await model.openInternet() && context.mounted) {
+      say(
+        context,
+        tr(
+          'Интернет ещё закрыт: компьютер не дал разрешения',
+          'The internet is still closed: the computer did not allow it',
+        ),
+      );
+    }
+  }
+
   static Future<void> _toggle(BuildContext context, AppModel model) async {
     HapticFeedback.mediumImpact();
     if (!await model.toggle() && context.mounted) {
       say(context, trDevice('Без разрешения телефона VPN не включить', 'The VPN needs the permission of the phone'));
     }
+  }
+}
+
+/// Once after the update that led Russian sites and apps past the VPN.
+class _News extends StatelessWidget {
+  const _News({required this.onOpen});
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    void read() => model.change(() => model.news = false, reconnect: false);
+    return Material(
+      color: context.c.directBg,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          read();
+          onOpen();
+        },
+        child: Row(
+          children: [
+            const SizedBox(width: 14),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text.rich(
+                  TextSpan(
+                    text: model.russianAppsPast
+                        ? tr(
+                            'Российские сайты и приложения теперь открываются без VPN. ',
+                            'Russian sites and apps now open without the VPN. ',
+                          )
+                        : tr(
+                            'Российские сайты теперь открываются без VPN. ',
+                            'Russian sites now open without the VPN. ',
+                          ),
+                    children: [
+                      TextSpan(
+                        text: tr('Изменить', 'Change'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  style: Styles.small(context).copyWith(color: context.c.onDirectBg, height: 1.3),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: tr('Понятно', 'Got it'),
+              onPressed: read,
+              icon: Icon(Icons.close_rounded, size: 20, color: context.c.onDirectBg),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -143,7 +226,7 @@ class _Route extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = context.model, status = model.status, c = context.c;
     final (city, about) = _city(model, look);
-    final direct = directText(model), off = look == Look.off, on = look == Look.on;
+    final direct = status.shut ? '' : directText(model), off = look == Look.off, on = look == Look.on;
     final onlyChosen = usesOnlyChosen(model); // most of the internet goes past the VPN then
     final device = model.profile(model.active)?.device ?? '';
     final speed = '${tr('с', 's')}   ↑ ${bytes(status.up)}/${tr('с', 's')}';
@@ -209,6 +292,8 @@ class _Route extends StatelessWidget {
                 ? tr('Через VPN идёт только выбранное', 'Only what you chose uses the VPN')
                 : off
                 ? tr('Сайты видят ваш адрес', 'Sites see your own address')
+                : status.shut
+                ? tr('Закрыт, пока VPN выключен', 'Closed while the VPN is off')
                 : tr('Ждём связи', 'Waiting for the connection'),
             color: c.text,
             align: CrossAxisAlignment.end,
@@ -275,7 +360,7 @@ class _Route extends StatelessWidget {
     }
     if (hub == null || profile == null) return (tr('Город', 'City'), tr('Не выбран', 'Not chosen'));
     final about = switch (look) {
-      Look.trouble => tr('Нет ответа', 'No answer'),
+      Look.trouble when !status.off => tr('Нет ответа', 'No answer'),
       _ => '',
     };
     if (hub.server.isNotEmpty) {
@@ -459,6 +544,35 @@ class SwitchView {
   final String title, text;
 
   static SwitchView of(AppModel model) {
+    final view = _of(model);
+    if (model.status.shut) {
+      return SwitchView(
+        Look.trouble,
+        tr('Интернет закрыт', 'The internet is closed'),
+        [
+          if (view.text.isNotEmpty) '${view.text}.',
+          tr(
+            'Без VPN интернета нет: так вы выбрали в настройках.',
+            'There is no internet without the VPN: you chose so in the settings.',
+          ),
+        ].join(' '),
+      );
+    }
+    if (model.status.lock != 'failed') return view;
+    return SwitchView(
+      view.look,
+      view.title,
+      [
+        if (view.text.isNotEmpty) '${view.text}.',
+        tr(
+          'Закрыть интернет без VPN не получилось: компьютер не принял запрет.',
+          'The internet without the VPN could not be closed: the computer did not take the rules.',
+        ),
+      ].join(' '),
+    );
+  }
+
+  static SwitchView _of(AppModel model) {
     final status = model.status, profile = model.profile(model.active);
     if (status.off) {
       final off = tr('VPN выключен', 'VPN is off');
@@ -575,6 +689,16 @@ class SwitchView {
         ),
       );
     }
+    if (status.state == 'on' && status.health == 'down' && status.listed) {
+      return SwitchView(
+        Look.trouble,
+        tr('Открыты только разрешённые сайты', 'Only permitted sites open'),
+        tr(
+          'Оператор сейчас пропускает только их, и VPN здесь не подключится. Поможет Wi-Fi. Когда это закончится, VPN включится сам',
+          'Your operator lets through nothing else now, so the VPN cannot connect here. Wi-Fi helps. The VPN comes back by itself when this ends',
+        ),
+      );
+    }
     if (status.state == 'on' && status.health == 'down') {
       return SwitchView(
         Look.trouble,
@@ -592,6 +716,8 @@ class SwitchView {
     );
   }
 }
+
+String get openInternetText => tr('Открыть интернет', 'Open the internet');
 
 String _noServer(AppModel model) => model.active?.server.isEmpty ?? true
     ? model.active?.skipped.isNotEmpty == true

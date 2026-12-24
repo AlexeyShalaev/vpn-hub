@@ -51,8 +51,8 @@ jobs:
       - name: Service tests
         working-directory: app/core
         run: |
-          go vet -tags $TAGS,trial ./cmd/... ./desktop/...
-          go test -tags $TAGS . ./desktop
+          go vet -tags $TAGS,trial ./cli ./cmd/... ./desktop/...
+          go test -tags $TAGS . ./desktop ./cli
           CGO_ENABLED=0 GOARCH=386 go test -tags $TAGS . # some phones are 32-bit
           go test -tags $TAGS -c -o core.test .
           sudo unshare -n env OWN_NETWORK=1 ./core.test -test.v -test.run Routing
@@ -65,7 +65,7 @@ jobs:
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: app
@@ -129,15 +129,22 @@ jobs:
           Xvfb :9 -screen 0 1280x1000x24 &
           sleep 2
           openbox &
-          # the VPN server lives in the test: a VPN left on without it would cut this machine off
-          (sleep 780; sudo systemctl stop vpn-hub.service) &
+          # the VPN server lives in the test: a VPN left on without it would cut this machine off, and so would
+          # "No internet without the VPN"
+          open() {
+            sudo timeout 30 /opt/vpn-hub/vpnhub-service open || true
+            sudo systemctl stop vpn-hub.service || true
+            sudo nft delete table inet vpnhub 2>/dev/null || true
+            sudo ip link del corp0 2>/dev/null || true # the other VPN of the trial, its server ends with the trial too
+          }
+          (sleep 1080; open) &
           guard=$!
           code=0
-          dbus-run-session -- bash -c 'python3 panel.py & sleep 1; ./trial.test -test.v -test.timeout=12m; code=$?; kill %1; exit $code' || code=$?
+          dbus-run-session -- bash -c 'python3 panel.py & sleep 1; ./trial.test -test.v -test.timeout=17m; code=$?; kill %1; exit $code' || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 /var/lib/vpnhub/service.log || true
-            sudo systemctl stop vpn-hub.service || true
+            open
           fi
           exit $code
       - uses: actions/upload-artifact@v7

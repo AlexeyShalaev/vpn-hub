@@ -1,0 +1,128 @@
+package cli
+
+import (
+	"slices"
+	"strings"
+)
+
+// The scripts ask the command itself what may come next: "vpnhub __complete <the words so far>", the last of them is
+// the one that is being typed. It gives a line for each answer.
+var completions = map[string]string{
+	"zsh": `#compdef vpnhub
+_vpnhub() {
+  local -a found
+  found=("${(@f)$(vpnhub __complete "${(@)words[2,CURRENT]}" 2>/dev/null)}")
+  if [[ -n $found ]]; then compadd -- $found; elif [[ $words[2] == run ]]; then _files; fi
+}
+# a file of completions is read when it is needed first
+if [[ $funcstack[1] == _vpnhub ]]; then _vpnhub; else compdef _vpnhub vpnhub; fi
+`,
+	"bash": `_vpnhub() {
+  local line
+  COMPREPLY=()
+  while IFS= read -r line; do
+    [ -n "$line" ] && COMPREPLY+=("$(printf '%q' "$line")")
+  done < <(vpnhub __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
+}
+complete -o default -F _vpnhub vpnhub
+`,
+	"fish": `complete -c vpnhub -f -a '(vpnhub __complete (commandline -opc)[2..-1] (commandline -ct | string unescape) 2>/dev/null)'
+`,
+	"powershell": `Register-ArgumentCompleter -Native -CommandName vpnhub -ScriptBlock {
+  param($word, $line, $cursor)
+  $words = @($line.CommandElements | Select-Object -Skip 1 | ForEach-Object { "$($_.Extent.Text)".Trim("'", '"') })
+  if (-not $word) { $words += '__empty' }
+  $before = [Console]::OutputEncoding
+  [Console]::OutputEncoding = [Text.Encoding]::UTF8
+  try { $found = @(vpnhub __complete @words 2>$null) } finally { [Console]::OutputEncoding = $before }
+  $found | Where-Object { $_ } | ForEach-Object {
+    $text = if ($_ -match '^[\w.-]+$') { $_ } else { "'" + $_.Replace("'", "''") + "'" }
+    [Management.Automation.CompletionResult]::new($text, $_, 'ParameterValue', $_)
+  }
+}
+`,
+}
+
+func (c *cli) completion(args []string) error {
+	if len(args) != 1 || completions[strings.ToLower(args[0])] == "" {
+		return c.misused(c.tr("для какой оболочки? ", "for which shell? ") + "vpnhub completion zsh|bash|fish|powershell")
+	}
+	script := completions[strings.ToLower(args[0])]
+	if c.json {
+		return c.print(map[string]string{"script": script})
+	}
+	_, err := c.Out.Write([]byte(script))
+	return err
+}
+
+// complete is silent when something is wrong: the person is only typing.
+func (c *cli) complete(args []string) {
+	if len(args) == 0 {
+		args = []string{""}
+	}
+	typed := args[len(args)-1]
+	if typed == "__empty" { // PowerShell 5 loses an empty word
+		typed = ""
+	}
+	found := []string{}
+	switch before := args[:len(args)-1]; {
+	case strings.HasPrefix(typed, "-"):
+		if len(before) > 0 {
+			i := slices.IndexFunc(commands(), func(one command) bool { return one.name == before[0] })
+			if i >= 0 {
+				found = commands()[i].flags
+			}
+		}
+		found = append([]string{"--json", "--help"}, found...)
+	case len(before) == 0:
+		for _, one := range commands() {
+			found = append(found, one.name)
+		}
+	case len(before) == 1 && before[0] == "city":
+		found = c.citiesFor(typed)
+	case len(before) == 1 && before[0] == "direct":
+		found = []string{"add", "remove"}
+	case len(before) > 1 && before[0] == "direct":
+		if a, err := c.load(); err == nil {
+			list := a.Sites
+			if before[1] == "add" { // those that may go direct again
+				list = a.Inside
+			}
+			for _, site := range list {
+				found = append(found, shown(site))
+			}
+		}
+	case len(before) == 1 && before[0] == "completion":
+		found = []string{"zsh", "bash", "fish", "powershell"}
+	case len(before) == 1 && before[0] == "help":
+		c.complete([]string{typed})
+	}
+	for _, one := range found {
+		if strings.HasPrefix(strings.ToLower(one), strings.ToLower(typed)) {
+			c.say(one)
+		}
+	}
+}
+
+// citiesFor gives the names in the letters that the person types: shells keep only what begins like that.
+func (c *cli) citiesFor(typed string) []string {
+	a, err := c.load()
+	if err != nil {
+		return nil
+	}
+	found := []string{"auto"}
+	for _, h := range a.Hubs {
+		for _, s := range h.servers {
+			if !s.ready() {
+				continue
+			}
+			for _, one := range append([]string{s.Name}, spellings(s.Name)...) {
+				if one != "" && !slices.Contains(found, one) && strings.HasPrefix(one, typed) {
+					found = append(found, one)
+					break
+				}
+			}
+		}
+	}
+	return found
+}

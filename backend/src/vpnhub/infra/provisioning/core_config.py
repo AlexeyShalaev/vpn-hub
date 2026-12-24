@@ -19,6 +19,15 @@ from vpnhub.infra.provisioning.vpn_uri import check_transport
 TUNNEL_MTU = 1280
 TUNNEL_DNS = [c.CLIENT_PRIMARY_DNS, c.CLIENT_SECONDARY_DNS]
 
+# What Xray looks like to the network. Filters in Russia count the connections of a Chrome 133 (the "chrome" of mihomo),
+# not those of a Firefox. Every living browser has ML-KEM in its greeting, and Xray 26.9.8 and newer refuse one without
+# it; 25.8.3 takes both. Measured in app/core/quiet_test.go (BENCH=browser). Older apps drop the flag.
+CORE_FINGERPRINT = "firefox"
+CORE_MLKEM = True
+# All programs over one connection to the server: without this mihomo opens one for each of them. The numbers that end
+# it in time are the defaults of Xray.
+XHTTP_REUSE = {"max-connections": "1", "h-max-request-times": "600-900", "h-max-reusable-secs": "1800-3000"}
+
 CHECK_URL = "https://www.gstatic.com/generate_204"
 CHECK_INTERVAL = 120
 # When a protocol gets blocked, the core leaves it only after a health check. By default an early check needs
@@ -109,14 +118,14 @@ def vless(
         "udp": True,
         "tls": True,
         "servername": sni,
-        "client-fingerprint": c.XRAY_DEFAULT_FINGERPRINT,
-        "reality-opts": {"public-key": public_key, "short-id": short_id},
+        "client-fingerprint": CORE_FINGERPRINT,
+        "reality-opts": {"public-key": public_key, "short-id": short_id, "support-x25519mlkem768": CORE_MLKEM},
         "network": network,
     }
     if flow:
         out["flow"] = flow
     if network == "xhttp":
-        out["xhttp-opts"] = {"path": path, "mode": mode or "auto"}
+        out["xhttp-opts"] = {"path": path, "mode": mode or "auto", "reuse-settings": dict(XHTTP_REUSE)}
     return out
 
 

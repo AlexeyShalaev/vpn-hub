@@ -25,6 +25,8 @@ type entrance struct {
 	place   context.Context // ends when another connection is chosen
 	leave   context.CancelFunc
 	decided chan struct{} // closed when it is clear whether to move
+	slowly  bool          // every program that moves makes a TLS connection of its own
+	turns   turnstile     // for them
 }
 
 const longestWait = 12 * time.Second // of a program for that
@@ -80,6 +82,15 @@ func opened[T any](e *entrance, ctx context.Context, open func(context.Context) 
 	if place.Err() == nil {
 		return conn, err
 	}
+	e.mu.Lock()
+	slowly := e.slowly
+	e.mu.Unlock()
+	if slowly {
+		waitUntil(context.Background(), e.turns.book(comeApart))
+		if errors.Is(ctx.Err(), context.Canceled) { // the program has gone
+			return conn, err
+		}
+	}
 	next, cancel := context.WithTimeout(context.WithoutCancel(ctx), C.DefaultTCPTimeout)
 	defer cancel()
 	return open(next)
@@ -124,10 +135,11 @@ func (e *entrance) justOpened() (found bool) {
 }
 
 // decide ends the waiting.
-func (e *entrance) decide(moved bool, calm time.Duration) {
+func (e *entrance) decide(moved, slowly bool, calm time.Duration) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if moved {
+		e.slowly = slowly
 		e.leave()
 		e.place, e.leave = context.WithCancel(context.Background())
 	}

@@ -7,7 +7,8 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 - **Several hubs** in one app, each with its own token, keys and settings.
 - **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one, in about seven seconds
   while something is loading (`core/failover.go`). The person decides which cities it uses and in what order.
-- **Direct**, past the VPN: sites, apps, ready-made lists of Russian banks and government sites, and the list of the hub.
+- **Direct**, past the VPN: Russian sites and (on Android) Russian apps from the first start, own sites and apps, and the
+  list of the hub. See `core/lists/README.md`.
 - **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
 - **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
 - **No leaks**: DNS goes through the VPN, IPv6 is refused, and the core opens no local ports.
@@ -19,6 +20,7 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 | `core/` | Go library around [mihomo](https://github.com/MetaCubeX/mihomo). Turns the profile of a hub and the settings of a person into a config, and runs it |
 | `android/` | Kotlin: the VPN service, the tile, encrypted storage, refreshing the profile |
 | `core/desktop/` | Go: the same for a computer, as a system service (`core/cmd/vpnhub-service`). The window talks to it through a named pipe on Windows and a socket elsewhere |
+| `core/cli/` | Go: `vpnhub`, the command for a terminal (`core/cmd/vpnhub`). It asks the same service as the window, through `core/desktop/client`, and keeps nothing itself. The window learns of its changes by a revision in the status |
 | `core/hub/` | Go: the saved hubs and choices, refreshing the profile. Computers and the iPhone share it |
 | `core/iphone/`, `ios/` | Go and Swift: the VPN extension, as many connections as fit into its memory |
 | `windows/` | C++: the window and the icon next to the clock; `setup.iss` is the installer |
@@ -47,6 +49,11 @@ flutter analyze && flutter test
 
 Computers may have another VPN on at the same time. `core/beside.go` leaves it its networks, its names and its own
 connection; the trials check this with a second WireGuard. The names of VPN programs are listed there.
+
+"No internet without the VPN" is a switch for computers. `core/desktop/lock.go` decides when the internet is closed,
+`core/lock.go` who gets through, `core/lock_<system>.go` how: filters of Windows, pf on a Mac, nftables on Linux. The rules
+outlive the service, so `vpnhub-service open` and every uninstaller must remove them. The trial (`lock_test.go`) watches
+the network card like the provider does.
 
 A computer has one VPN for everybody who uses it: any account on it can turn the VPN on and off and read its settings,
 keys included. On a computer shared with people you do not trust, do not connect a hub.

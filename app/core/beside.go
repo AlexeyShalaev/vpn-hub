@@ -239,12 +239,11 @@ func (besideRule) Match(m *C.Metadata, helper C.RuleMatchHelper) (bool, string) 
 		return false, "DIRECT"
 	}
 	found := m.NetWork == C.UDP && toPeer(m)
-	if !found && helper.FindProcess != nil && worthAsking() {
-		helper.FindProcess()
-		found = isVPN(m.Process, m)
-	}
-	if found && m.Host != "" {
-		gateways.Store(strings.ToLower(m.Host), true)
+	if found = found || ofVPN(m, helper); found {
+		rememberServer(m.DstIP)
+		if m.Host != "" {
+			gateways.Store(strings.ToLower(m.Host), true)
+		}
 	}
 	return found, "DIRECT"
 }

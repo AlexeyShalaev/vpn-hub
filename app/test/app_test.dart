@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ import 'package:vpnhub/screens/sites.dart';
 import 'package:vpnhub/screens/tuning.dart';
 import 'package:vpnhub/transfer.dart';
 import 'package:vpnhub/update.dart';
+import 'package:vpnhub/ui.dart';
 
 Map<String, dynamic> server(String id, String name, {String state = 'ready', String? reason}) => {
   'id': id, 'name': name, 'location': '', 'state': state, 'reason': reason, //
@@ -47,20 +49,32 @@ class Phone {
             return value == null ? null : jsonEncode(value);
           case 'save':
             if (full) throw PlatformException(code: 'no space');
+            if (call.arguments case final Map<Object?, Object?> onComputer) {
+              if (onComputer['after'] != revision) return false;
+              state = jsonDecode(onComputer['state']! as String) as Map<String, dynamic>;
+              return true;
+            }
             state = jsonDecode(call.arguments as String) as Map<String, dynamic>;
           case 'refresh':
             return refresh;
           case 'start':
             status = {'state': 'connecting'};
             return true;
+          case 'stop' || 'status' || 'open' when dead:
+            throw PlatformException(code: 'no service');
           case 'stop':
             status = {'state': 'off'};
           case 'status':
-            return jsonEncode(status);
+            return jsonEncode({...status, if (onComputer) 'saved': revision});
+          case 'signIn':
+            passed = call.arguments as String;
+            return terminal;
           case 'journal':
             return '23.12 01:00:00 s1/xray: down';
           case 'connections':
             return jsonEncode(connections);
+          case 'apps':
+            return apps;
           case 'exportFile':
             saved = (call.arguments as Map)['text'] as String;
             return true;
@@ -94,12 +108,18 @@ class Phone {
   }
 
   Map<String, dynamic>? state;
+
+  /// As core/desktop/client counts it.
+  String get revision =>
+      state == null ? '' : sha256.convert(utf8.encode(jsonEncode(state))).toString().substring(0, 16);
+  bool terminal = false;
+  String? passed;
   final Map<String, Map<String, dynamic>> profiles;
   Map<String, dynamic> status = {'state': 'off'};
   String refresh = 'same';
-  List<Map<String, Object>> connections = [];
+  List<Map<String, Object>> connections = [], apps = [];
   String? saved, file, screen, widget;
-  bool full = false, damaged = false, canAddWidget = true;
+  bool full = false, damaged = false, dead = false, canAddWidget = true;
   final calls = <String>[];
 
   /// Next to the clock of a computer.
@@ -200,6 +220,18 @@ void main() {
     await tester.pump();
     expect(find.text('Серверы не отвечают'), findsOneWidget);
     expect(find.text('Проверить соединение'), findsOneWidget);
+
+    phone.status = {
+      ...phone.status,
+      'core': {...phone.status['core'] as Map, 'listed': true},
+    };
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Открыты только разрешённые сайты'), findsOneWidget);
+    expect(find.textContaining('Поможет Wi-Fi'), findsOneWidget);
+    await tap(tester, find.text('Проверить соединение'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Подключитесь к Wi-Fi'), findsOneWidget);
   });
 
   testWidgets('another VPN on the computer is told in words', (tester) async {
@@ -343,6 +375,110 @@ void main() {
     expect(phone.state!['sites'], ['shop.ru', 'bank.ru']);
   });
 
+  test('only an untouched choice becomes the new usual one, and once', () {
+    Map<String, dynamic> old([Map<String, dynamic> other = const {}]) => {
+      'hubs': [hub('a', 'Дом')],
+      'lists': ['gov', 'banks'],
+      ...other,
+    };
+    final saved = old();
+    expect(AppModel.takeUsualChoice(saved), isTrue);
+    final model = AppModel()..restore(saved);
+    expect(
+      [model.lists, model.russianApps, model.news],
+      [
+        ['banks', 'gov', 'ru'],
+        true,
+        true,
+      ],
+    );
+    expect(AppModel.takeUsualChoice(model.toJson()..['lists'] = <String>[]), isFalse);
+    expect(AppModel.takeUsualChoice(AppModel().toJson()), isFalse, reason: 'a new installation');
+
+    for (final other in <Map<String, dynamic>>[
+      {
+        'lists': ['banks'],
+      },
+      {
+        'sites': ['a.ru'],
+      },
+      {
+        'apps': ['a.b'],
+      },
+      {'onlySites': true},
+      {'onlyApps': true},
+      {
+        'hubs': [
+          {...hub('a', 'Дом'), 'hubSites': false},
+        ],
+      },
+    ]) {
+      final saved = old(other), lists = saved['lists'];
+      expect(AppModel.takeUsualChoice(saved), isFalse, reason: '$other');
+      final model = AppModel()..restore(saved);
+      expect([model.lists, model.russianApps, model.news], [lists, false, false], reason: '$other');
+    }
+  });
+
+  testWidgets('the news of the new usual choice is read once and leads to it', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+        'lists': ['banks', 'gov'],
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    await open(tester, phone);
+    expect(phone.state!['news'], isTrue, reason: 'it stays until somebody has read it');
+    await tap(tester, find.textContaining('теперь открываются без VPN'));
+    expect(find.text('Российские приложения'), findsOneWidget);
+    expect(phone.state!['news'], isNull);
+    expect(phone.calls, isNot(contains('restart')));
+    navigator.currentState!.popUntil((r) => r.isFirst);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('теперь открываются без VPN'), findsNothing);
+  });
+
+  testWidgets('Russian apps are marked by themselves, and the person can take one back', (tester) async {
+    final phone =
+        Phone(
+            {
+              'hubs': [hub('a', 'Дом')],
+              'active': 'a',
+              'lists': ['banks', 'gov'],
+            },
+            {
+              'a': profile([server('s1', 'Амстердам')]),
+            },
+          )
+          ..apps = [
+            {'id': 'com.vk', 'name': 'ВКонтакте', 'russian': true},
+            {'id': 'org.other', 'name': 'Другое', 'russian': false},
+          ];
+    final model = await open(tester, phone);
+    bool on(String name) =>
+        tester.widget<SwitchTile>(find.ancestor(of: find.text(name), matching: find.byType(SwitchTile))).on;
+    await tap(tester, find.textContaining(' напрямую'));
+    await tap(tester, find.text('Приложения'));
+    expect([on('ВКонтакте'), on('Другое')], [true, false]);
+    await tap(tester, find.text('ВКонтакте'));
+    await tap(tester, find.text('Другое'));
+    expect([on('ВКонтакте'), on('Другое')], [false, true]);
+    expect(
+      [model.appsInside, model.apps],
+      [
+        ['com.vk'],
+        ['org.other'],
+      ],
+    );
+    await tap(tester, find.text('ВКонтакте'));
+    expect([model.appsInside, on('ВКонтакте')], [isEmpty, true]);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('an iPhone tells of a keyboard lower than the screen while it goes away', (tester) async {
     final phone = Phone(
       {
@@ -385,6 +521,7 @@ void main() {
             {'id': '1', 'site': 'video.com', 'way': 's1/xray', 'bytes': 1024},
             {'id': '2', 'site': 'video.com', 'way': 's1/xray', 'bytes': 1024},
             {'id': '3', 'site': 'bank.ru', 'way': 'DIRECT', 'bytes': 10},
+            {'id': '4', 'site': '192.168.1.1', 'way': 'DIRECT', 'bytes': 10},
           ];
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
@@ -399,8 +536,23 @@ void main() {
     await tester.pump();
     expect(find.text('4,0 КБ'), findsOneWidget, reason: 'the closed connection still counts');
 
-    await tap(tester, find.text('bank.ru')); // by the ready-made list, there is nothing to change here
+    await tap(tester, find.text('192.168.1.1')); // the home network never uses the VPN
     expect(find.byType(AlertDialog), findsNothing);
+    await tap(tester, find.text('bank.ru')); // by the ready-made list
+    await tap(tester, find.widgetWithText(TextButton, 'Через VPN'));
+    expect(
+      [model.inside, model.sites],
+      [
+        ['bank.ru'],
+        isEmpty,
+      ],
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tap(tester, find.text('bank.ru'));
+    await tap(tester, find.widgetWithText(TextButton, 'Напрямую'));
+    expect([model.inside, model.sites], [isEmpty, isEmpty]);
+    await tester.pump(const Duration(seconds: 2));
+    phone.calls.clear();
     await tap(tester, find.text('video.com'));
     await tap(tester, find.widgetWithText(TextButton, 'Напрямую'));
     expect(model.sites, ['video.com']);
@@ -476,6 +628,9 @@ void main() {
         'vpnSites': ['news.com'],
         'lists': ['ru'],
         'apps': ['ru.bank'],
+        'ruApps': true,
+        'appsInside': ['ru.shop'],
+        'inside': ['forum.ru'],
         'lan': false,
         'theme': 'dark',
       },
@@ -492,7 +647,7 @@ void main() {
 
     await tap(tester, find.text('Вернуть исходные'));
     await tap(tester, find.text('Вернуть'));
-    expect([model.sites, model.lan, model.theme, model.lists.length], [isEmpty, true, 'system', 2]);
+    expect([model.sites, model.lan, model.theme, model.lists.length], [isEmpty, true, 'system', 3]);
     expect(model.active?.name, 'Дом');
     expect(model.profile(model.active)?.servers, hasLength(1));
 
@@ -504,12 +659,14 @@ void main() {
     phone.file = file;
     await tap(tester, find.text('Взять из файла'));
     expect(
-      [model.sites, model.vpnSites, model.lists, model.apps],
+      [model.sites, model.vpnSites, model.lists, model.apps, model.appsInside, model.inside],
       [
         ['bank.ru'],
         ['news.com'],
         ['ru'],
         ['ru.bank'],
+        ['ru.shop'],
+        ['forum.ru'],
       ],
     );
     expect([model.lan, model.theme, model.active?.name], [false, 'dark', 'Дом']);
@@ -785,6 +942,100 @@ void main() {
     expect(find.textContaining('на этом компьютере'), findsOneWidget);
   });
 
+  testWidgets('no internet without the VPN: a switch, the reason and the way out', (tester) async {
+    addTearDown(() => onComputer = false);
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    expect(find.text('Без VPN интернета нет'), findsNothing, reason: 'a phone has its own setting');
+    navigator.currentState!.pop();
+    final usual = Native.service;
+    addTearDown(() => Native.service = usual);
+    Native.service = const MethodChannel('vpnhub').invokeMethod;
+    onComputer = true;
+    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    expect(model.lock, isFalse);
+    await tap(tester, find.text('Без VPN интернета нет'));
+    expect(phone.state!['lock'], isTrue);
+    navigator.currentState!.pop();
+
+    // the VPN looks for a server: nobody gets out, and the button tells what it does
+    phone.status = {'state': 'on', 'hub': 'a', 'lock': 'closed', 'core': <String, dynamic>{}};
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Выключить и открыть интернет'), findsOneWidget);
+    phone.status['core'] = {
+      'health': 'ok',
+      'chain': ['s1/xray'],
+    };
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Выключить'), findsOneWidget);
+
+    // it could not turn on
+    phone.status = {'state': 'off', 'error': 'failed', 'lock': 'closed'};
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Интернет закрыт'), findsOneWidget);
+    expect(find.textContaining('так вы выбрали в настройках'), findsOneWidget);
+    expect(find.text('Закрыт, пока VPN выключен'), findsOneWidget);
+    expect(find.text('Включить VPN'), findsOneWidget);
+    await tap(tester, find.text('Открыть интернет'));
+    expect(phone.calls, contains('stop'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Интернет закрыт'), findsNothing);
+    expect(find.text('Открыть интернет'), findsNothing);
+
+    // the service is gone, and what it has closed stays closed: an administrator opens it
+    phone.status = {'state': 'on', 'hub': 'a', 'lock': 'closed', 'core': <String, dynamic>{}};
+    await tester.pump(const Duration(seconds: 2));
+    phone.dead = true;
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Интернет закрыт'), findsOneWidget);
+    expect(find.textContaining('Служба VPN Hub не отвечает'), findsOneWidget);
+    await tap(tester, find.text('Открыть интернет'));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Интернет ещё закрыт'), findsOneWidget);
+    phone.dead = false;
+    phone.status = {
+      'state': 'on',
+      'hub': 'a',
+      'lock': 'failed',
+      'core': {
+        'health': 'ok',
+        'chain': ['s1/xray'],
+      },
+    };
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('не принял запрет'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('no internet without the VPN does not move to another device by itself', (tester) async {
+    final phone = Phone({
+      'hubs': [hub('a', 'Дом')],
+      'active': 'a',
+      'lock': true,
+    }, {});
+    final model = await open(tester, phone);
+    final file = settingsFile(model);
+    expect(file, isNot(contains('"lock"')));
+    await model.change(() => model.lock = false);
+    final other = jsonEncode({...jsonDecode(file) as Map<String, dynamic>, 'lock': true});
+    expect(await takeSettings(model, other), isTrue);
+    expect(model.lock, isFalse);
+    await model.change(() => model.lock = true);
+    expect(await takeSettings(model, file), isTrue);
+    expect(model.lock, isTrue, reason: 'a file does not open it either');
+  });
+
   testWidgets('connecting again replaces the old connection, a running VPN stays with its hub', (tester) async {
     final phone = Phone(
       {
@@ -924,6 +1175,106 @@ void main() {
     expect(waits, isTrue, reason: 'something must open the window again, and only for a good file');
     expect(find.text('Устанавливаем…'), findsOneWidget);
     await tester.pump(const Duration(minutes: 3)); // here nobody ends the program
+  });
+
+  group('the terminal of a computer', () {
+    late Phone computer;
+    late AppModel model;
+    Future<void> start(WidgetTester tester) async {
+      final usual = Native.service;
+      addTearDown(() => Native.service = usual);
+      Native.service = const MethodChannel('vpnhub').invokeMethod;
+      onComputer = true;
+      addTearDown(() => onComputer = false);
+      computer = Phone(
+        {
+          'hubs': [hub('a', 'Дом')],
+          'active': 'a',
+          'sites': ['old.example'],
+        },
+        {
+          'a': profile([server('s1', 'Амстердам'), server('s2', 'Варшава')]),
+          'b': profile([server('s3', 'Прага')]),
+        },
+      );
+      model = await open(tester, computer);
+    }
+
+    void terminal(void Function(Map<String, dynamic> state) edit) {
+      final next = jsonDecode(jsonEncode(computer.state)) as Map<String, dynamic>;
+      edit(next);
+      computer.state = next;
+    }
+
+    Map<String, dynamic> ofHub(int i) => (computer.state!['hubs'] as List)[i] as Map<String, dynamic>;
+
+    testWidgets('changes something, and the open window shows it', (tester) async {
+      await start(tester);
+      expect(find.text('Авто'), findsWidgets);
+      navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SitesScreen()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      (computer.profiles['a']!['profile'] as Map)['servers'].add(server('s4', 'Осло'));
+      terminal((state) {
+        ((state['hubs'] as List)[0] as Map)['server'] = 's4';
+        (state['hubs'] as List).add(hub('b', 'Дача'));
+        state['sites'] = ['new.example', 'old.example'];
+      });
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(model.hubs.map((h) => h.server), ['s4', '']);
+      expect(model.server(model.hubs.first, 's4')?.name, 'Осло');
+      expect(model.profile(model.hubs.last)?.servers.single.name, 'Прага');
+      await tester.scrollUntilVisible(find.text('new.example'), 200, scrollable: find.byType(Scrollable).last);
+
+      // and the next change in the window keeps all that
+      await tap(
+        tester,
+        find.descendant(of: find.widgetWithText(RowTile, 'old.example'), matching: find.byType(IconButton)),
+      );
+      expect(computer.state!['sites'], ['new.example']);
+      expect(ofHub(0)['server'], 's4');
+      expect(computer.state!['hubs'], hasLength(2));
+    });
+
+    testWidgets('is a moment faster than the window', (tester) async {
+      await start(tester);
+      final home = model.hubs.single;
+      terminal((state) => ((state['hubs'] as List)[0] as Map)['server'] = 's2');
+      // the window does not know yet
+      await model.change(() => model.sites.insert(0, 'window.example'));
+      expect(computer.state!['sites'], ['window.example', 'old.example']);
+      expect(ofHub(0)['server'], 's2');
+
+      terminal((state) => state['noAds'] = true);
+      final both = [model.choose(home, 's1'), model.change(() => home.name = 'Семья')];
+      await Future.wait(both);
+      expect((ofHub(0)['server'], ofHub(0)['name'], computer.state!['noAds']), ('s1', 'Семья', true));
+      expect(model.hubs.single, same(home), reason: 'open screens hold it');
+    });
+
+    testWidgets('waits for a sign-in in the browser', (tester) async {
+      await start(tester);
+      Future<void> link() async {
+        const codec = StandardMethodCodec();
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+          'vpnhub',
+          codec.encodeMethodCall(const MethodCall('link', 'vpnhub://signin?url=https%3A%2F%2Fa.example&code=C')),
+          (_) {},
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      computer.terminal = true;
+      await link();
+      expect(computer.passed, contains('code=C'));
+      expect(find.textContaining('Вернитесь в терминал'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      computer.terminal = false;
+      await link();
+      expect(find.textContaining('уже не действует'), findsOneWidget);
+    });
   });
 
   testWidgets('a computer updates itself, but not under the eyes of the person', (tester) async {

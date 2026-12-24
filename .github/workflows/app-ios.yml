@@ -112,6 +112,10 @@ jobs:
         run: |
           mkdir -p "$SHOTS"
           xcrun simctl bootstatus "$SIMULATOR" -b
+          # the first start of Safari takes minutes here, and the trial would run into it
+          xcrun simctl openurl "$SIMULATOR" https://example.com || true
+          sleep 45
+          xcrun simctl terminate "$SIMULATOR" com.apple.mobilesafari || true
           go test -count=1 -tags $TAGS,trial -v -timeout 20m -run TestSimulator .
       - uses: actions/upload-artifact@v7
         if: always()

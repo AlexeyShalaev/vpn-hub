@@ -3,13 +3,13 @@ package desktop
 import (
 	_ "embed"
 	"encoding/json"
-	"errors"
-	"net/url"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"golang.org/x/sys/windows"
 )
 
@@ -28,23 +28,25 @@ func asPerson(method string, args json.RawMessage) (any, bool, error) {
 	case "icon":
 		icon, _ := icons.Load(text)
 		return icon, true, nil
+	case "open":
+		return nil, true, openWithoutService()
 	case "url":
-		return nil, true, openURL(text)
+		return nil, true, client.OpenURL(text)
 	}
 	return nil, false, nil
 }
 
-func openURL(text string) error {
-	u, err := url.Parse(text)
-	if err != nil || u.Scheme != "https" {
-		return errors.New("not a web page")
-	}
-	verb, _ := windows.UTF16PtrFromString("open")
-	target, err := windows.UTF16PtrFromString(u.String())
+// openWithoutService asks an administrator to open the internet when the service does not answer.
+func openWithoutService() error {
+	program, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	return windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL)
+	const script = "exit (Start-Process -FilePath $env:VPNHUB -ArgumentList open -Verb RunAs -WindowStyle Hidden -Wait -PassThru).ExitCode"
+	command := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; "+script)
+	command.Env = append(os.Environ(), "VPNHUB="+program)
+	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	return command.Run()
 }
 
 // programs lists what is in the Start menu and what is running, by file name.

@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -78,8 +79,8 @@ func (w *window) ask(method string, args any) json.RawMessage {
 }
 
 type status struct {
-	State, Error string
-	Core         struct {
+	State, Error, Lock string
+	Core               struct {
 		Health, Beside string
 		Chain          []string
 	}
@@ -357,6 +358,26 @@ func TestInstalledApp(t *testing.T) {
 		again()
 	})
 
+	part("Russian sites", func(t *testing.T) {
+		save("lists", []string{"banks", "gov", "ru"})
+		defer func() { save("lists", []string{}); again() }()
+		again()
+		for site, through := range map[string]bool{
+			"https://ya.ru/robots.txt": false, "https://yastatic.net/robots.txt": false, // the second one is not in a Russian zone
+			"https://4pda.ru/":     true, // closed in Russia
+			"https://example.com/": true,
+		} {
+			host := strings.Split(site, "/")[2]
+			before := server.count(host)
+			code, _ := curl(site)
+			if used := server.count(host) > before; used != through || (code != "200" && host != "4pda.ru") {
+				t.Errorf("%s: %s, through the VPN: %v", host, code, used)
+			}
+		}
+	})
+
+	part("the terminal", func(t *testing.T) { inTheTerminal(t, w, server, hub, save) })
+
 	// the protocols that the servers of people really have, each with a site, 64 KB and UDP
 	part("other protocols", func(t *testing.T) {
 		connections := server.openOthers(t)
@@ -485,6 +506,25 @@ func TestInstalledApp(t *testing.T) {
 		}
 	})
 
+	part("the interface of the service before is still there", func(t *testing.T) {
+		if runtime.GOOS != "darwin" {
+			t.Skip("it disturbs only on a Mac")
+		}
+		w.ask("stop", nil)
+		w.until("off", func(s status) bool { return s.State == "off" })
+		goes := leaveCard(t)
+		w.ask("start", nil)
+		time.Sleep(7 * time.Second)
+		if got := w.status(); got.State != "connecting" {
+			t.Errorf("it must wait: %+v", got)
+		}
+		goes()
+		w.until("on", working)
+		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+			t.Error(code, ip, network(), serviceLog())
+		}
+	})
+
 	part("an update with the VPN on", func(t *testing.T) {
 		setup(t)
 		*w = *openWindow(whole) // the setup has closed the helper together with the window
@@ -514,7 +554,7 @@ func TestInstalledApp(t *testing.T) {
 
 	part("a person without the rights of an administrator", func(t *testing.T) {
 		out := asOrdinaryPerson(t)
-		if !strings.Contains(out, `"version"`) || !strings.Contains(out, "STORE CLOSED") {
+		if !strings.Contains(out, `"version"`) || !strings.Contains(out, "STORE CLOSED") || !strings.Contains(out, `"state":"on"`) {
 			t.Error(out)
 		}
 	})
@@ -580,6 +620,9 @@ func TestInstalledApp(t *testing.T) {
 		if serviceExists() {
 			t.Error("the service is left behind")
 		}
+		if inPath(t) {
+			t.Error("the command is left behind")
+		}
 		if code, ip := curl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
 			t.Error("the internet is not back:", code, ip)
 		}
@@ -609,6 +652,7 @@ func TestInstalledApp(t *testing.T) {
 		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
 			t.Error(code, ip, serviceLog())
 		}
+		terminal(t, 0)
 		startWindow(t)
 		shot(t, "9-after-the-published")
 		remove(t)

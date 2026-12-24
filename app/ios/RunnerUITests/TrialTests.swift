@@ -49,10 +49,17 @@ final class TrialTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
     }
 
+    /// Swipes from the edge. A slow simulator stretches the swipe to ten seconds, and the screen returns to its place.
     private func back() {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-        sleep(1)
+        let title = app.staticTexts.firstMatch
+        let before = title.exists ? title.label : ""
+        for _ in 1...3 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            sleep(1)
+            if before.isEmpty || !title.exists || title.label != before { return }
+            print("the swipe was lost")
+        }
     }
 
     /// A question of iOS itself, such as the one about the camera.
@@ -166,7 +173,12 @@ final class TrialTests: XCTestCase {
         tap("Войти через браузер")
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         let allow = safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Allow this phone")).firstMatch
-        XCTAssertTrue(allow.waitForExistence(timeout: 60), "the page of the hub is not open")
+        for _ in 0..<3 { // the first start of Safari takes long on a busy machine, and the touch may be lost
+            if allow.waitForExistence(timeout: 60) { break }
+            shot("10-no-page")
+            if app.state == .runningForeground { tap("Войти через браузер") }
+        }
+        XCTAssertTrue(allow.exists, "the page of the hub is not open")
         shot("10-safari")
         let open = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "Открыть"])).firstMatch
         for _ in 0..<3 { // Safari drops a touch that comes before it has drawn the page

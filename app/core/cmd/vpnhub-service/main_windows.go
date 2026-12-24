@@ -32,10 +32,17 @@ func main() {
 		desktop.Bridge(os.Stdin, os.Stdout)
 	case "install":
 		err = install()
+	case "leave":
+		err = leave()
 	case "uninstall":
-		err = uninstall()
+		err = errors.Join(leave(), core.OpenInternet())
+	case "open":
+		var dir string
+		if dir, err = desktop.DataDir(); err == nil {
+			err = desktop.OpenInternet(dir)
+		}
 	default:
-		err = errors.New("usage: vpnhub-service run|bridge|install|uninstall")
+		err = errors.New("usage: vpnhub-service run|bridge|install|leave|uninstall|open")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -87,12 +94,13 @@ func open() (*desktop.VPN, error) {
 		os.Stdout, os.Stderr = file, file
 	}
 	log.Printf("version %s", version)
+	vpn, err := desktop.Open(dir, version)
 	core.FreeNames()
-	return desktop.Open(dir, version)
+	return vpn, err
 }
 
 func install() error {
-	if err := uninstall(); err != nil {
+	if err := leave(); err != nil {
 		return err
 	}
 	path, err := os.Executable()
@@ -119,7 +127,8 @@ func install() error {
 	return created.Start("run")
 }
 
-func uninstall() error {
+// leave removes the service for an update: when the internet past the VPN is closed, it stays closed.
+func leave() error {
 	defer core.FreeNames()
 	manager, err := mgr.Connect()
 	if err != nil {

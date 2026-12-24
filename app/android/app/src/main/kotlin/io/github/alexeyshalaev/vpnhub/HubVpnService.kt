@@ -4,10 +4,11 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -19,13 +20,16 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.service.quicksettings.TileService
+import android.system.OsConstants
 import android.util.Log
 import core.Core
 import core.Host
 import java.net.Inet6Address
+import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -110,13 +114,17 @@ class HubVpnService : VpnService(), Host {
     private var revision = "" // of the profile that the core runs
     @Volatile private var command = 0 // the last one received
     private lateinit var watcher: NetworkWatcher
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+    @Volatile private var divided = false // some apps are in the VPN and some are not
 
     override fun onCreate() {
         super.onCreate()
-        watcher = NetworkWatcher(this) { network, dns ->
+        watcher = NetworkWatcher(this) { network, dns, mobile ->
             setUnderlyingNetworks(network?.let { arrayOf(it) })
+            Core.onMobile(mobile) // a start that waits for the network must know it too
             worker.submitSafely { Core.networkChanged(dns) }
         }
+        registerReceiver(installed, IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") })
         Core.listen {
             worker.submitSafely { tell() }
             HubWidget.update(this)
@@ -147,7 +155,12 @@ class HubVpnService : VpnService(), Host {
             Log.w(TAG, "cannot read the choices: ${e.message}")
             return if (Vpn.state == Vpn.State.ON) Unit else shutDown("failed", by)
         } ?: return unusable("no_hub", by)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Vpn.lockdown = isLockdownEnabled
+        Vpn.lockdown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            isLockdownEnabled
+        } else {
+            Settings.Secure.getString(contentResolver, "always_on_vpn_app") == packageName &&
+                Settings.Secure.getInt(contentResolver, "always_on_vpn_lockdown", 0) == 1
+        }
         val home = filesDir.resolve("core").path
         try {
             Core.check(home, plan.profile, plan.settings) // before the working connection is replaced
@@ -216,7 +229,9 @@ class HubVpnService : VpnService(), Host {
             .addDnsServer(Core.TunDNS)
             .setConfigureIntent(openApp(this))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
-        val apps = plan.apps.filter { it != packageName && installed(it) }
+        val apps = packageManager.getInstalledApplications(0).map { it.packageName }
+            .filter { it != packageName && plan.marks(it, Vpn.lockdown) }
+        divided = apps.isNotEmpty()
         if (plan.onlyApps && apps.isNotEmpty()) {
             apps.forEach(builder::addAllowedApplication)
         } else {
@@ -228,11 +243,38 @@ class HubVpnService : VpnService(), Host {
         return builder.establish()
     }
 
-    private fun installed(app: String) = try {
-        packageManager.getPackageInfo(app, 0)
-        true
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
+    /** Android leads an app around the interface, but the app may still send into it on purpose, see core/owner.go. */
+    override fun inside(udp: Boolean, from: String, fromPort: Int, to: String, toPort: Int, site: String): Boolean {
+        if (!divided || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
+        return try {
+            // tells only about apps that are in this VPN
+            val owner = connectivity.getConnectionOwnerUid(
+                if (udp) OsConstants.IPPROTO_UDP else OsConstants.IPPROTO_TCP,
+                InetSocketAddress(from, fromPort), InetSocketAddress(to, toPort),
+            )
+            // Android itself asks the private DNS of the person, also for the only apps of the VPN
+            owner != Process.INVALID_UID || (site.isNotEmpty() &&
+                site == connectivity.activeNetwork?.let(connectivity::getLinkProperties)?.privateDnsServerName)
+        } catch (e: Exception) {
+            Log.w(TAG, "the owner of a connection is unknown: ${e.message}")
+            true
+        }
+    }
+
+    /**
+     * An app that must not be in the VPN is led around it only when the interface is made anew. Android then takes the old
+     * one away before the new one is there ("Handover not possible due to changes to allowed/denied apps"), and for that
+     * moment, 40 to 500 ms in an emulator, the other apps may go past the VPN. No app can prevent it, only the system with
+     * "Block connections without VPN", and then nobody is led around. So it happens only for an app that needs it.
+     */
+    private val installed = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val app = intent.data?.schemeSpecificPart ?: return
+            if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+            worker.submitSafely {
+                if (Vpn.state == Vpn.State.ON && Vpn.error.isEmpty() && Plan.load(context)?.marks(app, Vpn.lockdown) == true) connect()
+            }
+        }
     }
 
     private fun keepFresh() {
@@ -280,6 +322,7 @@ class HubVpnService : VpnService(), Host {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(installed)
         watcher.stop()
         if (Vpn.state != Vpn.State.OFF) { // otherwise a new service may already be using the core
             worker.submitSafely {
@@ -386,7 +429,7 @@ class HubVpnService : VpnService(), Host {
 }
 
 /** Follows the network under the VPN: Wi-Fi, mobile data, and the DNS servers that come with them. */
-private class NetworkWatcher(context: Context, private val changed: (Network?, String) -> Unit) {
+private class NetworkWatcher(context: Context, private val changed: (Network?, String, Boolean) -> Unit) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
     private val ready = CountDownLatch(1)
     private var callback: ConnectivityManager.NetworkCallback? = null
@@ -437,7 +480,8 @@ private class NetworkWatcher(context: Context, private val changed: (Network?, S
         // also called when nothing that matters has changed; reacting would drop all connections
         if (last != network to dns) {
             last = network to dns
-            changed(network, dns)
+            val mobile = manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            changed(network, dns, mobile)
         }
         ready.countDown()
     }
@@ -445,7 +489,7 @@ private class NetworkWatcher(context: Context, private val changed: (Network?, S
     private fun lost(network: Network) {
         if (last?.first == network) {
             last = null
-            changed(null, "")
+            changed(null, "", false)
         }
     }
 

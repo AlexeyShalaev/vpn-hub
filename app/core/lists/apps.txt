@@ -1,0 +1,65 @@
+# Banks and payments
+ru.sberbankmobile ru.sberbank.* ru.sber.* com.sberbank.* ru.sberbank_sbbol com.sdkit.*
+ru.vtb24.* ru.vtb.* ru.alfabank.* ru.alfadirect.app com.idamob.tinkoff.android ru.tinkoff.* ru.nspk.*
+ru.sovcomcard.halva.v1 ru.sovcombank.* logo.com.mbanking ru.psbank.* ru.gazprombank.* ru.lewis.dbo ru.rshb.*
+ru.otpbank.mobile ru.yoo.money ru.bankuralsib.mb.android ru.akbars.mobile ru.raiffeisennews ru.bspb ru.mkb.mobile
+com.bank.domrf.v2 com.bssys.novikomretail com.bssys.vbrrretail ru.simpls.brs2.mobbank ru.broker.my ru.bcs.bcsbank cz.bsc.rc
+cb.ibank ru.rn_bank.app su.atb.mobileapp com.isimplelab.ibank.solidarnost ru.skbbank.ib com.idamobile.android.LockoBank
+com.idamobile.android.crediteuropa ru.briginvest.sense ru.zenitonline.android ru.ftc.faktura.* ru.artsofte.russiafl ru.avangard
+com.svoi.bank com.openwaygroup.ic.panda.poidem com.bifit.mobile.private.severgazbank kz.mobisoft.strizh com.banksoyuz.artsofte
+ru.zhuck.webapp com.bankffin.portfolio ru.finam.terminal com.moex.finuslugi ru.banki.banki ru.sravni.android.bankproduct
+ru.cardsmobile.mw3 ru.ingos.ingomobile ru.alfastrah.app ru.reso.osago ru.vsk.insurance com.renins.auto ru.sogaz.*
+ru.sberins.insureapp.android ru.soglasie.client
+
+# State and city services, post
+ru.rostel ru.gosuslugi.* ru.rtlabs.* ru.sigma.gisgkh ru.fns.* com.gnivts.* ru.gnivc.* ru.trudvsem.mobile ru.fanid ru.mvd
+ru.sitesoft.fssp ru.rosreestr.mobile ru.crptech.* ru.cbr.* ru.finassist io.citizens.security ru.gibdd_pay.* ru.frpk.enot
+ru.mos.* ru.altarix.mos.pgu ru.imteleport.plp2 ru.mosreg.* com.programmisty.emiasapp info.emias.spb com.fls.gosuslugispb
+com.uip.gosuslugi2 ru.pkd.gosuslugi ru.dnevnik.* com.dnevnik.app ru.mes.* com.octopod.russianpost.client.android ru.esplus.mobilelk ru.integrics.*
+
+# Yandex, VK, MAX, Mail, Odnoklassniki. Browsers stay in the VPN: they open the rest of the internet too.
+ru.yandex.* com.yandex.* -com.yandex.browser* -ru.yandex.browser* -com.yandex.searchapp* -ru.yandex.searchplugin*
+com.edadeal.android ru.beru.android ru.foodfox.client ru.vseapteki ru.kinopoisk ru.zen.android ru.auto.ara
+ru.oneme.app com.vkontakte.* com.vk.* ru.vk.* live.vkplay.app com.uma.musicvk ru.ok.* ru.mail.* -ru.mail.browser*
+
+# Shops
+ru.ozon.* travel.ozon.* com.wildberries.* ru.wildberries.* ru.wb.* ru.megamarket.marketplace ru.aliexpress.buyer tech.jm
+ru.leroymerlin.mobile ru.instamart ru.bestprice.fixprice ru.kari.android ru.sportmaster.app goldapple.ru.goldapple.customers
+ru.sunlight.sunlight ru.sokolov.android ru.zolotoy585.customer ru.sbcs.store ru.rivegauche.app ru.letu ru.filit.mvideo.b2c
+ru.mvm.eldo ru.citilink ru.technopark.app ru.holodilnik.android ru.onlinetrade.app ru.dns.shop.android ru.detmir.*
+com.flowwow com.lamoda.* com.notissimus.allinstruments.android com.notissimus.bukvoed.android ru.chitaigorod.mobile ru.hoff.app
+ru.askonaapp.android ru.handh.petrovich com.platfomni.rulybka com.podrygka.app com.gloriajeans.mobile com.zolla.app
+ru.ostin.android.app ru.snowqueen.twa ru.familia.app ru.newhenderson.android com.kazanexpress.ke_app ru.sima_land.spb.market
+ru.tkleto.app.magazinpobeda ru.autodoc.autodocapp ru.exist.mobile com.faberlic ru.livemaster com.avito.* com.allgoritm.youla
+
+# Food
+ru.tander.magnit ru.magnit.* ru.pyaterochka.app.browser ru.perekrestok.app club.chizhik com.xfivetech.superapp ru.x5.* com.x5.*
+com.icemobile.lenta.prod ru.lenta.lentochka com.lenta.* com.ru.dixy ru.mntk.dostavka.prod ru.vkusvill ru.myauchan.droid
+www.metro.com ru.napoleonit.kb ru.bristol.bristol_app ru.winelab ru.myspar ru.globus.app ru.reksoft.okey ru.av.vkusomania
+com.coolclever.app com.deliveryclub ru.chibbis ru.dodopizza.app com.apegroup.mcdonaldsrussia ru.burgerking
+ru.kfc.kfc_delivery com.teremok.keys com.mobilemedia.tanuki ru.tokyocity.tokyocity ru.farfor ru.papajohns.app
+
+# Delivery
+com.logistic.sdek com.sebbia.delivery.client ru.pecom.android ru.dellin.cabinet ru.dpd.recipient
+
+# Taxi, maps, transport, travel
+ru.dublgis.* otello.dgis.ru com.taxsee.taxsee com.citymobil com.carshering youdrive.today ru.belkacar.belkacar
+com.punicapp.whoosh ru.urentbike.app ru.mosmetro.metro ru.mosgorpass ru.mosparking.appnew com.orgp.spbpodorozhnik ru.uec.strelka
+ru.russianhighways.mobile com.gpn.azs ru.pichesky.rosneft ru.serebryakovas.lukoilmobileapp ru.tatneft.gasstations
+ru.rzd.* ru.tutu.* ru.aeroflot aero.pobeda.twa ru.s7.android ru.utair.android pro.bacca.uralairlines
+com.flynordstar.nordstar com.flyredwings.redwings com.flysmartavia.mobile ru.aviasales com.onetwotrip.onetwotrip
+ru.ostrovok.android ru.sutochno_redesign ru.tripster.tripster ru.travelata.app level.travel ru.drom.* ru.farpost.*
+ru.autoteka.app ru.starline ru.starlinex.app
+
+# Television, films, music
+ru.rutube.* ru.ivi.client ru.more.play tv.okko.androidtv ru.rt.* com.dartit.RTcabinet ru.start.androidmobile gpm.tnt_premier
+com.vgtrk.smotrim com.ipspirates.ort limehd.ru.ctv limehd.ru.lite com.infolink.limeiptv com.gsgroup.tricoloronline.mobile
+com.zvooq.openplay ru.stoloto.mobile
+
+# Phone operators
+ru.mts.* ru.megafon.* ru.beeline.* ru.tele2.* ru.yota.android
+
+# Work, homes, health
+ru.hh.* ru.superjob.client.android ru.rabota.app2 com.sebbia.youdo ru.profi.client ru.cian.main ru.domclick.*
+ru.apteka ru.getpharma.eapteka com.apteka.sklad ru.rigla.client.android ru.uteka.app ru.zdravcity.app ru.napopravku
+com.invitro.app com.bitrix24.android com.e1c.* ru.kontur.* ru.saby.*

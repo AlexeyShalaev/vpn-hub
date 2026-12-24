@@ -69,6 +69,9 @@ var errFrozen = errors.New("frozen")
 
 // load asks the next site when the one before is late or fails: a site that is down says nothing about the connection.
 func load(ctx context.Context, dial dialFunc) (int64, error) {
+	if !waitUntil(ctx, ownTurns.book(apart)) {
+		return 0, ctx.Err()
+	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	type result struct {

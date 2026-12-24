@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
 )
 
@@ -50,24 +51,31 @@ type VPN struct {
 	revision string // of the profile that the core runs
 	broken   bool   // it was on and could not be connected again
 
+	locking sync.Mutex // see lock.go
+	closed  atomic.Bool
+
 	updating     sync.Mutex   // see update.go
 	ready        string       // the checked installer
 	readyVersion string       // and what it brings
 	loaded       atomic.Int64 // percent, -1 when nothing is loading
 	suits        atomic.Bool  // the moment is good to install it, see auto.go
 	asked        atomic.Int64 // when a window asked for the status, in milliseconds
+
+	saving sync.Mutex
+	signIn signIn
 }
 
 // Open prepares the service to keep its files in dir.
 func Open(dir, version string) (*VPN, error) {
 	v := &VPN{
-		Version: version, store: hub.Store{Dir: filepath.Join(dir, "store"), Seal: seal, Unseal: unseal}, home: filepath.Join(dir, "core"),
+		Version: version, store: storeIn(dir), home: filepath.Join(dir, "core"),
 		jobs: make(chan func(), 64), state: off,
 	}
 	if err := os.MkdirAll(v.store.Dir, 0o700); err != nil {
 		return nil, err
 	}
 	v.loaded.Store(-1)
+	v.lockAtStart()
 	time.AfterFunc(10*time.Minute, v.forgetInstaller)
 	go func() {
 		for job := range v.jobs {
@@ -95,11 +103,16 @@ func startAgain() {
 // Resume switches the VPN on again after a restart of the computer or of the service.
 func (v *VPN) Resume() {
 	st, err := v.store.State()
-	if err != nil || (st.AutoStart != nil && !*st.AutoStart) {
+	if err != nil {
 		return
 	}
-	if text, err := v.store.Read("on"); err != nil || text == "" {
-		return
+	if !v.closed.Load() { // closed without the VPN would be no internet at all
+		if st.AutoStart != nil && !*st.AutoStart {
+			return
+		}
+		if text, err := v.store.Read("on"); err != nil || text == "" {
+			return
+		}
 	}
 	v.setWanted(true)
 	if v.crashes() > 3 {
@@ -133,7 +146,7 @@ func (v *VPN) crashes() int {
 
 const startsFile = "starts"
 
-// Close stops the VPN because the service ends. The next start switches it on again.
+// Close stops the VPN because the service ends. The next start switches it on again. What is closed stays closed.
 func (v *VPN) Close() {
 	v.wait(core.Stop)
 	_ = v.store.Delete(startsFile)
@@ -146,12 +159,18 @@ func (v *VPN) start() {
 		v.state, v.err = connecting, ""
 	}
 	v.mu.Unlock()
+	v.fitLock()
 	v.jobs <- v.connect
 }
 
 func (v *VPN) stop() {
 	v.setWanted(false)
-	v.jobs <- func() { v.shutDown("") }
+	v.jobs <- func() {
+		if !v.isWanted() { // first of all, or the window would see the internet closed for a moment
+			v.openNet()
+		}
+		v.shutDown("")
+	}
 }
 
 // restart applies new choices, but never turns on what the person has just turned off.
@@ -209,8 +228,12 @@ func (v *VPN) connect() {
 	v.remember(true)
 }
 
+// Tests have no VPN and replace these.
 var (
+	coreStatus, coreConnections, coreProbe = core.Status, core.Connections, core.Probe
+
 	startDesktop = core.StartDesktop
+	awaitOldCard = core.AwaitOldCard
 	startPauses  = []time.Duration{time.Second, 3 * time.Second}
 )
 
@@ -224,6 +247,7 @@ func (v *VPN) startCore(p hub.Plan) error {
 		}
 		log.Printf("cannot start, one more try: %v", err)
 		time.Sleep(pause)
+		awaitOldCard()
 		err = startDesktop(v.home, p.Profile, p.Settings)
 	}
 	if err != nil {
@@ -271,6 +295,9 @@ func (v *VPN) keepFresh() {
 	var last, lastTry time.Time
 	pause, counted := firstRetry, true
 	for range time.Tick(5 * time.Second) {
+		if !v.isWanted() {
+			v.openNet() // when it did not work at once
+		}
 		state, why := v.now()
 		if state == on {
 			pause = firstRetry
@@ -289,7 +316,7 @@ func (v *VPN) keepFresh() {
 		if why != "" {
 			wait = retryEvery
 		}
-		if state != on || time.Since(last) < wait {
+		if state != on && !(v.closed.Load() && why == "no_server") || time.Since(last) < wait {
 			continue
 		}
 		last = time.Now()
@@ -308,7 +335,7 @@ func (v *VPN) refresh(hubID string) string {
 func (v *VPN) apply(hubID, result string) {
 	v.jobs <- func() {
 		state, why := v.now()
-		if state != on || v.chosen() != hubID {
+		if state != on && !v.closed.Load() || v.chosen() != hubID {
 			return
 		}
 		p, err := v.store.Plan()
@@ -375,14 +402,52 @@ func (v *VPN) status() string {
 	if v.suits.Load() {
 		out["install"] = true
 	}
+	if v.closed.Load() {
+		out["lock"] = "closed"
+		if lockError() != nil {
+			out["lock"] = "failed"
+		}
+	}
+	if text, err := v.store.Read("state"); err == nil {
+		out["saved"] = client.Revision(text)
+	}
 	if out["state"] == on {
-		out["core"] = json.RawMessage(core.Status())
+		out["core"] = json.RawMessage(coreStatus())
 	}
 	text, _ := json.Marshal(out)
 	return string(text)
 }
 
-// Handle answers a request of the window. The methods are the ones of lib/native.dart.
+// save keeps the choices of the person. The window and the command line may change them at the same time. The one
+// that has not seen the last change gets false: it reads the choices and makes its own change again.
+func (v *VPN) save(args json.RawMessage) (bool, error) {
+	v.saving.Lock()
+	defer v.saving.Unlock()
+	text := ""
+	if json.Unmarshal(args, &text) == nil { // the window of a version before 0.11
+		return true, v.store.Write("state", text)
+	}
+	var ask struct{ State, After string }
+	if err := json.Unmarshal(args, &ask); err != nil || ask.State == "" {
+		return false, errors.Join(errors.New("nothing to save"), err)
+	}
+	now, err := v.store.Read("state")
+	if err != nil || client.Revision(now) != ask.After {
+		return false, err
+	}
+	return true, v.store.Write("state", ask.State)
+}
+
+// The command line says this with "start", "restart" and "stop": it goes on when that is done.
+const untilDone = "wait"
+
+func (v *VPN) until(what string) {
+	if what == untilDone {
+		v.wait(func() {})
+	}
+}
+
+// Handle answers a request of the window or of the command line. The methods are the ones of lib/native.dart.
 func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 	text := ""
 	_ = json.Unmarshal(args, &text) // most methods take one text, "probe" takes an object
@@ -400,7 +465,9 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		}
 		return value, err
 	case "save":
-		return nil, v.store.Write("state", text)
+		done, err := v.save(args)
+		v.fitLock()
+		return done, err
 	case "forget":
 		return nil, v.store.Delete("profile-" + text)
 	case "refresh":
@@ -411,12 +478,15 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		return result, nil
 	case "start":
 		v.start()
+		v.until(text)
 		return true, nil
 	case "restart":
 		v.restart()
+		v.until(text)
 		return nil, nil
 	case "stop":
 		v.stop()
+		v.until(text)
 		return nil, nil
 	case "offer":
 		build, _, err := v.offer()
@@ -427,10 +497,19 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 	case "update":
 		return nil, v.update()
 	case "install":
+		if text == withoutWindow {
+			return nil, v.installFor()
+		}
 		return nil, v.install()
 	case "status":
-		v.asked.Store(time.Now().UnixMilli())
+		if text != withoutWindow {
+			v.asked.Store(time.Now().UnixMilli())
+		}
 		return v.status(), nil
+	case "awaitSignIn":
+		return v.signIn.await(), nil
+	case "signIn":
+		return v.signIn.pass(text), nil
 	case "journal":
 		text := lastLines(filepath.Join(filepath.Dir(v.home), logName))
 		return core.Hide(strings.ToValidUTF8(text, "")) + "\n" + core.Journal(), nil
@@ -438,7 +517,7 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		if state, _ := v.now(); state != on {
 			return "[]", nil
 		}
-		return core.Connections(), nil
+		return coreConnections(), nil
 	case "probe":
 		var ask struct{ Hub, Name string }
 		if err := json.Unmarshal(args, &ask); err != nil {
@@ -453,12 +532,21 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 			return nil, err
 		}
 		tuning, _ := json.Marshal(chosen.Tuning)
-		return core.Probe(filepath.Join(filepath.Dir(v.home), "probe"), string(last.Profile), string(tuning), ask.Name), nil
+		return coreProbe(filepath.Join(filepath.Dir(v.home), "probe"), string(last.Profile), string(tuning), ask.Name), nil
 	case "site":
 		if clean, err := core.NormalizeSite(text); err == nil {
 			return clean, nil
 		}
 		return nil, nil
+	case "list": // the ready-made list that leads a site past the VPN
+		var ask struct {
+			Site  string
+			Lists []string
+		}
+		if err := json.Unmarshal(args, &ask); err != nil {
+			return nil, err
+		}
+		return core.ReadyList(ask.Site, ask.Lists), nil
 	case "dns":
 		if clean, err := core.NormalizeDNS(text); err == nil {
 			return clean, nil

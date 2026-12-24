@@ -194,8 +194,11 @@ func airplane(t *testing.T, on bool) {
 
 const visitor = "/data/local/tmp/visit"
 
-func visit(site string) (code, address string) {
-	out := output("adb", "shell", "SSL_CERT_DIR=/system/etc/security/cacerts "+visitor+" "+site)
+func visit(site string) (code, address string) { return visitAs("", site) }
+
+// visitAs opens the site with something before the program: another person, or a variable.
+func visitAs(who, site string) (code, address string) {
+	out := output("adb", "shell", who+" env SSL_CERT_DIR=/system/etc/security/cacerts "+visitor+" "+site)
 	code, address, _ = strings.Cut(strings.TrimSpace(out), " ")
 	return code, address
 }
@@ -318,6 +321,8 @@ func TestPhone(t *testing.T) {
 			t.Error("the site must go past the VPN:", code)
 		}
 	})
+
+	t.Run("Russian sites and apps", func(t *testing.T) { russian(t, android, server) })
 
 	t.Run("the list of open sites", func(t *testing.T) {
 		openPage(t, "Settings", "What uses the VPN")
@@ -469,7 +474,7 @@ func TestPhone(t *testing.T) {
 		told(t, "Version 99.0.0 is out. Tap to update")
 		time.Sleep(2 * time.Second)
 		photo(t, "8-told")
-		adb(t, "shell", "cmd", "statusbar", "collapse")
+		output("adb", "shell", "cmd", "statusbar", "collapse")
 		if installed() != first {
 			t.Error("installed without a permission")
 		}
@@ -489,7 +494,7 @@ func TestPhone(t *testing.T) {
 			told(t, "The app is updated. Tap to open it")
 			time.Sleep(2 * time.Second)
 			photo(t, "8-updated")
-			adb(t, "shell", "cmd", "statusbar", "collapse")
+			output("adb", "shell", "cmd", "statusbar", "collapse")
 		}
 		change(func() {
 			// Android does not know yet that this app may install

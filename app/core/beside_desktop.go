@@ -6,18 +6,10 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
-	"sync"
-	"time"
 )
 
 // ownCard is the interface of this VPN. A Mac gives it a name of its own, there it is told by its address.
-var ownCard string
-
-var programs struct {
-	sync.Mutex
-	seen  time.Time
-	found bool
-}
+var ownCard = deviceName()
 
 func inLine(networks []netip.Prefix) []netip.Prefix {
 	slices.SortFunc(networks, func(a, b netip.Prefix) int {

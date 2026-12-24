@@ -110,6 +110,11 @@ class _CheckScreenState extends State<CheckScreen> {
           ? tr('Выбранный сервер работает.', 'The chosen server works.')
           : worked > 0
           ? tr('VPN работает: «Авто» сам выберет рабочий способ.', 'The VPN works: "Automatic" picks a way that works.')
+          : model.status.listed
+          ? tr(
+              'Оператор сейчас пропускает только разрешённые сайты, и VPN через него не подключится. Подключитесь к Wi-Fi.',
+              'Your operator lets through only permitted sites now, so the VPN cannot connect. Use Wi-Fi.',
+            )
           : frozen
           ? tr(
               'Сеть пропускает подключение, но останавливает данные. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',

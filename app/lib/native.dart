@@ -93,7 +93,15 @@ class Native {
   static Future<Map<String, String>> device() async => (await _call<Map>('device'))!.cast<String, String>();
 
   static Future<String?> read(String name) => _call('read', name);
-  static Future<void> save(String state) => _call('save', state);
+
+  /// On a computer the terminal changes the choices too. False when they are not those with the revision [after] any
+  /// more, and then nothing is saved.
+  static Future<bool> save(String state, String after) async {
+    if (onComputer) return await _call<bool>('save', {'state': state, 'after': after}) ?? true;
+    await _call<Object>('save', state);
+    return true;
+  }
+
   static Future<void> forget(String hubId) => _call('forget', hubId);
 
   /// 'updated', 'same', 'revoked' or 'offline'.
@@ -102,6 +110,9 @@ class Native {
   /// False when the person did not allow the VPN.
   static Future<bool> start() async => await _call<bool>('start') ?? false;
   static Future<void> stop() => _call('stop');
+
+  /// Opens the internet without the service, which does not answer. Asks for the password.
+  static Future<void> openInternet() => _call('open');
   static Future<void> restart() => _call('restart');
   static Future<Map<String, dynamic>> status() async =>
       jsonDecode((await _call<String>('status'))!) as Map<String, dynamic>;
@@ -126,9 +137,10 @@ class Native {
   static Future<String?> site(String text) => _call('site', text);
   static Future<String?> dns(String text) => _call('dns', text);
 
-  static Future<List<({String id, String name})>> apps() async => [
+  /// Russian ones are known only on Android, see core/lists/apps.txt.
+  static Future<List<({String id, String name, bool russian})>> apps() async => [
     for (final app in ((await _call<List>('apps')) ?? const []).cast<Map>())
-      (id: app['id'] as String, name: app['name'] as String),
+      (id: app['id'] as String, name: app['name'] as String, russian: app['russian'] == true),
   ];
   static Future<Uint8List?> icon(String id) async => switch (await _call<Object>('icon', id)) {
     final String text => base64Decode(text),
@@ -170,6 +182,9 @@ class Native {
     await openUrl(url);
     return null;
   }
+
+  /// Gives the answer of a browser to the service. True when "vpnhub connect" waits for it in a terminal.
+  static Future<bool> signInElsewhere(String link) async => onComputer && await _call<bool>('signIn', link) == true;
 
   /// The last events of the VPN, without sites and addresses.
   static Future<String> journal() async => await _call<String>('journal') ?? '';

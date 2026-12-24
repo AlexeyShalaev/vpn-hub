@@ -1,3 +1,5 @@
+//go:build linux
+
 // Opens a page like curl does: Android has none. It prints the code of the answer and the address it came from.
 package main
 
@@ -9,11 +11,20 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"os"
+	"syscall"
 	"time"
 )
 
+// intoTheInterface sends into $BIND whatever Android thinks of it, like an app that looks for the address of the VPN.
+func intoTheInterface(_, _ string, c syscall.RawConn) (err error) {
+	if name := os.Getenv("BIND"); name != "" {
+		_ = c.Control(func(fd uintptr) { err = syscall.SetsockoptString(int(fd), syscall.SOL_SOCKET, 25, name) }) // SO_BINDTODEVICE
+	}
+	return err
+}
+
 func main() {
-	dialer := &net.Dialer{Timeout: 10 * time.Second, Resolver: &net.Resolver{PreferGo: true,
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: intoTheInterface, Resolver: &net.Resolver{PreferGo: true,
 		Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var any net.Dialer
 			return any.DialContext(ctx, "udp4", "8.8.8.8:53") // the VPN answers instead when it is on

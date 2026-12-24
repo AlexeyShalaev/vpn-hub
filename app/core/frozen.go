@@ -17,7 +17,8 @@ var networks atomic.Int32
 // leaveFrozen loads a little data through the connection in use. Some networks let it start and then freeze it,
 // while the short checks of the core still pass, so the core would stay there. Then the first connection that
 // really works is chosen instead: another way to the same server, or another server if the choice is automatic.
-func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string) {
+// Follow brings the programs there.
+func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string, follow func(from, to string)) {
 	others := alternatives(proxies, now)
 	if len(others) == 0 || !frozen(ctx, proxies, now) || ctx.Err() != nil {
 		return
@@ -32,7 +33,7 @@ func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string) {
 			continue
 		}
 		use(proxies, name)
-		closeConnections() // the frozen ones, apps would wait for them
+		follow(now, name)
 		note("%s: chosen instead", name)
 		return
 	}
@@ -60,7 +61,7 @@ func ranking(proxies map[string]C.Proxy, now string) (out []string) {
 		servers = []string{server}
 	}
 	for _, id := range servers {
-		out = append(out, members(proxies, id)...)
+		out = append(out, quietFirst(proxies, members(proxies, id))...)
 	}
 	return out
 }

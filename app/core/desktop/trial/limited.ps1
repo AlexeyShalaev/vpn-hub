@@ -11,6 +11,7 @@ try {
   '{"id": 1, "method": "device"}' | Set-Content -Encoding ascii "$dir\in.txt"
   Set-Content -Encoding ascii "$dir\try.cmd" @"
 "$Program\vpnhub-service.exe" bridge < "$dir\in.txt"
+"$Program\cli\vpnhub.exe" --json
 dir "%ProgramData%\VPN Hub\store" >nul 2>&1 && echo STORE OPEN || echo STORE CLOSED
 "@
   $who = New-Object Management.Automation.PSCredential "$env:COMPUTERNAME\vpnhub-trial", $secret

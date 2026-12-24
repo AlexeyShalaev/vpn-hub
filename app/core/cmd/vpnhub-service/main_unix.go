@@ -29,10 +29,14 @@ func main() {
 		err = run()
 	case "bridge":
 		desktop.Bridge(os.Stdin, os.Stdout)
+	case "open":
+		err = withDir(desktop.OpenInternet)
+	case "lock":
+		err = withDir(desktop.LockAtStart)
 	case "uninstall":
 		err = uninstall()
 	default:
-		err = errors.New("usage: vpnhub-service run|bridge|uninstall")
+		err = errors.New("usage: vpnhub-service run|bridge|open|lock|uninstall")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -40,7 +44,16 @@ func main() {
 	}
 }
 
+func withDir(do func(dir string) error) error {
+	dir, err := desktop.DataDir()
+	if err != nil {
+		return err
+	}
+	return do(dir)
+}
+
 func run() error {
+	beKnown()
 	dir, err := desktop.DataDir()
 	if err != nil {
 		return err

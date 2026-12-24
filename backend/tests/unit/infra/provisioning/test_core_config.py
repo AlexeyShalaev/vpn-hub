@@ -79,8 +79,8 @@ def test__xray__reality_with_vision():
         "udp": True,
         "tls": True,
         "servername": "www.bing.com",
-        "client-fingerprint": "chrome",
-        "reality-opts": {"public-key": "PBK", "short-id": "0123456789abcdef"},
+        "client-fingerprint": "firefox",
+        "reality-opts": {"public-key": "PBK", "short-id": "0123456789abcdef", "support-x25519mlkem768": True},
         "network": "tcp",
         "flow": "xtls-rprx-vision",
     }
@@ -91,7 +91,16 @@ def test__xray_xhttp__path_and_mode_without_flow():
         server_ip=IP, port="2087", client=ClientMaterial(client_id="uuid-1")
     )
     assert core["network"] == "xhttp"
-    assert core["xhttp-opts"] == {"path": "/p4th", "mode": "auto"}
+    assert core["xhttp-opts"] == {
+        "path": "/p4th",
+        "mode": "auto",
+        # one connection for all programs; mihomo wants texts here
+        "reuse-settings": {
+            "max-connections": "1",
+            "h-max-request-times": "600-900",
+            "h-max-reusable-secs": "1800-3000",
+        },
+    }
     assert "flow" not in core
 
 

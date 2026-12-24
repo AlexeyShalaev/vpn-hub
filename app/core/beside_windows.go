@@ -16,8 +16,6 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-func worthAsking() bool { return true } // finding the program of a connection is quick here
-
 const (
 	propVirtual  = 53 // the cards of WireGuard, OpenVPN and most others
 	hardwareCard = 1  // in InterfaceAndOperStatusFlags
@@ -168,7 +166,11 @@ func nameRules() map[string][]netip.Addr {
 
 // letDNS opens these servers for Windows, or closes all.
 func letDNS(servers []netip.Addr) {
-	if err := openServers(servers, keepNames, FreeNames, tun.AllowDNS); err != nil {
+	open := func(servers []netip.Addr) error {
+		letDNSPastLock(servers)
+		return tun.AllowDNS(servers)
+	}
+	if err := openServers(servers, keepNames, FreeNames, open); err != nil {
 		note("the DNS servers of the other VPN stay closed: %v", err)
 	}
 }

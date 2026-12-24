@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,6 +53,8 @@ var (
 	// the proxy for the programs of a computer, see door.go: "open", "busy" or empty
 	doorState atomic.Value
 	shutDoor  = func() {}
+	// lets programs use the VPN interface while everything else is closed, see lock.go
+	letCard = func() {}
 )
 
 // Check reports whether the core can run the profile with these settings, without starting anything.
@@ -98,6 +101,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	if !kept {
 		leaveRoutes = keepRoutes()
 	}
+	letCard()
 	note("started")
 	if watched != nil {
 		watched()
@@ -117,7 +121,11 @@ func watch(ctx context.Context) {
 	for wait := time.Duration(0); keeper.sleep(ctx, wait); {
 		wait = keeper.look(ctx)
 		chain, _, health := state(proxies)
-		if now := chain[len(chain)-1] + ": " + health; now != last {
+		now := chain[len(chain)-1] + ": " + health
+		if health == "down" && Listed() {
+			now += ", only permitted sites open in this network"
+		}
+		if now != last {
 			note("%s", now)
 			last = now
 			tellListener()
@@ -190,17 +198,28 @@ func NetworkChanged(servers string) {
 	defer mu.Unlock()
 	setSystemDNS(dnsServers(servers))
 	networks.Add(1)
-	if running {
-		note("another network")
-		closeConnections()
+	if !running {
+		return
 	}
+	note("another network")
+	proxies := tunnel.Proxies()
+	for _, proxy := range proxies {
+		renew(proxy)
+	}
+	preferQuiet(proxies)
+	chain, _, _ := state(proxies)
+	door, _ := proxies[groupTop].(*entrance)
+	if door == nil || !loud(proxies[chain[len(chain)-1]]) {
+		closeConnections()
+		return
+	}
+	through := func(c statistic.Tracker) bool { return slices.Contains(c.Chains(), groupTop) }
+	breakOff(statistic.DefaultManager, nil, func(c statistic.Tracker) bool { return !through(c) })
+	breakOff(statistic.DefaultManager, &door.turns, through)
 }
 
 func closeConnections() {
-	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
-		_ = c.Close()
-		return true
-	})
+	breakOff(statistic.DefaultManager, nil, func(statistic.Tracker) bool { return true })
 }
 
 func prepare(home, profileJSON, settingsJSON string) (*config.Config, error) {
@@ -240,7 +259,18 @@ func parse(home, text string) (*config.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return executor.ParseWithBytes(clean)
+	cfg, err := executor.ParseWithBytes(clean)
+	if err != nil {
+		return nil, err
+	}
+	list, _ := kept["proxies"].([]any)
+	for _, one := range list {
+		if settings, _ := one.(map[string]any); settings["network"] == "xhttp" {
+			name, _ := settings["name"].(string)
+			share(cfg.Proxies[name], settings)
+		}
+	}
+	return cfg, nil
 }
 
 // Status describes the current run for the main screen as JSON. The last two names in `chain` are the
@@ -252,6 +282,7 @@ func Status() string {
 	text, _ := json.Marshal(map[string]any{
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
 		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
+		"listed": health == "down" && Listed(),
 	})
 	return string(text)
 }

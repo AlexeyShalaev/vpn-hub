@@ -1,8 +1,7 @@
-package desktop
+package client
 
 import (
 	"crypto/tls"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -12,7 +11,8 @@ import (
 
 const answerLimit = 4 << 20
 
-type webRequest struct {
+// WebRequest is a request that a program makes for its person.
+type WebRequest struct {
 	Method  string            `json:"method"`
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers"`
@@ -20,13 +20,21 @@ type webRequest struct {
 	Follow  bool              `json:"follow"` // redirects; never with a password or a token
 }
 
-// web makes a request for the window. Flutter knows only the certificate authorities that this Windows has
+// WebAnswer is what came back.
+type WebAnswer struct {
+	Code int    `json:"code"`
+	Body string `json:"body"`
+}
+
+// What went wrong with a request.
+var (
+	ErrCertificate = errors.New("certificate")
+	ErrOffline     = errors.New("offline")
+)
+
+// Web makes a request, for the window too. Flutter knows only the certificate authorities that this Windows has
 // already met, while Windows itself loads the others when they are needed.
-func web(args json.RawMessage) (any, error) {
-	var ask webRequest
-	if err := json.Unmarshal(args, &ask); err != nil {
-		return nil, err
-	}
+func Web(ask WebRequest) (*WebAnswer, error) {
 	request, err := http.NewRequest(ask.Method, ask.URL, strings.NewReader(ask.Body))
 	if err != nil {
 		return nil, err
@@ -42,15 +50,15 @@ func web(args json.RawMessage) (any, error) {
 	}
 	answer, err := client.Do(request)
 	if bad := new(tls.CertificateVerificationError); errors.As(err, &bad) {
-		return nil, errors.New("certificate")
+		return nil, ErrCertificate
 	}
 	if err != nil {
-		return nil, errors.New("offline")
+		return nil, ErrOffline
 	}
 	defer answer.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(answer.Body, answerLimit))
 	if err != nil {
-		return nil, errors.New("offline")
+		return nil, ErrOffline
 	}
-	return map[string]any{"code": answer.StatusCode, "body": strings.ToValidUTF8(string(body), "\uFFFD")}, nil
+	return &WebAnswer{answer.StatusCode, strings.ToValidUTF8(string(body), "\uFFFD")}, nil
 }

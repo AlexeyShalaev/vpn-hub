@@ -17,6 +17,8 @@
     <string name="vpn_on">The VPN is on</string>
     <string name="no_answer">No answer</string>
     <string name="no_answer_about">The server does not answer. The VPN keeps trying</string>
+    <string name="listed">Only permitted sites open</string>
+    <string name="listed_about">Your operator lets through nothing else now. Wi-Fi helps. The VPN comes back by itself when this ends</string>
     <string name="no_internet">No internet</string>
     <string name="disconnected">Disconnected from the hub</string>
     <string name="connect_hub">Connect a hub</string>

@@ -13,7 +13,7 @@ var fields = map[string]string{
 	"wireguard": "ip private-key public-key pre-shared-key allowed-ips persistent-keepalive mtu udp " +
 		"remote-dns-resolve dns amnezia-wg-option",
 	"vless": "uuid flow udp tls servername client-fingerprint reality-opts.public-key reality-opts.short-id " +
-		"network xhttp-opts.path xhttp-opts.mode",
+		"reality-opts.support-x25519mlkem768 network xhttp-opts.path xhttp-opts.mode xhttp-opts.reuse-settings",
 	"hysteria2": "password sni fingerprint obfs obfs-password",
 	"ss":        "cipher password udp",
 	"openvpn": "proto cipher auth ca cert key tls-auth key-direction mtu udp " +
@@ -51,6 +51,16 @@ func cleanConnection(received map[string]any) (map[string]any, bool) {
 	if !sane(out) {
 		return nil, false
 	}
+	if out["network"] == "xhttp" {
+		opts, _ := out["xhttp-opts"].(map[string]any)
+		if opts == nil {
+			opts = map[string]any{}
+			out["xhttp-opts"] = opts
+		}
+		if opts["reuse-settings"] == nil { // an older hub
+			opts["reuse-settings"] = map[string]any{"max-connections": "1"}
+		}
+	}
 	if kind == "hysteria2" {
 		// or programs wait for each other: every one of them would try a silent server alone, for its whole time
 		out["handshake-timeout"] = 5
@@ -68,6 +78,12 @@ func cleanConnection(received map[string]any) (map[string]any, bool) {
 
 // AEAD ciphers of Shadowsocks. The core also knows old ones that are easy to read, and "none".
 var ciphers = regexp.MustCompile(`^(?i:(aes-(128|192|256)-gcm)|(chacha20-ietf-poly1305)|(2022-blake3-.+))$`)
+
+// The numbers that a hub may set for the connections of XHTTP: "3" or "600-900".
+var (
+	reuse      = "max-concurrency max-connections c-max-reuse-times h-max-request-times h-max-reusable-secs"
+	reuseRange = regexp.MustCompile(`^([0-9]{1,6})(?:-([0-9]{1,6}))?$`)
+)
 
 // The size of random data inside a packet of AmneziaWG 2: <r 100>, <rc 10>, <rd 10>.
 var randomSize = regexp.MustCompile(`<\s*[a-z]+\s+([0-9]+)\s*>`)
@@ -90,6 +106,28 @@ func sane(conn map[string]any) bool {
 	case "openvpn":
 		if cipher == "" || strings.EqualFold(cipher, "none") {
 			return false
+		}
+	}
+	if opts, _ := conn["reality-opts"].(map[string]any); opts["support-x25519mlkem768"] != nil {
+		if _, ok := opts["support-x25519mlkem768"].(bool); !ok {
+			return false
+		}
+	}
+	if opts, _ := conn["xhttp-opts"].(map[string]any); opts["reuse-settings"] != nil {
+		settings, ok := opts["reuse-settings"].(map[string]any)
+		if !ok {
+			return false
+		}
+		for name, value := range settings {
+			text, _ := value.(string)
+			numbers := reuseRange.FindStringSubmatch(text)
+			if !in(reuse, name) || numbers == nil {
+				return false
+			}
+			low, _ := strconv.Atoi(numbers[1])
+			if high, err := strconv.Atoi(numbers[2]); err == nil && high < low {
+				return false
+			}
 		}
 	}
 	options, given := conn["amnezia-wg-option"]

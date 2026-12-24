@@ -3,6 +3,8 @@
 package trial
 
 import (
+	"bufio"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -15,20 +17,23 @@ import (
 )
 
 const (
-	helperPath = "/opt/vpn-hub/vpnhub-service"
-	service    = "vpn-hub.service"
-	data       = "/var/lib/vpnhub"
-	curlID     = "/usr/bin/curl"
-	names      = "vpnhub|vpn-hub"
+	helperPath  = "/opt/vpn-hub/vpnhub-service"
+	commandPath = "/usr/bin/vpnhub"
+	nowhere     = "/dev/null"
+	service     = "vpn-hub.service"
+	data        = "/var/lib/vpnhub"
+	curlID      = "/usr/bin/curl"
+	names       = "vpnhub|vpn-hub"
 	// places in the window
 	direct, settings, mainButton = "250,379", "306,30", "170,521"
 	hotkeyRow                    = "170,374"
 	confirm, proceed, back       = "170,465", "170,521", "28,26"
+	banks                        = "278,409"
 	updateButton, updateConfirm  = "235,30", "239,372"
 )
 
 var everything = []string{
-	"/opt/vpn-hub", data, "/run/vpnhub", "/usr/bin/vpn-hub", "/usr/lib/systemd/system/" + service,
+	"/opt/vpn-hub", data, "/run/vpnhub", "/usr/bin/vpn-hub", commandPath, "/usr/lib/systemd/system/" + service,
 	"/usr/share/applications/io.github.alexeyshalaev.vpnhub.desktop", "/etc/xdg/autostart/io.github.alexeyshalaev.vpnhub.desktop",
 }
 
@@ -109,6 +114,53 @@ func replaceService(t *testing.T, file string) {
 	run(t, "sudo", "systemctl", "restart", service)
 }
 
+func stopService(t *testing.T) { t.Helper(); run(t, "sudo", "systemctl", "stop", service) }
+func startService(t *testing.T) {
+	t.Helper()
+	run(t, "sudo", "systemctl", "start", service)
+	time.Sleep(time.Second)
+}
+
+var asAdministrator = []string{"sudo", helperPath}
+
+// closeAtStart does what a start of the computer does: the rules are gone, and there is no service yet.
+func closeAtStart(t *testing.T) {
+	t.Helper()
+	run(t, "sudo", "sh", "-c", "nft delete table inet vpnhub && systemctl restart vpn-hub-lock.service")
+}
+
+func rulesLeft() string { return output("sh", "-c", "sudo nft list tables | grep vpnhub") }
+
+func addIPv6(t *testing.T, card *net.Interface) {
+	t.Helper()
+	run(t, "sudo", "ip", "-6", "address", "add", "2001:db8:1::2/64", "dev", card.Name, "nodad")
+	run(t, "sudo", "ip", "-6", "neighbour", "add", "2001:db8:1::1", "lladdr", "02:00:00:00:00:01", "dev", card.Name)
+	run(t, "sudo", "ip", "-6", "route", "add", "2001:db8:9::/64", "via", "2001:db8:1::1", "dev", card.Name)
+}
+
+func knockLikeApple(*testing.T) {}
+
+// watchCard gives the text of what has gone through the card.
+func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
+	t.Helper()
+	command := exec.Command("sudo", "tcpdump", "-i", card.Name, "-n", "-l", "-s", "0", "host", nobody, "or", "host", "8.8.8.8", "or", "host", nobody6,
+		"or", "host", farServer, "or", "port", "53", "or", "port", "9998")
+	text := &strings.Builder{}
+	command.Stdout = text
+	says, err := command.StderrPipe()
+	must(t, err)
+	must(t, command.Start())
+	// sudo looks for the name of the computer first, that takes ten seconds while the DNS is closed
+	for lines := bufio.NewScanner(says); lines.Scan() && !strings.Contains(lines.Text(), "listening on"); {
+	}
+	go func() { _, _ = io.Copy(io.Discard, says) }()
+	return func() string {
+		_ = output("sudo", "pkill", "-INT", "-x", "tcpdump")
+		_ = command.Wait()
+		return text.String()
+	}
+}
+
 func setupLog() string { return output("journalctl", "--no-pager", "-u", "vpn-hub-update") }
 
 func serviceExists() bool { return exec.Command("systemctl", "cat", service).Run() == nil }
@@ -154,6 +206,10 @@ func asOrdinaryPerson(t *testing.T) string {
 	if other, _ := command.CombinedOutput(); strings.Contains(string(other), `"version"`) {
 		t.Error("the switch is open for services: ", string(other))
 	}
+	if said := output("sudo", "-u", "www-data", commandPath); !strings.HasPrefix(said, "vpnhub: ") {
+		t.Error("the terminal of a service: ", said)
+	}
+	out = append(out, terminal(t, 0, "--json")...)
 	if _, err := os.ReadDir(data); err != nil {
 		return string(out) + "STORE CLOSED"
 	}
@@ -176,6 +232,19 @@ func TestIcon(t *testing.T) {
 		t.Error("still runs")
 		killProgram(t)
 	}
+}
+
+func leaveCard(*testing.T) func() { return nil }
+
+func inPath(*testing.T) bool {
+	found, err := exec.LookPath("vpnhub")
+	return err == nil && found == commandPath
+}
+
+func completed(t *testing.T, line string) []string {
+	t.Helper()
+	return strings.Fields(output("bash", "-c", `eval "$(vpnhub completion bash)"
+		COMP_WORDS=(vpnhub `+line+`); COMP_CWORD=$((${#COMP_WORDS[@]} - 1)); _vpnhub; echo "${COMPREPLY[@]}"`))
 }
 
 func loseDNS(t *testing.T) bool {

@@ -15,20 +15,23 @@ import (
 )
 
 const (
-	id         = "io.github.alexeyshalaev.vpnhub"
-	helperPath = "/Applications/VPN Hub.app/Contents/MacOS/vpnhub-service"
-	service    = "/Library/PrivilegedHelperTools/vpn-hub-service"
-	data       = "/Library/Application Support/VPN Hub"
-	curlID     = "curl"
+	id          = "io.github.alexeyshalaev.vpnhub"
+	helperPath  = "/Applications/VPN Hub.app/Contents/MacOS/vpnhub-service"
+	commandPath = "/usr/local/bin/vpnhub"
+	nowhere     = "/dev/null"
+	service     = "/Library/PrivilegedHelperTools/vpn-hub-service"
+	data        = "/Library/Application Support/VPN Hub"
+	curlID      = "curl"
 	// places in the window
 	direct, settings, mainButton = "250,411", "306,62", "170,553"
 	hotkeyRow                    = "170,407"
 	confirm, proceed, back       = "170,497", "170,553", "28,58"
+	banks                        = "278,441"
 	updateButton, updateConfirm  = "235,62", "239,404"
 )
 
 var everything = []string{
-	"/Applications/VPN Hub.app", service, data, "/var/run/vpnhub.sock",
+	"/Applications/VPN Hub.app", service, data, "/var/run/vpnhub.sock", commandPath,
 	"/Library/LaunchDaemons/" + id + ".service.plist", "/Library/LaunchAgents/" + id + ".tray.plist",
 }
 
@@ -94,6 +97,59 @@ func replaceService(t *testing.T, file string) {
 	time.Sleep(3 * time.Second)
 }
 
+func stopService(t *testing.T) {
+	t.Helper()
+	run(t, "sudo", "launchctl", "bootout", "system/"+id+".service")
+	time.Sleep(time.Second)
+}
+
+func startService(t *testing.T) {
+	t.Helper()
+	run(t, "sudo", "launchctl", "bootstrap", "system", "/Library/LaunchDaemons/"+id+".service.plist")
+	time.Sleep(time.Second)
+}
+
+var asAdministrator = []string{"sudo", service}
+
+func closeAtStart(*testing.T) {} // a Mac keeps no rules, the service brings them
+
+func rulesLeft() string {
+	return output("sh", "-c", "sudo pfctl -a com.apple/vpnhub -s rules 2>/dev/null; ls /var/run/vpnhub.pf 2>/dev/null")
+}
+
+func addIPv6(t *testing.T, card *net.Interface) {
+	t.Helper()
+	run(t, "sudo", "ifconfig", card.Name, "inet6", "2001:db8:1::2", "prefixlen", "64", "alias")
+	run(t, "sudo", "ndp", "-s", "2001:db8:1::1", "2:0:0:0:0:1")
+	run(t, "sudo", "route", "-n", "add", "-inet6", "-net", "2001:db8:9::", "-prefixlen", "64", "2001:db8:1::1")
+}
+
+// knockLikeApple starts knock.swift.
+func knockLikeApple(t *testing.T) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "knock")
+	run(t, "swiftc", "-o", file, "knock.swift")
+	command := exec.Command(file, noApple)
+	must(t, command.Start())
+	t.Cleanup(func() { _ = command.Process.Kill(); _ = command.Wait() })
+	traces["a program of macOS"] = "> " + noApple
+}
+
+// watchCard gives the text of what has gone through the card.
+func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
+	t.Helper()
+	command := exec.Command("sudo", "tcpdump", "-i", card.Name, "-n", "-l", "-s", "0", "host", nobody, "or", "host", noApple, "or", "host", "8.8.8.8", "or", "host", nobody6,
+		"or", "host", farServer, "or", "port", "53", "or", "port", "9998")
+	text := &strings.Builder{}
+	command.Stdout = text
+	must(t, command.Start())
+	return func() string {
+		_ = output("sudo", "pkill", "-INT", "-x", "tcpdump")
+		_ = command.Wait()
+		return text.String()
+	}
+}
+
 func setupLog() string { return output("sudo", "cat", data+"/update/setup.log") }
 
 func serviceExists() bool {
@@ -133,10 +189,32 @@ func asOrdinaryPerson(t *testing.T) string {
 	command.Stdin = strings.NewReader(`{"id": 1, "method": "device"}` + "\n")
 	out, err := command.CombinedOutput()
 	must(t, err)
+	out = append(out, terminal(t, 0, "--json")...)
 	if _, err := os.ReadDir(data); err != nil {
 		return string(out) + "STORE CLOSED"
 	}
 	return string(out)
+}
+
+// leaveCard makes what a service leaves when another program still holds its interface: the address and the routes.
+func leaveCard(t *testing.T) (goes func()) {
+	t.Helper()
+	const card = "utun78"
+	wg(t, brew+"/wireguard-go", card)
+	wg(t, "ifconfig", card, "inet", "172.19.0.1/30", "172.19.0.1", "up")
+	wg(t, "route", "-q", "-n", "add", "-inet", "1.0.0.0/8", "172.19.0.1")
+	return func() { _ = output("sudo", "rm", "-f", "/var/run/wireguard/"+card+".sock") } // the program ends without it
+}
+
+func inPath(*testing.T) bool {
+	found, err := exec.LookPath("vpnhub")
+	return err == nil && found == commandPath
+}
+
+func completed(t *testing.T, line string) []string {
+	t.Helper()
+	return strings.Fields(output("bash", "-c", `eval "$(vpnhub completion bash)"
+		COMP_WORDS=(vpnhub `+line+`); COMP_CWORD=$((${#COMP_WORDS[@]} - 1)); _vpnhub; echo "${COMPREPLY[@]}"`))
 }
 
 func loseDNS(*testing.T) bool { return false }

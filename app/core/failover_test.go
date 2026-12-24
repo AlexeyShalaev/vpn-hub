@@ -110,11 +110,13 @@ func (w *wire) carry(to, from net.Conn, answer bool) {
 type person struct {
 	*keeper
 	wires []*wire
+	home  []*country
 }
 
-func newPerson(t *testing.T, servers int, every time.Duration) *person {
+// newPerson gives somebody with servers, and with a country when the way past the VPN matters.
+func newPerson(t *testing.T, servers int, every time.Duration, home ...*country) *person {
 	t.Helper()
-	p, list := &person{}, []any{}
+	p, list := &person{home: home}, []any{}
 	for i := range servers {
 		w := &wire{to: fmt.Sprintf("127.0.0.1:%d", shadowsocks(t, 0))}
 		w.open(t)
@@ -143,8 +145,11 @@ func (p *person) start(t *testing.T, servers []any, every time.Duration) {
 		t.Fatal(err)
 	}
 	cfg.Proxies[groupTop] = newEntrance(cfg.Proxies[groupTop])
+	for _, c := range p.home {
+		cfg.Proxies["DIRECT"] = roundabout{cfg.Proxies["DIRECT"], c}
+	}
 	p.keeper = newKeeper(cfg.Proxies)
-	p.every = every
+	p.every, p.own = every, &turnstile{}
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan bool)
 	go func() {
@@ -341,7 +346,7 @@ func TestTheConnectionInUseDies(t *testing.T) {
 			return long
 		}
 		first, second := away(), away()
-		if t.Log(first, second); first < time.Second || second < first+time.Second {
+		if t.Log(first, second); first < time.Second || second < 2900*time.Millisecond { // two good checks and four
 			t.Error("an unstable server is trusted too soon")
 		}
 	})
