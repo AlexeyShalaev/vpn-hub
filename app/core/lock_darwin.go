@@ -11,7 +11,8 @@ import (
 )
 
 // The rules of Apple call everything under com.apple, so nothing of the system has to be changed, and a new version of
-// macOS cannot lose it.
+// macOS cannot lose it. Programs of macOS itself have a way past pf; the system takes it from them a moment after it sees
+// an anchor that is not its own.
 const lockAnchor = "com.apple/vpnhub"
 
 // OwnGroup is the group of processes that the rules know this service by. It has no name in the system: nobody else is
