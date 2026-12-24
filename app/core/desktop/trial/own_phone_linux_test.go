@@ -32,19 +32,15 @@ func ownFile(t *testing.T, server *vpnServer) {
 		photo(t, "5-own-downloads")
 	}
 	tap(t, "cluster.conf")
-	opened := func() bool { found, _ := find(6*time.Second, "A new connection"); return found != nil }
-	if !opened() { // the picker of Android 11 does not feel every touch
-		t.Log("the picker: ", output("adb", "shell", "logcat -d -t 4000 | grep -i -E 'document|picker|InputDispatcher' | tail -40"))
+	if found, _ := find(6*time.Second, "A new connection"); found == nil { // the picker of Android 11 feels no touch of adb, but the keys
 		tap(t, "List view")
 		tap(t, "cluster.conf")
-		if photo(t, "5-own-picker"); !opened() {
-			adb(t, "shell", "input", "keyevent", "TAB")
-			for range 8 {
-				adb(t, "shell", "input", "keyevent", "DPAD_DOWN")
-			}
-			adb(t, "shell", "input", "keyevent", "ENTER")
-			photo(t, "5-own-keys")
+		time.Sleep(6 * time.Second)
+		adb(t, "shell", "input", "keyevent", "TAB")
+		for range 8 {
+			adb(t, "shell", "input", "keyevent", "DPAD_DOWN")
 		}
+		adb(t, "shell", "input", "keyevent", "ENTER")
 	}
 	look(t, "A new connection")
 	photo(t, "5-own-new")
