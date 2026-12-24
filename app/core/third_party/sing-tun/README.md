@@ -23,5 +23,9 @@ it when they are gone. With the port open Windows asks them about all names, so 
 **The fourth change:** the routes for a Mac in `tun_rules.go`. WireGuard and others that want all traffic add 0.0.0.0/1 and
 128.0.0.0/1. A Mac does not take the same route twice, so ours did not turn on after them. Now 128.0.0.0/1 is two halves.
 
+**The fifth change:** `New` in `tun_darwin.go`, marked with "VPN Hub". Programs that the service started got the interface
+with them. The installer of an update is one, and it runs longer than the service: the interface and its routes stayed until
+the installer ended, so the new service was refused ("add route: 1.0.0.0/8: file exists") in 130 of 130 updates tried.
+
 To update: copy the version that `go.mod` of mihomo asks for, repeat the changes if they are still needed, and run the trial
 on Windows (`desktop/trial`), its part "switching while other programs load".

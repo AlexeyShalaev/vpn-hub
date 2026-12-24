@@ -110,7 +110,13 @@ func New(options Options) (Tun, error) {
 			return nil, E.New("bad tun name: ", options.Name)
 		}
 
+		// VPN Hub: a program that is started now must not keep the interface, see README.md
+		syscall.ForkLock.RLock()
 		tunFd, err = unix.Socket(unix.AF_SYSTEM, unix.SOCK_DGRAM, 2)
+		if err == nil {
+			unix.CloseOnExec(tunFd)
+		}
+		syscall.ForkLock.RUnlock()
 		if err != nil {
 			return nil, err
 		}

@@ -139,6 +139,16 @@ func asOrdinaryPerson(t *testing.T) string {
 	return string(out)
 }
 
+// leaveCard makes what a service leaves when another program still holds its interface: the address and the routes.
+func leaveCard(t *testing.T) (goes func()) {
+	t.Helper()
+	const card = "utun78"
+	wg(t, brew+"/wireguard-go", card)
+	wg(t, "ifconfig", card, "inet", "172.19.0.1/30", "172.19.0.1", "up")
+	wg(t, "route", "-q", "-n", "add", "-inet", "1.0.0.0/8", "172.19.0.1")
+	return func() { _ = output("sudo", "rm", "-f", "/var/run/wireguard/"+card+".sock") } // the program ends without it
+}
+
 func loseDNS(*testing.T) bool { return false }
 
 func updateWhileFilesAreRead(*testing.T) bool { return false }

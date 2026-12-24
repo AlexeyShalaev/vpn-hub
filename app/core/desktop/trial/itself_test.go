@@ -98,6 +98,11 @@ func updateByItself(t *testing.T) {
 			t.Errorf("still %s\n%s\n%s", now.Version, serviceLog(), setupLog())
 		}
 		w.until("on again", working)
+		// Windows may refuse the first time, a Mac only when something of the service before is still there
+		text := serviceLog()
+		if text = text[max(0, strings.LastIndex(text, "installing ")):]; runtime.GOOS == "darwin" && strings.Contains(text, "cannot start") {
+			t.Error("the VPN did not start at once:", text)
+		}
 		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
 			t.Error(code, ip)
 		}

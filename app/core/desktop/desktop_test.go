@@ -189,10 +189,10 @@ func TestTheLogDoesNotGrow(t *testing.T) {
 }
 
 func TestAStartThatFailsOnceIsTriedAgain(t *testing.T) {
-	defer func(start func(_, _, _ string) error, pauses []time.Duration) {
-		startDesktop, startPauses = start, pauses
-	}(startDesktop, startPauses)
-	startPauses = []time.Duration{0, 0}
+	defer func(start func(_, _, _ string) error, await func(), pauses []time.Duration) {
+		startDesktop, awaitOldCard, startPauses = start, await, pauses
+	}(startDesktop, awaitOldCard, startPauses)
+	startPauses, awaitOldCard = []time.Duration{0, 0}, func() {}
 	for failures, want := range map[int]string{0: on, 2: on, 3: off} {
 		v := opened(t, "https://hub.example.com")
 		must := func(err error) {

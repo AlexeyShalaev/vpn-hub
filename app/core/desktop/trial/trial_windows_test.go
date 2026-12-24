@@ -200,6 +200,8 @@ func asOrdinaryPerson(t *testing.T) string {
 	return string(out)
 }
 
+func leaveCard(*testing.T) func() { return nil }
+
 func loseDNS(*testing.T) bool { return false }
 
 var wireguard = filepath.Join(os.Getenv("ProgramFiles"), "WireGuard", "wireguard.exe")
