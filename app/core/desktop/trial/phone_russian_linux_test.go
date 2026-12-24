@@ -64,13 +64,16 @@ func russian(t *testing.T, android int, server *vpnServer) {
 		}
 	}
 	refused()
-	for started := time.Now(); ; time.Sleep(time.Second) { // the VPN starts again when such an app comes, and a connection may be lost
+	// Android takes the old interface away before the new one when the apps change, for up to half a second on a slow phone,
+	// see HubVpnService.installed
+	for started := time.Now(); ; time.Sleep(300 * time.Millisecond) {
 		code, through := went("", "https://example.com/")
 		if code == "200" && through {
 			t.Logf("the other apps are in the VPN after %.1f s", time.Since(started).Seconds())
 			break
 		}
-		if code == "200" || time.Since(started) > 10*time.Second {
+		t.Log("the other apps for a moment:", code, through)
+		if time.Since(started) > 5*time.Second {
 			t.Error("the other apps stay in the VPN:", code, through)
 			break
 		}
