@@ -37,6 +37,7 @@ type fakeCore struct {
 	settings core.Settings
 	silent   bool
 	ownDown  string
+	ways     map[string]string
 	first    string // the server before the city
 	listed   bool
 	proxy    string
@@ -73,7 +74,7 @@ func (f *fakeCore) status() string {
 	}
 	name := f.city() + "/outline"
 	text, _ := json.Marshal(map[string]any{
-		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed,
+		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed, "ways": f.ways,
 		"entry": f.first, "entryDown": f.first != "" && f.silent,
 		"upTotal": 10, "downTotal": 20,
 	})
@@ -611,4 +612,35 @@ func TestATerminalWithoutTheService(t *testing.T) {
 	}
 	pc.run(0, "version")
 	pc.run(0, "help")
+}
+
+func TestOwnWaysInATerminal(t *testing.T) {
+	pc := newComputer(t)
+	pc.save(strings.Replace(pc.state(), `"active"`, `"own": [{"id": "own-abcd", "name": "Работа", "on": true, "networks": ["0.0.0.0/0"], "core": {}}], "ways": [
+		{"set": "youtube", "server": "s2", "name": "Варшава"}, {"sites": ["wiki.example"], "server": "own-abcd", "name": "Работа"},
+		{"set": "ai", "server": "s9", "name": "Рига"}, {"app": "/opt/player/", "title": "Player", "server": "s1", "proto": "outline"}], "active"`, 1))
+	pc.core.ways = map[string]string{"s2": "ok", "s1/outline": "away"}
+	if text := pc.run(3); strings.Contains(text, "YouTube") {
+		t.Error("the VPN is off:", text)
+	}
+	pc.expect(pc.run(0, "on"), "The VPN is on")
+	pc.expect(pc.run(0), "YouTube: through Варшава\n", "wiki.example: through Работа\n", "AI services: Рига does not answer, for now it goes the usual way",
+		"Player: Амстердам does not answer")
+	if got := len(pc.core.settings.Ways); got != 4 {
+		t.Error("the core knows ", got)
+	}
+	pc.core.ownDown = "own-abcd"
+	pc.expect(pc.run(0), "wiki.example: Работа does not answer, so it is closed")
+	ways := pc.json(0)["ways"].([]any)
+	states := ""
+	for _, one := range ways {
+		states += fmt.Sprint(one.(map[string]any)["state"], " ")
+	}
+	if states != "ok closed usual usual " || ways[3].(map[string]any)["protocol"] != "outline" || ways[0].(map[string]any)["city"].(map[string]any)["name"] != "Варшава" {
+		t.Error(ways)
+	}
+	pc.expect(pc.run(0, "direct", "add", "m.wiki.example"), "it has a way of its own, which comes first. wiki.example: Работа")
+	if text := pc.run(0, "direct", "add", "other.example"); strings.Contains(text, "own") {
+		t.Error(text)
+	}
 }
