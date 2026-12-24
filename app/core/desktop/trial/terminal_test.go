@@ -86,6 +86,25 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	terminal(t, 0, "on")
 	goes("on", plain, true, false)
 
+	terminal(t, 0, "pause", "1h")
+	goes("paused", plain, false, false)
+	if got := terminalJSON(t, 3, "status"); got["pausedUntil"] == nil || got["state"] != "off" {
+		t.Error("the pause is not told:", got)
+	}
+	terminal(t, 0, "on")
+	goes("on before the end of the pause", plain, true, false)
+	if got := terminalJSON(t, 0, "status"); got["pausedUntil"] != nil {
+		t.Error("the pause has not ended:", got)
+	}
+	terminal(t, 0, "pause")
+	terminal(t, 0, "off")
+	if got := terminalJSON(t, 3, "status"); got["pausedUntil"] != nil {
+		t.Error("the VPN would come back:", got)
+	}
+	terminal(t, 1, "pause")
+	terminal(t, 2, "pause", "5s")
+	terminal(t, 0, "on")
+
 	// the window has read the choices before, and changes them after the terminal
 	shot(t, "none", direct)
 	terminal(t, 0, "city", "varsh")

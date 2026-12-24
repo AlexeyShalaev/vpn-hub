@@ -46,7 +46,8 @@ jobs:
       - name: Build
         run: |
           TARGET=android/amd64 tool/build_core.sh
-          flutter build apk --profile --target-platform android-x64 --dart-define=FILES=http://10.0.2.2:9 # nobody is there
+          flutter build apk --profile --target-platform android-x64 --dart-define=FILES=http://10.0.2.2:9 \
+            --dart-define=PAUSE=45 # nobody is at that address, and a pause is short
       - uses: actions/upload-artifact@v7
         with:
           name: apk-for-the-trial
@@ -108,7 +109,7 @@ jobs:
           SHOTS: ${{ github.workspace }}/shots
         run: |
           mkdir -p "$SHOTS"
-          go test -count=1 -tags $TAGS,trial,phone -v -timeout 32m . # never a remembered result
+          go test -count=1 -tags $TAGS,trial,phone -v -timeout 42m . # never a remembered result
       - uses: actions/upload-artifact@v7
         if: always()
         with:

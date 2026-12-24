@@ -80,6 +80,7 @@ func (w *window) ask(method string, args any) json.RawMessage {
 
 type status struct {
 	State, Error, Lock string
+	Pause              int64
 	Core               struct {
 		Health, Beside string
 		Entry          string
@@ -375,6 +376,25 @@ func TestInstalledApp(t *testing.T) {
 				t.Errorf("%s: %s, through the VPN: %v", host, code, used)
 			}
 		}
+	})
+
+	part("a pause in the window", func(t *testing.T) {
+		startWindow(t)
+		shot(t, "7-pause", pauseButton)
+		shot(t, "7-paused", shortPause)
+		if got := w.status(); got.State != "off" || time.Until(time.UnixMilli(got.Pause)).Round(time.Minute) != 15*time.Minute {
+			t.Errorf("no pause: %+v", got)
+		}
+		if code, ip := curl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
+			t.Error("the internet does not go past the VPN:", code, ip)
+		}
+		killProgram(t)
+		w.ask("pause", 5) // another end for the same pause
+		w.until("on by itself, without the window", working)
+		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+			t.Error("past the VPN:", code, ip)
+		}
+		startWindow(t)
 	})
 
 	part("the terminal", func(t *testing.T) { inTheTerminal(t, w, server, hub, save) })

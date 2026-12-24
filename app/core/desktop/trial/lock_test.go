@@ -294,6 +294,76 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		w.ask("start", nil)
 		w.until("on", closed)
 	})
+	pausing := func(t *testing.T, seconds int) (end time.Time) { // the end by a clock that nobody sets
+		t.Helper()
+		end = time.Now().Add(time.Duration(seconds) * time.Second)
+		w.ask("pause", seconds)
+		if s := w.status(); !off(s) || s.Pause == 0 {
+			t.Errorf("no pause: %+v", s)
+		}
+		site(t, "past")
+		return end
+	}
+	// afterPause looks at the network card from the second after the end of the pause on
+	afterPause := func(end time.Time, how func()) {
+		t.Helper()
+		if time.Until(end) < 0 {
+			t.Error("the steps have taken longer than the pause")
+		}
+		time.Sleep(time.Until(end) + time.Second)
+		quiet(func() {
+			how()
+			w.until("on again", closed)
+			step("after the pause", func(t *testing.T) { site(t, "ours") })
+			if s := w.status(); s.Pause != 0 {
+				t.Errorf("the pause is still there: %+v", s)
+			}
+		})
+	}
+	end := time.Time{}
+	step("a pause", func(t *testing.T) { end = pausing(t, 15) })
+	afterPause(end, func() {})
+	step("a crash of the service in a pause", func(t *testing.T) {
+		end = pausing(t, 25)
+		killService(t)
+		time.Sleep(2 * time.Second)
+		w.until("still paused", func(s status) bool { return off(s) && s.Pause > 0 })
+		site(t, "past")
+	})
+	afterPause(end, func() {})
+	step("the service starts again in a pause", func(t *testing.T) {
+		end = pausing(t, 40)
+		stopService(t)
+		site(t, "closed") // nobody would close it at the end
+		startService(t)
+		w.until("still paused", func(s status) bool { return off(s) && s.Pause > 0 })
+		site(t, "past")
+	})
+	afterPause(end, func() {})
+	step("the pause ends without the service", func(t *testing.T) {
+		end = pausing(t, 15)
+		stopService(t)
+	})
+	afterPause(end, func() {
+		step("still without it", func(t *testing.T) {
+			site(t, "closed")
+			closeAtStart(t)
+			site(t, "closed")
+			startService(t)
+		})
+	})
+	step("somebody sets the clock back in a pause", func(t *testing.T) {
+		end = pausing(t, 20)
+		began := time.Now()
+		setClock(t, began.Add(-time.Hour))
+		t.Cleanup(func() { setClock(t, began.Add(time.Since(began))) })
+		w.until("back in time", func(s status) bool { return s.State != "off" })
+		if late := time.Since(end); late < -time.Second || late > 5*time.Second {
+			t.Errorf("%s after the end", late)
+		}
+		w.until("on", closed)
+		site(t, "ours")
+	})
 	step("the person turns the setting off", func(t *testing.T) {
 		save("lock", false)
 		w.until("on and open", func(s status) bool { return working(s) && s.Lock == "" })
