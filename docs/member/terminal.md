@@ -65,6 +65,8 @@ $ vpnhub off
 | `vpnhub direct` | Показывает сайты, которые идут [мимо VPN](#direct). `add` и `remove` меняют список |
 | `vpnhub check` | Пробует каждый способ подключения. С адресом сайта говорит, каким путём он идёт |
 | `vpnhub connect <ссылка или адрес>` | Подключает хаб |
+| `vpnhub import <файл>` | Добавляет [свой файл WireGuard](#own) |
+| `vpnhub own` | Показывает свои файлы. `on`, `off` и `remove` включают, выключают и удаляют |
 | `vpnhub run -- <команда>` | Выполняет одну команду через VPN |
 | `vpnhub logs` | Показывает последние события, с `-f` ждёт новых |
 | `vpnhub update` | Ставит новую версию приложения. Запущенные команды `vpnhub` на Windows при этом закроются |
@@ -109,6 +111,24 @@ example.com
 - **По ссылке из панели:** `vpnhub connect 'https://hub.example.com/pair#ABCD2345'`. Кавычки нужны. Команда покажет,
   чей это хаб, и спросит согласия, `--yes` отвечает заранее.
 
+## Свой файл WireGuard {#own}
+
+```console
+$ vpnhub import cluster.conf --name Кластер
+$ vpnhub own names Кластер cluster.local
+$ ssh node1.cluster.local
+```
+
+Через файл пойдут только сети из его `AllowedIPs`, а с `0.0.0.0/0` он станет ещё одним городом для `vpnhub city`. Что
+это даёт и что делать, если не открывается, рассказано [в описании приложения](app.md#own).
+
+- `vpnhub import -` читает файл со стандартного ввода, тогда нужно `--name`.
+- `vpnhub own names <имя>` показывает имена, за которыми приложение ходит к DNS-серверу из файла. С именами в конце
+  заменяет весь список.
+- Сети совпали с другим включённым файлом? `import` добавит новый выключенным, а `own on` спросит. С `--yes` включится
+  новый, а прежний выключится.
+- `vpnhub own remove` стирает и ключи.
+
 ## Одна команда через VPN {#run}
 
 `vpnhub run -- команда` пригодится, когда программа или сайт у вас идут мимо VPN, а один раз нужно через него. VPN
@@ -141,7 +161,8 @@ example.com
   "since": "2026-12-24T08:48:50Z",
   "downloadedBytes": 1048576,
   "uploadedBytes": 65536,
-  "internetClosed": false
+  "internetClosed": false,
+  "own": []
 }
 ```
 
@@ -153,6 +174,7 @@ example.com
 | `city` | Город, через который идёт интернет. `null`, если VPN выключен |
 | `chosen` | Город, который выбрали вы. `null` — «Авто» |
 | `internetClosed` | `true`, если интернета сейчас нет совсем: VPN не работает, а [без него он закрыт](#closed) |
+| `own` | [Свои файлы WireGuard](#own): `id`, `name`, `on`, `city` (`true`, если файл для всего интернета), `networks`, `names`, `health` (`ok`, `down` или `null`, если туда давно никто не обращался) |
 
 | `problem` | Причина |
 |---|---|
@@ -171,8 +193,10 @@ example.com
 | `cities` | `auto` и список `cities`: `id`, `name`, `location`, `hub`, `ready`, `state`, `reason`, `delayMs`, `inUse`, `chosen` |
 | `direct` | `onlyChosenInVpn`, `sites`, `inside` (всё равно через VPN), `vpnSites`, `lists` (`banks`, `gov`, `ru`), `hubSites` |
 | `check` | `works`, `hubAnswers`, `hub` и список `connections`: `city`, `protocol`, `ms`, `problem` |
-| `check <сайт>` | `site`, `opens`, `ms`, `way` (`vpn`, `direct`, `blocked`, `unknown`), `city`, `protocol` |
+| `check <сайт>` | `site`, `opens`, `ms`, `way` (`vpn`, `direct`, `own`, `blocked`, `unknown`), `city`, `protocol`, `own` (имя своего файла) |
 | `connect` | `hub` и список `cities`: `id`, `name`, `location`, `ready` |
+| `import`, `own on` | Поля файла, как в `own` у `status`, и ещё `answers` (сервер ответил), `sameAsHome` (такие же адреса вокруг компьютера), `ignored` (пропущенные строки) |
+| `own`, `own off`, `own remove` | Список `own`. `own names` отвечает полями одного файла |
 | `logs` | Список `lines`, с `-f` — по одному ответу `{"line": "…"}` на строку |
 | `update` | `version`, `available`, `installing` |
 | `version` | `version`, `service`, `system` |
