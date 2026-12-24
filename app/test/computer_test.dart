@@ -196,10 +196,17 @@ void main() {
     };
     await wait(tester, 2);
     expect(buttons(), ['off'], reason: 'the other VPN has the internet in every city');
+    phone.status = {
+      'state': 'on', 'hub': 'a', //
+      'core': {'health': 'down', 'listed': true},
+    };
+    await wait(tester, 2);
+    expect(phone.messages.last['title'], 'Открыты только разрешённые сайты');
+    expect(buttons(), ['off'], reason: 'the operator is in the way in every city');
     phone.status = {'state': 'off', 'error': 'no_service'};
     await wait(tester, 2);
     expect(buttons(), isEmpty);
-    expect(phone.messages, hasLength(5));
+    expect(phone.messages, hasLength(6));
   });
 
   Future<void> press(WidgetTester tester, List<LogicalKeyboardKey> keys) async {

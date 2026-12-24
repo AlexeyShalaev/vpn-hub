@@ -200,6 +200,18 @@ void main() {
     await tester.pump();
     expect(find.text('Серверы не отвечают'), findsOneWidget);
     expect(find.text('Проверить соединение'), findsOneWidget);
+
+    phone.status = {
+      ...phone.status,
+      'core': {...phone.status['core'] as Map, 'listed': true},
+    };
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Открыты только разрешённые сайты'), findsOneWidget);
+    expect(find.textContaining('Поможет Wi-Fi'), findsOneWidget);
+    await tap(tester, find.text('Проверить соединение'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Подключитесь к Wi-Fi'), findsOneWidget);
   });
 
   testWidgets('another VPN on the computer is told in words', (tester) async {

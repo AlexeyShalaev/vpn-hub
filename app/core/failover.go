@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	C "github.com/metacubex/mihomo/constant"
@@ -15,7 +16,7 @@ import (
 // vain, or never, and would come back to an unstable one after every single answer.
 const (
 	checkTimeout = 6 * time.Second
-	checkEvery   = 2 * time.Minute        // all connections, while programs use the VPN
+	checkEvery   = 2 * time.Minute        // the connections that may be used next, while programs use the VPN
 	firstWait    = 5 * time.Second        // between two looks while nothing is loading
 	silence      = 3 * time.Second        // programs ask and nothing comes back: time to check
 	longSilence  = time.Minute            // the same for programs that only send, after many checks in vain
@@ -24,7 +25,15 @@ const (
 	grace        = 500 * time.Millisecond // for a slower one that stands earlier in the order
 	longestPause = 30 * time.Second       // between the checks while nothing works
 	stable       = time.Hour              // after that much work a connection is trusted again
+	spares       = 2                      // that many are kept checked, besides the better ones
+	// how often the network is asked why nothing works, see listed.go
+	firstExplain   = time.Minute
+	longestExplain = 10 * time.Minute
 )
+
+// A connection that has failed is left alone for this many times checkEvery, longer after every failure: questions to a
+// blocked server are what a filter counts. A change of the network or a new start of the VPN forgets it.
+var rests = []time.Duration{1, 5, 15, 30}
 
 // Tests replace it.
 var checkURL = "https://www.gstatic.com/generate_204"
@@ -48,6 +57,19 @@ type keeper struct {
 	reasons  map[string]string     // of failures, for the journal
 	place    string                // the network and the connection that were last seen
 	loaded   context.CancelFunc    // ends their test by loading, nil before it
+	resting  map[string]rest       // connections that have failed
+	vain     bool                  // nobody has answered last time
+
+	own          *turnstile // for its questions
+	explained    time.Time  // when the network may be asked again
+	explainEvery time.Duration
+	explaining   atomic.Bool
+	changed      atomic.Bool // there is something new about the network
+}
+
+type rest struct {
+	failures int
+	until    time.Time
 }
 
 func newKeeper(proxies map[string]C.Proxy) *keeper {
@@ -58,6 +80,7 @@ func newKeeper(proxies map[string]C.Proxy) *keeper {
 	return &keeper{
 		entrance: door, proxies: proxies, every: checkEvery, network: networks.Load(), patience: silence, pause: firstWait,
 		answers: make(chan map[string]error, 1), good: map[string]int{}, need: map[string]int{}, reasons: map[string]string{},
+		resting: map[string]rest{}, explainEvery: firstExplain, own: &ownTurns,
 	}
 }
 
@@ -65,7 +88,7 @@ func newKeeper(proxies map[string]C.Proxy) *keeper {
 func (k *keeper) sleep(ctx context.Context, wait time.Duration) bool {
 	select {
 	case <-ctx.Done():
-		k.decide(false, 24*time.Hour) // nobody checks any more
+		k.decide(false, false, 24*time.Hour) // nobody checks any more
 		return false
 	case <-k.wake:
 	case <-time.After(wait):
@@ -75,6 +98,10 @@ func (k *keeper) sleep(ctx context.Context, wait time.Duration) bool {
 
 // look checks the connection in use when there is a reason, and tells when to look again.
 func (k *keeper) look(ctx context.Context) time.Duration {
+	begins := k.swept.IsZero()
+	if begins {
+		preferQuiet(k.proxies)
+	}
 	chain, _, health := state(k.proxies)
 	name, now := chain[len(chain)-1], time.Now()
 	up, down := k.traffic.Total()
@@ -91,7 +118,7 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 	}
 	waiting := !k.asked.IsZero()
 	check := waiting && (k.failed || health == "down" || now.Sub(k.asked) >= k.patience) && !now.Before(k.calm)
-	all := k.swept.IsZero() || k.used && now.Sub(k.swept) >= k.every
+	all := begins || k.used && now.Sub(k.swept) >= k.every
 	if all {
 		k.used = false
 	}
@@ -101,11 +128,18 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 		k.network, check = network, true
 		clear(k.good)
 		clear(k.need)
-		renew(k.proxies[name])
+		clear(k.resting)
+		k.vain, k.explained, k.explainEvery = false, time.Time{}, firstExplain
+	}
+	if k.changed.CompareAndSwap(true, false) {
+		if check = !Listed(); check { // the servers can be reached again
+			clear(k.resting)
+			k.pause = firstWait
+		}
 	}
 	if all {
 		k.swept = now
-		go k.sweep(ctx, alternatives(k.proxies, name), k.almost(name))
+		go k.sweep(ctx, k.next(name, begins), k.almost(name))
 	}
 	if check || all || health == "down" && now.After(k.due) {
 		k.settle(ctx, name)
@@ -133,26 +167,63 @@ func (k *keeper) loadHere(ctx context.Context) {
 	}
 	if health == "ok" && k.loaded == nil {
 		ctx, k.loaded = context.WithCancel(ctx)
-		go leaveFrozen(ctx, k.proxies, chain[len(chain)-1])
+		go leaveFrozen(ctx, k.proxies, chain[len(chain)-1], k.follow)
 	}
 }
 
 type answer struct {
 	name string
 	err  error
+	took time.Duration
 }
 
+// ask waits for its turn first.
 func (k *keeper) ask(ctx context.Context, name string, limit time.Duration, answers chan<- answer) {
+	waitUntil(ctx, k.own.book(apart))
+	k.askNow(ctx, name, limit, answers)
+}
+
+func (k *keeper) askNow(ctx context.Context, name string, limit time.Duration, answers chan<- answer) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	asked := time.Now()
 	_, err := k.proxies[name].URLTest(ctx, checkURL, nil)
-	answers <- answer{name, err}
+	answers <- answer{name, err, time.Since(asked)}
 }
 
-// settle asks the connection in use, and the others too when it is late. The app moves only when another one has
-// answered, so the network of this device works, and the one in use then fails once more.
+// askInTurn asks one after another until enough is known.
+func (k *keeper) askInTurn(ctx, unsure context.Context, names []string, answers chan<- answer) {
+	for _, name := range names {
+		if !waitUntil(unsure, k.own.book(apart)) {
+			return
+		}
+		go k.askNow(ctx, name, checkTimeout, answers)
+	}
+}
+
+// candidates lists what to ask instead of a connection: the ones that have failed lately come last, and while nothing
+// works they are not asked until their time comes.
+func (k *keeper) candidates(name string) []string {
+	if Listed() {
+		return nil
+	}
+	now := time.Now()
+	rests := func(other string) bool { return now.Before(k.resting[other].until) }
+	fresh, tired := []string{}, []string{}
+	for _, other := range alternatives(k.proxies, name) {
+		if !rests(other) {
+			fresh = append(fresh, other)
+		} else if !k.vain {
+			tired = append(tired, other)
+		}
+	}
+	return append(fresh, tired...)
+}
+
+// settle asks the connection in use, and the others too when it is late, one after another. The app moves only when
+// another one has answered, so the network of this device works, and the one in use then fails once more.
 func (k *keeper) settle(ctx context.Context, name string) {
-	others, before, usual := alternatives(k.proxies, name), k.received(), time.Duration(0)
+	others, before, usual := k.candidates(name), k.received(), time.Duration(0)
 	for _, check := range k.proxies[name].DelayHistory() {
 		if check.Delay > 0 { // the last answer; a slow server gets more time
 			usual = time.Duration(check.Delay) * time.Millisecond
@@ -161,16 +232,23 @@ func (k *keeper) settle(ctx context.Context, name string) {
 	mine, theirs := make(chan answer, 1), make(chan answer, len(others))
 	first, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go k.ask(first, name, checkTimeout, mine)
+	go k.askNow(first, name, checkTimeout, mine)
+	k.own.book(apart)
+	unsure, enough := context.WithCancel(ctx)
+	defer enough()
 
 	silent, told, best, head := false, 0, len(others), time.After(min(max(headStart, 2*usual), silence))
-	missing := slices.Clone(others) // no answer yet, neither good nor bad
-	var asked time.Time
+	missing, failed := slices.Clone(others), []string{} // no answer yet, neither good nor bad
+	began, took := false, time.Duration(0)
 	hear := func(a answer) {
 		told++
 		at := slices.Index(others, a.name)
 		if missing[at] = ""; k.explain(a) {
-			best = min(best, at)
+			best, took = min(best, at), a.took
+			enough()
+			delete(k.resting, a.name)
+		} else {
+			failed = append(failed, a.name)
 		}
 	}
 	for best == len(others) && !(silent && told == len(others)) {
@@ -187,11 +265,9 @@ func (k *keeper) settle(ctx context.Context, name string) {
 			hear(a)
 		case <-head:
 		}
-		if asked.IsZero() {
-			asked = time.Now()
-			for _, other := range others {
-				go k.ask(ctx, other, checkTimeout, theirs)
-			}
+		if !began {
+			began = true
+			go k.askInTurn(ctx, unsure, others, theirs)
 		}
 	}
 	if k.received() > before {
@@ -200,16 +276,15 @@ func (k *keeper) settle(ctx context.Context, name string) {
 	}
 	renew(k.proxies[name])
 	if best == len(others) {
-		k.due, k.pause = time.Now().Add(k.pause), min(2*k.pause, longestPause) // spares the battery
-		k.asked = time.Time{}
-		k.decide(false, firstWait)
+		k.nobody(ctx, failed)
 		return
 	}
+	k.vain = false
 
 	again := make(chan answer, 1)
-	go k.ask(ctx, name, min(max(lastChance, 3*usual, 3*time.Since(asked)), checkTimeout), again)
-	failed, order := false, time.After(grace)
-	for !failed || order != nil {
+	go k.ask(ctx, name, min(max(lastChance, 3*usual, 3*took), checkTimeout), again)
+	lost, order := false, time.After(grace)
+	for !lost || order != nil {
 		select {
 		case <-ctx.Done():
 			return
@@ -230,7 +305,7 @@ func (k *keeper) settle(ctx context.Context, name string) {
 				k.stay()
 				return
 			}
-			failed = true
+			lost = true
 		case a := <-theirs:
 			hear(a)
 		case <-order:
@@ -244,7 +319,31 @@ func (k *keeper) settle(ctx context.Context, name string) {
 		k.stay()
 		return
 	}
+	for _, other := range append(failed, name) { // the network works, so it is their fault
+		k.leaveAlone(other)
+	}
 	k.move(name, others[best])
+}
+
+func (k *keeper) leaveAlone(name string) {
+	failures := k.resting[name].failures + 1
+	k.resting[name] = rest{failures, time.Now().Add(k.every * rests[min(failures, len(rests))-1])}
+}
+
+// nobody has answered. Whether the network or the servers are to blame is not known, so the others are asked again after
+// the shortest rest, and the one in use before that.
+func (k *keeper) nobody(ctx context.Context, failed []string) {
+	for _, name := range failed {
+		k.resting[name] = rest{k.resting[name].failures, time.Now().Add(k.every)}
+	}
+	pause := k.pause
+	if Listed() {
+		pause = listedPause
+	}
+	k.due, k.pause, k.vain = time.Now().Add(pause), min(2*k.pause, longestPause), true // spares the battery
+	k.asked = time.Time{}
+	k.decide(false, false, pause)
+	k.lookAtNetwork(ctx)
 }
 
 // explain writes a failure into the journal, once.
@@ -262,8 +361,9 @@ func (k *keeper) stay() {
 	if !k.asked.IsZero() { // the silence is the fault of a site or a program
 		k.patience = min(2*k.patience, longSilence)
 	}
-	k.asked, k.pause = time.Time{}, firstWait
-	k.decide(false, k.patience)
+	k.asked, k.pause, k.vain = time.Time{}, firstWait, false
+	k.explained, k.explainEvery = time.Time{}, firstExplain
+	k.decide(false, false, k.patience)
 }
 
 func (k *keeper) move(from, to string) {
@@ -274,13 +374,18 @@ func (k *keeper) move(from, to string) {
 	k.use(to)
 	note("%s: chosen instead", to)
 	k.asked, k.patience, k.pause = time.Time{}, silence, firstWait
-	k.decide(true, 0)
-	k.traffic.Range(func(c statistic.Tracker) bool { // programs would wait for them
-		if slices.Contains(c.Chains(), from) {
-			_ = c.Close()
-		}
-		return true
-	})
+	k.follow(from, to)
+}
+
+// follow brings the programs to another connection: those that wait, and those that have something open at the old one.
+func (k *keeper) follow(from, to string) {
+	slowly := loud(k.proxies[to])
+	k.decide(true, slowly, 0)
+	var turns *turnstile
+	if slowly {
+		turns = &k.turns
+	}
+	breakOff(k.traffic, turns, func(c statistic.Tracker) bool { return slices.Contains(c.Chains(), from) })
 }
 
 func (k *keeper) use(name string) {
@@ -301,13 +406,41 @@ func (k *keeper) almost(now string) (names []string) {
 	return names
 }
 
-// sweep checks connections, and those that may be used next also by loading: the network may freeze them.
+// next lists the connections to check now: the better ones and a few spares, but not those that rest. At the start all
+// are checked, because the list of servers shows how fast they are.
+func (k *keeper) next(now string, all bool) (names []string) {
+	better := slices.Index(ranking(k.proxies, now), now)
+	left := spares
+	for _, name := range alternatives(k.proxies, now) {
+		if time.Now().Before(k.resting[name].until) {
+			continue
+		}
+		if !all && slices.Index(ranking(k.proxies, now), name) > better {
+			if left == 0 {
+				continue
+			}
+			left--
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
+// sweep checks connections one after another, and those that may be used next also by loading: the network may freeze
+// them. It gives way when the one in use is in trouble.
 func (k *keeper) sweep(ctx context.Context, names, almost []string) {
-	answers, all := make(chan answer, len(names)), map[string]error{}
+	answers, all, asked := make(chan answer, len(names)), map[string]error{}, 0
 	for _, name := range names {
+		if !waitUntil(ctx, time.Now().Add(min(sweepApart, k.every/4))) {
+			return
+		}
+		if _, _, health := state(k.proxies); health == "down" {
+			break
+		}
+		asked++
 		go k.ask(ctx, name, checkTimeout, answers)
 	}
-	for range names {
+	for range asked {
 		a := <-answers
 		if a.err == nil && slices.Contains(almost, a.name) && frozen(ctx, k.proxies, a.name) {
 			a.err = errFrozen
@@ -323,8 +456,15 @@ func (k *keeper) sweep(ctx context.Context, names, almost []string) {
 // comeBack returns to a connection that stands earlier in the order when it has worked for some time, and for a longer
 // time after every new failure. What programs have open stays where it is.
 func (k *keeper) comeBack(answers map[string]error) {
-	chain, _, _ := state(k.proxies)
+	chain, _, health := state(k.proxies)
 	now := chain[len(chain)-1]
+	for name, err := range answers {
+		if err == nil {
+			delete(k.resting, name)
+		} else if health == "ok" { // the network works
+			k.leaveAlone(name)
+		}
+	}
 	for _, name := range ranking(k.proxies, now) {
 		if name == now {
 			return
@@ -333,7 +473,7 @@ func (k *keeper) comeBack(answers map[string]error) {
 		if !known {
 			continue
 		}
-		if k.good[name]++; !k.explain(answer{name, err}) {
+		if k.good[name]++; !k.explain(answer{name: name, err: err}) {
 			k.good[name] = 0
 		}
 		if errors.Is(err, errFrozen) {
@@ -349,9 +489,11 @@ func (k *keeper) comeBack(answers map[string]error) {
 	}
 }
 
-// renew forgets a session of Hysteria2: the core would use a dead one for half a minute.
+// renew forgets a session of Hysteria2 or XHTTP: the core would use a dead one for half a minute or longer.
 func renew(proxy C.Proxy) {
-	if proxy != nil && proxy.Type() == C.Hysteria2 {
+	if way := sharedOf(proxy); way != nil {
+		way.renew()
+	} else if proxy != nil && proxy.Type() == C.Hysteria2 {
 		_ = proxy.Close()
 	}
 }

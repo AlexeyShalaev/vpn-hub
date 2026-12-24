@@ -575,6 +575,16 @@ class SwitchView {
         ),
       );
     }
+    if (status.state == 'on' && status.health == 'down' && status.listed) {
+      return SwitchView(
+        Look.trouble,
+        tr('Открыты только разрешённые сайты', 'Only permitted sites open'),
+        tr(
+          'Оператор сейчас пропускает только их, и VPN здесь не подключится. Поможет Wi-Fi. Когда это закончится, VPN включится сам',
+          'Your operator lets through nothing else now, so the VPN cannot connect here. Wi-Fi helps. The VPN comes back by itself when this ends',
+        ),
+      );
+    }
     if (status.state == 'on' && status.health == 'down') {
       return SwitchView(
         Look.trouble,

@@ -277,7 +277,25 @@ func TestHubCannotUseOtherTypesOrOptions(t *testing.T) {
 	}
 }
 
+func TestXHTTPSharesOneConnectionWithAnyHub(t *testing.T) {
+	for given, want := range map[string]any{
+		`{"path": "/x"}`: map[string]any{"max-connections": "1"}, // an older hub
+		`{"path": "/x", "reuse-settings": {"max-connections": "3"}}`: map[string]any{"max-connections": "3"},
+	} {
+		var received map[string]any
+		text := `{"type": "vless", "server": "192.0.2.1", "port": 1, "tls": true, "network": "xhttp", "xhttp-opts": ` + given + `}`
+		if err := json.Unmarshal([]byte(text), &received); err != nil {
+			t.Fatal(err)
+		}
+		got, ok := cleanConnection(received)
+		if !ok || !reflect.DeepEqual(got["xhttp-opts"], map[string]any{"path": "/x", "reuse-settings": want}) {
+			t.Error(got)
+		}
+	}
+}
+
 func TestValuesThatWouldCrashOrOpenTheVPN(t *testing.T) {
+	xhttp := `{"type": "vless", "server": "192.0.2.1", "port": 1, "tls": true, "network": "xhttp", "xhttp-opts": {"path": "/x", "reuse-settings": %s}}`
 	wireguard := `{"type": "wireguard", "server": "192.0.2.1", "port": 1, "mtu": 1280, "amnezia-wg-option": %s}`
 	for text, want := range map[string]bool{
 		`{"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "none", "password": "x"}`:                    false,
@@ -286,6 +304,16 @@ func TestValuesThatWouldCrashOrOpenTheVPN(t *testing.T) {
 		`{"type": "ss", "server": "192.0.2.1", "port": 1, "cipher": "2022-blake3-aes-128-gcm", "password": "x"}`: true,
 		`{"type": "openvpn", "server": "192.0.2.1", "port": 1, "cipher": "none"}`:                                false,
 		`{"type": "openvpn", "server": "192.0.2.1", "port": 1, "cipher": "AES-256-GCM", "mtu": 9e15}`:            false,
+		fmt.Sprintf(xhttp, `{"max-connections": "1", "h-max-reusable-secs": "1800-3000"}`):                       true,
+		fmt.Sprintf(xhttp, `{}`):                                    true,
+		fmt.Sprintf(xhttp, `[]`):                                    false,
+		fmt.Sprintf(xhttp, `{"max-connections": 1}`):                false,
+		fmt.Sprintf(xhttp, `{"max-connections": "many"}`):           false,
+		fmt.Sprintf(xhttp, `{"max-connections": "3-1"}`):            false,
+		fmt.Sprintf(xhttp, `{"max-connections": "99999999999999"}`): false,
+		fmt.Sprintf(xhttp, `{"download-settings": "1"}`):            false,
+		`{"type": "vless", "server": "192.0.2.1", "port": 1, "tls": true, "reality-opts": {"support-x25519mlkem768": true}}`:  true,
+		`{"type": "vless", "server": "192.0.2.1", "port": 1, "tls": true, "reality-opts": {"support-x25519mlkem768": "yes"}}`: false,
 		fmt.Sprintf(wireguard, `{}`): true,
 		fmt.Sprintf(wireguard, `[]`): false,
 		fmt.Sprintf(wireguard, `{"jc": 4, "jmin": 10, "jmax": 50, "s1": 70, "s4": 12, "h1": "5-9", "i1": "<b 0xc7000000010><rc 8><t><r 100>"}`): true,

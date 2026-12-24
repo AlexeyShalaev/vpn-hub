@@ -85,6 +85,7 @@ class Now private constructor(
                         error == "no_hub" -> now(Look.TROUBLE, R.string.disconnected, about = R.string.blocked_no_hub)
                         error.isNotEmpty() -> now(Look.TROUBLE, R.string.no_internet, about = R.string.blocked_no_server)
                         health == "ok" -> now(Look.ON, R.string.vpn_on, city ?: name)
+                        core.optBoolean("listed") -> now(Look.TROUBLE, R.string.listed, about = R.string.listed_about)
                         health == "down" -> now(Look.TROUBLE, R.string.no_answer, about = R.string.no_answer_about)
                         else -> now(Look.WAIT, R.string.connecting)
                     }

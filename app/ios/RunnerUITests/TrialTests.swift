@@ -49,10 +49,17 @@ final class TrialTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
     }
 
+    /// Swipes from the edge. A slow simulator stretches the swipe to ten seconds, and the screen returns to its place.
     private func back() {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-        sleep(1)
+        let title = app.staticTexts.firstMatch
+        let before = title.exists ? title.label : ""
+        for _ in 1...3 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            sleep(1)
+            if before.isEmpty || !title.exists || title.label != before { return }
+            print("the swipe was lost")
+        }
     }
 
     /// A question of iOS itself, such as the one about the camera.
