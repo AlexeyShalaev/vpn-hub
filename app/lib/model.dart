@@ -181,6 +181,9 @@ class Status {
   /// Last measured delay of "server id/protocol id": null when unknown, 0 when it does not answer.
   int? delay(String name) => (_core['delays'] as Map?)?[name] as int?;
 
+  /// No server answers because the network lets through only the sites of a list, see core/listed.go.
+  bool get listed => _core['listed'] == true;
+
   /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
   bool get proxyBusy => _core['proxy'] == 'busy';
 
