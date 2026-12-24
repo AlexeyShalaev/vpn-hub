@@ -42,6 +42,11 @@ class Store(context: Context) {
         if (!part.renameTo(file(name))) throw IOException("cannot save $name")
     }
 
+    /** Reads and writes without anybody in between. */
+    fun edit(name: String, change: (String) -> String?): Unit = synchronized(lock) {
+        read(name)?.let(change)?.let { write(name, it) }
+    }
+
     fun delete(name: String): Unit = synchronized(lock) { file(name).delete() }
 
     private fun file(name: String) = File(dir, name.also { require(NAME.matches(it)) })

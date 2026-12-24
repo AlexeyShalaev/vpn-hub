@@ -407,6 +407,12 @@ class AppModel extends ChangeNotifier {
     }
   }
 
+  /// Another city, and so its hub. An empty [server] is "Auto".
+  Future<void> choose(Hub hub, String server) => change(() {
+    activeId = hub.id;
+    hub.server = server;
+  });
+
   static String get notSaved => trDevice(
     'Телефон не смог сохранить изменения. Освободите место и попробуйте ещё раз',
     'The phone could not save the changes. Free some space and try again',

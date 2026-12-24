@@ -1,0 +1,95 @@
+package io.github.alexeyshalaev.vpnhub
+
+import android.content.Context
+import android.content.res.Configuration
+import core.Core
+import org.json.JSONObject
+import java.util.Locale
+
+/** Texts in the language that the person has chosen in the app, which may differ from the one of the phone. */
+object Words {
+    fun of(context: Context): Context {
+        val language = notes(context).getString("language", null) ?: return context
+        val setting = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }
+        return context.createConfigurationContext(setting)
+    }
+
+    fun learn(context: Context, state: JSONObject) {
+        val language = state.optString("language").takeIf { it == "ru" || it == "en" }
+        if (notes(context).getString("language", null) != language) {
+            notes(context).edit().putString("language", language).apply()
+        }
+    }
+
+    private fun notes(context: Context) = context.getSharedPreferences("words", Context.MODE_PRIVATE)
+}
+
+/**
+ * What the widgets and the notification say about the VPN. The app says the same, see SwitchView and _city in
+ * lib/screens/home.dart.
+ */
+class Now private constructor(
+    val look: Look, val city: String, val text: String, val hub: String, val chosen: String, val cities: List<City>,
+    /** A longer explanation when something is wrong. */
+    val about: String? = null,
+) {
+    enum class Look { OFF, WAIT, ON, TROUBLE }
+
+    class City(val id: String, val name: String)
+
+    companion object {
+        /** Throws when the storage fails for a moment. */
+        fun load(context: Context): Now {
+            val store = Store(context)
+            val state = store.read("state")?.let(::JSONObject) ?: JSONObject()
+            Words.learn(context, state)
+            val words = Words.of(context)
+            fun servers(hub: String) = store.read(HubApi.file(hub))?.let(::JSONObject)?.optJSONObject("profile")
+                ?.objects("servers").orEmpty()
+
+            val hub = state.objects("hubs").firstOrNull { it.getString("id") == state.optString("active") }
+            val id = hub?.getString("id").orEmpty()
+            val servers = if (hub == null) emptyList() else servers(id)
+            val chosen = hub?.optString("server").orEmpty()
+            val name = when {
+                hub == null -> words.getString(R.string.app_name)
+                chosen.isNotEmpty() -> servers.firstOrNull { it.optString("id") == chosen }?.optString("name")
+                servers.size == 1 -> servers.single().optString("name")
+                else -> null
+            } ?: words.getString(R.string.auto)
+            val cities = if (servers.isEmpty()) emptyList() else {
+                listOf(City("", words.getString(R.string.auto))) +
+                    servers.filter { it.optString("state") == "ready" || it.optString("id") == chosen }
+                        .map { City(it.optString("id"), it.optString("name")) }
+            }
+            fun now(look: Look, text: Int, city: String = name, about: Int? = null) =
+                Now(look, city, words.getString(text), id, chosen, cities, about?.let(words::getString))
+
+            return when (Vpn.state) {
+                Vpn.State.CONNECTING -> now(Look.WAIT, R.string.connecting)
+                Vpn.State.OFF -> when {
+                    hub == null -> now(Look.OFF, R.string.connect_hub)
+                    servers.isEmpty() -> now(Look.OFF, R.string.disconnected)
+                    else -> now(Look.OFF, R.string.off_title)
+                }
+                Vpn.State.ON -> {
+                    val core = JSONObject(Core.status())
+                    val health = core.optString("health")
+                    val chain = core.optJSONArray("chain")
+                    val used = chain?.optString(chain.length() - 1).orEmpty().substringBefore('/')
+                    // it may still run the hub that was chosen before
+                    val city = (if (Vpn.hubId == id) servers else servers(Vpn.hubId))
+                        .firstOrNull { it.optString("id") == used }?.optString("name")
+                    val error = if (Vpn.hubId == id) Vpn.error else ""
+                    when {
+                        error == "no_hub" -> now(Look.TROUBLE, R.string.disconnected, about = R.string.blocked_no_hub)
+                        error.isNotEmpty() -> now(Look.TROUBLE, R.string.no_internet, about = R.string.blocked_no_server)
+                        health == "ok" -> now(Look.ON, R.string.vpn_on, city ?: name)
+                        health == "down" -> now(Look.TROUBLE, R.string.no_answer, about = R.string.no_answer_about)
+                        else -> now(Look.WAIT, R.string.connecting)
+                    }
+                }
+            }
+        }
+    }
+}

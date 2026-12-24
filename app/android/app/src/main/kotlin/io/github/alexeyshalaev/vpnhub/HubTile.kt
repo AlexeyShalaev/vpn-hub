@@ -1,7 +1,6 @@
 package io.github.alexeyshalaev.vpnhub
 
 import android.content.Intent
-import android.net.VpnService
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -18,9 +17,8 @@ class HubTile : TileService() {
     override fun onClick() {
         when {
             Vpn.state != Vpn.State.OFF -> Vpn.stop(this)
-            // the permission or the hub is missing: only the app can ask for them
-            VpnService.prepare(this) != null || runCatching { Plan.load(this) }.getOrNull() == null -> openMain()
-            else -> Vpn.start(this)
+            Vpn.ready(this) -> Vpn.start(this)
+            else -> openMain()
         }
     }
 

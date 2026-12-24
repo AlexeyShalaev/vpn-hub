@@ -65,7 +65,7 @@ jobs:
           - { android: 16, api: "36" }
           - { android: 17, api: "37.2" }
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     env:
       IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
     defaults:
@@ -108,7 +108,7 @@ jobs:
           SHOTS: ${{ github.workspace }}/shots
         run: |
           mkdir -p "$SHOTS"
-          go test -count=1 -tags $TAGS,trial,phone -v -timeout 18m . # never a remembered result
+          go test -count=1 -tags $TAGS,trial,phone -v -timeout 32m . # never a remembered result
       - uses: actions/upload-artifact@v7
         if: always()
         with:

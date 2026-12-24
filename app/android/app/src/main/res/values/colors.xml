@@ -2,4 +2,13 @@
 <resources>
     <color name="brand">#202227</color>
     <color name="background">#F4F4F6</color>
+    <!-- the widgets, the same as in lib/ui.dart -->
+    <color name="widget_card">#FFFFFF</color>
+    <color name="widget_text">#17181B</color>
+    <color name="widget_text2">#5D626B</color>
+    <color name="widget_ring">#A9AEB6</color>
+    <color name="widget_chip">#E9EBED</color>
+    <color name="widget_on">#0F7A53</color>
+    <color name="widget_trouble">#8A6110</color>
+    <color name="widget_over">#FFFFFF</color>
 </resources>

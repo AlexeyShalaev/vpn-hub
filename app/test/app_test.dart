@@ -9,6 +9,8 @@ import 'package:vpnhub/main.dart';
 import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
 import 'package:vpnhub/screens/connect.dart';
+import 'package:vpnhub/screens/servers.dart';
+import 'package:vpnhub/screens/sites.dart';
 import 'package:vpnhub/screens/tuning.dart';
 import 'package:vpnhub/transfer.dart';
 import 'package:vpnhub/update.dart';
@@ -66,6 +68,11 @@ class Phone {
             return file;
           case 'probe':
             return '{"error": "connect"}';
+          case 'open':
+            return screen;
+          case 'addWidget':
+            widget = call.arguments as String;
+            return canAddWidget;
           case 'install' when !onComputer:
             return false;
           case 'update':
@@ -84,8 +91,8 @@ class Phone {
   Map<String, dynamic> status = {'state': 'off'};
   String refresh = 'same';
   List<Map<String, Object>> connections = [];
-  String? saved, file;
-  bool full = false, damaged = false;
+  String? saved, file, screen, widget;
+  bool full = false, damaged = false, canAddWidget = true;
   final calls = <String>[];
 }
 
@@ -1036,6 +1043,90 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
   }
+
+  Future<Object?> fromAndroid(WidgetTester tester, String method, Object arguments) async {
+    const codec = StandardMethodCodec();
+    Object? answer;
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'vpnhub',
+      codec.encodeMethodCall(MethodCall(method, arguments)),
+      (data) => answer = codec.decodeEnvelope(data!),
+    );
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    return answer;
+  }
+
+  Phone twoHubs() => Phone(
+    {
+      'hubs': [hub('a', 'Дом'), hub('b', 'Дача')],
+      'active': 'a',
+    },
+    {
+      'a': profile([server('s1', 'Амстердам'), server('s2', 'Хельсинки')]),
+      'b': profile([server('s3', 'Осло')]),
+    },
+  );
+
+  testWidgets('a city from the widget is the same choice as in the app', (tester) async {
+    final phone = twoHubs();
+    final model = await open(tester, phone);
+    // the VPN was turned on by the widget while the app was behind other apps
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    phone.status = {'state': 'on', 'health': 'ok'};
+    expect(await fromAndroid(tester, 'city', {'hub': 'a', 'city': 's2'}), true);
+    expect((phone.state!['hubs'] as List).first['server'], 's2');
+    expect(phone.calls, contains('restart'));
+
+    phone.calls.clear();
+    phone.status = {'state': 'off'};
+    expect(await fromAndroid(tester, 'city', {'hub': 'b', 'city': ''}), true);
+    expect(model.activeId, 'b');
+    expect(phone.state!['active'], 'b');
+    expect(phone.calls, isNot(contains('restart')));
+
+    // Android stores the choice itself then
+    expect(await fromAndroid(tester, 'city', {'hub': 'gone', 'city': ''}), false);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  testWidgets('a long press on the icon opens a screen and changes nothing', (tester) async {
+    final phone = twoHubs()..screen = 'cities';
+    await open(tester, phone);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(ServersScreen), findsOneWidget);
+    await fromAndroid(tester, 'open', 'direct');
+    expect(find.byType(SitesScreen), findsOneWidget);
+    expect(find.byType(ServersScreen, skipOffstage: false), findsNothing);
+    await fromAndroid(tester, 'open', 'something else');
+    expect(find.byType(SitesScreen), findsOneWidget);
+    for (final change in ['save', 'start', 'stop', 'restart']) {
+      expect(phone.calls, isNot(contains(change)));
+    }
+  });
+
+  testWidgets('without a hub a long press leads to connecting one', (tester) async {
+    await open(tester, Phone(null, {})..screen = 'cities');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Подключите хаб'), findsOneWidget);
+  });
+
+  testWidgets('a widget is offered in the settings', (tester) async {
+    final phone = twoHubs();
+    await open(tester, phone);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Виджет на экран телефона'));
+    await tap(tester, find.text('Большой: кнопка и список городов'));
+    expect(phone.widget, 'large');
+    expect(find.textContaining('Добавьте его сами'), findsNothing);
+    phone.canAddWidget = false;
+    await tap(tester, find.text('Виджет на экран телефона'));
+    await tap(tester, find.text('Маленький: кнопка и город'));
+    expect(find.textContaining('Добавьте его сами'), findsOneWidget);
+  });
 
   testWidgets('a link from the browser that nobody waits for connects nothing', (tester) async {
     await open(tester, Phone(null, {}));

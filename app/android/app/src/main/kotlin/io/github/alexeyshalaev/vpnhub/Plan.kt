@@ -21,9 +21,7 @@ class Plan(
         fun load(context: Context): Plan? {
             val store = Store(context)
             val state = store.read("state")?.let(::JSONObject) ?: return null
-            val hubs = state.optJSONArray("hubs") ?: return null
-            val hub = (0 until hubs.length()).map(hubs::getJSONObject)
-                .firstOrNull { it.getString("id") == state.optString("active") } ?: return null
+            val hub = state.objects("hubs").firstOrNull { it.getString("id") == state.optString("active") } ?: return null
             val id = hub.getString("id")
             val profile = store.read(HubApi.file(id))?.let(::JSONObject)?.optJSONObject("profile") ?: return null
             val onlySites = state.optBoolean("onlySites")
@@ -48,6 +46,9 @@ class Plan(
         private fun JSONArray?.strings() = if (this == null) emptyList() else (0 until length()).map(::getString)
     }
 }
+
+fun JSONObject.objects(key: String): List<JSONObject> =
+    optJSONArray(key)?.let { list -> (0 until list.length()).mapNotNull(list::optJSONObject) } ?: emptyList()
 
 /** Adds what the person has set for difficult networks, see core/tuning.go. */
 fun JSONObject.tuned(state: JSONObject): JSONObject =

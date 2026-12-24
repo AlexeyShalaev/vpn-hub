@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="switch"
+        android:icon="@drawable/shortcut_switch"
+        android:shortcutShortLabel="@string/switch_short"
+        android:shortcutLongLabel="@string/switch_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.alexeyshalaev.vpnhub"
+            android:targetClass="io.github.alexeyshalaev.vpnhub.SwitchActivity"/>
+    </shortcut>
+    <shortcut
+        android:shortcutId="city"
+        android:icon="@drawable/shortcut_city"
+        android:shortcutShortLabel="@string/change_city"
+        android:shortcutLongLabel="@string/change_city">
+        <intent
+            android:action="io.github.alexeyshalaev.vpnhub.CITIES"
+            android:targetPackage="io.github.alexeyshalaev.vpnhub"
+            android:targetClass="io.github.alexeyshalaev.vpnhub.MainActivity"/>
+    </shortcut>
+    <shortcut
+        android:shortcutId="direct"
+        android:icon="@drawable/shortcut_direct"
+        android:shortcutShortLabel="@string/direct"
+        android:shortcutLongLabel="@string/direct">
+        <intent
+            android:action="io.github.alexeyshalaev.vpnhub.DIRECT"
+            android:targetPackage="io.github.alexeyshalaev.vpnhub"
+            android:targetClass="io.github.alexeyshalaev.vpnhub.MainActivity"/>
+    </shortcut>
+</shortcuts>

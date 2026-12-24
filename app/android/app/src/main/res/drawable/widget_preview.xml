@@ -1,0 +1,10 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <size android:width="130dp" android:height="130dp"/>
+            <solid android:color="@color/widget_card"/>
+            <corners android:radius="26dp"/>
+        </shape>
+    </item>
+    <item android:width="72dp" android:height="72dp" android:gravity="center" android:drawable="@drawable/pin_on"/>
+</layer-list>

@@ -2,6 +2,8 @@ package io.github.alexeyshalaev.vpnhub
 
 import android.Manifest
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -30,26 +32,36 @@ class MainActivity : FlutterActivity() {
     private val store by lazy { Store(applicationContext) }
     private var channel: MethodChannel? = null
     private var link: String? = null
+    private var screen: String? = null
     private var waiting: MethodChannel.Result? = null // the answer of another screen of the phone
     private var fileText = ""
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         link = intent?.pairingLink()
+        screen = intent?.screen()
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vpnhub").apply {
             setMethodCallHandler(::handle)
         }
+        app = channel
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (app === channel) app = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.pairingLink()?.let { channel?.invokeMethod("link", it) }
+        intent.screen()?.let { channel?.invokeMethod("open", it) }
     }
 
     override fun onStart() {
         super.onStart()
         AutoUpdate.plan(this)
         Vpn.watched = true
+        HubWidget.update(this) // the permission may have changed in the settings of the phone
     }
 
     override fun onStop() {
@@ -66,10 +78,19 @@ class MainActivity : FlutterActivity() {
     private fun Intent.pairingLink() =
         dataString.takeIf { action == Intent.ACTION_VIEW && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
 
+    // Any app may ask for this, so it only shows a screen and changes nothing.
+    private fun Intent.screen() = when (action.takeIf { flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }) {
+        CITIES -> "cities"
+        DIRECT -> "direct"
+        else -> null
+    }
+
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         val text = call.arguments as? String ?: ""
         when (call.method) {
             "link" -> result.success(link).also { link = null }
+            "open" -> result.success(screen).also { screen = null }
+            "addWidget" -> result.success(HubWidget.add(this, text))
             "device" -> result.success(
                 mapOf(
                     "name" to deviceName(),
@@ -78,12 +99,20 @@ class MainActivity : FlutterActivity() {
                 ),
             )
             "read" -> inBackground(result) { store.read(text) }
-            "save" -> inBackground(result) { store.write("state", text) }
-            "forget" -> inBackground(result) { store.delete(HubApi.file(text)) }
+            "save" -> inBackground(result) {
+                store.write("state", text)
+                Words.learn(this, JSONObject(text))
+                HubWidget.update(this)
+            }
+            "forget" -> inBackground(result) {
+                store.delete(HubApi.file(text))
+                HubWidget.update(this)
+            }
             "refresh" -> inBackground(result) {
                 val outcome = HubApi(applicationContext).refresh(text)
                 val changed = outcome == HubApi.Result.UPDATED || outcome == HubApi.Result.REVOKED
                 if (changed && Plan.chosenHub(this) == text) Vpn.restart(applicationContext)
+                if (changed) HubWidget.update(this)
                 outcome.name.lowercase()
             }
             "start" -> askAndStart(result)
@@ -248,12 +277,23 @@ class MainActivity : FlutterActivity() {
         Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
             ?: "${Build.MANUFACTURER} ${Build.MODEL}"
 
-    private companion object {
-        const val CONSENT = 1
-        const val IMPORT = 2
-        const val EXPORT = 3
-        const val NOTIFICATIONS = 4
-        const val ICON = 96
-        const val MAX_FILE = 1024 * 1024
+    companion object {
+        const val CITIES = "io.github.alexeyshalaev.vpnhub.CITIES"
+        const val DIRECT = "io.github.alexeyshalaev.vpnhub.DIRECT"
+        private const val CONSENT = 1
+        private const val IMPORT = 2
+        private const val EXPORT = 3
+        private const val NOTIFICATIONS = 4
+        private const val ICON = 96
+        private const val MAX_FILE = 1024 * 1024
+
+        /** The running interface, null when there is none. It answers only on the main thread. */
+        @Volatile var app: MethodChannel? = null
+            private set
+
+        /** Opens the app at [screen]: [CITIES] or [DIRECT]. */
+        fun open(context: Context, screen: String): PendingIntent = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java).setAction(screen), PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 }

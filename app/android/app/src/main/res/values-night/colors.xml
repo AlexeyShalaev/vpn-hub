@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="background">#101116</color>
+    <color name="widget_card">#1C1E21</color>
+    <color name="widget_text">#F1F2F4</color>
+    <color name="widget_text2">#A0A6AF</color>
+    <color name="widget_ring">#6B717B</color>
+    <color name="widget_chip">#282B2F</color>
+    <color name="widget_on">#3ECB93</color>
+    <color name="widget_trouble">#E0B050</color>
+    <color name="widget_over">#101214</color>
 </resources>
