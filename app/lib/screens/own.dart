@@ -24,29 +24,7 @@ class OwnLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final model = context.model;
-    final color = model.ownNetworks.any(model.ownSilent) ? context.c.warn : context.c.text2;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: onComputer ? 32 : 44),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.hub_outlined, size: 17, color: color),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                ownText(model),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Styles.small(context).copyWith(color: color),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return QuietLine(Icons.hub_outlined, ownText(model), warn: model.ownNetworks.any(model.ownSilent), onTap: onTap);
   }
 }
 
@@ -90,7 +68,7 @@ class OwnScreen extends StatelessWidget {
 
   static String _about(AppModel model, Own o) => !o.on
       ? tr('Выключено', 'Off')
-      : model.ownSilent(o) && (!o.whole || model.active?.server == o.id)
+      : model.ownSilent(o) && (!o.whole || model.active?.server == o.id || model.leadsWays(o))
       ? tr('Сервер не отвечает', 'The server does not answer')
       : o.whole
       ? tr('Весь интернет: есть в списке городов', 'The whole internet: it is among the cities')
@@ -442,8 +420,8 @@ class _OwnFileScreenState extends State<OwnFileScreen> {
       context,
       title: tr('Удалить «${own.name}»?', 'Remove ${own.name}?'),
       text: tr(
-        'Ключи сотрутся с этого устройства. Чтобы вернуть подключение, понадобится сам файл.',
-        'The keys are erased from this device. To get the connection back you need the file itself.',
+        'Ключи сотрутся с этого устройства. Чтобы вернуть подключение, понадобится сам файл.${model.leadsWays(own) ? ' Сайты, которым вы дали этот путь, закроются.' : ''}',
+        'The keys are erased from this device. To get the connection back you need the file itself.${model.leadsWays(own) ? ' The sites that go this way will be closed.' : ''}',
       ),
       action: tr('Удалить', 'Remove'),
     );

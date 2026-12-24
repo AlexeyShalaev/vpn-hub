@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'bridge.dart';
 import 'own.dart';
+import 'ways.dart';
 import 'tray.dart';
 
 /// A computer has a service for the VPN, a phone has it inside the app.
@@ -153,6 +154,10 @@ class Native {
   /// See [OwnFiles.obstacles].
   static Future<Map<String, dynamic>> ownLook(Map<String, Object> ask) async =>
       jsonDecode((await _call<String>('ownLook', jsonEncode(ask)))!) as Map<String, dynamic>;
+
+  /// See [OwnWays.led].
+  static Future<Map<String, String>> led(Map<String, Object> ask) async =>
+      (jsonDecode(await _call<String>('led', jsonEncode(ask)) ?? '{}') as Map).cast<String, String>();
 
   /// Russian ones are known only on Android, see core/lists/apps.txt.
   static Future<List<({String id, String name, bool russian})>> apps() async => [

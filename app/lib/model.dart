@@ -12,6 +12,7 @@ import 'i18n.dart';
 import 'native.dart';
 import 'own.dart';
 import 'update.dart';
+import 'ways.dart';
 
 /// One connected hub.
 class Hub {
@@ -222,6 +223,10 @@ class Status {
   /// Whether the server of a WireGuard file answers: "ok", "down", or empty when nobody has asked it lately.
   String own(String id) => (_core['own'] as Map?)?[id] as String? ?? '';
 
+  /// A server of the own ways: "ok", "away" when its sites go the usual way, or empty, see core/ways.go.
+  String way(String server, String proto) =>
+      (_core['ways'] as Map?)?[proto.isEmpty ? server : '$server/$proto'] as String? ?? '';
+
   /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
   bool get proxyBusy => _core['proxy'] == 'busy';
 
@@ -311,6 +316,7 @@ class LocalProxy {
 class AppModel extends ChangeNotifier {
   final hubs = <Hub>[];
   final own = <Own>[]; // WireGuard files of the person
+  final ways = <Way>[]; // what goes to a server of its own
   final profiles = <String, Profile>{};
   final offline = <String>{}; // hubs that did not answer the last time
   Status status = Status();
@@ -505,6 +511,10 @@ class AppModel extends ChangeNotifier {
     own
       ..clear()
       ..addAll(files);
+    final led = [for (final w in (j['ways'] as List?) ?? const []) Way.fromJson(w as Map<String, dynamic>)];
+    ways
+      ..clear()
+      ..addAll(led);
     onlySites = j['onlySites'] == true;
     onlyApps = j['onlyApps'] == true;
     lan = j['lan'] != false;
@@ -538,6 +548,7 @@ class AppModel extends ChangeNotifier {
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside,
     if (news) 'news': true,
     if (own.isNotEmpty) 'own': [for (final o in own) o.toJson()],
+    if (ways.isNotEmpty) 'ways': [for (final w in ways) w.toJson()],
     'lan': lan, 'noAds': noAds, 'autoStart': autoStart, 'lock': lock, 'autoUpdate': autoUpdate, 'hotkey': hotkey, //
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),

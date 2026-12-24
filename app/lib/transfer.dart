@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'model.dart';
 import 'native.dart';
+import 'ways.dart';
 
 const _lists = ['banks', 'gov', 'ru'];
 
@@ -40,9 +41,24 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
   final past = await sites('sites'), only = await sites('vpnSites'), inside = await sites('inside');
   final dns = file['dns'] is String && file['dns'] != '' ? await Native.dns(file['dns'] as String) : null;
   final sameSystem = file['system'] == (system ?? Platform.operatingSystem);
+  final ways = <Map<String, dynamic>>[];
+  for (final w in (file['ways'] is List ? file['ways'] as List : const []).whereType<Map<String, dynamic>>().take(
+    200,
+  )) {
+    final Way way;
+    try {
+      way = Way.fromJson(w);
+    } on TypeError {
+      continue;
+    }
+    way.sites = {for (final site in way.sites) ?await Native.site(site)}.toList();
+    final known = way.app.isEmpty ? readySets.contains(way.set) || way.sites.isNotEmpty : sameSystem;
+    if (known && way.server.isNotEmpty) ways.add(_here(model, way).toJson());
+  }
   await model.change(() {
     model.restore({
       ...model.toJson(),
+      'ways': ways,
       'onlySites': file['onlySites'] == true,
       'sites': past,
       'vpnSites': only,
@@ -67,6 +83,16 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
     });
   });
   return true;
+}
+
+/// Another hub has the same city under another id, and so has a file of the person on another device.
+Way _here(AppModel model, Way way) {
+  final servers = model.profile(model.active)?.servers ?? const [], name = way.name.toLowerCase();
+  if (servers.any((s) => s.id == way.server) || model.own.any((o) => o.id == way.server)) return way;
+  final same = way.isOwn
+      ? model.wholeFiles.where((o) => o.name.toLowerCase() == name).firstOrNull?.id
+      : servers.where((s) => s.name.toLowerCase() == name).firstOrNull?.id;
+  return way..server = same ?? way.server;
 }
 
 /// Everything as in a new app, but the hubs and the WireGuard files stay.

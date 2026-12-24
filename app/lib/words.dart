@@ -2,6 +2,7 @@ import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
 import 'own.dart';
+import 'ways.dart';
 
 /// Texts that several screens share.
 
@@ -75,6 +76,22 @@ String ownText(AppModel model) {
     '${files.first.name} и ещё\u00a0$more: через свои файлы',
     '${files.first.name} and $more more: through your own files',
   );
+}
+
+/// "YouTube: через Хельсинки, и ещё 2". A way with a silent server comes first. Empty when there are none.
+String waysText(AppModel model) {
+  final way = model.ways.where((w) => model.wayState(w) != WayState.fine).firstOrNull ?? model.ways.firstOrNull;
+  if (way == null) return '';
+  final place = model.placeOf(way), more = model.ways.length - 1;
+  final text = switch (model.wayState(way)) {
+    WayState.fine => tr('${way.what}: через $place', '${way.what}: through $place'),
+    WayState.usual => tr(
+      '${way.what}: $place не отвечает, идёт обычным путём',
+      '${way.what}: $place does not answer, goes the usual way',
+    ),
+    WayState.closed => tr('${way.what}: $place не отвечает, закрыто', '${way.what}: $place does not answer, closed'),
+  };
+  return more == 0 ? text : tr('$text, и ещё\u00a0$more', '$text, and $more more');
 }
 
 /// True when only the chosen sites or apps use the VPN.
