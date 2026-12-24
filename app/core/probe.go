@@ -45,8 +45,12 @@ func probed(home, profileJSON, settingsJSON, name string) (C.Proxy, func(), erro
 	defer mu.Unlock()
 	if running {
 		// a second connection with the same keys would break the one in use
-		if proxy, ok := tunnel.Proxies()[name]; ok {
-			return proxy, func() {}, nil
+		proxies := tunnel.Proxies()
+		if first := firstOf(proxies); serverOf(name) != serverOf(inUse(proxies)) { // or through itself
+			proxies = first
+		}
+		if proxy, ok := proxies[name]; ok {
+			return proxy, func() { quit(proxies, name) }, nil
 		}
 	}
 	cfg, err := prepare(home, profileJSON, tuningOf(settingsJSON))

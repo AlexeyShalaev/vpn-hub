@@ -108,7 +108,7 @@ func (p *Phone) plan() (hub.Plan, error) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if plan.Settings, err = withoutApps(plan.Settings); err != nil {
+	if plan.Settings, err = ownSettings(plan.Settings); err != nil {
 		return plan, err
 	}
 	plan.Profile, p.sets, err = fit(plan.Profile, plan.Settings, p.round)

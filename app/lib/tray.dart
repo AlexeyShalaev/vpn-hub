@@ -2,6 +2,7 @@ import 'hotkey.dart';
 import 'i18n.dart';
 import 'model.dart';
 import 'screens/home.dart';
+import 'words.dart';
 
 /// A line of the menu at the icon next to the clock. [does] comes back when it is clicked, see _do in main.dart; an
 /// empty one is only for reading. [hint] stands on the right. A line without a title divides the others.
@@ -69,13 +70,15 @@ Iterable<MenuLine> _cities(
 }
 
 /// What helps when the VPN has a problem. Nothing for the ones that only the owner of the hub or a new start can solve.
-List<({String title, String does})> troubleButtons(Status status) {
+List<({String title, String does})> troubleButtons(AppModel model) {
+  final status = model.status;
   final again = status.off && (status.error == 'failed' || status.error == 'permission');
   // another VPN or the operator is in the way in every city
   final everywhere = const ['both', 'theirs', 'names'].contains(status.beside) || status.listed;
   return [
     if (!again && !everywhere && status.error != 'no_hub' && status.error != 'no_service')
       (title: tr('Сменить город', 'Change city'), does: 'cities'),
+    if (throughFails(model)) (title: withoutSecondText, does: 'straight'),
     if (again) (title: tr('Включить', 'Turn on'), does: 'on'),
     if (status.shut) (title: openInternetText, does: 'internet'),
     if (!status.off) (title: tr('Выключить', 'Turn off'), does: 'off'),

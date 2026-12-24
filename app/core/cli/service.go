@@ -21,6 +21,7 @@ type status struct {
 	Core   struct {
 		Health             string // ok, down, checking
 		Proxy, Beside      string
+		EntryDown          bool
 		Chain              []string
 		Delays             map[string]int
 		UpTotal, DownTotal int64
@@ -43,9 +44,9 @@ type choices struct {
 }
 
 type hub struct {
-	ID, URL, Name, Token, Server string
-	HubSites                     bool
-	Protocols                    map[string]string
+	ID, URL, Name, Token, Server, Through string
+	HubSites                              bool
+	Protocols                             map[string]string
 
 	revoked bool
 	sites   []string
@@ -265,6 +266,9 @@ func (c *cli) view(a *app) view {
 	if h := a.active(); h == nil || h.Server == "" {
 		noServer = c.tr("На хабе сейчас нет готовых серверов", "The hub has no server ready now")
 	}
+	if h := a.active(); h != nil && h.Through != "" {
+		noServer += c.tr(". Путь через другой сервер можно выключить в приложении VPN Hub", ". The way through another server can be turned off in the VPN Hub app")
+	}
 	if a.State == "off" {
 		off := view{"off", false, a.Error, c.tr("VPN выключен", "The VPN is off")}
 		switch a.Error {
@@ -304,6 +308,8 @@ func (c *cli) view(a *app) view {
 		return trouble("no_server", noServer)
 	case a.Core.Health == "down" && a.Core.Beside == "both":
 		return trouble("other_vpn", c.tr("Мешает другой VPN, выключите один из двух", "Another VPN is in the way, turn one of the two off"))
+	case a.Core.Health == "down" && a.Core.EntryDown:
+		return trouble("no_answer", c.tr("Другой сервер, через который он идёт, не отвечает. Пробуем снова, выключить этот путь можно в приложении VPN Hub", "The other server that it goes through does not answer. Still trying, this way can be turned off in the VPN Hub app"))
 	case a.Core.Health == "down":
 		return trouble("no_answer", c.tr("Серверы не отвечают, пробуем снова. Проверить: vpnhub check", "No answer from the servers, still trying. To check: vpnhub check"))
 	}

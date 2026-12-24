@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
+import '../native.dart';
 import '../pairing.dart';
 import '../ui.dart';
 import '../words.dart';
@@ -23,7 +24,75 @@ class ServersScreen extends StatelessWidget {
         quiet: true,
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConnectScreen())),
       ),
-      children: [for (final hub in model.hubs) _HubServers(hub)],
+      children: [
+        for (final hub in model.hubs) _HubServers(hub),
+        if (model.active case final hub? when _offered(model, hub))
+          Rows([
+            RowTile(
+              throughText,
+              subtitle: switch (hub.entry) {
+                '' => tr('Выключено', 'Off'),
+                Hub.anyServer => tr('Авто', 'Automatic'),
+                final id => model.server(hub, id)?.name ?? tr('Сервер убран из хаба', 'Removed from the hub'),
+              },
+              trailing: Icon(Icons.chevron_right_rounded, color: context.c.text2),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ThroughScreen())),
+            ),
+          ]),
+      ],
+    );
+  }
+}
+
+/// Two servers one after another need two servers, and more memory than an iPhone gives.
+bool _offered(AppModel model, Hub hub) =>
+    !onIPhone && (hub.through.isNotEmpty || (model.profile(hub)?.servers.where((s) => s.fits).length ?? 0) > 1);
+
+/// Which server stands before the chosen city.
+class ThroughScreen extends StatelessWidget {
+  const ThroughScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model, hub = model.active, profile = model.profile(hub);
+    if (hub == null) return const Scaffold();
+    final entries = hub.entries(profile);
+    void choose(String through) => model.change(() => hub.through = through, reconnect: model.status.hub == hub.id);
+    return Page2(
+      title: throughText,
+      intro: tr(
+        'Интернет пойдёт сначала через другой сервер, а от него в выбранный город. Оператор видит только первый сервер, сайты видят только город. Так медленнее, чем напрямую.',
+        'Your internet goes to another server first, and from there to your city. The operator sees only the first server, sites see only the city. It is slower than the straight way.',
+      ),
+      children: [
+        Rows(note: tr('Трафик считается на обоих серверах.', 'Traffic is counted at both servers.'), [
+          ChoiceTile(
+            tr('Выключено', 'Off'),
+            subtitle: tr('Сразу в выбранный город', 'Straight to the chosen city'),
+            selected: hub.entry.isEmpty,
+            onTap: () => choose(''),
+          ),
+          ChoiceTile(
+            tr('Авто', 'Automatic'),
+            subtitle: entries.isEmpty
+                ? tr('Других городов сейчас нет', 'There are no other cities now')
+                : tr('Первый, кто отвечает: ${namesOf(entries)}', 'The first that answers: ${namesOf(entries)}'),
+            selected: hub.entry == Hub.anyServer,
+            onTap: () => choose(Hub.anyServer),
+          ),
+          for (final s in profile?.servers ?? const <Server>[])
+            if (s.fits && s.id != hub.server)
+              ChoiceTile(
+                s.name,
+                subtitle: s.ready
+                    ? (s.location == s.name || s.location.isEmpty ? null : s.location)
+                    : stateText(s.state, s.reason),
+                enabled: s.ready,
+                selected: hub.entry == s.id,
+                onTap: () => choose(s.id),
+              ),
+        ]),
+      ],
     );
   }
 }

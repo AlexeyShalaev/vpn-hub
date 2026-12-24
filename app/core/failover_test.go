@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -109,8 +110,10 @@ func (w *wire) carry(to, from net.Conn, answer bool) {
 // person uses servers over Shadowsocks, all in one place of the network.
 type person struct {
 	*keeper
-	wires []*wire
-	home  []*country
+	wires   []*wire
+	home    []*country
+	choices string                 // the settings, "{}" when empty
+	apart   atomic.Pointer[string] // the first server that does not reach the city
 }
 
 // newPerson gives somebody with servers, and with a country when the way past the VPN matters.
@@ -139,17 +142,23 @@ func (p *person) start(t *testing.T, servers []any, every time.Duration) {
 	t.Helper()
 	profile, _ := json.Marshal(map[string]any{"servers": servers})
 	mu.Lock()
-	cfg, err := prepare(t.TempDir(), string(profile), `{}`)
+	cfg, err := prepare(t.TempDir(), string(profile), cmp.Or(p.choices, `{}`))
 	mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg.Proxies[groupTop] = newEntrance(cfg.Proxies[groupTop])
+	if entry := entryOf(cfg.Proxies); entry != nil {
+		entry.Proxy = far{entry.Proxy, func() bool { closed := p.apart.Load(); return closed != nil && inUse(entry.way) == *closed }}
+	}
 	for _, c := range p.home {
 		cfg.Proxies["DIRECT"] = roundabout{cfg.Proxies["DIRECT"], c}
 	}
 	p.keeper = newKeeper(cfg.Proxies)
 	p.every, p.own = every, &turnstile{}
+	if p.entry != nil {
+		p.entry.every, p.entry.own = every, p.own
+	}
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan bool)
 	go func() {
@@ -389,14 +398,20 @@ type exit struct{}
 
 func (exit) HandleTCPConn(conn net.Conn, target *C.Metadata) {
 	defer conn.Close()
-	if out, err := net.Dial("tcp4", target.RemoteAddress()); err == nil {
+	if out, err := net.Dial("tcp4", near(target.RemoteAddress())); err == nil {
 		defer out.Close()
 		go func() { _, _ = io.Copy(out, conn) }()
 		_, _ = io.Copy(conn, out)
 	}
 }
-func (exit) HandleUDPPacket(packet C.UDPPacket, _ *C.Metadata) { packet.Drop() }
-func (exit) NatTable() C.NatTable                              { return nat.New() }
+
+func (exit) HandleUDPPacket(packet C.UDPPacket, target *C.Metadata) {
+	defer packet.Drop()
+	to := target.RemoteAddress()
+	forward(packet.LocalAddr().String()+" "+to, to, packet.Data(), func(data []byte, from net.Addr) { _, _ = packet.WriteBack(data, from) })
+}
+
+func (exit) NatTable() C.NatTable { return nat.New() }
 
 // hysteria is a server whose packets can be lost in both directions.
 func hysteria(t *testing.T) (map[string]any, *atomic.Bool) {

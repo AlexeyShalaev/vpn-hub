@@ -283,7 +283,7 @@ func (c *cli) pair(place string, proof map[string]string, own device, user strin
 	_, _ = rand.Read(id)
 	return map[string]any{
 		"id": hex.EncodeToString(id), "url": place, "name": hostOf(place), "token": token, "user": user,
-		"hubSites": true, "server": "", "protocols": map[string]any{}, "order": []any{}, "skipped": []any{},
+		"hubSites": true, "server": "", "protocols": map[string]any{}, "order": []any{}, "skipped": []any{}, "through": "",
 	}, nil
 }
 
@@ -313,7 +313,7 @@ func (c *cli) addHub(h map[string]any) error {
 	err = c.change(func(state map[string]any) {
 		if len(older) > 0 {
 			before := hubIn(state, older[0].ID)
-			for _, what := range []string{"name", "server", "protocols", "order", "skipped", "hubSites"} {
+			for _, what := range []string{"name", "server", "protocols", "order", "skipped", "through", "hubSites"} {
 				if value, ok := before[what]; ok {
 					h[what] = value
 				}

@@ -40,6 +40,7 @@ type Profile struct {
 // Settings are the choices of the person on this device.
 type Settings struct {
 	Server    string            `json:"server"`    // server id, empty for the automatic choice
+	Through   string            `json:"through"`   // the server that stands before it, see chain.go: an id, "auto" or empty
 	Protocols map[string]string `json:"protocols"` // server id → protocol id, absent for the automatic choice
 	Order     []string          `json:"order"`     // server ids the automatic choice tries first; the others follow
 	Skipped   []string          `json:"skipped"`   // server ids the automatic choice never uses
@@ -70,7 +71,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		return "", fmt.Errorf("settings: %w", err)
 	}
 
-	proxies, groups, servers := []any{}, []any{}, []string{}
+	proxies, servers, connections := []any{}, []string{}, map[string][]string{}
 	found := false
 	for _, server := range profile.Servers {
 		names, only := []string{}, set.Protocols[server.ID]
@@ -88,7 +89,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			proxies = append(proxies, proxy)
 		}
 		if len(names) > 0 {
-			groups = append(groups, group(server.ID, names))
+			connections[server.ID] = names
 			servers = append(servers, server.ID)
 			found = found || server.ID == set.Server
 		}
@@ -100,16 +101,21 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		// never replace the choice silently: the person may need exactly that country
 		return "", errors.New("the chosen server is not ready")
 	}
-	members := []string{set.Server}
-	if set.Server == "" {
-		if servers = inOrder(servers, set.Order, set.Skipped); len(servers) == 0 {
+	all := servers
+	entries, err := set.entries(servers)
+	if err != nil {
+		return "", err
+	}
+	if set.Server != "" {
+		servers = []string{set.Server}
+	} else {
+		servers = inOrder(servers, set.Order, set.Skipped)
+		if len(entries) == 1 {
+			servers = slices.DeleteFunc(servers, func(id string) bool { return id == entries[0] })
+		}
+		if len(servers) == 0 {
 			return "", errors.New("no server of the automatic choice is ready")
 		}
-		members = append([]string{groupAuto}, servers...)
-	}
-	groups = append([]any{group(groupTop, members)}, groups...)
-	if set.Server == "" {
-		groups = append(groups, group(groupAuto, servers))
 	}
 
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
@@ -161,7 +167,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		nameservers = []string{own + "#" + groupTop}
 	}
 
-	out, err := json.Marshal(map[string]any{
+	config := map[string]any{
 		"mode": "rule", "ipv6": false, "log-level": "error",
 		"profile": map[string]any{"store-selected": false, "store-fake-ip": false},
 		"dns": map[string]any{
@@ -179,8 +185,15 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 				"HTTP": map[string]any{"ports": []string{"80"}},
 			},
 		},
-		"proxies": proxies, "proxy-groups": groups, "rule-providers": providers, "rules": rules,
-	})
+		"proxies": proxies, "proxy-groups": groupsOf(servers, all, connections, set.Server == ""),
+		"rule-providers": providers, "rules": rules,
+	}
+	if entries != nil {
+		config[groupEntry] = map[string]any{
+			"proxies": proxies, "proxy-groups": groupsOf(entries, all, connections, len(entries) > 1),
+		}
+	}
+	out, err := json.Marshal(config)
 	return string(out), err
 }
 

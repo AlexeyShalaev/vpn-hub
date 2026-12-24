@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -42,6 +43,9 @@ type operator struct {
 	delay   time.Duration // one way
 	rate    float64       // bytes in a second, for each server
 	filters bool
+	loses   float64      // this share of the packets of UDP
+	unseen  string       // the servers that are asked by another server only
+	network atomic.Int32 // what was opened in the one before is dead
 
 	mu     sync.Mutex
 	hellos []hello
@@ -60,6 +64,9 @@ type hello struct {
 func (n *operator) greeted(server string, data []byte) int {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	if strings.Contains(n.unseen, server) {
+		return -1
+	}
 	now, near := time.Now(), 1
 	for _, h := range n.hellos {
 		if h.server == server && now.Sub(h.at) < burst {
@@ -71,6 +78,12 @@ func (n *operator) greeted(server string, data []byte) int {
 		n.frozen[server] = now.Add(frozenFor)
 	}
 	return len(n.hellos) - 1
+}
+
+// opened adds to the reasons to be silent that the device has left the network.
+func (n *operator) opened(cut func() bool) func() bool {
+	here := n.network.Load()
+	return func() bool { return cut() || n.network.Load() != here }
 }
 
 func (n *operator) stopped(server string) bool {
@@ -145,6 +158,7 @@ func (n *operator) lead(t *testing.T, server string, port int, cut func() bool, 
 	}
 	t.Cleanup(func() { listener.Close() })
 	carry := func(to, from net.Conn, way *line, first time.Duration, look func([]byte)) {
+		cut := n.opened(cut)
 		parcels := make(chan parcel, 4096)
 		go func() {
 			defer close(parcels)
@@ -400,6 +414,10 @@ func benchSite(t *testing.T) string {
 		switch r.URL.Path {
 		case "/204":
 			w.WriteHeader(http.StatusNoContent)
+		case "/some", "/big":
+			for range map[string]int{"/some": 100, "/big": 480}[r.URL.Path] {
+				_, _ = w.Write(page)
+			}
 		case "/long": // stays open like the messages of a messenger
 			_, _ = w.Write(page[:100])
 			w.(http.Flusher).Flush()
@@ -687,47 +705,105 @@ func TestBench(t *testing.T) {
 		time.Sleep(15 * time.Second)
 		t.Log(h.op.since(started))
 	})
-	for _, protos := range [][]string{{"xray"}, {"xray_xhttp"}, {"xray", "xray_xhttp"}} {
-		for _, filters := range []bool{false, true} {
-			part(fmt.Sprint("failover ", protos, " with a filter: ", filters), func(t *testing.T) {
-				h := newHome(t, &operator{delay: delay, rate: rate}, 4, protos...)
-				h.start(t, h.list, checkEvery)
-				time.Sleep(3 * time.Second)
-				for range 25 { // programs that keep something open, and come again when it is broken
-					go func() {
-						for t.Context().Err() == nil {
-							_, _ = h.get(site+"/long", time.Minute)
-							time.Sleep(10 * time.Millisecond)
-						}
-					}()
-					time.Sleep(200 * time.Millisecond)
-				}
-				time.Sleep(time.Second)
-				h.op.mu.Lock()
-				h.op.filters = filters
-				h.op.mu.Unlock()
-				h.cut[0].Store("all", true)
-				started := time.Now()
-				back := make(chan time.Duration, 15)
-				for range 15 { // and those that want something now
-					go func() {
-						for {
-							if _, err := h.get(site, 20*time.Second); err == nil {
-								back <- time.Since(started)
-								return
-							} else if time.Since(started) > time.Minute {
-								back <- time.Hour
-								return
+	for _, way := range []struct {
+		name, choices, unseen string
+		dies                  int
+	}{{"alone", "", "", 0}, {"entry", `{"server": "s4", "through": "auto"}`, "s4", 0}, {"exit", `{"through": "s1"}`, "s2 s3 s4", 1}} {
+		for _, protos := range [][]string{{"xray"}, {"xray_xhttp"}, {"xray", "xray_xhttp"}} {
+			for _, filters := range []bool{false, true} {
+				part(fmt.Sprint("failover ", way.name, " ", protos, " with a filter: ", filters), func(t *testing.T) {
+					h := newHome(t, &operator{delay: delay, rate: rate, unseen: way.unseen}, 4, protos...)
+					h.choices = way.choices
+					h.start(t, h.list, checkEvery)
+					time.Sleep(3 * time.Second)
+					for range 25 { // programs that keep something open, and come again when it is broken
+						go func() {
+							for t.Context().Err() == nil {
+								_, _ = h.get(site+"/long", time.Minute)
+								time.Sleep(10 * time.Millisecond)
+							}
+						}()
+						time.Sleep(200 * time.Millisecond)
+					}
+					time.Sleep(time.Second)
+					h.op.mu.Lock()
+					h.op.filters = filters
+					h.op.mu.Unlock()
+					h.cut[way.dies].Store("all", true)
+					started := time.Now()
+					back := make(chan time.Duration, 15)
+					for range 15 { // and those that want something now
+						go func() {
+							for {
+								if _, err := h.get(site, 20*time.Second); err == nil {
+									back <- time.Since(started)
+									return
+								} else if time.Since(started) > time.Minute {
+									back <- time.Hour
+									return
+								}
+							}
+						}()
+					}
+					times := []time.Duration{}
+					for range 15 {
+						times = append(times, <-back)
+					}
+					slices.Sort(times)
+					if os.Getenv("LINES") != "" {
+						h.op.mu.Lock()
+						line := ""
+						for _, g := range h.op.hellos {
+							if g.at.After(started) && g.at.Sub(started) < 15*time.Second {
+								line += fmt.Sprintf(" %s@%.2f", g.server, g.at.Sub(started).Seconds())
 							}
 						}
-					}()
+						h.op.mu.Unlock()
+						t.Log(line, "\n", Journal())
+					}
+					t.Logf("the first file after %.1f s, all 15 after %.1f s, %v, uses %s", times[0].Seconds(), times[14].Seconds(), h.op.since(started), h.uses())
+				})
+			}
+		}
+	}
+	loses, _ := strconv.ParseFloat(os.Getenv("LOSES"), 64)
+	for _, exit := range allWays { // as far with the entry as without it
+		for _, entry := range append([]string{""}, allWays...) {
+			part("pair "+entry+" "+exit, func(t *testing.T) {
+				far := abroadSite(t)
+				near, further := &operator{delay: 10 * time.Millisecond, rate: rate, loses: loses}, &operator{delay: 20 * time.Millisecond, rate: rate, loses: loses}
+				h, first := &home{}, newCity(t, near, "s1")
+				list := []any{first.with(allWays...)}
+				if entry == "" {
+					further.delay = delay
+				} else {
+					h.choices, list = `{"server": "s2", "through": "s1"}`, []any{first.with(entry)}
 				}
-				times := []time.Duration{}
-				for range 15 {
-					times = append(times, <-back)
+				h.start(t, append(list, newCity(t, further, "s2").with(exit)), checkEvery)
+				if entry == "" {
+					use(h.proxies, "s2/"+exit)
 				}
-				slices.Sort(times)
-				t.Logf("the first file after %.1f s, all 15 after %.1f s, %v, uses %s", times[0].Seconds(), times[14].Seconds(), h.op.since(started), h.uses())
+				time.Sleep(5 * time.Second)
+				started, files := time.Now(), []time.Duration{}
+				_, _ = h.get(far, 15*time.Second)
+				begin := time.Since(started)
+				for range 10 {
+					started = time.Now()
+					_, _ = h.get(far+"/204", 15*time.Second)
+					files = append(files, time.Since(started))
+				}
+				pages, failed := []time.Duration{}, 0
+				for range 5 {
+					started = time.Now()
+					took, lost := h.page(40, far)
+					pages, failed = append(pages, took), failed+lost
+				}
+				seen, then := near.since(started), further.since(started)
+				started = time.Now()
+				size, err := h.get(far+"/big", time.Minute)
+				speed := float64(size) * 8 / 1e6 / time.Since(started).Seconds()
+				t.Logf("| %s | %s | first %d | answer %d | page %d (%d lost) | %.0f Mbit/s %v | TLS seen %d, at the exit %d", entry, exit,
+					begin.Milliseconds(), median(files).Milliseconds(), median(pages).Milliseconds(), failed, speed, err, seen.all, then.all)
 			})
 		}
 	}

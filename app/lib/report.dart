@@ -6,6 +6,12 @@ import 'model.dart';
 import 'native.dart';
 import 'words.dart';
 
+String _first(AppModel model, Hub? hub) => switch (hub?.entry ?? '') {
+  '' => 'nothing',
+  Hub.anyServer => 'automatic',
+  final id => model.server(hub, id)?.name ?? 'a server that is gone',
+};
+
 /// Explains to the owner of a hub why the VPN does not work here. Without keys, addresses and names of sites and apps.
 Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, {bool? hubAnswers}) async {
   final hub = model.active, profile = model.profile(hub), status = model.status;
@@ -26,9 +32,9 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
   return [
     'VPN Hub ${model.device['version']}, ${Platform.operatingSystem}, ${model.device['os']}',
     '$now, UTC${now.timeZoneOffset.isNegative ? '-' : '+'}${now.timeZoneOffset.abs().toString().substring(0, 4)}',
-    'VPN: ${status.state}, ${status.health}, ${names[status.connection] ?? 'no connection'}, error: ${status.error}${status.beside.isEmpty ? '' : ', another VPN: ${status.beside}'}${status.listed ? ', only permitted sites open' : ''}',
+    'VPN: ${status.state}, ${status.health}, ${status.entry.isEmpty ? '' : '${names[status.entry]}${status.entryDown ? ' (no answer)' : ''} → '}${names[status.connection] ?? 'no connection'}, error: ${status.error}${status.beside.isEmpty ? '' : ', another VPN: ${status.beside}'}${status.listed ? ', only permitted sites open' : ''}',
     'Hub answers: ${hubAnswers ?? 'unknown'}, profile of ${profile?.fetchedAt}, revoked: ${profile?.revoked}, hubs: ${model.hubs.length}',
-    'Server: ${model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, chosen protocols: ${hub?.protocols.length ?? 0}',
+    'Server: ${model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, through: ${_first(model, hub)}, chosen protocols: ${hub?.protocols.length ?? 0}',
     'Sites: ${model.onlySites ? 'only ${model.vpnSites.length} in the VPN' : '${model.sites.length} past the VPN'}, '
         'lists: ${model.lists.join(' ')}, taken back: ${model.inside.length}, list of the hub: ${hub?.hubSites}',
     'Apps: ${model.onlyApps ? 'only ${model.vpnApps.length} in the VPN' : '${model.apps.length} past the VPN'}'
