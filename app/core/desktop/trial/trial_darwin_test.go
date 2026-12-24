@@ -120,10 +120,21 @@ func addIPv6(t *testing.T, card *net.Interface) {
 	run(t, "sudo", "route", "-n", "add", "-inet6", "-net", "2001:db8:9::", "-prefixlen", "64", "2001:db8:1::1")
 }
 
+// knockLikeApple starts knock.swift.
+func knockLikeApple(t *testing.T) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "knock")
+	run(t, "swiftc", "-o", file, "knock.swift")
+	command := exec.Command(file, noApple)
+	must(t, command.Start())
+	t.Cleanup(func() { _ = command.Process.Kill(); _ = command.Wait() })
+	traces["a program of macOS"] = "> " + noApple
+}
+
 // watchCard gives the text of what has gone through the card.
 func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
 	t.Helper()
-	command := exec.Command("sudo", "tcpdump", "-i", card.Name, "-n", "-l", "-s", "0", "host", nobody, "or", "host", "8.8.8.8", "or", "host", nobody6,
+	command := exec.Command("sudo", "tcpdump", "-i", card.Name, "-n", "-l", "-s", "0", "host", nobody, "or", "host", noApple, "or", "host", "8.8.8.8", "or", "host", nobody6,
 		"or", "host", farServer, "or", "port", "53", "or", "port", "9998")
 	text := &strings.Builder{}
 	command.Stdout = text

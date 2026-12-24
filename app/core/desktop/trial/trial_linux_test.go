@@ -131,6 +131,8 @@ func addIPv6(t *testing.T, card *net.Interface) {
 	run(t, "sudo", "ip", "-6", "route", "add", "2001:db8:9::/64", "via", "2001:db8:1::1", "dev", card.Name)
 }
 
+func knockLikeApple(*testing.T) {}
+
 // watchCard gives the text of what has gone through the card.
 func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
 	t.Helper()

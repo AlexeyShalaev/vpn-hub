@@ -157,11 +157,11 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 	// quiet looks at the network card all the time that the steps take. It gives what was seen there.
 	quiet := func(steps func()) string {
 		t.Helper()
-		look := watchCard(t, card)
+		look, started := watchCard(t, card), time.Now()
 		steps()
-		time.Sleep(time.Second)
+		time.Sleep(max(time.Second, 8*time.Second-time.Since(started))) // the other VPN calls its server every five seconds
 		seen := look()
-		if !strings.Contains(seen, farServer) { // the other VPN calls it every five seconds
+		if !strings.Contains(seen, farServer) {
 			t.Error("the network card was not watched, or the other VPN does not reach its server")
 		}
 		for name, trace := range traces {
@@ -173,6 +173,7 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		return seen
 	}
 
+	knockLikeApple(t)
 	stop := knock()
 	defer stop()
 	look := watchCard(t, card)
@@ -192,6 +193,7 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 
 	w.ask("start", nil)
 	w.until("on", closed)
+	time.Sleep(time.Second) // macOS needs a moment to take such programs away from their own way, see knock.swift
 	quiet(func() {
 		step("connecting again", func(t *testing.T) {
 			site(t, "ours")

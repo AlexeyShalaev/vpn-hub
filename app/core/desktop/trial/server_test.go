@@ -22,7 +22,8 @@ import (
 
 const (
 	password = "trial"
-	nobody   = "9.9.9.9" // nothing else here talks to it
+	nobody   = "9.9.9.9"  // nothing else here talks to it
+	noApple  = "9.9.9.10" // the same for knock.swift
 )
 
 // vpnServer is a Shadowsocks server on this computer. Its own way out is bound to the network card, so what
@@ -144,7 +145,7 @@ func (s *vpnServer) dialOnce(target string) (net.Conn, error) {
 }
 
 func (s *vpnServer) throughExit(target string) (net.Conn, error) {
-	if strings.HasPrefix(target, nobody+":") {
+	if strings.HasPrefix(target, nobody+":") || strings.HasPrefix(target, noApple+":") {
 		return nil, errors.New("nobody is there")
 	}
 	conn, err := net.Dial("tcp4", s.exit)
