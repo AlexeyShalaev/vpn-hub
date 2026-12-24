@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -35,6 +36,7 @@ type fakeCore struct {
 	starts   int
 	settings core.Settings
 	silent   bool
+	listed   bool
 	proxy    string
 	visits   []map[string]string
 }
@@ -69,7 +71,7 @@ func (f *fakeCore) status() string {
 	}
 	name := f.city() + "/outline"
 	text, _ := json.Marshal(map[string]any{
-		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "",
+		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "listed": f.listed,
 		"upTotal": 10, "downTotal": 20,
 	})
 	return string(text)
@@ -268,10 +270,103 @@ func TestSitesFromATerminal(t *testing.T) {
 	if got := pc.run(0, "direct"); got != "new.example\n" {
 		t.Error(got)
 	}
-	if got := pc.json(0, "direct"); fmt.Sprint(got) != "map[hubSites:1 lists:[banks] onlyChosenInVpn:false sites:[new.example] vpnSites:[]]" {
+	if got := pc.json(0, "direct"); fmt.Sprint(got) != "map[hubSites:1 inside:[] lists:[banks] onlyChosenInVpn:false sites:[new.example] vpnSites:[]]" {
 		t.Error(got)
 	}
 	pc.run(2, "direct", "add", "nonsense")
+}
+
+func TestSitesOfTheReadyListsFromATerminal(t *testing.T) {
+	pc := newComputer(t)
+	pc.save(strings.Replace(pc.state(), `"lists": ["banks"]`, `"lists": ["banks", "gov", "ru"], "ruApps": true, "appsInside": ["one.app"]`, 1))
+	pc.run(0, "on")
+	pc.expect(pc.run(0, "direct", "remove", "https://vk.com/feed", "shop.example", "77.88.55.88", "a.old.example"),
+		"vk.com: now uses the VPN", "Russian sites", "the list of the hub", "77.88.55.88: now uses", "as before: old.example")
+	if got := pc.core.settings.Inside; !slices.Equal(got, []string{"vk.com", "shop.example", "77.88.55.88/32", "a.old.example"}) {
+		t.Error("the running VPN has:", got)
+	}
+	before := pc.core.starts
+	pc.expect(pc.run(0, "direct", "remove", "vk.com", "m.vk.com"), "vk.com: uses the VPN", "m.vk.com: uses the VPN")
+	pc.expect(pc.run(0, "direct", "remove", "theins.ru", "example.com"), "theins.ru: was not in the list", "example.com: was not in the list")
+	if pc.core.starts != before {
+		t.Error("connected again for nothing")
+	}
+	pc.expect(pc.run(0, "__complete", "direct", "add", "v"), "vk.com\n")
+	pc.expect(pc.run(0, "direct", "add", "m.vk.com"), "uses the VPN because of vk.com", "vpnhub direct add vk.com")
+
+	pc.io.Terminal = true
+	pc.expect(pc.run(0, "direct"), "Direct besides them: Russian sites, the list of the hub (1)\n", "In the VPN anyway: vk.com, shop.example, 77.88.55.88")
+	pc.io.Terminal = false
+	if got := pc.run(0, "direct"); got != "m.vk.com\nold.example\n" {
+		t.Error("a script reads:", got)
+	}
+
+	pc.expect(pc.run(0, "direct", "add", "vk.com"), "vk.com: now goes past the VPN")
+	if got := pc.json(0, "direct"); fmt.Sprint(got["inside"], got["sites"], got["lists"]) != "[shop.example 77.88.55.88/32 a.old.example] [vk.com m.vk.com old.example] [banks gov ru]" {
+		t.Error(got)
+	}
+	// its own line goes away, but the list would still lead it past the VPN
+	pc.expect(pc.run(0, "direct", "remove", "vk.com"), "vk.com: now uses the VPN")
+	pc.expect(pc.state(), `"inside":["vk.com","shop.example"`, `"sites":["m.vk.com","old.example"]`, `"ruApps":true`, `"appsInside":["one.app"]`, `"future":{"kept":1.50}`)
+}
+
+func TestTheClosedInternetFromATerminal(t *testing.T) {
+	pc := newComputer(t)
+	pc.save(strings.Replace(pc.state(), `"active"`, `"lock": true, "active"`, 1))
+	if got := pc.json(0, "on"); got["internetClosed"] != false || got["problem"] != nil {
+		t.Error("the VPN works:", got)
+	}
+	pc.core.silent = true
+	pc.expect(pc.run(3), "No answer from the servers", "The internet is closed", "open the internet: vpnhub off")
+	if got := pc.json(3); got["internetClosed"] != true || got["problem"] != "no_answer" {
+		t.Error(got)
+	}
+	if text := pc.run(1, "on", "--timeout", "1"); !strings.Contains(text, "The internet is closed") || strings.Count(text, "vpnhub off") != 1 {
+		t.Error(text)
+	}
+
+	pc.core.listed = true
+	started := time.Now()
+	pc.expect(pc.run(1, "on"), "only permitted sites", "Wi-Fi", "The internet is closed", "vpnhub off")
+	if time.Since(started) > 10*time.Second {
+		t.Error("it waited for what will not come")
+	}
+	if got := pc.json(1, "on"); got["error"].(map[string]any)["code"] != "only_permitted_sites" {
+		t.Error(got)
+	}
+	if got := pc.json(3); got["problem"] != "only_permitted_sites" || got["internetClosed"] != true {
+		t.Error(got)
+	}
+	pc.io.Language = "ru"
+	pc.expect(pc.run(3), "разрешённые сайты", "Интернет закрыт", "vpnhub off")
+	pc.io.Language = ""
+
+	// it did not turn on, and the internet waits for it
+	if err := pc.v.store.Write("profile-h1", `{"profile": {"servers": []}}`); err != nil {
+		t.Fatal(err)
+	}
+	pc.run(1, "city", "auto")
+	pc.run(0, "off")
+	pc.expect(pc.run(1, "on"), "The VPN is off", "The internet is closed", "To open it: vpnhub off")
+	if got := pc.json(3); got["state"] != "off" || got["internetClosed"] != true {
+		t.Error(got)
+	}
+	if got := pc.json(0, "off"); got["internetClosed"] != false {
+		t.Error("vpnhub off is the way out:", got)
+	}
+	pc.expect(pc.run(3), "The VPN is off")
+
+	if err := pc.v.store.Write("profile-h1", `{"profile": `+twoCities+`}`); err != nil {
+		t.Fatal(err)
+	}
+	pc.core.silent, pc.core.listed = false, false
+	usual := lockError
+	lockError = func() error { return errors.New("no nftables") }
+	t.Cleanup(func() { lockError = usual })
+	pc.expect(pc.run(0, "on"), "The VPN is on: ", "could not be closed")
+	if got := pc.json(0); got["working"] != true || got["problem"] != "not_closed" || got["internetClosed"] != false {
+		t.Error(got)
+	}
 }
 
 func TestChecksFromATerminal(t *testing.T) {
@@ -491,6 +586,7 @@ func TestATerminalWithoutTheService(t *testing.T) {
 	if got := pc.json(1, "status"); got["error"].(map[string]any)["code"] != "no_service" {
 		t.Error(got)
 	}
+	pc.expect(pc.run(1), "If there is no internet", map[bool]string{true: `vpnhub-service.exe" open`, false: "-service open"}[runtime.GOOS == "windows"])
 	if _, err := net.Dial("unix", client.Path); err == nil {
 		t.Error("somebody listens")
 	}

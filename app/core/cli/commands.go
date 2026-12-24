@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"runtime"
 	"slices"
 	"strings"
@@ -53,8 +54,8 @@ func commands() []command {
 		{
 			name: "direct", args: "[add|remove <site>...]", about: [2]string{"сайты, которые идут мимо VPN", "sites that go past the VPN"},
 			more: [2]string{
-				"Сайт берётся вместе с поддоменами. Подойдёт и ссылка, адрес или подсеть.",
-				"A site comes with its subdomains. A link, an address or a network is fine too."},
+				"Сайт берётся вместе с поддоменами. Подойдёт и ссылка, адрес или подсеть. remove возвращает в VPN и сайт из готового списка, например российский.",
+				"A site comes with its subdomains. A link, an address or a network is fine too. remove also takes a site of a ready-made list back into the VPN, a Russian one for example."},
 			examples: []string{"vpnhub direct", "vpnhub direct add example.com", "vpnhub direct remove example.com"}, run: (*cli).direct,
 		},
 		{
@@ -187,6 +188,7 @@ type statusJSON struct {
 	Since      *string   `json:"since"`
 	Downloaded int64     `json:"downloadedBytes"`
 	Uploaded   int64     `json:"uploadedBytes"`
+	Closed     bool      `json:"internetClosed"`
 }
 
 // tell prints the VPN as it is now: one line, or the same object for every command that changes it.
@@ -198,7 +200,7 @@ func (c *cli) tell(a *app) error {
 	}
 	out := statusJSON{
 		State: now.state, Working: now.working, Chosen: cityOf(a.chosen()), Hub: hubOf(a.active()),
-		Downloaded: a.Core.DownTotal, Uploaded: a.Core.UpTotal,
+		Downloaded: a.Core.DownTotal, Uploaded: a.Core.UpTotal, Closed: now.closed,
 	}
 	if now.problem != "" {
 		out.Problem = &now.problem
@@ -218,12 +220,12 @@ func (c *cli) tell(a *app) error {
 
 func (c *cli) colored(now view) string {
 	switch {
-	case now.working:
-		return c.paint(green, "● ") + now.text
-	case now.problem != "" || now.state == "connecting":
-		return c.paint(yellow, "● ") + now.text
+	case now.working && now.problem == "":
+		return c.paint(green, "● ") + now.all()
+	case now.problem != "" || now.closed || now.state == "connecting":
+		return c.paint(yellow, "● ") + now.all()
 	}
-	return c.paint(grey, "○ ") + now.text
+	return c.paint(grey, "○ ") + now.all()
 }
 
 func (c *cli) showStatus(args []string) error {
@@ -499,17 +501,50 @@ func (c *cli) direct(args []string) error {
 			"only the chosen sites use the VPN now, all others go direct anyway. The window changes this: Direct")
 	}
 	add := args[0] == "add"
-	changed := slices.DeleteFunc(slices.Clone(sites), func(site string) bool { return slices.Contains(a.Sites, site) == add })
+	named := func(site string) bool { return slices.Contains(sites, site) }
+	own, inside := slices.DeleteFunc(slices.Clone(a.Sites), named), slices.DeleteFunc(slices.Clone(a.Inside), named)
+	changed, back, causes := []string{}, []string{}, map[string]string{}
+	for _, site := range sites {
+		listed, taken := slices.Contains(a.Sites, site), slices.Contains(a.Inside, site)
+		if add {
+			causes[site] = covers(inside, site)
+			if !listed || taken {
+				changed = append(changed, site)
+			}
+			continue
+		}
+		if causes[site], err = c.leadsPast(a, own, site); err != nil {
+			return err
+		}
+		if causes[site] != "" && covers(a.Inside, site) == "" {
+			back = append(back, site)
+		}
+		if listed || slices.Contains(back, site) {
+			changed = append(changed, site)
+		}
+	}
 	if len(changed) > 0 {
 		err := c.change(func(state map[string]any) {
-			list, _ := state["sites"].([]any)
-			list = slices.DeleteFunc(slices.Clone(list), func(old any) bool { site, _ := old.(string); return slices.Contains(sites, site) })
-			if add {
-				for i, site := range sites {
-					list = slices.Insert(list, i, any(site))
+			edit := func(key string, gone, first []string) {
+				list, _ := state[key].([]any)
+				next := []any{}
+				for _, site := range first {
+					next = append(next, site)
 				}
+				for _, old := range list {
+					if site, _ := old.(string); !slices.Contains(gone, site) && !slices.Contains(first, site) {
+						next = append(next, old)
+					}
+				}
+				state[key] = next
 			}
-			state["sites"] = append([]any{}, list...)
+			if add {
+				edit("sites", nil, sites)
+				edit("inside", sites, nil)
+			} else {
+				edit("sites", sites, nil)
+				edit("inside", nil, back)
+			}
 		})
 		if err != nil {
 			return err
@@ -527,12 +562,18 @@ func (c *cli) direct(args []string) error {
 		return c.showDirect(a)
 	}
 	for _, site := range sites {
-		name, is := shown(site), slices.Contains(changed, site)
+		name, is, cause := shown(site), slices.Contains(changed, site), causes[site]
 		switch {
+		case add && cause != "":
+			c.say(name + c.tr(": в списке, но идёт через VPN из-за "+cause+". Пустить напрямую и его: ", ": is in the list but uses the VPN because of "+cause+". To let that go direct too: ") + "vpnhub direct add " + cause)
 		case add && is:
 			c.say(name + c.tr(": теперь мимо VPN", ": now goes past the VPN"))
 		case add:
 			c.say(name + c.tr(": уже шёл мимо VPN", ": went past the VPN already"))
+		case slices.Contains(back, site):
+			c.say(name + c.tr(": теперь через VPN. Остальное напрямую, как и было: ", ": now uses the VPN. The rest goes direct as before: ") + cause)
+		case covers(a.Inside, site) != "":
+			c.say(name + c.tr(": идёт через VPN", ": uses the VPN"))
 		case is:
 			c.say(name + c.tr(": больше не в списке", ": is not in the list any more"))
 		default:
@@ -544,11 +585,44 @@ func (c *cli) direct(args []string) error {
 
 func shown(site string) string { return strings.TrimSuffix(site, "/32") }
 
-func (c *cli) showDirect(a *app) error {
-	names := map[string]string{
-		"banks": c.tr("российские банки", "Russian banks"), "gov": c.tr("госуслуги и госсайты", "government sites"),
-		"ru": c.tr("все российские сайты", "all Russian sites"),
+// covers gives the site of the list that a rule for would also take this one.
+func covers(list []string, site string) string {
+	address, err := netip.ParsePrefix(site)
+	for _, one := range list {
+		network, e := netip.ParsePrefix(one)
+		if one == site || strings.HasSuffix(site, "."+one) || err == nil && e == nil && network.Bits() <= address.Bits() && network.Contains(address.Addr()) {
+			return shown(one)
+		}
 	}
+	return ""
+}
+
+// leadsPast tells what leads a site past the VPN besides its own line in the list. Empty when nothing does.
+func (c *cli) leadsPast(a *app, own []string, site string) (string, error) {
+	if cause := covers(own, site); cause != "" {
+		return cause, nil
+	}
+	if h := a.active(); h != nil && h.HubSites && covers(h.sites, site) != "" {
+		return c.tr("список хаба", "the list of the hub"), nil
+	}
+	id := ""
+	err := c.ask("list", map[string]any{"site": site, "lists": a.Lists}, &id)
+	return c.listName(id), err
+}
+
+func (c *cli) listName(id string) string {
+	switch id {
+	case "banks":
+		return c.tr("российские банки", "Russian banks")
+	case "gov":
+		return c.tr("госуслуги и госсайты", "government sites")
+	case "ru":
+		return c.tr("российские сайты", "Russian sites")
+	}
+	return id
+}
+
+func (c *cli) showDirect(a *app) error {
 	ofHub := 0
 	if h := a.active(); h != nil && h.HubSites {
 		ofHub = len(h.sites)
@@ -560,7 +634,7 @@ func (c *cli) showDirect(a *app) error {
 	if c.json {
 		return c.print(map[string]any{
 			"onlyChosenInVpn": a.OnlySites, "sites": append([]string{}, a.Sites...), "vpnSites": append([]string{}, a.VPNSites...),
-			"lists": append([]string{}, a.Lists...), "hubSites": ofHub,
+			"inside": append([]string{}, a.Inside...), "lists": append([]string{}, a.Lists...), "hubSites": ofHub,
 		})
 	}
 	if a.OnlySites {
@@ -574,11 +648,10 @@ func (c *cli) showDirect(a *app) error {
 	}
 	ready := []string{}
 	for _, id := range a.Lists {
-		if name, ok := names[id]; ok {
-			ready = append(ready, name)
-		} else {
-			ready = append(ready, id)
+		if (id == "banks" || id == "gov") && slices.Contains(a.Lists, "ru") {
+			continue // Russian sites are these too
 		}
+		ready = append(ready, c.listName(id))
 	}
 	if ofHub > 0 {
 		ready = append(ready, c.tr("список хаба", "the list of the hub")+fmt.Sprintf(" (%d)", ofHub))
@@ -588,6 +661,13 @@ func (c *cli) showDirect(a *app) error {
 	}
 	if len(ready) > 0 {
 		c.note(c.tr("Кроме них напрямую идут: ", "Direct besides them: ") + strings.Join(ready, ", "))
+	}
+	if len(a.Inside) > 0 {
+		taken := []string{}
+		for _, site := range a.Inside {
+			taken = append(taken, shown(site))
+		}
+		c.note(c.tr("Всё равно через VPN: ", "In the VPN anyway: ") + strings.Join(taken, ", "))
 	}
 	return nil
 }
@@ -747,7 +827,9 @@ func (c *cli) checkSite(a *app, text string) error {
 	}
 	answer := out.Site + ": "
 	if a.State == "off" {
-		answer += c.tr("напрямую, VPN выключен", "direct, the VPN is off")
+		if answer += c.tr("напрямую, VPN выключен", "direct, the VPN is off"); c.view(a).closed {
+			answer += ". " + c.view(a).lock
+		}
 	} else {
 		seen := ""
 		select {

@@ -2,8 +2,10 @@ package core
 
 import (
 	_ "embed"
+	"net/netip"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -46,6 +48,34 @@ func readyLists(chosen map[string]bool) (rules []string, providers map[string]an
 		add("networks", "ipcidr", networksRu, "DIRECT", ",no-resolve")
 	}
 	return rules, providers
+}
+
+// ReadyList tells which of the chosen lists leads a site past the VPN, by the same order as readyLists. It is empty when
+// none does. The site is what NormalizeSite gives.
+func ReadyList(site string, chosen []string) string {
+	in := func(text string) bool {
+		for _, one := range strings.Fields(text) {
+			zone, whole := strings.CutPrefix(one, "+.")
+			if site == zone || whole && strings.HasSuffix(site, "."+zone) {
+				return true
+			}
+		}
+		return false
+	}
+	address, err := netip.ParsePrefix(site)
+	known := func(one string) bool {
+		network, e := netip.ParsePrefix(one)
+		return err == nil && e == nil && network.Bits() <= address.Bits() && network.Contains(address.Addr())
+	}
+	switch {
+	case slices.Contains(chosen, "banks") && in(banks):
+		return "banks"
+	case slices.Contains(chosen, "gov") && in(gov):
+		return "gov"
+	case slices.Contains(chosen, "ru") && (!in(blocked) && in(ru) || slices.ContainsFunc(strings.Fields(networksRu), known)):
+		return "ru"
+	}
+	return ""
 }
 
 var comment = regexp.MustCompile(`(?m)^#.*$`)

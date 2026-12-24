@@ -62,6 +62,21 @@ func TestRussianSitesGoPastTheVPN(t *testing.T) {
 			}
 		}
 	}
+	for site, want := range map[string]string{ // the terminal has to know it without the core
+		"vk.com": "ru", "sun9-1.userapi.com": "ru", "any.shop.ru": "ru", "online.sberbank.ru": "banks", "nalog.gov.ru": "gov",
+		"77.88.55.88/32": "ru", "77.88.0.0/10": "", "1.1.1.1/32": "", "example.com": "", "vk.com.example.org": "", "theins.ru": "", "www.theins.ru": "",
+	} {
+		if got := ReadyList(site, []string{"banks", "gov", "ru"}); got != want {
+			t.Errorf("%s is in %q", site, got)
+		}
+		address := strings.TrimSuffix(site, "/32")
+		if bare := wayOf(t, `{"lists": ["banks", "gov", "ru"]}`); !strings.Contains(address, "/") && (bare(address) == "DIRECT") != (want != "") {
+			t.Errorf("the core disagrees about %s", site)
+		}
+	}
+	if got := ReadyList("vk.com", []string{"banks", "gov"}); got != "" {
+		t.Error("a list that is off:", got)
+	}
 	way = wayOf(t, `{"lists": ["banks", "gov"]}`)
 	if got := way("vk.com") + way("sberbank.ru") + way("theins.ru") + way("87.240.129.133"); got != "VPNDIRECTVPNVPN" {
 		t.Error("the choice of before:", got)

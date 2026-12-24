@@ -62,7 +62,7 @@ $ vpnhub off
 | `vpnhub on`, `off`, `toggle` | Включает, выключает, переключает |
 | `vpnhub cities` | Показывает города. Задержка известна, пока VPN включён |
 | `vpnhub city <город>` | Меняет город, `auto` возвращает автоматический выбор |
-| `vpnhub direct` | Показывает сайты, которые идут мимо VPN. `add` и `remove` меняют список |
+| `vpnhub direct` | Показывает сайты, которые идут [мимо VPN](#direct). `add` и `remove` меняют список |
 | `vpnhub check` | Пробует каждый способ подключения. С адресом сайта говорит, каким путём он идёт |
 | `vpnhub connect <ссылка или адрес>` | Подключает хаб |
 | `vpnhub run -- <команда>` | Выполняет одну команду через VPN |
@@ -73,6 +73,32 @@ $ vpnhub off
 | `vpnhub help <команда>` | Рассказывает о команде подробнее |
 
 Язык тот же, что у системы: русский или английский.
+
+## Сайты мимо VPN {#direct}
+
+```console
+$ vpnhub direct
+example.com
+Кроме них напрямую идут: российские сайты
+Всё равно через VPN: vk.com
+```
+
+`vpnhub direct add` пускает сайт напрямую, `vpnhub direct remove` возвращает его в VPN. Вернуть можно и сайт из готового
+списка: `vpnhub direct remove vk.com` оставит остальные российские сайты как есть, а `vpnhub direct add vk.com` отменит
+это. Сами готовые списки [включаются в окне](app.md#direct).
+
+## Если интернет закрыт {#closed}
+
+С настройкой [«Без VPN интернета нет»](app.md#lock) компьютер не пускает программы в интернет, пока VPN не работает.
+`vpnhub` скажет об этом сам. Открыть интернет: `vpnhub off`.
+
+Команда пишет, что служба не отвечает? Она же назовёт способ открыть интернет без службы. Нужны права администратора:
+
+| Система | Команда |
+|---|---|
+| Windows, «Терминал (администратор)» | `& "$env:ProgramFiles\VPN Hub\vpnhub-service.exe" open` |
+| macOS | `sudo /Library/PrivilegedHelperTools/vpn-hub-service open` |
+| Linux | `sudo /opt/vpn-hub/vpnhub-service open` |
 
 ## Подключить хаб {#connect}
 
@@ -114,7 +140,8 @@ $ vpnhub off
   "hub": { "name": "Дом", "url": "https://hub.example.com" },
   "since": "2026-12-24T08:48:50Z",
   "downloadedBytes": 1048576,
-  "uploadedBytes": 65536
+  "uploadedBytes": 65536,
+  "internetClosed": false
 }
 ```
 
@@ -122,16 +149,27 @@ $ vpnhub off
 |---|---|
 | `state` | `on`, `connecting` или `off` |
 | `working` | `true`, если интернет сейчас идёт через VPN |
-| `problem` | `null` или причина: `no_hub`, `no_server`, `failed`, `other_vpn`, `no_answer` |
+| `problem` | `null` или причина, см. ниже |
 | `city` | Город, через который идёт интернет. `null`, если VPN выключен |
 | `chosen` | Город, который выбрали вы. `null` — «Авто» |
+| `internetClosed` | `true`, если интернета сейчас нет совсем: VPN не работает, а [без него он закрыт](#closed) |
+
+| `problem` | Причина |
+|---|---|
+| `no_hub` | Хаб не подключён или отключил этот компьютер |
+| `no_server` | Выбранный город или все города недоступны |
+| `failed` | VPN не включился |
+| `other_vpn` | Мешает другой VPN |
+| `no_answer` | Серверы не отвечают |
+| `only_permitted_sites` | Оператор пропускает только разрешённые сайты. Поможет Wi-Fi |
+| `not_closed` | VPN работает, но закрыть интернет без него компьютер не дал |
 
 Остальные команды:
 
 | Команда | Ответ |
 |---|---|
 | `cities` | `auto` и список `cities`: `id`, `name`, `location`, `hub`, `ready`, `state`, `reason`, `delayMs`, `inUse`, `chosen` |
-| `direct` | `onlyChosenInVpn`, `sites`, `vpnSites`, `lists`, `hubSites` |
+| `direct` | `onlyChosenInVpn`, `sites`, `inside` (всё равно через VPN), `vpnSites`, `lists` (`banks`, `gov`, `ru`), `hubSites` |
 | `check` | `works`, `hubAnswers`, `hub` и список `connections`: `city`, `protocol`, `ms`, `problem` |
 | `check <сайт>` | `site`, `opens`, `ms`, `way` (`vpn`, `direct`, `blocked`, `unknown`), `city`, `protocol` |
 | `connect` | `hub` и список `cities`: `id`, `name`, `location`, `ready` |
