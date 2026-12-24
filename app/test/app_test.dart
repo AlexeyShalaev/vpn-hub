@@ -966,14 +966,16 @@ void main() {
       navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SitesScreen()));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      (computer.profiles['a']!['profile'] as Map)['servers'].add(server('s4', 'Осло'));
       terminal((state) {
-        ((state['hubs'] as List)[0] as Map)['server'] = 's2';
+        ((state['hubs'] as List)[0] as Map)['server'] = 's4';
         (state['hubs'] as List).add(hub('b', 'Дача'));
         state['sites'] = ['new.example', 'old.example'];
       });
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      expect(model.hubs.map((h) => h.server), ['s2', '']);
+      expect(model.hubs.map((h) => h.server), ['s4', '']);
+      expect(model.server(model.hubs.first, 's4')?.name, 'Осло');
       expect(model.profile(model.hubs.last)?.servers.single.name, 'Прага');
       await tester.scrollUntilVisible(find.text('new.example'), 200, scrollable: find.byType(Scrollable).last);
 
@@ -983,7 +985,7 @@ void main() {
         find.descendant(of: find.widgetWithText(RowTile, 'old.example'), matching: find.byType(IconButton)),
       );
       expect(computer.state!['sites'], ['new.example']);
-      expect(ofHub(0)['server'], 's2');
+      expect(ofHub(0)['server'], 's4');
       expect(computer.state!['hubs'], hasLength(2));
     });
 

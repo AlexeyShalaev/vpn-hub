@@ -501,7 +501,7 @@ class AppModel extends ChangeNotifier {
       edit();
     }
     for (final hub in [...hubs]) {
-      if (profile(hub) == null) await _readProfile(hub);
+      await _readProfile(hub); // the choice may be a city that is new
     }
     notifyListeners();
   }
