@@ -291,6 +291,32 @@ void main() {
     expect(phone.state!['sites'], ['shop.ru', 'bank.ru']);
   });
 
+  testWidgets('an iPhone tells of a keyboard lower than the screen while it goes away', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    await tap(tester, find.textContaining(' напрямую'));
+    await tap(tester, find.text('Добавить'));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336 * 3);
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'shop.ru');
+    await tester.tap(find.text('Добавить').last);
+    for (final height in [200.0, 0.0, -60.0, 0.0]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: height * 3);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump(const Duration(seconds: 1));
+    expect(model.sites, ['shop.ru']);
+    expect(find.text('shop.ru'), findsOneWidget);
+  });
+
   testWidgets('the open sites show their way, and a tap changes it', (tester) async {
     final phone =
         Phone(
