@@ -27,6 +27,36 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.27.0",
+        "date": "2026-12-26",
+        "notes": [
+            {
+                "ru": "Приложение VPN Hub есть и для телевизоров на Android TV. Телевизор покажет код, а войти можно с телефона: сканируете код, сверяете число и разрешаете. Нужно приложение 0.18.0, как поставить: на странице «Приложение»",  # noqa: E501
+                "en": "The VPN Hub app now runs on Android TV. The television shows a code and you sign in with your phone: scan it, compare the number and allow it. It needs the app 0.18.0, the App page tells how to install it",  # noqa: E501
+            },
+            {
+                "ru": "Хаб сам ставит на сервер прокси для Telegram: с ним Telegram открывается без VPN. Карточка «Прокси для Telegram» внизу вкладки «Протоколы» у сервера, а у человека кнопка на странице «Мой VPN». Ссылка у каждого своя и перестаёт работать вместе с доступом. Звонки через прокси не идут",  # noqa: E501
+                "en": "The hub can put a proxy for Telegram on a server, so Telegram opens without the VPN. The card is at the bottom of the Protocols tab of a server, and people get a button on their own page. Everybody has their own link, and it stops together with the access. Calls do not go through the proxy",  # noqa: E501
+            },
+            {
+                "ru": "Для AmneziaVPN и других программ хаб выдаёт конфиги Xray с видом браузера Firefox: вид Chrome некоторые провайдеры не пропускают. Если Xray у вас там не подключался, получите конфиг заново: выданные раньше сами не изменятся",  # noqa: E501
+                "en": "Xray configs for AmneziaVPN and other apps now look like the Firefox browser: some providers do not let the look of Chrome through. If Xray did not connect there, get the config again: the ones given out before do not change by themselves",  # noqa: E501
+            },
+            {
+                "ru": "На странице «Приложение» есть команда, которая ставит приложение на Windows без предупреждения о неизвестной программе",  # noqa: E501
+                "en": "The App page has a command that installs the app on Windows without the warning about an unknown program",  # noqa: E501
+            },
+            {
+                "ru": "Приложение 0.18.0: протокол текущего сервера выбирается прямо на главном экране, а для каждого сервера можно задать порядок протоколов и выключить лишние",  # noqa: E501
+                "en": "App 0.18.0: choose the protocol of the current server right on the main screen, set the order of protocols for each server and turn off the ones you do not need",  # noqa: E501
+            },
+            {
+                "ru": "Остановленный контейнер больше не мешает включать точную статистику у остальных протоколов того же сервера",  # noqa: E501
+                "en": "A stopped container no longer keeps the other protocols of its server without exact statistics",
+            },
+        ],
+    },
+    {
         "v": "0.26.0",
         "date": "2026-12-25",
         "notes": [

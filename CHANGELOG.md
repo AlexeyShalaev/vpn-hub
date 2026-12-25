@@ -5,6 +5,15 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.27.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.26.0...v0.27.0) - 2026-12-26
+
+- The VPN Hub app now runs on Android TV. The television shows a code and you sign in with your phone: scan it, compare the number and allow it. It needs the app 0.18.0, the App page tells how to install it
+- The hub can put a proxy for Telegram on a server, so Telegram opens without the VPN. The card is at the bottom of the Protocols tab of a server, and people get a button on their own page. Everybody has their own link, and it stops together with the access. Calls do not go through the proxy
+- Xray configs for AmneziaVPN and other apps now look like the Firefox browser: some providers do not let the look of Chrome through. If Xray did not connect there, get the config again: the ones given out before do not change by themselves
+- The App page has a command that installs the app on Windows without the warning about an unknown program
+- App 0.18.0: choose the protocol of the current server right on the main screen, set the order of protocols for each server and turn off the ones you do not need
+- A stopped container no longer keeps the other protocols of its server without exact statistics
+
 ## [0.26.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.25.0...v0.26.0) - 2026-12-25
 
 - The Overview shows who asks for help: from which device, what they wrote and what the reason seems to be, with a button to where it is repaired. People send it with "Help me" in the app 0.17.0 and newer
