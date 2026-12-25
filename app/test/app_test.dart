@@ -557,6 +557,34 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  test('a question about a new version that got no answer is asked again soon', () async {
+    final model = AppModel()..device = {'version': '0.18.0'}, start = DateTime(2026, 12, 26);
+    var asked = 0;
+    Offer? answer;
+    Future<int> at(Duration after) async {
+      await model.checkUpdate(
+        ask: (_) async {
+          asked++;
+          return answer;
+        },
+        at: start.add(after),
+      );
+      return asked;
+    }
+
+    expect(await at(Duration.zero), 1);
+    expect(await at(const Duration(seconds: 10)), 1);
+    expect(await at(const Duration(seconds: 15)), 2);
+    expect(await at(const Duration(seconds: 30)), 3);
+    expect(await at(const Duration(seconds: 45)), 4);
+    expect(await at(const Duration(minutes: 30)), 4, reason: 'there is no internet, once an hour is enough');
+    answer = (version: '99.0.0', page: 'https://a.example/f');
+    expect(await at(const Duration(minutes: 61)), 5);
+    expect(model.update, answer);
+    expect(await at(const Duration(hours: 12)), 5);
+    expect(await at(const Duration(hours: 14)), 6);
+  });
+
   testWidgets('a new version, the pause and the settings fit next to a long name', (tester) async {
     final phone = Phone(
       {

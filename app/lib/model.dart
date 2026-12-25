@@ -478,14 +478,22 @@ class AppModel extends ChangeNotifier {
 
   /// A newer version of the app, null when there is none.
   Offer? update;
-  DateTime _askedForUpdate = DateTime(0);
+  DateTime _askForUpdate = DateTime(0); // not before this moment
+  int _updateMisses = 0;
 
-  Future<void> checkUpdate({Future<Offer?> Function(String? hub) ask = latestVersion, bool again = false}) async {
-    if (!again && DateTime.now().difference(_askedForUpdate).inHours < 12) return;
-    _askedForUpdate = DateTime.now();
+  Future<void> checkUpdate({
+    Future<Offer?> Function(String? hub) ask = latestVersion,
+    bool again = false,
+    DateTime? at,
+  }) async {
+    final now = at ?? DateTime.now();
+    if (!again && now.isBefore(_askForUpdate)) return;
+    _askForUpdate = now.add(const Duration(hours: 12));
     final offered = await ask(active?.url);
+    _updateMisses = offered == null ? _updateMisses + 1 : 0;
     if (offered == null) {
-      _askedForUpdate = _askedForUpdate.subtract(const Duration(hours: 11)); // try again in an hour
+      // the network often stumbles while the VPN is being turned on, and nobody should wait an hour for that
+      _askForUpdate = now.add(_updateMisses > 3 ? const Duration(hours: 1) : const Duration(seconds: 15));
     } else if (isNewer(offered.version, device['version'] ?? '')) {
       update = offered;
       notifyListeners();
