@@ -88,6 +88,11 @@ def _worked(proxy: m.TelegramProxy) -> bool:
     return proxy.checked_at is not None
 
 
+def _usable(proxy: m.TelegramProxy) -> bool:
+    """An update that failed early leaves the old proxy running."""
+    return proxy.running and proxy.state != "installing"
+
+
 async def drop_person(tx: UowTransaction, user_id: str) -> set[str]:
     """Take away every link of a person; the servers to tell about it go to `settle` after the commit."""
     links = m.TelegramLink
@@ -182,28 +187,27 @@ class TelegramProxyService:
                     raise BadRequest(key="telegram.port_taken", params={"port": port, "name": held[port]})
                 if proxy is None:
                     idle = encrypt_secret(self.settings.secret_key, secrets.token_hex(16))
-                    proxy = m.TelegramProxy(server_id=sid, site=node.DEFAULT_SITE, idle_secret_encrypted=idle)
+                    proxy = m.TelegramProxy(server_id=sid, site=clean or node.DEFAULT_SITE, idle_secret_encrypted=idle)
                     tx.session.add(proxy)
-                proxy.site = clean or proxy.site
                 self._mark(proxy)
                 await self.servers._audit(tx, owner_id, audit_types.TELEGRAM_INSTALL, server)
-            self.schedule(sid, port)
+            self.schedule(sid, port, clean)
         return await self.get(owner_id, sid)
 
     @staticmethod
     def _mark(proxy: m.TelegramProxy) -> None:
         proxy.state, proxy.step, proxy.error, proxy.error_code = "installing", "server", None, None
 
-    def schedule(self, sid: str, port: int | None) -> None:
+    def schedule(self, sid: str, port: int | None, site: str | None = None) -> None:
         _installing.add(sid)
         self.bus.publish(TOPIC_SERVER, sid)
-        _spawn(self._install(sid, port))
+        _spawn(self._install(sid, port, site))
 
-    async def _install(self, sid: str, port: int | None) -> None:
-        async def step(name: str) -> None:
+    async def _install(self, sid: str, port: int | None, site: str | None) -> None:
+        async def step(name: str, **facts: Any) -> None:
             async with self.uow.transaction() as tx:
                 await tx.session.execute(
-                    update(m.TelegramProxy).where(m.TelegramProxy.server_id == sid).values(step=name)
+                    update(m.TelegramProxy).where(m.TelegramProxy.server_id == sid).values(step=name, **facts)
                 )
             self.bus.publish(TOPIC_SERVER, sid)
 
@@ -215,19 +219,19 @@ class TelegramProxyService:
                 if server is None or proxy is None:
                     return
                 async with SshClient(guarded_creds(self.uow, server, self.settings.secret_key)) as ssh:
-                    port = await node.install(ssh, port, _tcp_ports(server), proxy.site, step)
+                    site = site or proxy.site
+                    port = await node.prepare(ssh, port, _tcp_ports(server), site, step)
+                    await step("start", port=port, site=site, running=False)  # from here on the old one is gone
+                    await node.start(ssh, port)
                     await step("check")
-                    async with self.uow.transaction() as tx:
-                        await tx.session.execute(
-                            update(m.TelegramProxy).where(m.TelegramProxy.server_id == sid).values(port=port)
-                        )
+                    async with self.uow.query() as tx:
                         plan = await self._plan(tx, sid)
                     if plan is None:
                         return
                     await node.apply(ssh, plan.text)
                     status = await node.wait_telegram(ssh, plan.text)
+                await self._probe(sid)
                 await self._note(sid, plan, status)
-            await self._probe(sid)
         except Exception as e:
             code = getattr(e, "code", None) or ("ssh" if isinstance(e, (SshError, OSError)) else "internal")
             log.warning("telegram proxy: install failed", server=sid, code=code, error=str(e))
@@ -314,7 +318,7 @@ class TelegramProxyService:
                         "serverId": server.id,
                         "serverName": server.name,
                         "location": server.location,
-                        "working": proxy.state == "installed" and proxy.running,
+                        "working": _usable(proxy),
                         "link": "none"
                         if link is None
                         else ("current" if link.handed_to == _endpoint(server, proxy) else "outdated"),
@@ -355,7 +359,7 @@ class TelegramProxyService:
     @staticmethod
     async def _ready(tx: UowTransaction, sid: str) -> m.TelegramProxy:
         proxy = await tx.session.get(m.TelegramProxy, sid, with_for_update=True)
-        if proxy is None or proxy.state != "installed":
+        if proxy is None or not _usable(proxy):
             raise BadRequest(key="telegram.not_ready" if proxy else "telegram.not_installed")
         return proxy
 
@@ -403,9 +407,9 @@ class TelegramProxyService:
             {
                 "serverId": sid,
                 "serverName": server.name,
-                "proto": "telegram",
+                "proto": "Telegram",
                 "configs": gone,
-                "reason": "protected" if server.protection_mode != "normal" else "unconfirmed",
+                "reason": "protected" if server.protection_mode != "normal" else "later",
             }
             for sid, (server, gone) in dropped.items()
             if sid in failed
@@ -442,8 +446,8 @@ class TelegramProxyService:
             if not _worked(proxy):
                 return
             await self._prune(tx, server, proxy)
-        await self._apply(sid)
-        await self._probe(sid)
+        if await self._apply(sid):
+            await self._probe(sid)
 
     async def _plan(self, tx: UowTransaction, sid: str) -> _Plan | None:
         """None — the server must not be touched now."""
@@ -512,7 +516,7 @@ class TelegramProxyService:
         async with self.uow.query() as tx:
             server = await tx.servers.get(sid)
             proxy = await tx.session.get(m.TelegramProxy, sid)
-        if server is None or proxy is None or not proxy.running or proxy.port is None:
+        if server is None or proxy is None or proxy.port is None:
             return
         answer = await probe_tcp(server.ip, proxy.port, max(5.0, self.settings.monitor_timeout))
         async with self.uow.transaction() as tx:

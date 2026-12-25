@@ -127,40 +127,39 @@ async def _choose_port(ssh: SshClient, wanted: int | None, taken: Collection[int
     return port
 
 
-async def install(ssh: SshClient, port: int | None, taken: Collection[int], site: str, step: Step) -> int:
-    """Everything up to an empty container on its port; returns the port. Repeating it starts from scratch."""
+async def prepare(ssh: SshClient, port: int | None, taken: Collection[int], site: str, step: Step) -> int:
+    """Everything that can go wrong while a working proxy still works; returns the port to start on."""
     try:
         await step("server")
         await script_runner.ready_host(ssh)
         port = await _choose_port(ssh, port, taken)
-        variables = {
-            "$CONTAINER_NAME": CONTAINER,
-            "$DOCKERFILE_FOLDER": _FOLDER,
-            "$TELEGRAM_PORT": str(port),
-        }
         await step("image")
         await ssh.run(f'sudo mkdir -p {_FOLDER} && sudo chown "$(id -u)" {_FOLDER}')
-        await script_runner._build_container(ssh, _SPEC, variables)
-        await step("start")
-        await ssh.run(f"sudo docker rm -fv {CONTAINER}")
-        await ssh.run("sudo docker image prune -f --filter label=org.vpnhub.app=telegram")
-        await script_runner._run_container(ssh, _SPEC, variables)
-        await script_runner._setup_firewall(ssh, variables)
-        await _check_site(ssh, site)
+        await script_runner._build_container(ssh, _SPEC, _variables(port))
+        # without the site there is nothing to look like; an answer with an error code is an answer
+        res = await ssh.run(
+            f"sudo docker run --rm --entrypoint wget {CONTAINER} -q -T 10 -O /dev/null https://{site}/ 2>&1"
+        )
+        if res.exit_status != 0 and "server returned error" not in res.output:
+            raise errors.make("telegram_site", site)
     except SshError as e:
         raise errors.make("ssh", str(e)) from e
     return port
 
 
-async def _check_site(ssh: SshClient, site: str) -> None:
-    """Without the site there is nothing to look like. An answer with an error code is an answer."""
-    res = await ssh.run(f"sudo docker exec {CONTAINER} wget -q -T 10 -O /dev/null https://{site}/ 2>&1")
-    if res.exit_status == 0 or "server returned error" in res.output:
-        return
-    await ssh.run(f"sudo docker rm -fv {CONTAINER}")
-    if "No such container" in res.output or "is not running" in res.output:
-        raise errors.make("container_missing")
-    raise errors.make("telegram_site", site)
+async def start(ssh: SshClient, port: int) -> None:
+    """Put a new container without settings in place of the old one."""
+    try:
+        await ssh.run(f"sudo docker rm -fv {CONTAINER}")
+        await ssh.run("sudo docker image prune -f --filter label=org.vpnhub.app=telegram")
+        await script_runner._run_container(ssh, _SPEC, _variables(port))
+        await script_runner._setup_firewall(ssh, _variables(port))
+    except SshError as e:
+        raise errors.make("ssh", str(e)) from e
+
+
+def _variables(port: int) -> dict[str, str]:
+    return {"$CONTAINER_NAME": CONTAINER, "$DOCKERFILE_FOLDER": _FOLDER, "$TELEGRAM_PORT": str(port)}
 
 
 async def apply(ssh: SshClient, text: str) -> Status:
