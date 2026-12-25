@@ -153,7 +153,7 @@ class HubApi(private val context: Context) {
     }
 
     companion object {
-        private const val ANSWER_NOTE = 6
+        const val ANSWER_NOTE = 6
         private const val MAX_BODY = 4 * 1024 * 1024
 
         /** Where the core keeps its files. */

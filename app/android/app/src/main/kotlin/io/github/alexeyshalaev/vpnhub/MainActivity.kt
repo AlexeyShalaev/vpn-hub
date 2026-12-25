@@ -2,6 +2,7 @@ package io.github.alexeyshalaev.vpnhub
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -66,6 +67,7 @@ class MainActivity : FlutterActivity() {
         super.onStart()
         AutoUpdate.plan(this)
         Vpn.watched = true
+        getSystemService(NotificationManager::class.java).cancel(HubApi.ANSWER_NOTE) // the main screen tells it now
         Pause.goOn(this) // if Android has closed the service
         HubWidget.update(this) // the permission may have changed in the settings of the phone
     }
