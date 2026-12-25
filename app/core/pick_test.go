@@ -269,6 +269,18 @@ func TestAServerThatIsBackNeedsNothing(t *testing.T) {
 	}
 }
 
+// The server may die in the first seconds, before the keeper looks again.
+func TestTheFirstAnswerCounts(t *testing.T) {
+	benchSite(t)
+	n := &operator{delay: 5 * time.Millisecond}
+	h := newHome(t, n, 1, "xray_xhttp")
+	h.person.home = []*country{openCountry(t)}
+	quickly(t, n)
+	h.start(t, h.list, checkEvery)
+	eventually(t, "nothing works", 10*time.Second, func() bool { _, _, health := state(h.proxies); return health == "ok" })
+	eventually(t, "the answer is not noticed", time.Second, func() bool { return picks.answered.Load() == networks.Load()+1 })
+}
+
 func TestDataThatStopsIsNoSuccess(t *testing.T) {
 	site := benchSite(t)
 	n := &operator{delay: 5 * time.Millisecond, stops: anyOf("firefox safari")}

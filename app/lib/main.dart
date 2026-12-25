@@ -193,8 +193,8 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       Native.tray(look: look, tip: 'VPN Hub: ${view.title}', home: home, menu: menu);
     }
 
-    final picking = model.status.picking; // the same trouble under another title, and nothing to press
-    final trouble = picking
+    final picking = model.status.picking; // the same trouble under another title
+    final trouble = picking && _trouble.isNotEmpty
         ? _trouble
         : look == 'trouble' || model.status.error.isNotEmpty
         ? view.title

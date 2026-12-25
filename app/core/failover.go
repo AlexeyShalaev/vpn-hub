@@ -247,6 +247,9 @@ func (k *keeper) askNow(ctx context.Context, name string, limit time.Duration, a
 	took := time.Since(asked)
 	if err == nil {
 		k.sees().heard(name, here, took, false)
+		if k.sees() != nil {
+			picks.answered.Store(here + 1)
+		}
 	}
 	answers <- answer{name, err, took}
 	quit(k.proxies, name)
