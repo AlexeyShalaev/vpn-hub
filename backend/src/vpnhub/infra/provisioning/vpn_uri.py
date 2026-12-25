@@ -190,7 +190,7 @@ def build_xray_container(
     short_id: str,
     sni: str,
     flow: str = c.XRAY_DEFAULT_FLOW,
-    fingerprint: str = c.XRAY_DEFAULT_FINGERPRINT,
+    fingerprint: str = c.XRAY_CLIENT_FINGERPRINT,
 ) -> dict:
     """Один элемент containers[] для Xray (VLESS+Reality, tcp): {"container": ..., "xray": {last_config}}.
 
@@ -330,7 +330,7 @@ def build_vless_url(
     short_id: str,
     sni: str,
     flow: str = c.XRAY_DEFAULT_FLOW,
-    fingerprint: str = c.XRAY_DEFAULT_FINGERPRINT,
+    fingerprint: str = c.XRAY_CLIENT_FINGERPRINT,
     network: str = "tcp",
     path: str = "",
     mode: str = "",

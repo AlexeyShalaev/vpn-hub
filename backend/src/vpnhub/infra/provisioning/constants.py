@@ -253,7 +253,10 @@ _BY_LABEL: dict[str, ProtoSpec] = {p.label: p for p in PROTOCOLS.values()}
 # xray defaults (protocolConstants.h namespace xray)
 XRAY_DEFAULT_SITE = "www.googletagmanager.com"
 XRAY_DEFAULT_FLOW = "xtls-rprx-vision"
-XRAY_DEFAULT_FINGERPRINT = "chrome"
+XRAY_DEFAULT_FINGERPRINT = "chrome"  # между серверами: там фильтров по виду браузера нет
+# Каким браузером Xray выглядит у людей (AmneziaVPN, ссылки vless://). Фильтры в России считают соединения Chrome,
+# а его старые версии и вовсе не пропускают. Своё приложение берёт то же: core_config.CORE_FINGERPRINT
+XRAY_CLIENT_FINGERPRINT = "firefox"
 XRAY_DEFAULT_SECURITY = "reality"
 
 # файл clientsTable внутри контейнера: /opt/amnezia/<proto>/clientsTable
