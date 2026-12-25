@@ -27,6 +27,7 @@ from vpnhub.services.diagnostics import DiagnosticService
 from vpnhub.services.direct_sites import DirectSiteService
 from vpnhub.services.finance import FinanceService
 from vpnhub.services.groups import GroupService
+from vpnhub.services.help import HelpService
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.me import MeService
 from vpnhub.services.metrics import MetricsService
@@ -96,6 +97,7 @@ class AppProvider(Provider):
     diagnostics = provide(DiagnosticService)
     configs = provide(ConfigService)
     client_apps = provide(ClientAppService)
+    help = provide(HelpService)
     app_provisioner = provide(AppProvisioner)
     direct_sites = provide(DirectSiteService)
     app_lists = provide(AppListService)

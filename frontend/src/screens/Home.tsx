@@ -2,6 +2,7 @@
 // Всё считается на клиенте из запросов, которые уже есть у других разделов.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { HelpRequests } from "../components/HelpRequests";
 import { NavLink } from "../components/NavLink";
 import { OnboardingChecklist } from "../components/OnboardingChecklist";
 import { Btn, Icon, ScreenHeader, SkeletonCard } from "../components/ui";
@@ -41,6 +42,7 @@ export function HomeScreen() {
     refetchInterval: 300000,
     retry: 2,
   });
+  const { data: help } = useQuery({ queryKey: ["help"], queryFn: q.helpRequests, refetchInterval: 60000 });
   const { data: system } = useQuery({ queryKey: ["adminSystem"], queryFn: q.adminSystem, enabled: isAdmin });
 
   const live = useMemo(() => (servers ?? []).filter((s) => !isArchived(s)), [servers]);
@@ -49,6 +51,7 @@ export function HomeScreen() {
 
   if (!servers) return <SkeletonCard />;
 
+  const asked = (help ?? []).filter((r) => r.waiting).length;
   const working = live.filter((s) => s.status === "online").length;
   const sub = live.length
     ? t("overview.sub", { working, total: live.length, online: online.devices.length })
@@ -57,7 +60,7 @@ export function HomeScreen() {
   return (
     <div className="screen" style={{ gap: 26 }}>
       <ScreenHeader
-        title={items.length ? t("overview.attention", { n: items.length }) : t("overview.fine")}
+        title={items.length + asked ? t("overview.attention", { n: items.length + asked }) : t("overview.fine")}
         sub={sub}
         action={
           <Btn onClick={() => openSearch(true)}>
@@ -67,6 +70,8 @@ export function HomeScreen() {
           </Btn>
         }
       />
+
+      <HelpRequests requests={help ?? []} />
 
       <OnboardingChecklist />
 

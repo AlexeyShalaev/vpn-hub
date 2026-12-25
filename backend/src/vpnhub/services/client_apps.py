@@ -31,6 +31,7 @@ from vpnhub.services.auth import AuthService, Identity
 from vpnhub.services.devices import DeviceService, add_device
 from vpnhub.services.diagnostics import DiagnosticService, ReachReport
 from vpnhub.services.direct_sites import direct_sites
+from vpnhub.services.help import person_view
 
 SCHEMA = 1
 PAIRING_TTL = 30 * 60
@@ -320,6 +321,7 @@ class ClientAppService:
         async with self.uow.query() as tx:
             device, views, sites = await self._views(tx, ident.device_id)
             lists = await offered(tx, self.lists)
+            asked = person_view(await tx.session.get(m.HelpRequest, device.id))
         running = [
             [view.server.id, conn.spec.id, conn.core]
             for view in views
@@ -339,6 +341,8 @@ class ClientAppService:
             "device": {"id": device.id, "name": device.name},
             "directSites": sites,
             "lists": lists,
+            # the key itself tells the app that this Hub takes requests for help
+            "help": {"request": asked},
             "servers": [
                 {
                     "id": view.server.id,

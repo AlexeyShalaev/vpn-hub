@@ -71,7 +71,7 @@ export const fmtBytes = (n: number | null | undefined): string => {
 export const fmtSpeed = (bytesPerSec: number): string =>
   bytesPerSec > 0 ? `${fmtBytes(bytesPerSec)}/${tg("unit.perSecond")}` : "—";
 
-const fmtAgo = (t: TFunc, at: number | null): string => {
+export const fmtAgo = (t: TFunc, at: number | null): string => {
   if (at == null) return "—";
   const s = Math.max(0, Math.floor(Date.now() / 1000 - at));
   if (s < 60) return t("mon.justNow");

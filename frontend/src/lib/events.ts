@@ -25,6 +25,9 @@ export function keysToInvalidate(topic: string, id: string | null | undefined): 
   if (topic === "sync") {
     return [["servers"]];
   }
+  if (topic === "help") {
+    return [["help"]];
+  }
   return [];
 }
 
@@ -58,6 +61,7 @@ export function subscribeEvents(qc: QueryClient): () => void {
     es = new EventSource(`${API_BASE}/stream`, { withCredentials: true });
     es.addEventListener("server", onTopic("server"));
     es.addEventListener("sync", onTopic("sync"));
+    es.addEventListener("help", onTopic("help"));
     es.onopen = () => {
       attempt = 0; // успешный коннект сбрасывает backoff
     };

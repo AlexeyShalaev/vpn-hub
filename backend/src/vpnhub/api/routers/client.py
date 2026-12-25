@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
@@ -20,6 +21,7 @@ from vpnhub.services.app_lists import AppListService
 from vpnhub.services.auth import Identity
 from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppIdentity, AppInfo, ClientAppService
 from vpnhub.services.direct_sites import DirectSiteService
+from vpnhub.services.help import TEXT, HelpService
 
 router = APIRouter(prefix="/api/v1/client", tags=["client"])
 links_router = APIRouter(tags=["client"])
@@ -73,6 +75,12 @@ class LoginIn(AppIn):
 
 class ListsIn(BaseModel):
     on: bool
+
+
+class HelpIn(BaseModel):
+    kind: str = Field("", max_length=16)
+    text: str = Field("", max_length=TEXT)
+    seen: dict[str, Any] = Field(default_factory=dict)
 
 
 class SitesIn(BaseModel):
@@ -189,6 +197,22 @@ async def app_list(
 @router.delete("/device")
 async def disconnect(ident: AppIdentity = Depends(require_app), svc: ClientAppService = Apps) -> dict:
     await svc.disconnect(ident)
+    return {"ok": True}
+
+
+@router.post("/help", dependencies=[Depends(rate_limit("client-help", 30, 3600))])
+async def ask_for_help(
+    body: HelpIn, ident: AppIdentity = Depends(require_app), svc: HelpService = Depends(service(HelpService))
+) -> JSONResponse:
+    """The person has pressed "send" in the app; nothing calls this by itself."""
+    return JSONResponse({"request": await svc.ask(ident.device_id, body.kind, body.text, body.seen)}, headers=_PRIVATE)
+
+
+@router.delete("/help")
+async def close_help(
+    ident: AppIdentity = Depends(require_app), svc: HelpService = Depends(service(HelpService))
+) -> dict:
+    await svc.close_own(ident.device_id)
     return {"ok": True}
 
 

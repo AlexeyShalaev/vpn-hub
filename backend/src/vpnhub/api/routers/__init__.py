@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from vpnhub.api.routers import admin, auth, client, diagnostics, events, health, member, owner, realtime
+from vpnhub.api.routers import admin, auth, client, diagnostics, events, health, help, member, owner, realtime
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -14,6 +14,7 @@ api_router.include_router(diagnostics.router)
 api_router.include_router(member.router)
 api_router.include_router(client.router)
 api_router.include_router(client.links_router)
+api_router.include_router(help.router)
 api_router.include_router(admin.router)
 api_router.include_router(events.router)
 api_router.include_router(realtime.router)
