@@ -188,6 +188,13 @@ func network() string {
 func setup(t *testing.T) {
 	t.Helper()
 	run(t, "sudo", "dpkg", "-i", os.Getenv("SETUP"))
+	for range 50 { // dpkg does not wait until the service listens, the window does
+		if conn, err := net.Dial("unix", "/run/vpnhub/service.sock"); err == nil {
+			conn.Close()
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 func remove(t *testing.T) {

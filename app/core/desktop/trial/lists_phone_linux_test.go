@@ -11,10 +11,13 @@ import (
 // adsAndFraud is a person who lets a closed site through with a tap, while Russian sites go past the VPN.
 func adsAndFraud(t *testing.T, server *vpnServer, hub *fakeHub, openApp func(*testing.T)) {
 	const ad, fraud, russian, next = "example.net", "example.org", "ya.ru", "iana.org"
-	refresh := func() {
+	reopen := func() {
 		adb(t, "shell", "input", "keyevent", "HOME")
 		time.Sleep(time.Second)
 		openApp(t) // it asks the hub every time it is opened
+	}
+	refresh := func() {
+		reopen()
 		look(t, "VPN is on")
 	}
 	opens := func(site string) bool { code, _ := visit("https://" + site + "/"); return code != "000" }
@@ -78,7 +81,7 @@ func adsAndFraud(t *testing.T, server *vpnServer, hub *fakeHub, openApp func(*te
 	go func() { _, got := visit("http://" + speedSite + "/ slow"); done <- got }()
 	time.Sleep(2 * time.Second)
 	hub.offer(t, map[string][]string{"fraud": {next}})
-	refresh()
+	reopen() // the speed on the screen changes all the time now, and Android 8 cannot read such a screen
 	until("another list", next, false)
 	until("not in the list any more", fraud, true)
 	select {

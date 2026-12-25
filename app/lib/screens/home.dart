@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../help.dart';
 import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
@@ -11,7 +12,7 @@ import '../own.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'blocked.dart';
-import 'check.dart';
+import 'help.dart';
 import 'own.dart';
 import 'servers.dart';
 import 'settings.dart';
@@ -113,6 +114,10 @@ class HomeScreen extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (model.profile(model.asked)?.request case final request?) ...[
+                            HelpLine(request, onTap: () => open(const HelpScreen())),
+                            const SizedBox(height: 6),
+                          ],
                           if (!status.off && model.ownNetworks.isNotEmpty) ...[
                             OwnLine(onTap: () => open(const OwnScreen())),
                             const SizedBox(height: 6),
@@ -136,10 +141,7 @@ class HomeScreen extends StatelessWidget {
                               spacing: 12,
                               children: [
                                 if (trouble && !status.shut)
-                                  TextButton(
-                                    onPressed: () => open(const CheckScreen()),
-                                    child: Text(tr('Проверить соединение', 'Check the connection')),
-                                  ),
+                                  TextButton(onPressed: () => open(const HelpScreen()), child: Text(helpText)),
                                 if (model.canPause)
                                   TextButton(
                                     onPressed: () => _choosePause(context, model),

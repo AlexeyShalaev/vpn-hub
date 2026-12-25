@@ -85,7 +85,7 @@ class Phone {
           case 'importFile':
             return file;
           case 'probe':
-            return '{"error": "connect"}';
+            return jsonEncode(probe((call.arguments as Map)['name'] as String));
           case 'open':
             return screen;
           case 'addWidget':
@@ -123,6 +123,8 @@ class Phone {
   String refresh = 'same';
   List<Map<String, Object>> connections = [], apps = [];
   String? saved, file, screen, widget;
+
+  Map<String, Object> Function(String connection) probe = (_) => {'error': 'connect'};
 
   /// To the methods that only some tests need.
   final answers = <String, Object? Function(Object? args)>{};
@@ -226,7 +228,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(find.text('Серверы не отвечают'), findsOneWidget);
-    expect(find.text('Проверить соединение'), findsOneWidget);
+    expect(find.text('Помогите мне'), findsOneWidget);
 
     phone.status = {
       ...phone.status,
@@ -236,7 +238,7 @@ void main() {
     await tester.pump();
     expect(find.text('Открыты только разрешённые сайты'), findsOneWidget);
     expect(find.textContaining('Поможет Wi-Fi'), findsOneWidget);
-    await tap(tester, find.text('Проверить соединение'));
+    await tap(tester, find.text('Помогите мне'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Подключитесь к Wi-Fi'), findsOneWidget);
   });
@@ -1291,7 +1293,7 @@ void main() {
     );
     final model = await open(tester, phone);
     expect(find.text('Обновить'), findsNothing);
-    await model.checkUpdate((_) async => (version: '0.2.0', page: 'https://a.example/f'));
+    await model.checkUpdate(ask: (_) async => (version: '0.2.0', page: 'https://a.example/f'));
     await tester.pump();
     await tap(tester, find.text('Обновить'));
     expect(find.text('Версия 0.2.0'), findsOneWidget);
@@ -1320,7 +1322,7 @@ void main() {
     var waits = false;
     model.openAgain = ({hidden = false}) async =>
         waits = phone.calls.contains('update') && !phone.calls.contains('install');
-    await model.checkUpdate((_) async => (version: '0.2.0', page: 'https://a.example/f'));
+    await model.checkUpdate(ask: (_) async => (version: '0.2.0', page: 'https://a.example/f'));
     await tester.pump();
 
     phone.damaged = true;

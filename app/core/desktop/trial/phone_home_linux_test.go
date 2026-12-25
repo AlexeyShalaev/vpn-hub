@@ -52,6 +52,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	home := func(t *testing.T, texts ...string) node {
 		t.Helper()
 		press("HOME")
+		press("HOME") // the first one may lead to the page that was seen last, and the others are to the left of it
 		return scroll(t, left, texts...)
 	}
 	pages := func(t *testing.T, name string) {

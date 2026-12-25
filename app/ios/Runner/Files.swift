@@ -23,10 +23,26 @@ final class Files: NSObject, UIDocumentPickerDelegate {
         return String(decoding: try Data(contentsOf: file), as: UTF8.self)
     }
 
-    private func ask(_ picker: UIDocumentPickerViewController) async -> URL? {
+    /// Hands the text to another app that the person chooses.
+    func share(_ text: String) -> Bool {
+        guard let top else { return false }
+        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = top.view // an iPad shows it beside something
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 1, width: 1, height: 1)
+        top.present(sheet, animated: true)
+        return true
+    }
+
+    /// The screen above all others.
+    private var top: UIViewController? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard var top = windows.first(where: \.isKeyWindow)?.rootViewController else { return nil }
-        while let above = top.presentedViewController { top = above }
+        var top = windows.first(where: \.isKeyWindow)?.rootViewController
+        while let above = top?.presentedViewController { top = above }
+        return top
+    }
+
+    private func ask(_ picker: UIDocumentPickerViewController) async -> URL? {
+        guard let top else { return nil }
         picker.delegate = self
         waiting?.resume(returning: nil)
         return await withCheckedContinuation {

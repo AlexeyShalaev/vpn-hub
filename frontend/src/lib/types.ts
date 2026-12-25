@@ -115,6 +115,75 @@ export interface Reach {
   hubSees: boolean;
 }
 
+/** Что владелец предлагает человеку одной кнопкой в приложении. */
+export interface HelpOffer {
+  do: "auto" | "city" | "way" | "update";
+  server?: string;
+  proto?: string;
+}
+
+/** «Помогите мне» из приложения: слова человека, что увидело приложение и вывод хаба. */
+export interface HelpRequest {
+  device: { id: string; name: string; platform: string; appVersion: string; osVersion: string };
+  user: { id: string; name: string };
+  groupId: string | null; // группа владельца, в которой состоит человек
+  at: number;
+  kind: "" | "nothing" | "site" | "slow" | "breaks";
+  text: string;
+  answer: { text: string; at: number; do: HelpOffer | null } | null;
+  waiting: boolean; // человек ждёт: ответа нет или после него он написал снова
+  why: {
+    code:
+      | "no_access"
+      | "paused"
+      | "limit"
+      | "config_limit"
+      | "protected"
+      | "stopped"
+      | "misconfigured"
+      | "unsupported"
+      | "failed"
+      | "preparing"
+      | "offline"
+      | "blocked"
+      | "closed"
+      | "off"
+      | "other_vpn"
+      | "service"
+      | "no_internet"
+      | "entry"
+      | "stuck"
+      | "listed"
+      | "nothing"
+      | "silent"
+      | "frozen"
+      | "protocol"
+      | "update"
+      | "fine";
+    server: string | null;
+    protocols: string[];
+  };
+  seen: {
+    found: string;
+    vpn: "" | "on" | "off";
+    other: boolean;
+    listed: boolean;
+    update: string;
+    city: string;
+    own: boolean;
+  };
+  servers: {
+    id: string;
+    name: string;
+    trouble: string | null;
+    used: number;
+    limit: number | null;
+    checked: Record<string, "ok" | "silent" | "frozen">;
+  }[];
+  options: HelpOffer[];
+  suggested: HelpOffer | null;
+}
+
 export interface AddressInfo {
   ip: string;
   previousIp: string | null;

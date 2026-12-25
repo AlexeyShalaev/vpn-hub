@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../help.dart';
 import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
@@ -12,6 +13,7 @@ import '../update.dart';
 import '../words.dart';
 import 'blocked.dart';
 import 'check.dart';
+import 'help.dart';
 import 'connect.dart';
 import 'hotkey.dart';
 import 'own.dart';
@@ -129,6 +131,11 @@ class SettingsScreen extends StatelessWidget {
                 ? tr('Для плохих сетей и отдельных программ', 'For bad networks and single programs')
                 : tr('Для сетей, где VPN работает плохо', 'For networks where the VPN works badly'),
             onTap: () => open(const TuningScreen()),
+          ),
+          RowTile(
+            helpText,
+            subtitle: tr('Найти причину или написать владельцу', 'Find the reason or write to the owner'),
+            onTap: () => open(const HelpScreen()),
           ),
           RowTile(tr('Проверить соединение', 'Check the connection'), onTap: () => open(const CheckScreen())),
           RowTile(

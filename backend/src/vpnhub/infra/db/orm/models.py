@@ -408,6 +408,7 @@ class Device(BaseTable, DatetimeColumnsMixin):
     app: Mapped[DeviceApp | None] = relationship(
         back_populates="device", cascade="all, delete-orphan", lazy="selectin", uselist=False
     )
+    help: Mapped[HelpRequest | None] = relationship(cascade="all, delete-orphan", uselist=False)
 
 
 class DeviceApp(BaseTable):
@@ -427,6 +428,22 @@ class DeviceApp(BaseTable):
     last_seen_at: Mapped[float | None] = mapped_column(nullable=True)
 
     device: Mapped[Device] = relationship(back_populates="app")
+
+
+class HelpRequest(BaseTable):
+    """ "Help me" from the app: the last request of the device and the answer to it. A new one takes its place."""
+
+    __tablename__ = "help_requests"
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True)
+    at: Mapped[float] = mapped_column()  # epoch seconds, like the two below
+    kind: Mapped[str] = mapped_column(String(16), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    seen: Mapped[dict] = mapped_column(JSON, default=dict)  # what the app found, see services/help.py
+    answer: Mapped[str] = mapped_column(Text, default="")
+    proposal: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # what the app offers as one button
+    answered_at: Mapped[float | None] = mapped_column(nullable=True)
+    closed_at: Mapped[float | None] = mapped_column(nullable=True, index=True)
+    closed_by: Mapped[str] = mapped_column(String(8), default="")  # person | owner
 
 
 class DevicePairing(BaseTable):

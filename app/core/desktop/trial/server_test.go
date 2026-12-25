@@ -26,6 +26,8 @@ const (
 	nobody   = "9.9.9.9"  // nothing else here talks to it
 	noApple  = "9.9.9.10" // the same for knock.swift
 	secret   = "secret-"  // names that start so are known only to this test
+
+	timeServer = "162.159.200.1:123" // the server of the trial answers for it: the real one is not always there for GitHub
 )
 
 // vpnServer is a Shadowsocks server on this computer. Its own way out is bound to the network card, so what
@@ -216,6 +218,11 @@ func (s *vpnServer) sendUDP(flow, target string, data []byte, answer func([]byte
 				answer(reply, to)
 			}
 		}()
+		return
+	}
+	if target == timeServer {
+		to, _ := net.ResolveUDPAddr("udp4", target)
+		go answer(make([]byte, 48), to)
 		return
 	}
 	if conn, ok := flows.Load(flow); ok {

@@ -34,6 +34,7 @@ from vpnhub.services.app_provisioning import AppProvisioner
 from vpnhub.services.audit import AuditService
 from vpnhub.services.backups import BackupService
 from vpnhub.services.bootstrap import ensure_bootstrap_admin, normalize_user_phones
+from vpnhub.services.help import HelpService
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.metrics import MetricsService
 from vpnhub.services.servers import ServerService
@@ -112,6 +113,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         hours=24,
         next_run_time=first_daily_run,
         id="audit-retention",
+        max_instances=1,
+        coalesce=True,
+    )
+
+    help_requests = await container.get(HelpService)
+    scheduler.add_job(
+        mx.instrument_job("help-retention", help_requests.purge_old),
+        "interval",
+        hours=24,
+        next_run_time=first_daily_run,
+        id="help-retention",
         max_instances=1,
         coalesce=True,
     )

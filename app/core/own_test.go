@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,17 +47,19 @@ func pair(t *testing.T) (private, public []byte) {
 
 // cluster is a WireGuard server with a small network behind it: a DNS server at 10.66.0.53 and a site at 10.66.0.5.
 type cluster struct {
-	*mipstack.Stack
-	events chan tun.Event
-	file   string // what its owner gives to people
-	stop   func()
+	file  string // what its owner gives to people
+	stop  func()
+	start func() // again, after stop
 
 	mu    sync.Mutex
 	asked []string // names
 }
 
 // inner joins the WireGuard device with the network behind it.
-type inner struct{ *cluster }
+type inner struct {
+	*mipstack.Stack
+	events chan tun.Event
+}
 
 func (i inner) File() *os.File           { return nil }
 func (i inner) Events() <-chan tun.Event { return i.events }
@@ -102,43 +105,42 @@ func openCluster(t *testing.T, numbers string) *cluster {
 			t.Fatal(err)
 		}
 	}
-	web, names := netip.MustParseAddr("10.66.0.5"), netip.MustParseAddr("10.66.0.53")
-	network, err := mipstack.New(mipstack.Config{LocalAddresses: []netip.Prefix{netip.PrefixFrom(web, 32), netip.PrefixFrom(names, 32)}, MTU: 1408})
-	fail(err)
-	fail(network.Start())
-	c := &cluster{Stack: network, events: make(chan tun.Event, 1)}
-	site, err := network.ListenTCP(t.Context(), "tcp4", netip.AddrPortFrom(web, 80))
-	fail(err)
-	go func() {
-		_ = http.Serve(site, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "inside "+r.Host) }))
-	}()
-	dns, err := network.ListenUDP(t.Context(), "udp4", netip.AddrPortFrom(names, 53))
-	fail(err)
-	go c.answerNames(dns)
-
+	c := &cluster{}
 	serverKey, serverPublic := pair(t)
 	clientKey, clientPublic := pair(t)
-	free, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	fail(err)
-	port := free.LocalAddr().(*net.UDPAddr).Port
-	free.Close()
+	port := nextPort()
 	settings := fmt.Sprintf("private_key=%s\nlisten_port=%d\n%spublic_key=%s\nallowed_ip=10.8.0.2/32\n",
 		hex.EncodeToString(serverKey), port, strings.ToLower(strings.ReplaceAll(numbers, " ", "")), hex.EncodeToString(clientPublic))
-	var device interface {
-		IpcSet(string) error
-		Up() error
-		Close()
+	c.start = func() {
+		web, names := netip.MustParseAddr("10.66.0.5"), netip.MustParseAddr("10.66.0.53")
+		network, err := mipstack.New(mipstack.Config{LocalAddresses: []netip.Prefix{netip.PrefixFrom(web, 32), netip.PrefixFrom(names, 32)}, MTU: 1408})
+		fail(err)
+		fail(network.Start())
+		site, err := network.ListenTCP(t.Context(), "tcp4", netip.AddrPortFrom(web, 80))
+		fail(err)
+		go func() {
+			_ = http.Serve(site, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "inside "+r.Host) }))
+		}()
+		dns, err := network.ListenUDP(t.Context(), "udp4", netip.AddrPortFrom(names, 53))
+		fail(err)
+		go c.answerNames(dns)
+		var device interface {
+			IpcSet(string) error
+			Up() error
+			Close()
+		}
+		quiet := wg.NewLogger(wg.LogLevelSilent, "")
+		if inside := (inner{network, make(chan tun.Event, 1)}); numbers == "" {
+			device = wg.NewDevice(inside, conn.NewDefaultBind(), quiet, 1)
+		} else {
+			device = amnezia.NewDevice(inside, conn.NewDefaultBind(), quiet, 1)
+		}
+		c.stop = sync.OnceFunc(device.Close)
+		t.Cleanup(c.stop)
+		fail(device.IpcSet(settings))
+		fail(device.Up())
 	}
-	quiet := wg.NewLogger(wg.LogLevelSilent, "")
-	if inside := (inner{c}); numbers == "" {
-		device = wg.NewDevice(inside, conn.NewDefaultBind(), quiet, 1)
-	} else {
-		device = amnezia.NewDevice(inside, conn.NewDefaultBind(), quiet, 1)
-	}
-	c.stop = sync.OnceFunc(device.Close)
-	t.Cleanup(c.stop)
-	fail(device.IpcSet(settings))
-	fail(device.Up())
+	c.start()
 	text := base64.StdEncoding.EncodeToString
 	c.file = fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/24\nDNS = 10.66.0.53, cluster.example\n%sPostUp = touch /tmp/x\n\n"+
 		"[Peer]\nPublicKey = %s\nEndpoint = 127.0.0.1:%d\nAllowedIPs = 10.66.0.0/24\nPersistentKeepalive = 25\n",
@@ -347,6 +349,61 @@ func TestSilentServerOfAnOwnFile(t *testing.T) {
 	}
 	if strings.Contains(Journal(), "Кластер") {
 		t.Error("the journal has the name of a file")
+	}
+}
+
+// loop connects a socket with itself first, as the system does by chance when the server of a file is on this computer and
+// has stopped.
+type loop struct {
+	C.Dialer
+	made atomic.Int32
+}
+
+func (l *loop) DialContext(_ context.Context, _, address string) (net.Conn, error) {
+	to, _ := net.ResolveUDPAddr("udp4", address)
+	var from *net.UDPAddr
+	if l.made.Add(1) == 1 {
+		from = to
+	}
+	return net.DialUDP("udp4", from, to)
+}
+
+func TestOwnFileDoesNotHearItself(t *testing.T) {
+	place := openCluster(t, "")
+	own := ownOf(t, place.file, "own-abcd")
+	place.stop()
+	settings, _ := own.connection()
+	settings["name"] = own.ID
+	out := &loop{}
+	way, err := newOwnWay(settings, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer way.Close()
+	open := func() error {
+		ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+		defer cancel()
+		conn, err := way.DialContext(ctx, &C.Metadata{NetWork: C.TCP, DstIP: netip.MustParseAddr("10.66.0.5"), DstPort: 80})
+		if err == nil {
+			conn.Close()
+		}
+		return err
+	}
+	if open() == nil {
+		t.Fatal("open without its server")
+	}
+	for end := time.Now().Add(6 * time.Second); way.road.health() == "" && time.Now().Before(end); {
+		time.Sleep(100 * time.Millisecond) // the second greeting
+	}
+	if got := way.road.health(); got != "down" || out.made.Load() < 2 {
+		t.Errorf("health: %q after %d sockets", got, out.made.Load())
+	}
+	place.start() // its port is free
+	for end := time.Now().Add(15 * time.Second); way.road.health() != "ok" && time.Now().Before(end); {
+		_ = open()
+	}
+	if err := open(); err != nil || way.road.health() != "ok" {
+		t.Errorf("the server is back: %v, %q", err, way.road.health())
 	}
 }
 

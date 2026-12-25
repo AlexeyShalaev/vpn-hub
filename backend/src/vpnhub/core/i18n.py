@@ -236,6 +236,16 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Ключами этого устройства управляет приложение: удалённый ключ появится снова. Поставьте ключ на паузу или удалите устройство целиком.",  # noqa: E501
         "en": "The app manages the keys on this device, so a deleted key would come back. Pause the key or delete the whole device.",  # noqa: E501
     },
+    "help.closed": {"ru": "Эта просьба о помощи уже закрыта", "en": "This request for help is already closed"},
+    "help.empty": {
+        "ru": "Напишите ответ или выберите, что предложить",
+        "en": "Write an answer or choose what to offer",
+    },
+    "help.not_found": {"ru": "Такой просьбы о помощи нет", "en": "There is no such request for help"},
+    "help.proposal_gone": {
+        "ru": "Этого человеку предложить нельзя: доступ уже изменился. Выберите другое.",
+        "en": "You cannot offer this any more: the access has changed. Choose something else.",
+    },
     "directSites.invalid": {
         "ru": "Не похоже на сайт, адрес или подсеть: {value}",
         "en": "Not a site, an address or a subnet: {value}",

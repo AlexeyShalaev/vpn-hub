@@ -162,7 +162,7 @@ final class TrialTests: XCTestCase {
         sleep(3)
         shot("9-the-switch")
         XCTAssertEqual(app.state, .runningForeground)
-        look("Проверить соединение", 5) // it is there only together with the reason
+        look("Помогите мне", 5) // it is there only together with the reason
 
         // signing in on the page of the hub, and back
         tap("Сменить город")

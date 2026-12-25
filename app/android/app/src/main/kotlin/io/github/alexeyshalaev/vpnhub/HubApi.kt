@@ -1,5 +1,8 @@
 package io.github.alexeyshalaev.vpnhub
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -57,6 +60,7 @@ class HubApi(private val context: Context) {
                     JSONObject().put("etag", etag).put("fetchedAt", System.currentTimeMillis()).put("profile", profile),
                 )
                 if (same) Core.reachHint(profile.toString())
+                answered(profile).takeIf { it > answered(saved?.optJSONObject("profile")) && !Vpn.watched }?.let { sayAnswered(profile) }
                 return if (same) Result.SAME else Result.UPDATED
             }
             // only the hub itself can take the keys away; the sign-in page of a hotel network cannot
@@ -66,6 +70,31 @@ class HubApi(private val context: Context) {
             }
             else -> return Result.OFFLINE
         }
+    }
+
+    /** When the owner has answered the request for help, 0 when they have not. */
+    private fun answered(profile: JSONObject?) =
+        profile?.optJSONObject("help")?.optJSONObject("request")?.optJSONObject("answer")?.optLong("at") ?: 0
+
+    private fun sayAnswered(profile: JSONObject) {
+        val words = Words.of(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("answer", words.getString(R.string.channel_answer), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val text = profile.getJSONObject("help").getJSONObject("request").getJSONObject("answer").optString("text")
+            .ifEmpty { words.getString(R.string.answer_text) }
+        manager.notify(
+            ANSWER_NOTE,
+            Notification.Builder(context, "answer")
+                .setSmallIcon(R.drawable.ic_vpn)
+                .setContentTitle(words.getString(R.string.answer_title))
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(MainActivity.open(context, MainActivity.HELP))
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     // a hub that was removed while its answer was on the way must not come back
@@ -124,6 +153,7 @@ class HubApi(private val context: Context) {
     }
 
     companion object {
+        const val ANSWER_NOTE = 6
         private const val MAX_BODY = 4 * 1024 * 1024
 
         /** Where the core keeps its files. */

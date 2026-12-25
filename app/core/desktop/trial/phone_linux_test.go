@@ -337,7 +337,9 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("the list of open sites", func(t *testing.T) {
-		openPage(t, "Settings", "What uses the VPN")
+		openPage(t, "Settings", "Help me")
+		adb(t, "shell", "input swipe 540 1700 540 900 400") // it is further down
+		time.Sleep(time.Second)
 		tap(t, "What uses the VPN")
 		done := make(chan bool)
 		go func() {
@@ -418,6 +420,8 @@ func TestPhone(t *testing.T) {
 		refresh("")
 		throughTheVPN(t, 45*time.Second)
 	})
+
+	t.Run("a request for help", func(t *testing.T) { asksForHelp(t, way, hub, openApp) })
 
 	t.Run("the server moves to another address", func(t *testing.T) {
 		adb(t, "shell", "input", "keyevent", "HOME")

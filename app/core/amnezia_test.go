@@ -72,12 +72,7 @@ func TestFirstPacketOfAmnezia(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	free, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := free.LocalAddr().(*net.UDPAddr).Port
-	free.Close()
+	port := nextPort()
 
 	serverKey, serverPublic := keys()
 	clientKey, clientPublic := keys()

@@ -21,6 +21,9 @@
     <string name="not_back">VPN не включился после паузы</string>
     <string name="not_back_other">Сейчас включён другой VPN. Нажмите, чтобы включить этот</string>
     <string name="not_back_android">Android не дал включить его без вас. Нажмите, чтобы включить</string>
+    <string name="channel_answer">Ответы на просьбы о помощи</string>
+    <string name="answer_title">Владелец ответил</string>
+    <string name="answer_text">Нажмите, чтобы прочитать ответ</string>
     <string name="channel_updated">Новая версия установлена</string>
     <string name="updated">Приложение обновлено. Нажмите, чтобы открыть</string>
     <string name="channel_new">Новые версии</string>

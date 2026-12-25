@@ -52,6 +52,7 @@ final class Bridge: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
             guard let file = arguments as? [String: String], let name = file["name"], let text = file["text"] else { return false }
             return try await files.save(text, as: name)
         case "importFile": return try await files.open()
+        case "share": return files.share(arguments as? String ?? "")
         default: break
         }
         guard let vpn else {
