@@ -392,6 +392,9 @@ func TestOwnFileDoesNotHearItself(t *testing.T) {
 	if open() == nil {
 		t.Fatal("open without its server")
 	}
+	for end := time.Now().Add(6 * time.Second); way.road.health() == "" && time.Now().Before(end); {
+		time.Sleep(100 * time.Millisecond) // the second greeting
+	}
 	if got := way.road.health(); got != "down" || out.made.Load() < 2 {
 		t.Errorf("health: %q after %d sockets", got, out.made.Load())
 	}
