@@ -53,12 +53,13 @@ func asksForHelp(t *testing.T, w *window, first *vpnServer, address string, hub 
 	helpMe, write, nothing, send := at(131, 484), at(170, 525), at(119, 145), at(170, 525)
 	offer, thanks := at(170, 441), at(170, 489)
 
+	startWindow(t) // before the trouble: somebody who looks at the window gets no message of the system over it
+	shot(t, "6-before")
 	first.close()
 	go curl("https://example.com") // so that the VPN notices it
 	w.until("silent", func(s status) bool { return s.State == "on" && s.Core.Health == "down" })
-	startWindow(t)
+	time.Sleep(3 * time.Second)
 	shot(t, "6-trouble")
-	time.Sleep(12 * time.Second) // Windows shows its message about the trouble over the button for some seconds
 	shot(t, "6-help", helpMe)
 	time.Sleep(12 * time.Second) // it tries every city
 	shot(t, "6-help-found")
