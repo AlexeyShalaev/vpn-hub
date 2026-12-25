@@ -11,6 +11,7 @@ import 'native.dart';
 import 'pairing.dart';
 import 'screens/blocked.dart';
 import 'screens/connect.dart';
+import 'screens/help.dart';
 import 'screens/home.dart';
 import 'screens/servers.dart';
 import 'screens/sites.dart';
@@ -165,6 +166,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   }
 
   String _tray = '', _trouble = '', _hotkey = '';
+  final _answers = <String, DateTime?>{}; // when the owner of each hub has answered
   DateTime? _closed; // the last site of fraud that the person was told about
   bool? _asked; // the hotkey was pressed to turn the VPN on or off, and the person does not know yet what came out
   late final _screens = _Screens(onComputer ? _updateTray : () {});
@@ -210,6 +212,20 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       );
     }
     _closed = closed?.at;
+
+    // an answer that was already there when this program started is on the main screen
+    for (final hub in model.hubs) {
+      final at = model.profile(hub)?.request?.answeredAt;
+      if (at != null && _answers.containsKey(hub.id) && _answers[hub.id] != at) {
+        final text = model.profile(hub)!.request!.answer;
+        Native.notify(
+          tr('Владелец ответил на вашу просьбу', 'The owner has answered your request'),
+          text,
+          buttons: [(title: tr('Посмотреть', 'Look'), does: 'help')],
+        );
+      }
+      _answers[hub.id] = at;
+    }
   }
 
   /// What a person chose next to the clock or in a notification, or 'hotkey'.
@@ -219,9 +235,9 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       case 'cities':
         await Native.show();
         _openScreen('cities');
-      case 'closed':
+      case 'closed' || 'help':
         await Native.show();
-        _openScreen('closed');
+        _openScreen(command);
       case 'city':
         _tray = ''; // a menu of Linux moves the tick by itself and has to be told again
         await _chooseCity(about[0], about[1]);
@@ -258,9 +274,14 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (looksForUpdates && _ticks % 3600 == 0) model.checkUpdate();
     if (model.hotkeyState == 'taken' && _ticks % 60 == 0) model.takeHotkey(); // the other program may be gone
     for (final hub in [...model.hubs]) {
-      final preparing = model.profile(hub)?.preparing ?? true;
-      // new keys take seconds on the server, everything else can wait
-      if (preparing ? _ticks % 5 == 0 : _ticks % 300 == 0) model.refresh(hub);
+      final profile = model.profile(hub);
+      // new keys take seconds on the server, an answer to a request for help some minutes, everything else can wait
+      final pause = profile?.preparing ?? true
+          ? 5
+          : profile?.request?.waits ?? false
+          ? 60
+          : 300;
+      if (_ticks % pause == 0) model.refresh(hub);
     }
   }
 
@@ -300,6 +321,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       'cities' => const ServersScreen(),
       'direct' => const SitesScreen(),
       'closed' => const BlockedScreen(),
+      'help' => const HelpScreen(),
       _ => null,
     };
     if (screen == null) return;

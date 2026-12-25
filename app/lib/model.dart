@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'api.dart';
+import 'help.dart';
 import 'hotkey.dart';
 import 'i18n.dart';
 import 'native.dart';
@@ -171,6 +172,8 @@ class Profile {
           if (value case {'count': final int count, 'at': final int at})
             '$key': (count: count, at: DateTime.fromMillisecondsSinceEpoch(at * 1000)),
       },
+      takesHelp = (j['profile'] as Map?)?['help'] is Map,
+      request = HelpRequest.read(((j['profile'] as Map?)?['help'] as Map?)?['request']),
       servers = [for (final s in ((j['profile'] as Map?)?['servers'] as List?) ?? const []) ?_server(s)];
 
   // a newer hub may describe a server in a way that this version does not know
@@ -188,6 +191,10 @@ class Profile {
   final List<String> sites;
   final Map<String, HubList> lists; // 'ads' and 'fraud'
   final List<Server> servers;
+
+  /// The hub is new enough to take a request for help, see lib/help.dart.
+  final bool takesHelp;
+  HelpRequest? request;
   bool get preparing => servers.any((s) => s.state == 'preparing');
 }
 
@@ -422,8 +429,8 @@ class AppModel extends ChangeNotifier {
   Offer? update;
   DateTime _askedForUpdate = DateTime(0);
 
-  Future<void> checkUpdate([Future<Offer?> Function(String? hub) ask = latestVersion]) async {
-    if (DateTime.now().difference(_askedForUpdate).inHours < 12) return;
+  Future<void> checkUpdate({Future<Offer?> Function(String? hub) ask = latestVersion, bool again = false}) async {
+    if (!again && DateTime.now().difference(_askedForUpdate).inHours < 12) return;
     _askedForUpdate = DateTime.now();
     final offered = await ask(active?.url);
     if (offered == null) {
@@ -805,6 +812,26 @@ class AppModel extends ChangeNotifier {
   Future<void> refreshAll() => Future.wait([
     for (final hub in [...hubs]) refresh(hub),
   ]);
+
+  // --- help ---
+
+  /// The hub with a request for help that the person has not closed yet, the active one first.
+  Hub? get asked => [?active, ...hubs].where((h) => profile(h)?.request != null).firstOrNull;
+
+  /// Sends the request. Throws an [ApiError] when the hub did not take it.
+  Future<void> askForHelp(Hub hub, String kind, String text, Map<String, Object> facts) async {
+    final request = await Api.askForHelp(hub, kind, text, facts);
+    await refresh(hub); // so that the saved profile knows it too
+    profile(hub)?.request ??= request;
+    notifyListeners();
+  }
+
+  Future<void> closeHelp(Hub hub) async {
+    await Api.closeHelp(hub);
+    await refresh(hub);
+    profile(hub)?.request = null;
+    notifyListeners();
+  }
 
   // --- the switch ---
 

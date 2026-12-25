@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'help.dart';
 import 'i18n.dart';
 import 'model.dart';
 import 'pairing.dart';
@@ -9,11 +10,14 @@ import 'web.dart';
 
 /// Has a text for the person.
 class ApiError implements Exception {
-  ApiError(this.message, {this.refused = false});
+  ApiError(this.message, {this.refused = false, this.understood = false});
   final String message;
 
   /// The hub understood the request and said no.
   final bool refused;
+
+  /// The hub has answered, so asking by another way makes no sense.
+  final bool understood;
 }
 
 /// Connecting to a hub and leaving it. Profiles are loaded by the system part, because it also has to do
@@ -91,6 +95,20 @@ class Api {
     await _send('DELETE', '${hub.url}/api/v1/client/device', token: hub.token);
   }
 
+  static Future<HelpRequest?> askForHelp(Hub hub, String kind, String text, Map<String, Object> facts) async {
+    final r = await _send(
+      'POST',
+      '${hub.url}/api/v1/client/help',
+      body: {'kind': kind, 'text': text, 'seen': facts},
+      token: hub.token,
+    );
+    return HelpRequest.read(r['request']);
+  }
+
+  static Future<void> closeHelp(Hub hub) async {
+    await _send('DELETE', '${hub.url}/api/v1/client/help', token: hub.token);
+  }
+
   /// Whether the hub answers at all, for the connection check.
   static Future<bool> answers(String url) async {
     try {
@@ -128,7 +146,9 @@ class Api {
       }
       final message = json is Map<String, dynamic> ? json['message'] : null;
       if (json is Map<String, dynamic> && code >= 200 && code < 300) return json;
-      if (message is String && message.isNotEmpty) throw ApiError(message, refused: code == 400);
+      if (message is String && message.isNotEmpty) {
+        throw ApiError(message, refused: code == 400, understood: code < 500);
+      }
       if (code >= 500) {
         throw ApiError(
           tr(

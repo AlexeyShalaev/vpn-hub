@@ -239,6 +239,20 @@ class Native {
     return true;
   }
 
+  /// Hands the text to another app that the person chooses. False when it was copied instead, as on a computer.
+  static Future<bool> share(String text) async {
+    if (!onComputer) {
+      try {
+        await _call<Object>('share', text);
+        return true;
+      } on MissingPluginException {
+        // below
+      }
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+    return false;
+  }
+
   static Future<String?> importFile() async => (await openFile())?.text;
 
   /// A file that the person has chosen. The name is empty when the system does not tell it.
