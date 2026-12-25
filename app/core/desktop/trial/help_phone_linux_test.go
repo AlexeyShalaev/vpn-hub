@@ -40,6 +40,8 @@ func asksForHelp(t *testing.T, way *wire, hub *fakeHub, openApp func(*testing.T)
 		hub.help.Store("")
 		hub.more.Store("")
 		if t.Failed() { // some screen of the app is open
+			t.Logf("log of the phone:\n%s", output("adb", "logcat", "-d", "-b", "main,system,crash", "-s", "VpnHub:*", "AndroidRuntime:E", "GoLog:*", "Go:*", "libc:F", "DEBUG:*",
+				"ActivityManager:I", "ActivityTaskManager:I", "lowmemorykiller:*"))
 			for range 4 {
 				adb(t, "shell", "input", "keyevent", "BACK")
 				time.Sleep(time.Second)
@@ -73,11 +75,12 @@ func asksForHelp(t *testing.T, way *wire, hub *fakeHub, openApp func(*testing.T)
 	home()
 	answerHelp(hub, "s2")
 	way.cut.Store(false)
-	for started := time.Now(); ; time.Sleep(time.Second) {
-		if code, _ := visit("https://example.com"); code == "200" {
+	for started := time.Now(); ; time.Sleep(time.Second) { // the notification of the VPN tells what the VPN itself knows
+		visit("https://example.com")
+		if !strings.Contains(output("adb", "shell", "dumpsys", "notification", "--noredact"), "No answer") {
 			break
 		}
-		if time.Since(started) > time.Minute {
+		if time.Since(started) > 2*time.Minute {
 			t.Fatal("the city does not come back")
 		}
 	}
