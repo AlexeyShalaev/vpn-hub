@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"time"
 )
 
 // speedSite exists only on the VPN servers of the trial: they give and take as fast as they can, so nothing but the
@@ -28,6 +29,9 @@ func speed(conn net.Conn) {
 	fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", speedSize)
 	part := bytes.Repeat([]byte{7}, 256<<10)
 	for range speedSize / len(part) {
+		if request.URL.Path == "/slow" { // for twenty seconds
+			time.Sleep(25 * time.Millisecond)
+		}
 		if _, err := conn.Write(part); err != nil {
 			return
 		}

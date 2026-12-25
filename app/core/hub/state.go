@@ -47,12 +47,15 @@ type State struct {
 	AutoStart *bool      `json:"autoStart"`
 	// new versions are installed without a click
 	AutoUpdate *bool `json:"autoUpdate"`
+	Reports    *bool `json:"reports"` // the hub hears which of its servers do not answer, see core/reach.go
 	core.Tuning
 	Proxy struct {
 		core.Door
 		On bool `json:"on"`
 	} `json:"proxy"`
 }
+
+func (s State) reports() bool { return s.Reports == nil || *s.Reports }
 
 // Saved is the last answer of a hub, kept so that the VPN works without the hub.
 type Saved struct {

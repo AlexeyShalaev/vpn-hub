@@ -170,6 +170,7 @@ func stop() {
 	forgetInterface()
 	closeProxies(forgetProxies())
 	leaveGuard()
+	sights.forget()
 	running = false
 }
 
@@ -211,6 +212,7 @@ func NetworkChanged(servers string) {
 	for _, proxy := range first {
 		renew(proxy)
 	}
+	leaveBlocked(first)
 	preferQuiet(first)
 	exit := inUse(proxies)
 	if entry := entryOf(proxies); entry != nil {

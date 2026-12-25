@@ -22,6 +22,7 @@ from vpnhub.services.multihop import ChainService
 from vpnhub.services.pools import PoolAction, PoolChange, PoolService
 from vpnhub.services.protection import Mode
 from vpnhub.services.server_access import ServerAccessService
+from vpnhub.services.server_address import ServerAddressService
 from vpnhub.services.server_system import ServerSystemService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.traffic import TrafficService
@@ -167,6 +168,45 @@ async def migrate_server(
     # Переустанавливает все установленные протоколы на новом хосте (фон) и помечает
     # выданные конфиги revoked (требуют перевыдачи). См. tasks/07-server-migration.md.
     return await svc.migrate(ident.id, sid, body)
+
+
+class NewAddress(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ip: str = Field(min_length=1, max_length=64)
+    # what the owner has confirmed when the hub had no key of the server to compare with
+    fingerprint: str | None = Field(None, max_length=128)
+
+
+@router.get("/servers/{sid}/address")
+async def server_address(
+    sid: str,
+    ident: Identity = Depends(require_user),
+    svc: ServerAddressService = Depends(service(ServerAddressService)),
+) -> dict:
+    """The address now and before, and who still has files with the old one. Reads stored data only."""
+    return await svc.info(ident.id, sid)
+
+
+@router.post("/servers/{sid}/address/check")
+async def check_server_address(
+    sid: str,
+    body: NewAddress,
+    ident: Identity = Depends(require_user),
+    svc: ServerAddressService = Depends(service(ServerAddressService)),
+) -> dict:
+    """Is it the same server at the new address, and is the VPN ready there? Changes nothing."""
+    return await svc.check(ident.id, sid, body.ip)
+
+
+@router.post("/servers/{sid}/address")
+async def change_server_address(
+    sid: str,
+    body: NewAddress,
+    ident: Identity = Depends(require_user),
+    svc: ServerAddressService = Depends(service(ServerAddressService)),
+) -> dict:
+    """Move the server to the new address. The present address again repeats the steps that failed."""
+    return await svc.change(ident.id, sid, body.ip, body.fingerprint)
 
 
 @router.post("/servers/{sid}/check")

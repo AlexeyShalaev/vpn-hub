@@ -71,6 +71,7 @@ async def test__list__user_devices__returns_device_to_dict_shape(uow, settings, 
                 "proto": "AmneziaWG",
                 "status": "active",
                 "serverArchived": False,
+                "outdated": False,
             }
         ],
     }

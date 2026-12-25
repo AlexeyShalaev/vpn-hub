@@ -237,7 +237,7 @@ func TestFetchKeepsTheTokenAtOneAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer, err := fetch(cfg.Proxies["DIRECT"].DialContext, server.URL, `{"Authorization":"Bearer secret"}`)
+	answer, err := fetch(cfg.Proxies["DIRECT"].DialContext, fetchTimeout, server.URL, `{"Authorization":"Bearer secret"}`)
 	if err != nil {
 		t.Fatal(err)
 	}

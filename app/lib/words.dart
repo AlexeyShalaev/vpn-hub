@@ -37,6 +37,20 @@ String stateText(String state, String? reason) => switch ((state, reason)) {
   _ => tr('Не работает на сервере', 'Not working on the server'),
 };
 
+/// The hub takes the server for blocked in the networks of the family, see [Server.blocked]. Null when not.
+String? blockedText(Server server) => switch (server.blocked) {
+  'mobile' => tr('похоже, заблокирован на мобильном интернете', 'seems blocked on mobile internet'),
+  null => null,
+  _ => tr('похоже, заблокирован', 'seems blocked'),
+};
+
+String takenLastText(Server server) => server.blocked == 'mobile'
+    ? tr(
+        'Похоже, заблокирован на мобильном интернете. Там берётся последним',
+        'Seems blocked on mobile internet. Taken last there',
+      )
+    : tr('Похоже, заблокирован, поэтому берётся последним', 'Seems blocked, so it is taken last');
+
 String usageText(Server server) => server.limit == null
     ? tr('${bytes(server.used)} за месяц', '${bytes(server.used)} this month')
     : tr(

@@ -3,6 +3,8 @@ import { API_BASE, http } from "./api";
 import type { AddMemberBody } from "./groupMembers";
 import type { AppRequest } from "./pairing";
 import type {
+  AddressCheck,
+  AddressInfo,
   AdminUser,
   AppLists,
   AuditEvent,
@@ -119,6 +121,14 @@ export const migrateServer = (
     `/servers/${id}/migrate`,
     b,
   );
+export const serverAddress = (id: string) => http.get<AddressInfo>(`/servers/${id}/address`);
+export const checkAddress = (id: string, ip: string) => http.post<AddressCheck>(`/servers/${id}/address/check`, { ip });
+// тот же адрес ещё раз повторяет только то, что не удалось (цепочки, Outline)
+export const changeAddress = (id: string, ip: string, fingerprint?: string) =>
+  http.post<AddressInfo & { outline: boolean | null; chainsMoved: boolean | null }>(`/servers/${id}/address`, {
+    ip,
+    fingerprint,
+  });
 export const syncServer = (id: string) => http.post<Server & { syncSucceeded?: boolean }>(`/servers/${id}/sync`);
 export const serverSystem = (id: string, action: "check" | "protect" | "update") =>
   http.post<Server>(`/servers/${id}/system/${action}`, action === "update" ? { confirmed: true } : undefined);

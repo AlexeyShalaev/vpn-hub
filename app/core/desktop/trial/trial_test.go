@@ -300,6 +300,15 @@ func TestInstalledApp(t *testing.T) {
 				t.Error("too slow:", err)
 			}
 		}
+		held := []chan string{}
+		for range 4 {
+			held = append(held, download("/", "--limit-rate", "10M", "-m", "40"))
+		}
+		for _, one := range held {
+			if got := <-one; got != wholeDownload {
+				t.Error("a download that the program itself holds back:", got)
+			}
+		}
 	})
 
 	part("programs", func(t *testing.T) {
@@ -486,6 +495,29 @@ func TestInstalledApp(t *testing.T) {
 		}
 		_, err := server.open(address)
 		must(t, err)
+		w.until("on again", working)
+	})
+
+	part("the server moves to another address", func(t *testing.T) {
+		next := &vpnServer{card: card}
+		serverMoves(t, hub, next, server.close, func() string { code, _ := curl("https://example.com"); return code })
+		w.until("on", working)
+		w.ask("refresh", "hub-trial")
+		if said := saidAbout(t, hub); said["s1"]["outline"][0] == 0 {
+			t.Error("the hub does not hear that the server answers:", said)
+		}
+		save("reports", false)
+		w.ask("refresh", "hub-trial")
+		if said := saidAbout(t, hub); said != nil {
+			t.Error("the person has forbidden it:", said)
+		}
+		save("reports", true)
+		_, err := server.open(address)
+		must(t, err)
+		hub.port.Store("")
+		w.ask("refresh", "hub-trial")
+		time.Sleep(3 * time.Second)
+		next.close()
 		w.until("on again", working)
 	})
 

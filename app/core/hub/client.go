@@ -55,9 +55,17 @@ func (c Client) load(hubID string) (string, error) {
 	if last.Etag != "" && last.Profile != nil {
 		headers["If-None-Match"] = last.Etag
 	}
+	if st.reports() {
+		if words := core.Reach(string(last.Profile)); words != "" {
+			headers["X-Reach"] = words
+		}
+	}
 	answer, err := fetch(h.URL+"/api/v1/client/profile", headers)
 	if err != nil {
 		return "", err
+	}
+	if answer.Code == http.StatusOK || answer.Code == http.StatusNotModified {
+		core.ReachTold()
 	}
 	now := time.Now().UnixMilli()
 	switch {
@@ -78,6 +86,7 @@ func (c Client) load(hubID string) (string, error) {
 			return "", err
 		}
 		if before == shape.Revision {
+			core.ReachHint(answer.Body)
 			return Same, nil
 		}
 		return Updated, nil
@@ -89,6 +98,22 @@ func (c Client) load(hubID string) (string, error) {
 	}
 	return "", errors.New("unexpected answer: " + http.StatusText(answer.Code))
 }
+
+// News tells that the hub should hear about its servers before the usual time, see core/reach.go.
+func (c Client) News() bool {
+	if !core.ReachNews() {
+		return false
+	}
+	st, err := c.Store.State()
+	return err == nil && st.reports()
+}
+
+// SoonAfter is the shortest time between two questions, for a server that has just fallen silent. Each next one waits
+// twice as long.
+const SoonAfter = 30 * time.Second
+
+// Lost tells that no server answers here: maybe one has another address already, and only the hub knows it.
+func Lost() bool { return core.Health() == "down" && !core.Listed() }
 
 func (c Client) headers(h Hub) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + h.Token, "X-App-Version": c.Version, "X-Os-Version": c.OS}

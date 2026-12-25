@@ -7,6 +7,9 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 - **Several hubs** in one app, each with its own token, keys and settings.
 - **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one, in about seven seconds
   while something is loading (`core/failover.go`). The person decides which cities it uses and in what order.
+- **A blocked server**: the app tells its hub which servers of that hub answer, a few numbers in a header of the usual
+  refresh (`core/reach.go`, header `X-Reach`), and only if the person has not switched it off. The hub decides by several
+  devices, the automatic choice takes such a server last, and a new address of a server arrives with the profile.
 - **Direct**, past the VPN: Russian sites and (on Android) Russian apps from the first start, own sites and apps, and the
   list of the hub. See `core/lists/README.md`.
 - **Ads and fraud**: names from two lists are refused on the device itself, and the person can let a name through. The hub
@@ -57,6 +60,11 @@ connection; the trials check this with a second WireGuard. The names of VPN prog
 `core/lock.go` who gets through, `core/lock_<system>.go` how: filters of Windows, pf on a Mac, nftables on Linux. The rules
 outlive the service, so `vpnhub-service open` and every uninstaller must remove them. The trial (`lock_test.go`) watches
 the network card like the provider does.
+
+`core/reach.go` remembers what the failover has seen anyway and probes nothing for the report. A silence counts only while
+another server or an ordinary site answers. It is told before the usual hour when it has lasted ten minutes, or when the
+server is back. The hub is asked for a new address as soon as no server answers, then at growing intervals up to five minutes; if it does not
+answer either, `core/fetch.go` asks it through a server that is not in use.
 
 A pause turns the VPN off until a moment and brings it back without the window: `core/desktop/pause.go` in the service,
 `Pause.kt` on Android, where the service stays in the foreground meanwhile. `--dart-define=PAUSE=45` makes every pause of

@@ -42,6 +42,7 @@ _SMALL_SAMPLE = 20
 _CANDIDATES = 20
 # Client runs without VPN measure the owner's own network, not the server: shown, never alerted or paired.
 BASELINE = "baseline"
+REACH = "reach"
 # Successful latencies in hourly aggregates: bucket i holds values up to LATENCY_EDGES[i] ms, the last one the rest.
 LATENCY_EDGES = (5, 10, 15, 20, 30, 40, 50, 75, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000)
 _AUDIT = {
@@ -99,7 +100,11 @@ def record(
     owner_id: str | None = None,
     client_report: dict | None = None,
 ) -> None:
-    """Append one validated, deduplicated observation inside the caller's transaction."""
+    """Append one validated, deduplicated observation inside the caller's transaction.
+
+    Rows of stage REACH hold the last word of each device and are rewritten in place: only the changes
+    noted from them belong to the history, the series and the hourly aggregates skip them.
+    """
     if result not in {"success", "failure", "degraded", "changed"}:
         return
     tx.session.add(
@@ -294,6 +299,7 @@ async def _load_series(
             row.at >= raw_from,
             row.at < now,
             row.result != "changed",
+            row.stage != REACH,
         )
         .order_by(row.at, row.id)
         .limit(_MAX_ROWS + 1)
@@ -365,6 +371,7 @@ async def _events(
             previous,
         )
         .where(row.server_id.in_(ids), row.owner_user_id == owner_id, row.at >= since, row.at < now)
+        .where(or_(row.stage != REACH, row.result == "changed"))
         .subquery()
     )
     c = scoped.c
@@ -813,7 +820,7 @@ async def _rebuild(tx: UowTransaction, *conditions: Any) -> int:
             row.result,
             row.latency_ms,
         )
-        .where(row.result != "changed", *conditions)
+        .where(row.result != "changed", row.stage != REACH, *conditions)
         .execution_options(yield_per=5000)
     )
     hours: dict[tuple[str, str, int, str, str, str, str], _Hour] = defaultdict(_Hour)

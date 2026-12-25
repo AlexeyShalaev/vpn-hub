@@ -208,6 +208,7 @@ class _HubServers extends StatelessWidget {
     if (!s.ready) return stateText(s.state, s.reason);
     final parts = [
       if (s.location.isNotEmpty && s.location != s.name) s.location,
+      if ((model.delay(hub, s) ?? 0) == 0) ?blockedText(s),
       if (hub.protocols[s.id] case final p?) tr('только ${protocolName(p)}', 'only ${protocolName(p)}'),
       if (s.limit != null) usageText(s),
     ];
@@ -312,10 +313,14 @@ class _AutomaticTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final about = server.ready ? server.location : stateText(server.state, server.reason);
+    final about = switch (server) {
+      Server(ready: false) => stateText(server.state, server.reason),
+      Server(blocked: _?) => takenLastText(server),
+      _ => server.location == server.name ? '' : server.location,
+    };
     return SwitchTile(
       server.name,
-      subtitle: about.isEmpty || about == server.name ? null : about,
+      subtitle: about.isEmpty ? null : about,
       color: place == null ? context.c.text2 : null,
       on: place != null,
       onChanged: onChanged,

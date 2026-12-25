@@ -37,7 +37,7 @@ from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
 from vpnhub.infra.provisioning.ssh import SshError
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
-from vpnhub.services import evidence, history
+from vpnhub.services import evidence, history, server_address
 from vpnhub.services.client_gate import client_operation
 from vpnhub.services.groups import bind_waiting_invites
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
@@ -114,15 +114,23 @@ class ServerService:
         async with self.uow.query() as tx:
             servers = await tx.servers.for_owner(owner_id)
             runs = await evidence.client_runs(tx.session, owner_id, [s.id for s in servers])
-            return [self._with_evidence(s, runs.get(s.id, [])) for s in servers]
+            seen = await evidence.sightings(tx.session, [s.id for s in servers])
+            return [self._with_evidence(s, runs.get(s.id, []), seen.get(s.id, [])) for s in servers]
 
-    def _with_evidence(self, s: m.Server, client: Sequence[evidence.ClientRun]) -> dict:
+    def _with_evidence(
+        self, s: m.Server, client: Sequence[evidence.ClientRun], seen: Sequence[evidence.Sighting]
+    ) -> dict:
         observed = evidence.observations(s, self.settings, client)
-        return {**server_to_dict(s, self._secret(s)), "observations": observed}
+        return {
+            **server_to_dict(s, self._secret(s)),
+            "observations": observed,
+            "reach": evidence.conclude(s, seen),
+        }
 
     async def _evidence(self, tx: UowTransaction, s: m.Server) -> dict:
         runs = await evidence.client_runs(tx.session, s.owner_user_id, [s.id])
-        return self._with_evidence(s, runs.get(s.id, []))
+        seen = await evidence.sightings(tx.session, [s.id])
+        return self._with_evidence(s, runs.get(s.id, []), seen.get(s.id, []))
 
     async def observation_history(self, owner_id: str, sid: str, period: history.Period, compare: str | None) -> dict:
         async with self.uow.query() as tx:
@@ -325,10 +333,12 @@ class ServerService:
             previous_endpoint = s.ip, s.ssh_port
             if data.get("ip") is not None and data["ip"] != s.ip:
                 await require_detached(tx, sid)
+                # typed by hand, without a look at the machine there: its key is not known yet
+                await server_address.move(tx, s, data["ip"], time.time())
+                s.ssh_host_key = None
             for field, key in [
                 ("name", "name"),
                 ("provider", "provider"),
-                ("ip", "ip"),
                 ("ssh_user", "sshUser"),
                 ("ssh_port", "sshPort"),
                 ("ssh_auth", "auth"),
@@ -387,7 +397,8 @@ class ServerService:
         async with chain_operation(sid), self.uow.transaction() as tx:
             s = await self._owned_live(tx, owner_id, sid)
             await require_detached(tx, sid)
-            s.ip = ip
+            await server_address.move(tx, s, ip, time.time())
+            s.previous_ip = s.ssh_host_key = None  # another machine
             if data.get("sshUser"):
                 s.ssh_user = str(data["sshUser"])
             if data.get("sshPort"):

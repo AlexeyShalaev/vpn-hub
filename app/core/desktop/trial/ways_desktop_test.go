@@ -105,8 +105,15 @@ func ownWays(t *testing.T, w *window, first *vpnServer, address string, hub *fak
 		}
 	}
 	everything("at once")
-	if got := asJSON(terminalJSON(t, 0)["ways"]); strings.Count(got, `"state":"ok"`) != 2 {
-		t.Error("the status:", got)
+	for started := time.Now(); ; time.Sleep(time.Second) { // the first check of a server may still go on, nothing is said about it then
+		got := asJSON(terminalJSON(t, 0)["ways"])
+		if strings.Count(got, `"state":"ok"`) == 2 {
+			break
+		}
+		if !strings.Contains(got, `"state":null`) || time.Since(started) > 20*time.Second {
+			t.Error("the status:", got)
+			break
+		}
 	}
 	if out := terminal(t, 0); strings.Count(out, "Лондон")+strings.Count(out, "Осло") != 2 {
 		t.Error(out)

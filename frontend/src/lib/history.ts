@@ -47,7 +47,11 @@ export type TimelineKind =
   | "protection"
   | "archive"
   | "unarchive"
-  | "endpoint";
+  | "endpoint"
+  | "blocked"
+  | "partlyBlocked"
+  | "protocolClosed"
+  | "reachable";
 export type History = {
   hours: number;
   windows?: number;

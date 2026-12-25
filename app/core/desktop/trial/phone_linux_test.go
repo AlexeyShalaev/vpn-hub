@@ -419,6 +419,27 @@ func TestPhone(t *testing.T) {
 		throughTheVPN(t, 45*time.Second)
 	})
 
+	t.Run("the server moves to another address", func(t *testing.T) {
+		adb(t, "shell", "input", "keyevent", "HOME")
+		next := &vpnServer{}
+		serverMoves(t, hub, next, func() { way.cut.Store(true) }, func() string { code, _ := visit("https://example.com"); return code })
+		openApp(t) // it asks the hub every time it is opened
+		for started := time.Now(); saidAbout(t, hub)["s1"]["outline"][0] == 0; time.Sleep(time.Second) {
+			if time.Since(started) > 20*time.Second {
+				t.Fatal("the hub does not hear that the server answers")
+			}
+		}
+		photo(t, "6-another-address")
+		way.cut.Store(false)
+		hub.port.Store("")
+		adb(t, "shell", "input", "keyevent", "HOME")
+		time.Sleep(time.Second)
+		openApp(t)
+		throughTheVPN(t, 45*time.Second)
+		next.close()
+		throughTheVPN(t, 45*time.Second)
+	})
+
 	t.Run("an update with the VPN on", func(t *testing.T) {
 		times := 1
 		if android == 30 { // it sometimes refused to tell a just updated app about the network

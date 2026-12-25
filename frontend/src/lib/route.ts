@@ -54,3 +54,6 @@ export function routeView(devices: Device[], servers: AvailableServer[]): RouteV
           : "noDevices";
   return { state, devices: ordered, cities, hidden: known.size - cities.length, lines };
 }
+
+/** Файл на устройстве ведёт на прежний адрес сервера. Приложение берёт новый адрес само. */
+export const isOutdated = (d: Device): boolean => !d.app && d.configs.some((c) => c.outdated);

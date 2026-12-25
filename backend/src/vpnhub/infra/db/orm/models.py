@@ -109,6 +109,10 @@ class Server(BaseTable, DatetimeColumnsMixin):
     ssh_port: Mapped[str] = mapped_column(String(8), default="22")
     ssh_auth: Mapped[str] = mapped_column(String(16), default="key")  # key|password
     ssh_secret_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Открытый ключ, которым сервер отвечал Hub по SSH: по нему узнаём тот же сервер на новом адресе.
+    ssh_host_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    previous_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ip_changed_at: Mapped[float | None] = mapped_column(nullable=True)  # epoch seconds
     location: Mapped[str] = mapped_column(String(160), default="")
     status: Mapped[str] = mapped_column(String(16), default="unknown")  # online|offline|unknown
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -142,7 +146,11 @@ class Server(BaseTable, DatetimeColumnsMixin):
 
 
 class ServerObservation(BaseTable):
-    """Событие диагностики без содержимого трафика, адресов, имён устройств и журналов."""
+    """Событие диагностики без содержимого трафика, адресов, имён устройств и журналов.
+
+    stage="reach" — что приложение сказало о сервере: одна строка на устройство, сеть и протокол,
+    обновляется на месте (run_id), с какого времени так — в client_report.
+    """
 
     __tablename__ = "server_observations"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
@@ -459,6 +467,8 @@ class DeviceConfig(BaseTable):
     client_public_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     client_secret_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)  # Fernet(client priv key)
     client_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # адрес сервера в файле, который человек скачал; отличается от нынешнего — файл надо выдать заново
+    handed_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     device: Mapped[Device] = relationship(back_populates="configs")
 

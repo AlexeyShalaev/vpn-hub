@@ -113,6 +113,7 @@ type person struct {
 	wires   []*wire
 	home    []*country
 	choices string                 // the settings, "{}" when empty
+	sees    *reach                 // what is known about the servers, the common one when nil
 	apart   atomic.Pointer[string] // the first server that does not reach the city
 }
 
@@ -156,6 +157,9 @@ func (p *person) start(t *testing.T, servers []any, every time.Duration) {
 	}
 	p.keeper = newKeeper(cfg.Proxies)
 	p.every, p.own = every, &turnstile{}
+	if p.sees != nil {
+		p.reach = p.sees
+	}
 	if p.entry != nil {
 		p.entry.every, p.entry.own = every, p.own
 	}

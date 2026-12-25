@@ -5,6 +5,7 @@ package tun
 import (
 	"context"
 	"net/netip"
+	"runtime"
 	"time"
 
 	E "github.com/metacubex/sing/common/exceptions"
@@ -91,6 +92,10 @@ func (t *GVisor) Start() error {
 	ipStack, err := NewGVisorStackWithOptions(linkEndpoint, nicOptions)
 	if err != nil {
 		return err
+	}
+	if runtime.GOOS == "windows" { // VPN Hub: its clock often shows no time between a packet and the answer, see README
+		noGuess := tcpip.TCPRecovery(0)
+		ipStack.SetTransportProtocolOption(tcp.ProtocolNumber, &noGuess)
 	}
 	ipStack.SetTransportProtocolHandler(tcp.ProtocolNumber, NewTCPForwarderWithLoopback(t.ctx, ipStack, t.handler, t.inet4LoopbackAddress, t.inet6LoopbackAddress, t.tun).HandlePacket)
 	ipStack.SetTransportProtocolHandler(udp.ProtocolNumber, NewUDPForwarder(t.ctx, ipStack, t.handler).HandlePacket)

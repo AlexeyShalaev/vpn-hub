@@ -7,9 +7,10 @@ import { Btn, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
 import { type TFunc, useT } from "../lib/i18n";
 import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
-import { type RouteView, routeView } from "../lib/route";
+import { isOutdated, type RouteView, routeView } from "../lib/route";
 import type { Device, DeviceConfig, MyUsage } from "../lib/types";
 import { PLATFORM_LABEL, VPN_LABEL } from "../lib/types";
+import { useNav } from "../nav";
 import { useStore } from "../store";
 import { fmtBytes } from "./Monitoring";
 
@@ -67,12 +68,14 @@ function DeviceSheet({
   onConnect,
   onRemove,
   onRevokeConfig,
+  onManual,
 }: {
   d: Device;
   onClose: () => void;
   onConnect: () => void;
   onRemove: () => void;
   onRevokeConfig: (c: DeviceConfig) => void;
+  onManual: () => void;
 }) {
   const t = useT();
   const configs = d.configs ?? [];
@@ -113,6 +116,16 @@ function DeviceSheet({
         {d.app?.version && ` · VPN Hub ${d.app.version}`}
         {d.app && ` · ${d.app.seen ? t("devices.appSeen", { ago: d.app.seen }) : t("devices.appNeverSeen")}`}
       </div>
+      {isOutdated(d) && (
+        <div className="reach warn" style={{ marginBottom: 18 }}>
+          <p>{t("devices.outdatedText")}</p>
+          <div>
+            <Btn sm onClick={onManual}>
+              {t("devices.outdatedGo")}
+            </Btn>
+          </div>
+        </div>
+      )}
       <div>
         <div style={{ fontSize: 11.5, color: "var(--text-3)", marginBottom: 10 }}>
           {d.app ? t("devices.appManaged") : t("devices.issuedConfigs")}
@@ -175,6 +188,8 @@ function DeviceSheet({
                             </span>
                           ) : revoked ? (
                             ` · ${t("devices.revoked")}`
+                          ) : c.outdated ? (
+                            <span title={t("devices.outdatedHint")}>{` · ${t("devices.outdated")}`}</span>
                           ) : (
                             ""
                           )}
@@ -226,6 +241,7 @@ export function DevicesScreen() {
   const t = useT();
   const qc = useQueryClient();
   const toast = useStore((s) => s.toast);
+  const go = useNav((n) => n.go);
 
   const { data: devices } = useQuery({ queryKey: ["devices"], queryFn: q.listDevices, refetchInterval: 30000 });
   const { data: servers } = useQuery({ queryKey: ["available"], queryFn: q.listAvailable, refetchInterval: 30000 });
@@ -328,6 +344,7 @@ export function DevicesScreen() {
             setOpenId(null);
             setConnecting(opened);
           }}
+          onManual={() => go("available")}
           onRemove={() => {
             setOpenId(null);
             setRemoving(opened);

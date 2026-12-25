@@ -1501,6 +1501,64 @@ void main() {
     expect(phone.state!['autoUpdate'], isFalse);
   });
 
+  testWidgets('the hub hears about silent servers until the person forbids it', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    final model = await open(tester, phone);
+    expect(model.reports, isTrue);
+    await tap(tester, find.byTooltip('Настройки'));
+    await tap(tester, find.text('Сообщать хабу, какие серверы не отвечают'));
+    expect(phone.state!['reports'], isFalse);
+    expect(phone.calls, isNot(contains('restart')));
+    await resetSettings(model);
+    phone.file = jsonEncode({'vpnHubSettings': 1}); // of an app that knows nothing about it
+    expect(await takeSettings(model, phone.file!), isTrue);
+    expect(model.reports, isFalse, reason: 'nobody has allowed it again');
+  });
+
+  testWidgets('a blocked city is marked where it is blocked', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([
+          server('s1', 'Амстердам')..['blockedOn'] = ['mobile'],
+          server('s2', 'Хельсинки')..['blockedOn'] = ['mobile', 'other'],
+          server('s3', 'Варшава')..['blockedOn'] = <String>[],
+        ]),
+      },
+    );
+    final model = await open(tester, phone);
+    await tap(tester, find.text('Авто'));
+    expect(find.text('похоже, заблокирован на мобильном интернете'), findsOneWidget);
+    expect(find.text('похоже, заблокирован'), findsOneWidget);
+    phone.status = {
+      'state': 'on', 'hub': 'a', //
+      'core': {
+        'health': 'ok',
+        'chain': ['VPN', 'auto', 's2', 's2/xray'],
+        'delays': {'s2/xray': 80, 's1/xray': 0},
+      },
+    };
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('похоже, заблокирован'), findsNothing, reason: 'it answers this very phone');
+    expect(find.text('похоже, заблокирован на мобильном интернете'), findsOneWidget);
+    await tap(tester, find.text('Порядок'));
+    expect(find.text('Похоже, заблокирован, поэтому берётся последним'), findsOneWidget);
+    onComputer = true;
+    expect(model.profile(model.active)!.servers.map((s) => s.blocked), [null, 'everywhere', null]);
+  });
+
   testWidgets('an iPhone does not offer what it cannot do', (tester) async {
     onIPhone = true;
     addTearDown(() => onIPhone = false);

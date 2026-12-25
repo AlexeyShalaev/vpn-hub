@@ -16,13 +16,18 @@ from vpnhub.api.config import Settings
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.probe import ProbeResult
 from vpnhub.infra.provisioning.constants import PROTOCOLS
-from vpnhub.services.history import BASELINE
+from vpnhub.services.history import BASELINE, REACH
 from vpnhub.services.sync_logic import ProtocolObservation
 
 # A transfer report is a point-in-time attempt, like an owner's VPN report.
 CLIENT_TTL = 900
 # Same window as the report list: older imports are not shown on the map.
 CLIENT_WINDOW = 30 * 86400
+# What the apps of the family say about a server: how long a word counts, and how long a server must be silent
+# for a device before that means anything (a restart of a server is shorter).
+REACH_WINDOW = 86400
+REACH_SETTLED = 600
+NETWORKS = ("mobile", "other")
 
 
 class VpnReport(BaseModel):
@@ -32,6 +37,167 @@ class VpnReport(BaseModel):
     network: Literal["home", "mobile"]
     protocol: str = Field(min_length=1, max_length=24)
     result: Literal["session_established", "connection_failed", "session_interrupted"]
+
+
+@dataclass(frozen=True, slots=True)
+class Sighting:
+    """The last word of one device about one protocol of a server in one kind of network."""
+
+    device: str
+    network: str
+    protocol: str
+    ok: bool
+    since: float
+    at: float
+
+
+def reach_key(device: str, network: str, protocol: str) -> str:
+    return f"{REACH}/{device}/{network}/{protocol}"
+
+
+async def sightings(session: AsyncSession, sids: Collection[str]) -> dict[str, list[Sighting]]:
+    """One query for all servers. A device that is no longer connected to Hub does not count."""
+    if not sids:
+        return {}
+    o = m.ServerObservation
+    rows = (
+        await session.execute(
+            select(o.server_id, o.run_id, o.result, o.at, o.client_report).where(
+                o.server_id.in_(sids),
+                o.stage == REACH,
+                o.result != "changed",
+                o.at >= time.time() - REACH_WINDOW,
+            )
+        )
+    ).all()
+    devices = {row.run_id.split("/")[1] for row in rows}
+    known = set(await session.scalars(select(m.DeviceApp.device_id).where(m.DeviceApp.device_id.in_(devices))))
+    out: dict[str, list[Sighting]] = defaultdict(list)
+    for row in rows:
+        _, device, network, protocol = row.run_id.split("/")
+        if device in known:
+            since = (row.client_report or {}).get("since", row.at)
+            out[row.server_id].append(Sighting(device, network, protocol, row.result == "success", since, row.at))
+    return out
+
+
+@dataclass(frozen=True, slots=True)
+class _Network:
+    """Who says what in one kind of network."""
+
+    dead: dict[str, float]  # device → since when nothing of the server answers it
+    heard: dict[str, float]  # device → when the server answered it last
+    closed: dict[str, dict[str, float]]  # protocol → devices that reach the server, but not by this protocol
+
+    @property
+    def denied(self) -> bool:
+        """Somebody was answered after the first device had lost the server."""
+        return bool(self.dead) and any(at > min(self.dead.values()) for at in self.heard.values())
+
+
+def _network(seen: Collection[Sighting]) -> _Network:
+    """A phone that lay still after one failed try has seen no long silence: it must have tried at both ends of it."""
+    devices: dict[str, list[Sighting]] = defaultdict(list)
+    for s in seen:
+        devices[s.device].append(s)
+    dead: dict[str, float] = {}
+    heard: dict[str, float] = {}
+    closed: dict[str, dict[str, float]] = defaultdict(dict)
+    for device, words in devices.items():
+        answered = [s for s in words if s.ok]
+        if not answered:
+            since = max(s.since for s in words)
+            if max(s.at for s in words) - since >= REACH_SETTLED:
+                dead[device] = since
+            continue
+        heard[device] = max(s.at for s in answered)
+        for s in words:
+            if not s.ok and s.at - s.since >= REACH_SETTLED:
+                closed[s.protocol][device] = s.since
+    for protocol, silent in list(closed.items()):
+        if any(s.ok and s.protocol == protocol and s.at > min(silent.values()) for s in seen):
+            del closed[protocol]
+    return _Network(dead, heard, closed)
+
+
+def conclude(server: m.Server, seen: Collection[Sighting], now: float | None = None) -> dict[str, Any] | None:
+    """What the words of the family's devices mean together. Never used to change anything by itself.
+
+    blocked   two devices or more get no answer and nobody does
+    some      two devices or more get no answer, others do
+    protocol  the server answers, one or more protocols are silent for two devices or more
+    one       a single device: no sign against the server
+    off       Hub does not see the server either
+    stopped   the silent protocols are stopped on the server
+    fine      everybody who said something is answered
+    """
+    now = time.time() if now is None else now
+    installed = {p.proto: p.running for p in server.protocols if p.installed}
+    seen = [s for s in seen if s.protocol in installed and s.at >= now - REACH_WINDOW]
+    updating = (server.system_update or {}).get("phase") in ("updating", "restarting", "checking")
+    if not seen or updating or server.archived_at is not None:
+        return None
+    nets = {name: _network([s for s in seen if s.network == name]) for name in NETWORKS}
+    dead = {device for net in nets.values() for device in net.dead}
+    denied = any(net.denied for net in nets.values())
+
+    def result(code: str, networks: list[str], since: float | None, devices: set[str], protocols: set[str]) -> dict:
+        return {
+            "code": code,
+            "networks": networks,
+            "fineOn": [name for name, net in nets.items() if net.heard and name not in networks],
+            "unknownOn": [name for name, net in nets.items() if not net.heard and not net.dead],
+            "since": since,
+            "at": max(s.at for s in seen),
+            "devices": len(devices),
+            "of": len({s.device for s in seen}),
+            "protocols": [pid for pid in PROTOCOLS if pid in protocols],
+            "whole": bool(dead),  # false: these devices reach the server by other protocols
+            "hubSees": server.status == "online",
+        }
+
+    def lost(networks: list[str]) -> tuple[list[str], float, set[str], set[str]]:
+        devices = {device for name in networks for device in nets[name].dead}
+        since = min(at for name in networks for at in nets[name].dead.values())
+        words = [s for s in seen if s.network in networks and s.device in devices and not s.ok]
+        return networks, since, devices, {s.protocol for s in words}
+
+    if dead:
+        silent = [name for name, net in nets.items() if net.dead]
+        blocked = [name for name in silent if len(nets[name].dead) > 1 and not nets[name].denied]
+        if not blocked and len(dead) > 1 and not denied:
+            blocked = silent
+        many = [name for name in silent if len(nets[name].dead) > 1]
+        where = lost(blocked or many or silent)
+        if server.status == "offline":
+            return result("off", *where)
+        if not any(installed[protocol] for protocol in where[3]):
+            return result("stopped", *where)
+        return result("blocked" if blocked else "some" if many else "one", *where)
+
+    for limit in (2, 1):
+        parts = [(name, pid, who) for name, net in nets.items() for pid, who in net.closed.items() if len(who) >= limit]
+        if parts:
+            running = [part for part in parts if installed[part[1]]]
+            code = "stopped" if not running else "protocol" if limit > 1 else "one"
+            parts = running or parts
+            return result(
+                code,
+                [name for name in NETWORKS if any(part[0] == name for part in parts)],
+                min(at for _, _, who in parts for at in who.values()),
+                {device for _, _, who in parts for device in who},
+                {pid for _, pid, _ in parts},
+            )
+    if any(net.heard for net in nets.values()):
+        heard = {device for net in nets.values() for device in net.heard}
+        return result("fine", [], None, heard, set())
+    return None
+
+
+def blocked_on(server: m.Server, seen: Collection[Sighting]) -> list[str]:
+    """Kinds of network where the apps should try this server last."""
+    found = conclude(server, seen)
+    return found["networks"] if found and found["code"] == "blocked" else []
 
 
 def _snapshot(previous: dict, at: float, success: bool, reason: str) -> dict:

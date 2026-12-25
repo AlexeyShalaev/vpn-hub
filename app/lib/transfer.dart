@@ -75,6 +75,7 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
         'hotkey': file['hotkey'],
       },
       'autoUpdate': file['autoUpdate'] != false,
+      'reports': file['reports'] is bool ? file['reports'] : model.reports,
       'lan': file['lan'] != false,
       'noAds': file['noAds'] == true,
       'fraud': file['fraud'] != false,
@@ -98,8 +99,10 @@ Way _here(AppModel model, Way way) {
   return way..server = same ?? way.server;
 }
 
-/// Everything as in a new app, but the hubs and the WireGuard files stay.
+/// Everything as in a new app, but the hubs and the WireGuard files stay, and so does what the hub may hear.
 Future<void> resetSettings(AppModel model) => model.change(() {
   final all = model.toJson();
-  model.restore({'hubs': all['hubs'], 'active': all['active'], 'own': all['own']});
+  model.restore({
+    for (final key in const ['hubs', 'active', 'own', 'reports']) key: all[key],
+  });
 });

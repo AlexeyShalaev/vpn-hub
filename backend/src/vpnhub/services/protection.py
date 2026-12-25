@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import Literal
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from vpnhub.core.errors import DomainError, NotFound
@@ -96,7 +96,26 @@ def guarded_creds(uow: Uow, server: m.Server, secret_key: str) -> ServerCreds:
     async def restarted(proto_id: str) -> None:
         await record_restart(uow, sid, owner, proto_id)
 
-    return replace(server_creds(server, secret_key), authorize=authorize, on_restart=restarted)
+    host, port, known = server.ip, server.ssh_port, server.ssh_host_key
+
+    async def answered(host_key: str) -> None:
+        if host_key != known:
+            await _remember_host_key(uow, sid, host, port, host_key)
+
+    return replace(server_creds(server, secret_key), authorize=authorize, on_restart=restarted, on_host_key=answered)
+
+
+async def _remember_host_key(uow: Uow, sid: str, host: str, port: str, host_key: str) -> None:
+    """The key a machine had when Hub logged in: proof of the same server when its address changes."""
+    try:
+        async with uow.transaction() as tx:
+            await tx.session.execute(
+                update(m.Server)
+                .where(m.Server.id == sid, m.Server.ip == host, m.Server.ssh_port == port)
+                .values(ssh_host_key=host_key)
+            )
+    except SQLAlchemyError:
+        log.warning("host key note failed", server=sid, exc_info=True)
 
 
 async def record_restart(uow: Uow, sid: str, owner_id: str, proto_id: str) -> None:

@@ -124,10 +124,10 @@ jobs:
               sudo networksetup -setdnsservers "$card" empty || true
             done
           }
-          (sleep 1080; open_internet) &
+          (sleep 1560; open_internet) &
           guard=$!
           code=0
-          ./trial.test -test.v -test.timeout=20m || code=$?
+          ./trial.test -test.v -test.timeout=25m || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 "/Library/Application Support/VPN Hub/service.log" || true

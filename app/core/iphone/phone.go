@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,6 +84,7 @@ func (p *Phone) Prepare(card string) error {
 	p.mu.Lock()
 	p.card, p.servers, p.round = card, networkDNS(card), 0
 	p.mu.Unlock()
+	core.OnMobile(isMobile(card))
 	plan, err := p.plan()
 	if err == nil {
 		err = core.Check(p.home(), plan.Profile, plan.Settings)
@@ -212,16 +214,21 @@ func (p *Phone) NetworkChanged(card string) {
 	if card == "" || !p.isOn() {
 		return
 	}
+	core.OnMobile(isMobile(card))
 	if moved {
 		p.again() // the DNS servers are a part of the config
 	}
 	core.NetworkChanged("")
 }
 
+// isMobile knows the cards of mobile internet on an iPhone: pdp_ip0 and so on.
+func isMobile(card string) bool { return strings.HasPrefix(card, "pdp_ip") }
+
 // keep does what has to happen without the app.
 func (p *Phone) keep(leave chan struct{}) {
 	asked, works := time.Now().Round(0).Add(tick-refreshEvery), time.Now().Round(0) // clocks that go on while the phone sleeps
 	least, tried, network := uint64(1<<62), 0, ""
+	soon := hub.SoonAfter // until the next question while no server answers
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	for {
@@ -256,12 +263,19 @@ func (p *Phone) keep(leave chan struct{}) {
 			core.Note("no answer, the next connections")
 			p.again()
 		}
-		wait := refreshEvery
+		wait, silent := refreshEvery, card != "" && hub.Lost()
 		if why != "" {
 			wait = retryEvery
 		}
-		if now.Sub(asked) >= wait {
-			asked = now
+		if silent {
+			wait = soon
+		} else {
+			soon = hub.SoonAfter
+		}
+		if now.Sub(asked) >= wait || p.hubs.News() {
+			if asked = now; silent {
+				soon = min(2*soon, retryEvery)
+			}
 			if st, err := p.store.State(); err == nil {
 				p.refresh(st.Active)
 			}

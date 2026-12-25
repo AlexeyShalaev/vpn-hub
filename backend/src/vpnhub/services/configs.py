@@ -11,6 +11,8 @@ import json
 import time
 from typing import Any
 
+from sqlalchemy import update as sa_update
+
 from vpnhub.api.config import Settings
 from vpnhub.common.catalog import PROTOS, clients_for
 from vpnhub.core import audit_types
@@ -341,6 +343,8 @@ class ConfigService:
             formats = self._with_bundle_format(formats, bundle_uri, server_name)
             if bundle_uri:
                 uri = bundle_uri
+        whole = bundle and spec.id in _BUNDLABLE_AMNEZIA
+        await self._mark_handed(device_id, server_id, server_ip, bundle_labels if whole else [spec.label])
         await self._audit_download(user_id, server_id, server_owner_id, vpn_type, spec, device_id)
         return {
             "type": vpn_type,
@@ -557,6 +561,19 @@ class ConfigService:
             client_public_key=c.client_public_key or "",
             client_ip=c.client_ip or "",
         )
+
+    async def _mark_handed(self, device_id: str, server_id: str, ip: str, labels: list[str]) -> None:
+        """Remember the address in the file: after a change of the address the file has to be given out again."""
+        async with self.uow.transaction() as tx:
+            await tx.session.execute(
+                sa_update(m.DeviceConfig)
+                .where(
+                    m.DeviceConfig.device_id == device_id,
+                    m.DeviceConfig.server_id == server_id,
+                    m.DeviceConfig.proto.in_(labels),
+                )
+                .values(handed_ip=ip)
+            )
 
     async def _audit_download(
         self,

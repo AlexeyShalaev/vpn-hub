@@ -6,23 +6,32 @@ import hashlib
 import ipaddress
 import secrets
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+import structlog
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from pydantic.alias_generators import to_camel
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from vpnhub.core.errors import BadRequest, Forbidden, NotFound
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_SERVER, EventBus
 from vpnhub.infra.provisioning.constants import PROTOCOLS
 from vpnhub.infra.uow import Uow, UowTransaction
-from vpnhub.services import history
+from vpnhub.services import evidence, history
 from vpnhub.services.protection import require_allowed
+
+log = structlog.get_logger(__name__)
 
 SIZES = (4096, 65536, 1048576)
 UNREACHED = ("dns", "connection", "tls", "timeout")
+_REACH_BYTES = 8192
+_REACH_EVERY = 60  # seconds between two reports of one device
+# Conclusions that are noted in the history of a server.
+_NOTED = {"blocked": "blocked", "some": "partlyBlocked", "protocol": "protocolClosed", "fine": "reachable"}
 
 
 class Measurement(BaseModel):
@@ -89,6 +98,35 @@ class ClientReport(BaseModel):
         return self
 
 
+# milliseconds of the answer (0 — silent), for how many seconds it is so, how many seconds ago it was seen last
+Word = tuple[
+    Annotated[int, Field(ge=0, le=60_000)],
+    Annotated[int, Field(ge=0)],
+    Annotated[int, Field(ge=0, le=evidence.REACH_WINDOW)],
+]
+
+
+class ReachReport(BaseModel):
+    """What the app of the family says about the servers of this Hub, and nothing else: no sites, no addresses,
+    no names of networks. Ages instead of clock times: clocks of phones are wrong."""
+
+    model_config = ConfigDict(strict=True)
+    v: Literal[1]
+    net: Literal["mobile", "other"]
+    rev: str = Field(max_length=64)  # revision of the profile the app works with
+    seen: dict[str, dict[str, Word]] = Field(max_length=64)
+
+    @classmethod
+    def read(cls, raw: str) -> ReachReport | None:
+        """None for anything that is not a small correct report: the app gets its profile in any case."""
+        if not raw or len(raw) > _REACH_BYTES:
+            return None
+        try:
+            return cls.model_validate_json(raw)
+        except ValidationError:
+            return None
+
+
 @dataclass
 class _Grant:
     sid: str
@@ -118,6 +156,7 @@ class DiagnosticService:
         self.uow = uow
         self.bus = bus
         self._grants: dict[bytes, _Grant] = {}
+        self._reached: dict[str, float] = {}
 
     @staticmethod
     async def _owned(tx: UowTransaction, owner: str, sid: str, *, active: bool) -> m.Server:
@@ -243,3 +282,100 @@ class DiagnosticService:
                 .limit(20)
             )
             return [r for r in reports if r]
+
+    async def reach(self, device: str, allowed: Mapping[str, set[str]], report: ReachReport) -> None:
+        """Keep the last word of a device about the servers it may use. Extra and unknown ones are dropped."""
+        moment = time.monotonic()
+        if moment - self._reached.get(device, -_REACH_EVERY) < _REACH_EVERY:
+            return
+        self._reached = {k: at for k, at in self._reached.items() if moment - at < _REACH_EVERY} | {device: moment}
+        for sid, words in report.seen.items():
+            known = {pid: word for pid, word in words.items() if pid in allowed.get(sid, ())}
+            if not known:
+                continue
+            try:
+                changed = await self._reach(device, sid, report.net, known)
+            except SQLAlchemyError:
+                log.warning("reach report failed", server=sid, exc_info=True)
+                continue
+            if changed:
+                self.bus.publish(TOPIC_SERVER, sid)
+
+    async def _reach(self, device: str, sid: str, network: str, words: dict[str, Word]) -> bool:
+        now = time.time()
+        o = m.ServerObservation
+        async with self.uow.transaction() as tx:
+            server = await tx.session.get(m.Server, sid, with_for_update=True)
+            if server is None:
+                return False
+            keys = {evidence.reach_key(device, network, pid): pid for pid in words}
+            rows = {
+                row.run_id: row
+                for row in await tx.session.scalars(select(o).where(o.server_id == sid, o.run_id.in_(keys)))
+            }
+            changed = False
+            for key, pid in keys.items():
+                ms, lasts, ago = words[pid]
+                at, since, result = now - ago, now - max(lasts, ago), "success" if ms else "failure"
+                if at <= (server.ip_changed_at or 0):
+                    continue
+                row = rows.get(key)
+                if row is None:
+                    changed = True
+                    history.record(
+                        tx,
+                        sid,
+                        stage=history.REACH,
+                        source=network,
+                        protocol=pid,
+                        transport=None,
+                        at=at,
+                        result=result,
+                        reason="answers" if ms else "silent",
+                        latency_ms=ms or None,
+                        run_id=key,
+                        owner_id=server.owner_user_id,
+                        client_report={"since": since},
+                    )
+                elif at > row.at:
+                    if row.result == result:
+                        since = min(since, (row.client_report or {}).get("since", since))
+                    else:
+                        changed = True
+                    row.at, row.result, row.latency_ms = at, result, ms or None
+                    row.reason = "answers" if ms else "silent"
+                    row.client_report = {"since": since}
+            await tx.session.flush()
+            return await self._note(tx, server, now) or changed
+
+    @staticmethod
+    async def _note(tx: UowTransaction, server: m.Server, now: float) -> bool:
+        """A line in the history when the family lost the server or sees it again."""
+        o = m.ServerObservation
+        seen = (await evidence.sightings(tx.session, [server.id])).get(server.id, [])
+        found = evidence.conclude(server, seen, now)
+        reason = _NOTED.get(found["code"]) if found else None
+        if found is None or reason is None:
+            return False
+        last = await tx.session.scalar(
+            select(o.reason)
+            .where(o.server_id == server.id, o.stage == history.REACH, o.result == "changed")
+            .order_by(o.at.desc())
+            .limit(1)
+        )
+        if reason == last or (last is None and reason == "reachable"):
+            return False
+        closed = found["protocols"]
+        history.record(
+            tx,
+            server.id,
+            stage=history.REACH,
+            source=found["networks"][0] if len(found["networks"]) == 1 else "panel",
+            protocol=closed[0] if reason == "protocolClosed" and len(closed) == 1 else None,
+            transport=None,
+            at=now,
+            result="changed",
+            reason=reason,
+            owner_id=server.owner_user_id,
+        )
+        return True

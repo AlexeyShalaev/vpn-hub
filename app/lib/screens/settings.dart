@@ -136,6 +136,15 @@ class SettingsScreen extends StatelessWidget {
             subtitle: tr('Открытые сейчас сайты и их путь', 'The sites open now and the way they go'),
             onTap: () => open(const TrafficScreen()),
           ),
+          SwitchTile(
+            tr('Сообщать хабу, какие серверы не отвечают', 'Tell the hub which servers do not answer'),
+            subtitle: tr(
+              'Владелец увидит, что сервер заблокирован. Хаб узнает о своих серверах: какой и каким способом отвечает, как быстро, и мобильный ли интернет. Сайты, оператор и место не сообщаются',
+              'The owner sees that a server is blocked. The hub learns about its own servers: which one answers and which way, how fast, and whether the internet is mobile. Never sites, the operator or the place',
+            ),
+            on: model.reports,
+            onChanged: (on) => model.change(() => model.reports = on, reconnect: false),
+          ),
         ]),
         Rows(title: tr('Вид', 'Look'), [
           RowTile(

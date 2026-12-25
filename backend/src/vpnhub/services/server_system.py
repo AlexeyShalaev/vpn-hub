@@ -32,6 +32,7 @@ from vpnhub.infra.uow import Uow
 from vpnhub.services.multihop import chain_operation
 from vpnhub.services.protection import guarded_creds
 from vpnhub.services.provisioning import ProvisioningService
+from vpnhub.services.server_address import TCP_PROTOS
 from vpnhub.services.servers import ServerService
 
 log = structlog.get_logger(__name__)
@@ -47,7 +48,6 @@ MAINTENANCE_SECONDS = 30 * 60
 _UNIT = "vpnhub-update"
 _DIR = "/var/lib/vpnhub"
 _ACTIVE = ("updating", "restarting", "checking")
-_TCP_PROTOS = (pc.XRAY.id, pc.XRAY_XHTTP.id, pc.OUTLINE.id)
 # What must be alive inside the container: a process name or a network interface. A container alone proves
 # nothing, start.sh keeps it running without its VPN.
 _ALIVE = {
@@ -425,7 +425,7 @@ class ServerSystemService:
             elif _ALIVE[sp.proto] not in words:
                 out[sp.proto] = "started"
             elif (
-                sp.proto in _TCP_PROTOS
+                sp.proto in TCP_PROTOS
                 and (await probe_tcp(server.ip, int(sp.port or 0), self.settings.monitor_timeout)).ok
             ):
                 out[sp.proto] = "answers"

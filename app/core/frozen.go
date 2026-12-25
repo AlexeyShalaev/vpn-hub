@@ -61,6 +61,9 @@ func ranking(proxies map[string]C.Proxy, now string) (out []string) {
 			servers = []string{serverOf(now)}
 		}
 	}
+	if entryOf(proxies) == nil && len(servers) > 1 {
+		servers = blockedLast(servers)
+	}
 	other := ""
 	if end := otherEnd(proxies); end != nil {
 		other = serverOf(inUse(end))
@@ -89,6 +92,17 @@ func alternatives(proxies map[string]C.Proxy, now string) []string {
 	out := slices.DeleteFunc(ranking(proxies, now), func(name string) bool { return name == now })
 	slices.SortStableFunc(out, func(a, b string) int { return other(a) - other(b) })
 	return out
+}
+
+// leaveBlocked starts with another server than the one that the hub takes for blocked in this kind of network.
+func leaveBlocked(proxies map[string]C.Proxy) {
+	now := inUse(proxies)
+	if len(members(proxies, groupAuto)) == 0 || !sights.avoids(serverOf(now)) {
+		return
+	}
+	if order := ranking(proxies, now); len(order) > 0 && order[0] != now {
+		use(proxies, order[0])
+	}
 }
 
 func groupOf(proxies map[string]C.Proxy, name string) *outboundgroup.Selector {
