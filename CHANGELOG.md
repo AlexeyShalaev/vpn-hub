@@ -5,17 +5,14 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.25.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.24.0...v0.25.0) (2026-12-25)
+## [0.25.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.24.0...v0.25.0) - 2026-12-25
 
-
-### Features
-
-* a blocked server, its new address, and whole downloads on Windows (app 0.16.0) ([b7ad640](https://github.com/AlexeyShalaev/vpn-hub/commit/b7ad6404995c120790abc2e5e3456c7b404ac06d))
-
-
-### Bug Fixes
-
-* **app:** ask the hub at growing intervals while no server answers ([2f27aad](https://github.com/AlexeyShalaev/vpn-hub/commit/2f27aadb966aa5cb22d756db9672f192295b853c))
+- The Overview and the page of a server say that it seems blocked: the hub sees it, the devices of the family do not. They show since when, for how many devices and whether only on mobile internet. Apps 0.16.0 and newer report it
+- The app reports only the servers of this hub: which one answers, which way, how fast, how long ago, and whether the internet is mobile. Never sites, the operator or the place, and the app has a switch for it
+- “Change the address” moves a server to a new address. The hub compares the key of the server, so it never logs in to somebody else's computer, and corrects the address in Outline and in multihop chains. You can go back to the previous one
+- Apps and subscription links take the new address by themselves. The hub lists the people whose files have to be given out again, and they see it on their own page
+- In automatic mode the apps try a blocked server last, and only on the kind of network where it is blocked
+- App 0.16.0 for Windows: downloads that a program slows down or holds back no longer break off
 
 ## [0.24.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.23.0...v0.24.0) - 2026-12-25
 
