@@ -82,15 +82,16 @@ function Buttons {
 }
 function Button([string]$Name, [string]$Text) {
   for ($i = 0; $i -lt 40; $i++) {
-    foreach ($found in Buttons) {
-      if ($found.Current.Name -eq $Text) {
-        Start-Sleep -Milliseconds 700 # it is still sliding in
-        Screen $Name
-        $place = $found.Current.BoundingRectangle
-        "$Text`: $place"
-        Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
-        return
-      }
+    # the highest one: a message that Windows forgot to take away may lie over the lower end of the list, and it is dead
+    $found = Buttons | Where-Object { $_.Current.Name -eq $Text -and !$_.Current.BoundingRectangle.IsEmpty } |
+      Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -First 1
+    if ($found) {
+      Start-Sleep -Milliseconds 700 # it is still sliding in
+      Screen $Name
+      $place = $found.Current.BoundingRectangle
+      "$Text`: $place"
+      Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
+      return
     }
     Start-Sleep -Milliseconds 300
   }
