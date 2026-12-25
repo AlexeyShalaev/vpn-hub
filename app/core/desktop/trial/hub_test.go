@@ -128,7 +128,7 @@ func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 	})
 	routes.HandleFunc("DELETE /api/v1/client/help", func(w http.ResponseWriter, _ *http.Request) {
 		hub.help.Store("")
-		w.WriteHeader(http.StatusNoContent)
+		_, _ = io.WriteString(w, `{"ok": true}`)
 	})
 	routes.HandleFunc("GET /api/v1/client/lists/{list}", func(w http.ResponseWriter, r *http.Request) {
 		offered, _ := hub.lists.Load().(map[string]packedList)
