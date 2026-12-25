@@ -60,7 +60,10 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 			save(name, value)
 		}
 		w.ask("refresh", "hub-trial")
-		again()
+		w.ask("stop", "wait") // the line about a closed site would move what the next parts press
+		w.ask("start", "wait")
+		w.until("on", working)
+		time.Sleep(3 * time.Second)
 	}()
 
 	save("lists", []string{"ru"})
