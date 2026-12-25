@@ -332,7 +332,7 @@ func Status() string {
 	}
 	text, _ := json.Marshal(map[string]any{
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
-		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
+		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(), "others": others(),
 		"listed": health == "down" && Listed(), "entry": entry, "entryDown": dead, "own": ownHealth(proxies),
 		"ways": waysHealth(proxies), "guard": guardStatus(),
 	})
