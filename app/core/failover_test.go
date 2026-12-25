@@ -297,6 +297,21 @@ func TestTheConnectionInUseDies(t *testing.T) {
 		}
 	})
 
+	part("the network stumbles when the server dies", func(t *testing.T) {
+		p := newPerson(t, 3, checkEvery)
+		p.wires[0].set(t, refuses)
+		p.wires[1].set(t, silent)
+		p.wires[2].set(t, silent)
+		p.visits(checkTimeout + 2*time.Second)
+		want(t, p, "s1/p")
+		p.wires[1].set(t, works)
+		p.wires[2].set(t, works)
+		within(t, 25*time.Second, p.visits(26*time.Second))
+		if now := p.uses(); now == "s1/p" {
+			t.Errorf("still on the dead server\n%s", Journal())
+		}
+	})
+
 	part("the network is lost while it is being tested", func(t *testing.T) {
 		p := newPerson(t, 3, checkEvery)
 		time.Sleep(200 * time.Millisecond) // the test takes half a second
