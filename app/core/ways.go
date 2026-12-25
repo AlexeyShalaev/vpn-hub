@@ -84,9 +84,20 @@ func (set Settings) wayParts(usable map[string][]string, own map[string]string) 
 			}
 			return "REJECT" // rather nothing than another way
 		}
-		names := slices.DeleteFunc(slices.Clone(usable[way.Server]), func(name string) bool {
-			return way.Proto != "" && name != way.Server+"/"+way.Proto
-		})
+		protos := []string{way.Proto}
+		if way.Proto == "" {
+			protos = protos[:0]
+			for _, name := range usable[way.Server] {
+				protos = append(protos, strings.TrimPrefix(name, way.Server+"/"))
+			}
+			protos = set.automatic(way.Server, protos)
+		}
+		names := []string{}
+		for _, proto := range protos {
+			if name := way.Server + "/" + proto; slices.Contains(usable[way.Server], name) {
+				names = append(names, name)
+			}
+		}
 		if len(names) == 0 {
 			return groupTop
 		}

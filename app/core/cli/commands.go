@@ -777,8 +777,7 @@ func (c *cli) check(args []string) error {
 					continue
 				}
 				next.MS, next.Problem = c.probe(s, way.Proto)
-				chosen := h.Protocols[s.ID]
-				next.usable = next.MS != nil && (h.Server == "" && s.own == nil || h.Server == s.ID) && (chosen == "" || chosen == way.Proto)
+				next.usable = next.MS != nil && (h.Server == "" && s.own == nil || h.Server == s.ID) && h.uses(s.ID, way.Proto)
 				found[i] = append(found[i], next)
 			}
 		})

@@ -140,6 +140,38 @@ func TestChosenServerAndProtocolAreNeverReplaced(t *testing.T) {
 	}
 }
 
+func TestProtocolsInTheOrderOfThePerson(t *testing.T) {
+	for settings, want := range map[string][]string{
+		`{"protocolOrder": {"s1": ["outline", "xray"]}}`:                                       {"s1/outline", "s1/xray"},
+		`{"protocolOrder": {"s1": ["outline"]}}`:                                               {"s1/outline", "s1/xray"}, // the hub has added xray since then
+		`{"protocolOrder": {"s1": ["gone", "awg", "outline", "xray"]}}`:                        {"s1/outline", "s1/xray"},
+		`{"protocolOrder": {"s2": ["outline", "xray"]}, "protocolSkipped": {"s2": ["awg"]}}`:   {"s1/xray", "s1/outline"}, // of another server
+		`{"protocolSkipped": {"s1": ["xray"]}}`:                                                {"s1/outline"},
+		`{"protocols": {"s1": "xray"}, "protocolSkipped": {"s1": ["xray"]}}`:                   {"s1/xray"}, // chosen by hand
+		`{"protocolOrder": null, "protocolSkipped": null}`:                                     {"s1/xray", "s1/outline"},
+		`{"server": "s1", "protocolOrder": {"s1": ["outline"]}, "protocolSkipped": {"s1":[]}}`: {"s1/outline", "s1/xray"},
+	} {
+		if groups, _ := built(t, settings); !reflect.DeepEqual(groups["s1"], want) {
+			t.Errorf("%s: %v", settings, groups)
+		}
+	}
+	// a server where only protocols that are turned off are left is not used, and another one does not take its place
+	off := `"protocolSkipped": {"s1": ["xray", "outline"]}`
+	if groups, _ := built(t, `{`+off+`}`); !reflect.DeepEqual(groups["auto"], []string{"s2"}) {
+		t.Error(groups)
+	}
+	if _, err := Build(hubProfile, `{"server": "s1", `+off+`}`); err == nil {
+		t.Error("a protocol that was turned off is used")
+	}
+	// an own way without a protocol of its own follows the same choice, one with a protocol does not
+	for way, want := range map[string][]string{`"server": "s1"`: {"s1/outline"}, `"server": "s1", "proto": "xray"`: {"s1/xray"}} {
+		groups, _ := built(t, `{"server": "s2", "protocolSkipped": {"s1": ["xray"]}, "ways": [{"sites": ["wiki.example"], `+way+`}]}`)
+		if !reflect.DeepEqual(groups["way:0"], want) {
+			t.Errorf("%s: %v", way, groups)
+		}
+	}
+}
+
 func TestOnlyListedSitesUseTheVPN(t *testing.T) {
 	_, rules := built(t, `{"onlySites": true, "sites": ["example.com", "garbage"], "hubSites": true}`)
 	if !reflect.DeepEqual(rules, []string{"DOMAIN-SUFFIX,example.com,VPN", "DOMAIN-SUFFIX,example.com,REJECT", "MATCH,DIRECT"}) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -56,10 +57,19 @@ type hub struct {
 	ID, URL, Name, Token, Server, Through string
 	HubSites                              bool
 	Protocols                             map[string]string
+	ProtocolSkipped                       map[string][]string
 
 	revoked bool
 	sites   []string
 	servers []*server
+}
+
+// uses tells whether the person lets the VPN use this protocol of the server.
+func (h *hub) uses(server, proto string) bool {
+	if only := h.Protocols[server]; only != "" {
+		return only == proto
+	}
+	return !slices.Contains(h.ProtocolSkipped[server], proto)
 }
 
 type server struct {

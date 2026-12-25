@@ -42,6 +42,8 @@ class Plan(
             val settings = JSONObject()
                 .put("server", hub.optString("server"))
                 .put("protocols", hub.optJSONObject("protocols") ?: JSONObject())
+                .put("protocolOrder", hub.optJSONObject("protocolOrder") ?: JSONObject())
+                .put("protocolSkipped", hub.optJSONObject("protocolSkipped") ?: JSONObject())
                 .put("order", hub.optJSONArray("order") ?: JSONArray())
                 .put("skipped", hub.optJSONArray("skipped") ?: JSONArray())
                 .put("through", hub.optString("through"))

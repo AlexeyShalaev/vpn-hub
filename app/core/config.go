@@ -65,6 +65,10 @@ type Settings struct {
 	Own      []Own    `json:"own"`      // WireGuard files of the person, see own.go
 	Ways     []Way    `json:"ways"`     // sites and programs with a server of their own, see ways.go
 	Tuning
+
+	// Order and Skipped again, for the protocols of one server, by its id.
+	ProtocolOrder   map[string][]string `json:"protocolOrder"`
+	ProtocolSkipped map[string][]string `json:"protocolSkipped"`
 }
 
 // Build makes the complete config of the core out of the profile and the settings, as JSON (which is YAML).
@@ -83,9 +87,13 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	usable := map[string][]string{} // also what only the own ways use
 	found := own.city != nil
 	for _, server := range profile.Servers {
-		names, only := []string{}, set.Protocols[server.ID]
+		protos := []string{}
 		for _, conn := range server.Connections {
-			usual := only == "" || only == conn.Proto
+			protos = append(protos, conn.Proto)
+		}
+		names, used := []string{}, set.ProtocolsOf(server.ID, protos)
+		for _, conn := range server.Connections {
+			usual := slices.Contains(used, conn.Proto)
 			if conn.State != "ready" || conn.Core == nil || !usual && !set.wants(server.ID) {
 				continue
 			}
@@ -100,7 +108,10 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			name := server.ID + "/" + conn.Proto
 			proxy["name"] = name
 			proxies = append(proxies, proxy)
-			if usable[server.ID] = append(usable[server.ID], name); usual {
+			usable[server.ID] = append(usable[server.ID], name)
+		}
+		for _, proto := range used {
+			if name := server.ID + "/" + proto; slices.Contains(usable[server.ID], name) {
 				names = append(names, name)
 			}
 		}
@@ -269,7 +280,21 @@ func NormalizeDNS(text string) (string, error) {
 	return u.String(), nil
 }
 
-// inOrder puts the servers in the order the person has chosen. A server that the hub has added since then comes last.
+// ProtocolsOf gives those protocols of a server that the VPN may use, the first one first: only the one that the person
+// has chosen, or all that are not left out.
+func (set Settings) ProtocolsOf(server string, protos []string) []string {
+	if only := set.Protocols[server]; only != "" {
+		return slices.DeleteFunc(slices.Clone(protos), func(proto string) bool { return proto != only })
+	}
+	return set.automatic(server, protos)
+}
+
+func (set Settings) automatic(server string, protos []string) []string {
+	return inOrder(protos, set.ProtocolOrder[server], set.ProtocolSkipped[server])
+}
+
+// inOrder puts servers, or protocols of one server, in the order the person has chosen. What the hub has added since then
+// comes last.
 func inOrder(servers, first, skipped []string) []string {
 	place := func(id string) int {
 		if i := slices.Index(first, id); i >= 0 {

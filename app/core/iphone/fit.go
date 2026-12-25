@@ -48,8 +48,11 @@ func fit(profileJSON, settingsJSON string, round int) (string, int, error) {
 			connection, _ := one.(map[string]any)
 			proto := text(connection, "proto")
 			rank := slices.Index(order, proto)
-			if only := set.Protocols[id]; rank < 0 || text(connection, "state") != "ready" || (only != "" && only != proto) {
+			if rank < 0 || text(connection, "state") != "ready" || len(set.ProtocolsOf(id, []string{proto})) == 0 {
 				continue
+			}
+			if mine := set.ProtocolOrder[id]; len(mine) > 0 {
+				rank = slices.Index(set.ProtocolsOf(id, slices.Concat(mine, order)), proto) // what the person wants first
 			}
 			choices = append(choices, choice{i, j, rank})
 		}
