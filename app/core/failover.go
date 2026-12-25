@@ -204,7 +204,7 @@ func (k *keeper) loadHere(ctx context.Context) {
 			if k.entry != nil {
 				waitUntil(ctx, k.turns.book(comeApart))
 				here := networks.Load()
-				stuck := leaveFrozen(ctx, k.entry.proxies, inUse(k.entry.proxies), func(from, to string) {
+				stuck := leaveFrozen(ctx, k.entry.proxies, inUse(k.entry.proxies), k.hunt != nil, func(from, to string) {
 					k.entry.sees().froze(from, here)
 					k.entry.sees().heard(to, here, 0, true)
 					k.entry.follow(from, to)
@@ -214,7 +214,7 @@ func (k *keeper) loadHere(ctx context.Context) {
 			}
 			waitUntil(ctx, k.turns.book(comeApart))
 			here := networks.Load()
-			stuck := leaveFrozen(ctx, k.proxies, exit, func(from, to string) {
+			stuck := leaveFrozen(ctx, k.proxies, exit, k.hunt != nil && k.entry == nil, func(from, to string) {
 				k.sees().froze(from, here)
 				k.sees().heard(to, here, 0, true)
 				k.follow(from, to)

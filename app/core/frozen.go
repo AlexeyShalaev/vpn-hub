@@ -18,10 +18,11 @@ var networks atomic.Int32
 // leaveFrozen loads a little data through the connection in use. Some networks let it start and then freeze it,
 // while the short checks of the core still pass, so the core would stay there. Then the first connection that
 // really works is chosen instead: another way to the same server, or another server if the choice is automatic.
-// Follow brings the programs there. Stuck tells that everything else fails too.
-func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string, follow func(from, to string)) (stuck bool) {
+// Follow brings the programs there. Stuck tells that everything else fails too, search that it matters where there is
+// nothing else.
+func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string, search bool, follow func(from, to string)) (stuck bool) {
 	others := alternatives(proxies, now)
-	if len(others) == 0 && variedOf(proxies[now]) == nil || !frozen(ctx, proxies, now, freezePause) || ctx.Err() != nil {
+	if len(others) == 0 && !(search && variedOf(proxies[now]) != nil) || !frozen(ctx, proxies, now, freezePause) || ctx.Err() != nil {
 		return false
 	}
 	note("%s: this network freezes it", now)
