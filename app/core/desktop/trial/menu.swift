@@ -53,8 +53,9 @@ func button(_ text: String) -> Bool {
   mouse(.mouseMoved, at: CGPoint(x: place.x + size.width / 2, y: place.y + size.height / 2))  // it shows its buttons
   sleep(1)
   try? Process.run(URL(fileURLWithPath: "/usr/sbin/screencapture"), arguments: ["-x", args[3]]).waitUntilExit()
-  print("\(text): \(action) at \(place) \(size), \(AXUIElementPerformAction(element, action as CFString).rawValue)")
-  return true
+  let result = AXUIElementPerformAction(element, action as CFString)
+  print("\(text): \(action) at \(place) \(size), \(result.rawValue)")
+  return result != .invalidUIElement  // the message was drawn anew meanwhile
 }
 
 switch args[1] {

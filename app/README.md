@@ -6,7 +6,8 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 
 - **Several hubs** in one app, each with its own token, keys and settings.
 - **Automatic choice**: if a protocol or a server stops answering, the app moves to the next one, in about seven seconds
-  while something is loading (`core/failover.go`). The person decides which cities it uses and in what order.
+  while something is loading (`core/failover.go`). The person decides which cities it uses and in what order, and the
+  same for the protocols of each server. A protocol that is turned off is never used, even when nothing else answers.
 - **A blocked server**: the app tells its hub which servers of that hub answer, a few numbers in a header of the usual
   refresh (`core/reach.go`, header `X-Reach`), and only if the person has not switched it off. The hub decides by several
   devices, the automatic choice takes such a server last, and a new address of a server arrives with the profile.

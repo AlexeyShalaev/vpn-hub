@@ -40,7 +40,7 @@ class ConnectionCheck extends ChangeNotifier {
           (chosen.server.isEmpty
               ? model.ownFile(s.id) == null && !chosen.skipped.contains(s.id)
               : chosen.server == s.id) &&
-          s.connections.any((c) => (chosen.protocols[s.id] ?? c.proto) == c.proto && works(s, c)),
+          s.connections.any((c) => chosen.uses(s.id, c.proto) && works(s, c)),
     );
   }
 

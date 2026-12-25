@@ -29,11 +29,17 @@ class Hub {
     Map<String, String>? protocols,
     List<String>? order,
     List<String>? skipped,
+    Map<String, List<String>>? protocolOrder,
+    Map<String, List<String>>? protocolSkipped,
     String? id,
   }) : id = id ?? _newId(),
        protocols = protocols ?? {},
        order = order ?? [],
-       skipped = {...?skipped};
+       skipped = {...?skipped},
+       protocolOrder = protocolOrder ?? {},
+       protocolSkipped = {
+         for (final MapEntry(:key, :value) in (protocolSkipped ?? const {}).entries) key: {...value},
+       };
 
   Hub.fromJson(Map<String, dynamic> j)
     : this(
@@ -48,7 +54,15 @@ class Hub {
         protocols: (j['protocols'] as Map?)?.cast<String, String>().map(MapEntry.new),
         order: (j['order'] as List?)?.cast<String>().toList(),
         skipped: (j['skipped'] as List?)?.cast<String>(),
+        protocolOrder: _lists(j['protocolOrder']),
+        protocolSkipped: _lists(j['protocolSkipped']),
       );
+
+  static Map<String, List<String>> _lists(Object? j) => {
+    if (j is Map)
+      for (final MapEntry(:key, :value) in j.entries)
+        if (value is List) '$key': [...value.whereType<String>()],
+  };
 
   final String id, url, token, user;
   String name;
@@ -58,12 +72,30 @@ class Hub {
   final Map<String, String> protocols; // server id → protocol id, absent: chosen automatically
   List<String> order; // servers the automatic choice tries first, one after another; the others follow
   final Set<String> skipped; // servers the automatic choice never uses
+  final Map<String, List<String>> protocolOrder; // server id → its protocols, like [order]
+  final Map<String, Set<String>> protocolSkipped; // server id → its protocols that are turned off
 
   /// The servers in the order of the automatic choice, with those it skips. The same as inOrder in core/config.go.
-  List<Server> inOrder(Iterable<Server> servers) => [
-    for (final id in order) ...servers.where((s) => s.id == id),
-    ...servers.where((s) => !order.contains(s.id)),
+  List<Server> inOrder(Iterable<Server> servers) => _ordered(servers, order, (s) => s.id);
+
+  static List<T> _ordered<T>(Iterable<T> all, List<String> order, String Function(T) id) => [
+    for (final first in order) ...all.where((one) => id(one) == first),
+    ...all.where((one) => !order.contains(id(one))),
   ];
+
+  /// The ways to connect to a server in the order they are tried, with those that are turned off.
+  List<Connection> protocolsInOrder(Server server) =>
+      _ordered(server.connections.where((c) => c.fits), protocolOrder[server.id] ?? const [], (c) => c.proto);
+
+  /// Whether the VPN may connect to the server this way. The same as ProtocolsOf in core/config.go.
+  bool uses(String server, String proto) => switch (protocols[server]) {
+    final only? => only == proto,
+    null => !(protocolSkipped[server]?.contains(proto) ?? false),
+  };
+
+  /// The person has changed what the automatic choice does with the protocols of this server.
+  bool ownProtocols(String server) =>
+      (protocolOrder[server]?.isNotEmpty ?? false) || (protocolSkipped[server]?.isNotEmpty ?? false);
 
   /// The servers the automatic choice may use.
   List<Server> automatic(Profile? profile) => [
@@ -83,6 +115,8 @@ class Hub {
   void _become(Hub saved) {
     protocols.clear();
     skipped.clear();
+    protocolOrder.clear();
+    protocolSkipped.clear();
     takeSettings(saved, sites: true);
   }
 
@@ -94,12 +128,18 @@ class Hub {
     protocols.addAll(other.protocols);
     order = other.order;
     skipped.addAll(other.skipped);
+    protocolOrder.addAll(other.protocolOrder);
+    protocolSkipped.addAll(other.protocolSkipped);
   }
 
   Map<String, dynamic> toJson() => {
     'id': id, 'url': url, 'name': name, 'token': token, 'user': user, //
     'hubSites': hubSites, 'server': server, 'through': through, 'protocols': protocols, //
-    'order': order, 'skipped': [...skipped],
+    'order': order, 'skipped': [...skipped], //
+    'protocolOrder': protocolOrder,
+    'protocolSkipped': {
+      for (final MapEntry(:key, :value) in protocolSkipped.entries) key: [...value],
+    },
   };
 
   static String _newId() {
@@ -118,6 +158,9 @@ class Connection {
 
   /// Takes more memory than iOS gives to a VPN, see core/iphone/fit.go.
   bool get _tooBig => onIPhone && proto == 'xray_xhttp' && _state == 'ready';
+
+  /// False for a way that this device can never use.
+  bool get fits => !_tooBig;
   String get state => _tooBig ? 'unavailable' : _state;
   String? get reason => _tooBig ? 'iphone' : _reason;
   bool get ready => state == 'ready';
@@ -404,6 +447,14 @@ class AppModel extends ChangeNotifier {
       profile(hub)?.servers.where((s) => s.id == id).firstOrNull ??
       ownCities.where((o) => o.id == id).firstOrNull?.city;
 
+  /// Whether the running VPN may come to this server, so that a change of its protocols concerns it.
+  bool mayUse(Hub hub, String server) =>
+      ways.any((w) => w.server == server) ||
+      status.hub == hub.id &&
+          (hub.entry == server ||
+              hub.entry == Hub.anyServer ||
+              (hub.server.isEmpty ? !hub.skipped.contains(server) : hub.server == server));
+
   /// The server that the internet goes through now. The running VPN may still use the hub that was chosen before.
   Server? get serverInUse =>
       server(hubs.where((h) => h.id == status.hub).firstOrNull, status.connection.split('/').first);
@@ -621,8 +672,8 @@ class AppModel extends ChangeNotifier {
 
   Map<String, dynamic> toJson() => {
     'hubs': [for (final h in hubs) h.toJson()], 'active': activeId, //
-    'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'inside': inside, 'lists': lists,
-    'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside,
+    'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'inside': inside, 'lists': lists, //
+    'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside, //
     if (news) 'news': true,
     if (own.isNotEmpty) 'own': [for (final o in own) o.toJson()],
     if (ways.isNotEmpty) 'ways': [for (final w in ways) w.toJson()],

@@ -191,6 +191,30 @@ void main() {
     expect(check.usable(model), isTrue);
   });
 
+  test('a protocol that was turned off comes back when nothing else answers', () async {
+    final (model, check) = await look(
+      person(
+        answers: {'s1/outline'},
+        chosen: {
+          'server': 's1',
+          'protocolSkipped': {
+            's1': ['outline'],
+            's2': ['outline'],
+          },
+        },
+      ),
+    );
+    expect(check.usable(model), isFalse);
+    final found = findTrouble(model, check);
+    expect((found.trouble, found.repair), (Trouble.way, Repair.way));
+    await repair(model, found, check);
+    expect(model.active!.protocolSkipped, {
+      's1': isEmpty,
+      's2': {'outline'},
+    });
+    expect(check.usable(model), isTrue);
+  });
+
   test('a city that the owner has taken away after the check does not count', () async {
     final phone = person(answers: {'s2/xray'}, chosen: {'server': 's1'});
     final (model, check) = await look(phone);

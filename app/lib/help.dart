@@ -284,11 +284,13 @@ Future<void> repair(AppModel model, Finding finding, ConnectionCheck check) asyn
   }
 }
 
-/// Forgets the chosen protocol of the servers that answer only another way.
+/// Forgets the chosen protocol of the servers that answer only another way, and turns that way on when it was off.
 void _unpin(AppModel model, Hub hub, ConnectionCheck check) {
   for (final s in ConnectionCheck.servers(model)) {
-    final pinned = s.connections.where((c) => c.proto == hub.protocols[s.id]).firstOrNull;
-    if (check.answers(s) && (pinned == null || !check.works(s, pinned))) hub.protocols.remove(s.id);
+    final working = [...s.connections.where((c) => check.works(s, c))];
+    bool blocked() => working.isNotEmpty && !working.any((c) => hub.uses(s.id, c.proto));
+    if (blocked()) hub.protocols.remove(s.id);
+    if (blocked()) hub.protocolSkipped[s.id]?.removeAll(working.map((c) => c.proto));
   }
 }
 

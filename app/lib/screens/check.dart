@@ -72,6 +72,11 @@ class _CheckScreenState extends State<CheckScreen> {
           ? tr('Готовых серверов пока нет, проверять нечего.', 'No server is ready yet, there is nothing to check.')
           : worked == results.length
           ? tr('Всё работает.', 'Everything works.')
+          : worked > 0 && !usable && hub!.protocolSkipped.values.any((off) => off.isNotEmpty)
+          ? tr(
+              'То, что вы выбрали, не отвечает, а другое работает. Выберите в «Сервере» и в способе подключения «Авто» и включите способы, которые вы убрали.',
+              'What you chose does not answer, but something else works. Choose "Automatic" for the server and the protocol, and turn on the ways that you left out.',
+            )
           : worked > 0 && !usable
           ? tr(
               'То, что вы выбрали, не отвечает, а другое работает. Выберите в «Сервере» и в способе подключения «Авто».',
