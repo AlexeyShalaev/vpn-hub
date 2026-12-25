@@ -107,7 +107,10 @@ jobs:
           .\trial.exe "-test.v" "-test.timeout=6m" "-test.run=^TestMenu$"
           $code = $LASTEXITCODE
           Stop-Process $guard -ErrorAction SilentlyContinue
-          if ($code) { .\rescue.ps1 }
+          if ($code) {
+            Get-Content "$env:ProgramData\VPN Hub\service.log*" -Tail 200 -ErrorAction Continue
+            .\rescue.ps1
+          }
           exit $code
       - name: Another VPN for the trial
         shell: pwsh
