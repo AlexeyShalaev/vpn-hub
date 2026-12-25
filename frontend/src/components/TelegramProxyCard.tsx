@@ -332,7 +332,12 @@ function Setup({
         </Field>
         {first && (
           <label className="rowflex" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
-            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+            <input
+              type="checkbox"
+              style={{ marginTop: 5 }}
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+            />
             <span>{t("telegram.riskAgree")}</span>
           </label>
         )}

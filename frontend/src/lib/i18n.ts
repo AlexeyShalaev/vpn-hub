@@ -2346,7 +2346,7 @@ const ru = {
   "telegram.riskAgree": "Понимаю: вместе с прокси может пропасть VPN на этом сервере",
   "telegram.port": "Порт",
   "telegram.portFree":
-    "443 — обычный порт сайтов, на нём прокси незаметнее всего. Если потом ставить сюда XRay, прокси придётся перенести.",
+    "443 — обычный порт сайтов, на нём прокси незаметнее всего. Если потом ставить сюда Xray, прокси придётся перенести.",
   "telegram.portTaken": "Порт 443 занят: {name}. На другом порту прокси заметнее, потому что сайты там почти не живут.",
   "telegram.portOther": "443 — обычный порт сайтов. На любом другом прокси заметнее.",
   "telegram.site": "На какой сайт похож",
@@ -2379,7 +2379,7 @@ const ru = {
   "telegram.pending": "Сервер ещё не подтвердил последние изменения. Hub повторит сам при следующей сверке.",
   "telegram.stopped": "Прокси остановлен на сервере. Установите его ещё раз: ссылки сохранятся.",
   "telegram.oldWorks": "Прежний прокси продолжает работать.",
-  "telegram.people": "Кто подключён",
+  "telegram.people": "Люди с доступом",
   "telegram.peopleHint":
     "Каждый подключается сам: кнопка Telegram есть на странице «Мой VPN». Ссылка у каждого своя. Кто потерял доступ к серверу, теряет и её.",
   "telegram.noLink": "ссылки ещё нет",
@@ -2417,7 +2417,7 @@ const ru = {
   "myTelegram.notReady":
     "Сервер пока не ответил. Ссылка заработает, как только он выйдет на связь, обычно в течение нескольких минут.",
   "myTelegram.otherDevice": "Telegram на другом телефоне? Наведите его камеру на код.",
-  "myTelegram.copy": "Скопировать ссылку",
+  "myTelegram.copy": "Скопировать",
   "myTelegram.copied": "Ссылка скопирована",
   "myTelegram.share": "Отправить",
   "myTelegram.personal":
@@ -4775,7 +4775,7 @@ const en = {
   "telegram.riskAgree": "I understand: the VPN on this server may go down together with the proxy",
   "telegram.port": "Port",
   "telegram.portFree":
-    "443 is the usual port of sites, the proxy stands out least there. To install XRay here later, you will have to move the proxy.",
+    "443 is the usual port of sites, the proxy stands out least there. To install Xray here later, you will have to move the proxy.",
   "telegram.portTaken":
     "Port 443 is taken: {name}. On another port the proxy stands out more, because sites hardly ever use one.",
   "telegram.portOther": "443 is the usual port of sites. On any other one the proxy stands out more.",
@@ -4812,7 +4812,7 @@ const en = {
     "The server has not confirmed the last changes yet. The Hub will repeat by itself with the next sync.",
   "telegram.stopped": "The proxy is stopped on the server. Install it again: the links will be kept.",
   "telegram.oldWorks": "The previous proxy goes on working.",
-  "telegram.people": "Who is connected",
+  "telegram.people": "People with access",
   "telegram.peopleHint":
     "Everyone connects by themselves: the Telegram button is on the “My VPN” page. Each person has their own link and loses it together with the access to the server.",
   "telegram.noLink": "no link yet",
@@ -4849,7 +4849,7 @@ const en = {
   "myTelegram.notReady":
     "The server has not answered yet. The link starts working as soon as it does, usually within a few minutes.",
   "myTelegram.otherDevice": "Telegram on another phone? Point its camera at the code.",
-  "myTelegram.copy": "Copy the link",
+  "myTelegram.copy": "Copy",
   "myTelegram.copied": "Link copied",
   "myTelegram.share": "Send",
   "myTelegram.personal":
