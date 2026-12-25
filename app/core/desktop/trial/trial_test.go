@@ -496,6 +496,29 @@ func TestInstalledApp(t *testing.T) {
 		w.until("on again", working)
 	})
 
+	part("the server moves to another address", func(t *testing.T) {
+		next := &vpnServer{card: card}
+		serverMoves(t, hub, next, server.close, func() string { code, _ := curl("https://example.com"); return code })
+		w.until("on", working)
+		w.ask("refresh", "hub-trial")
+		if said := saidAbout(t, hub); said["s1"]["outline"][0] == 0 {
+			t.Error("the hub does not hear that the server answers:", said)
+		}
+		save("reports", false)
+		w.ask("refresh", "hub-trial")
+		if said := saidAbout(t, hub); said != nil {
+			t.Error("the person has forbidden it:", said)
+		}
+		save("reports", true)
+		_, err := server.open(address)
+		must(t, err)
+		hub.port.Store("")
+		w.ask("refresh", "hub-trial")
+		time.Sleep(3 * time.Second)
+		next.close()
+		w.until("on again", working)
+	})
+
 	part("the network goes away and comes back", func(t *testing.T) {
 		loseNetwork(t, card)
 		started := time.Now()

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 
 	C "github.com/metacubex/mihomo/constant"
@@ -15,6 +16,8 @@ import (
 
 const (
 	fetchTimeout = 30 * time.Second
+	otherTimeout = 10 * time.Second // through a server that is not in use
+	mostOthers   = 3
 	fetchLimit   = 4 << 20
 )
 
@@ -27,7 +30,62 @@ type Answer struct {
 // Fetch loads a page through the running VPN. The app itself stays outside of its own VPN, so this is its
 // way to a hub whose address is blocked. The headers are a JSON object.
 func Fetch(url, headersJSON string) (*Answer, error) {
-	return fetchBy(groupTop, url, headersJSON)
+	answer, err := fetchBy(groupTop, url, headersJSON)
+	if err != nil {
+		if other := fetchByOthers(url, headersJSON); other != nil {
+			return other, nil
+		}
+	}
+	return answer, err
+}
+
+// what the core runs, for fetchByOthers
+var atWork struct{ home, profile, settings string }
+
+// runs is called by every start of the core.
+func runs(home, profileJSON, settingsJSON string) {
+	atWork.home, atWork.profile, atWork.settings = home, profileJSON, settingsJSON
+	sights.runs(profileJSON)
+}
+
+// fetchByOthers loads a page through servers that the VPN may not use now: the person has chosen one, it is dead, and only
+// the hub knows its new address. Programs stay where they are, and the connection is closed at once.
+func fetchByOthers(url, headersJSON string) *Answer {
+	mu.Lock()
+	if !running {
+		mu.Unlock()
+		return nil
+	}
+	proxies := tunnel.Proxies()
+	here := firstOf(proxies)
+	tried := append(members(here, groupAuto), serverOf(inUse(here)), serverOf(inUse(proxies)))
+	for _, l := range lanesOf(proxies) { // two connections with the same keys would break each other
+		tried = append(tried, serverOf(l.target))
+	}
+	if !sights.hasOther(tried) { // to read the profile again takes memory, and an iPhone has little
+		mu.Unlock()
+		return nil
+	}
+	cfg, err := prepare(atWork.home, atWork.profile, tuningOf(atWork.settings))
+	mu.Unlock()
+	if err != nil {
+		return nil
+	}
+	defer closeProxies(cfg.Proxies)
+	left := mostOthers
+	for _, name := range ranking(cfg.Proxies, "") {
+		server := serverOf(name)
+		if left == 0 || slices.Contains(tried, server) {
+			continue
+		}
+		tried = append(tried, server)
+		left--
+		if answer, err := fetch(cfg.Proxies[name].DialContext, otherTimeout, url, headersJSON); err == nil {
+			note("%s: the hub was asked through it", name)
+			return answer
+		}
+	}
+	return nil
 }
 
 // FetchDirect loads a page past the running VPN.
@@ -50,7 +108,7 @@ func FetchHub(url, headersJSON string) (*Answer, error) {
 		Transport: &http.Transport{
 			Proxy: http.ProxyFromEnvironment, DialContext: Dial, ForceAttemptHTTP2: true, DisableKeepAlives: true,
 		},
-	}, url, headersJSON)
+	}, fetchTimeout, url, headersJSON)
 }
 
 func fetchBy(name, url, headersJSON string) (*Answer, error) {
@@ -61,19 +119,19 @@ func fetchBy(name, url, headersJSON string) (*Answer, error) {
 	if !ok {
 		return nil, errors.New("the VPN is off")
 	}
-	return fetch(proxy.DialContext, url, headersJSON)
+	return fetch(proxy.DialContext, fetchTimeout, url, headersJSON)
 }
 
-func fetch(dial dialFunc, url, headersJSON string) (*Answer, error) {
-	return ask(through(dial), url, headersJSON)
+func fetch(dial dialFunc, limit time.Duration, url, headersJSON string) (*Answer, error) {
+	return ask(through(dial), limit, url, headersJSON)
 }
 
-func ask(client *http.Client, url, headersJSON string) (*Answer, error) {
+func ask(client *http.Client, limit time.Duration, url, headersJSON string) (*Answer, error) {
 	headers := map[string]string{}
 	if err := json.Unmarshal([]byte(headersJSON), &headers); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

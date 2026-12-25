@@ -44,8 +44,9 @@ func answers(ctx context.Context, dial dialFunc, site string) (code int) {
 }
 
 // onlyListed asks a few sites past the VPN. It stops as soon as something else explains the silence of the servers:
-// a far site answers, or no site does, or a login page wants to be seen first.
-func onlyListed(ctx context.Context, dial dialFunc) bool {
+// a far site answers, or no site does, or a login page wants to be seen first. Open tells that the site answers which
+// the servers are asked for too, so their silence is theirs.
+func onlyListed(ctx context.Context, dial dialFunc) (listed, open bool) {
 	far := make(chan bool, len(farSites))
 	ask := func(site string) { far <- answers(ctx, dial, site) > 0 }
 	go ask(farSites[0])
@@ -61,18 +62,18 @@ func onlyListed(ctx context.Context, dial dialFunc) bool {
 			break
 		}
 	}
-	if <-far || home < 2 {
-		return false
+	if open = <-far; open || home < 2 {
+		return false, open
 	}
 	for _, site := range farSites[1:] {
 		go ask(site)
 	}
 	for range farSites[1:] {
 		if <-far {
-			return false
+			return false, false
 		}
 	}
-	return answers(ctx, dial, plainSite) == 0 && ctx.Err() == nil
+	return answers(ctx, dial, plainSite) == 0 && ctx.Err() == nil, false
 }
 
 // lookAtNetwork finds out why no server answers. It runs aside, one at a time, and seldom.
@@ -83,16 +84,27 @@ func (k *keeper) lookAtNetwork(ctx context.Context) {
 		return
 	}
 	k.explained, k.explainEvery = time.Now().Add(k.explainEvery), min(2*k.explainEvery, longestExplain)
+	first := k
+	if k.entry != nil {
+		first = k.entry
+	}
+	silent, sees := first.silent, first.sees()
 	go func() {
 		defer k.explaining.Store(false)
-		now := false
+		now, open := false, false
 		if was { // one site is enough to see that it is over
-			now = answers(ctx, direct.DialContext, farSites[0]) == 0
+			open = answers(ctx, direct.DialContext, farSites[0]) > 0
+			now = !open
 		} else {
-			now = onlyListed(ctx, direct.DialContext)
+			now, open = onlyListed(ctx, direct.DialContext)
 		}
 		if ctx.Err() != nil || networks.Load() != here {
 			return
+		}
+		if open {
+			for _, name := range silent {
+				sees.quiet(name, here, false)
+			}
 		}
 		if now {
 			listedIn.Store(here + 1)

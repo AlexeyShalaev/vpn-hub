@@ -126,6 +126,7 @@ class HubVpnService : VpnService(), Host {
     private val network = Executors.newSingleThreadScheduledExecutor()
     private var refreshing = false
     private var refreshedAt = 0L
+    private var lostAt = -30_000L // when the hub was asked because no server answers
     private var revision = "" // of the profile that the core runs
     @Volatile private var command = 0 // the last one received
     private lateinit var watcher: NetworkWatcher
@@ -145,6 +146,7 @@ class HubVpnService : VpnService(), Host {
             worker.submitSafely { tell() }
             worker.submitSafely { sayClosed() }
             HubWidget.update(this)
+            network.submitSafely { runCatching(::refreshLost) }
         }
     }
 
@@ -452,11 +454,15 @@ class HubVpnService : VpnService(), Host {
         }, 5, 300, TimeUnit.SECONDS)
     }
 
-    /** Once an hour, and every five minutes while the hub has nothing to connect to. */
+    /**
+     * Once an hour, and every five minutes while the hub has nothing to connect to or no server answers: one of them may
+     * have another address already, so it is also asked right after the servers fall silent.
+     */
     private fun refresh() {
         if (Vpn.state != Vpn.State.ON) return
         val now = SystemClock.elapsedRealtime()
-        if (Vpn.error.isEmpty() && refreshedAt != 0L && now - refreshedAt < 3_500_000) return
+        val hurry = Vpn.error.isNotEmpty() || lost()
+        if (!hurry && refreshedAt != 0L && now - refreshedAt < 3_500_000 && !HubApi(this).news()) return
         val hubId = Plan.chosenHub(this) ?: return
         val result = HubApi(this).refresh(hubId)
         if (result == HubApi.Result.OFFLINE) return
@@ -469,6 +475,15 @@ class HubVpnService : VpnService(), Host {
             if (changed || Vpn.error.isNotEmpty()) connect()
         }
     }
+
+    private fun refreshLost() {
+        val now = SystemClock.elapsedRealtime()
+        if (!lost() || now - lostAt < 30_000) return
+        lostAt = now
+        refresh()
+    }
+
+    private fun lost() = Core.health() == "down" && !Core.listed()
 
     /** [by] is the command that led here: if a newer one has arrived, the service goes on with that one. */
     private fun shutDown(why: String = "", by: Int = command) {

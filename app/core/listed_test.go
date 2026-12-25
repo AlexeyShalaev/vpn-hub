@@ -84,7 +84,7 @@ func TestOnlyPermittedSitesOpen(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			useSites(t, one.scheme)
 			c := &country{open: one.open}
-			if got := onlyListed(t.Context(), c.dial); got != one.want {
+			if got, _ := onlyListed(t.Context(), c.dial); got != one.want {
 				t.Errorf("%v, want %v", got, one.want)
 			}
 			if len(c.asked) > one.atMost {

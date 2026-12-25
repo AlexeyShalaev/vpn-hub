@@ -131,12 +131,22 @@ class Server {
       _reason = j['reason'] as String?,
       used = (j['usage'] as Map?)?['used'] as num? ?? 0,
       limit = (j['usage'] as Map?)?['limit'] as num?,
+      _blockedOn = (j['blockedOn'] as List?) ?? const [],
       connections = [for (final c in j['connections'] as List) Connection(c as Map<String, dynamic>)];
   final String id, name, location, _state;
   final String? _reason;
   final num used;
   final num? limit;
+  final List _blockedOn;
   final List<Connection> connections;
+
+  /// The hub takes it for blocked: 'everywhere' or on 'mobile' internet, which a computer does not use. Null when not.
+  /// "Automatic" tries it last there, see core/reach.go.
+  String? get blocked => _blockedOn.contains('other')
+      ? 'everywhere'
+      : _blockedOn.contains('mobile') && !onComputer
+      ? 'mobile'
+      : null;
   bool get _tooBig => _state == 'ready' && connections.any((c) => c._tooBig) && !connections.any((c) => c.ready);
 
   /// False for a server that this device can never use.
@@ -358,6 +368,7 @@ class AppModel extends ChangeNotifier {
   bool autoStart = true; // only on a computer, a phone has its own setting
   bool lock = false; // no internet without the VPN, only on a computer
   bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
+  bool reports = true; // the hub hears which of its servers do not answer, see core/reach.go
   String hotkey = usualHotkey; // only on a computer
   final sites = <String>[], vpnSites = <String>[]; // past the VPN; the only ones in the VPN
   Set<String> _led = const {}; // of [sites], because an own way comes first
@@ -570,6 +581,7 @@ class AppModel extends ChangeNotifier {
     autoStart = j['autoStart'] != false;
     lock = j['lock'] == true;
     autoUpdate = j['autoUpdate'] != false;
+    reports = j['reports'] != false;
     hotkey = switch (j['hotkey']) {
       final String keys when keys.isEmpty || goodHotkey(keys) => keys,
       _ => usualHotkey,
@@ -604,6 +616,7 @@ class AppModel extends ChangeNotifier {
     'autoStart': autoStart,
     'lock': lock,
     'autoUpdate': autoUpdate,
+    'reports': reports,
     'hotkey': hotkey, //
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),

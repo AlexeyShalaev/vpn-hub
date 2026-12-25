@@ -312,7 +312,7 @@ func (v *VPN) remember(isOn bool) {
 
 func (v *VPN) keepFresh() {
 	var last, lastTry time.Time
-	pause, counted := firstRetry, true
+	pause, counted, lost := firstRetry, true, false // lost: the hub was asked since the servers fell silent
 	for range time.Tick(5 * time.Second) {
 		if !v.isWanted() {
 			v.openNet() // when it did not work at once
@@ -335,14 +335,21 @@ func (v *VPN) keepFresh() {
 		if state == on && core.DNSMoved() {
 			v.restart()
 		}
-		wait := refreshEvery
-		if why != "" {
-			wait = retryEvery
-		}
-		if state != on && !(v.closed.Load() && why == "no_server") || time.Since(last) < wait {
+		if state != on && !(v.closed.Load() && why == "no_server") {
 			continue
 		}
-		last = time.Now()
+		wait, silent := refreshEvery, hub.Lost()
+		if silent && !lost {
+			wait = hub.SoonAfter
+		} else if silent || why != "" {
+			wait = retryEvery
+		} else {
+			lost = false
+		}
+		if time.Since(last) < wait && !v.client().News() {
+			continue
+		}
+		last, lost = time.Now(), silent
 		hubID := v.chosen()
 		if result := v.refresh(hubID); result != hub.Offline {
 			v.apply(hubID, result)

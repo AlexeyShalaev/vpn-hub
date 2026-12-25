@@ -34,11 +34,14 @@ class HubApi(private val context: Context) {
     private fun load(hubId: String): Result {
         val hub = hub(hubId) ?: return Result.REVOKED
         val saved = store.read(file(hubId))?.let(::JSONObject)
+        // which servers of this hub answer here, see core/reach.go
+        val words = saved?.optJSONObject("profile")?.takeIf { reports() }?.let { Core.reach(it.toString()) }.orEmpty()
         val (code, body, etag) = try {
-            load("${hub.getString("url")}/api/v1/client/profile", hub.getString("token"), saved?.optString("etag"))
+            load("${hub.getString("url")}/api/v1/client/profile", hub.getString("token"), saved?.optString("etag"), words)
         } catch (_: IOException) {
             return Result.OFFLINE
         }
+        if (code == 200 || code == 304) Core.reachTold()
         when {
             code == 304 && saved != null -> {
                 save(hubId, saved.put("fetchedAt", System.currentTimeMillis()))
@@ -53,6 +56,7 @@ class HubApi(private val context: Context) {
                     hubId,
                     JSONObject().put("etag", etag).put("fetchedAt", System.currentTimeMillis()).put("profile", profile),
                 )
+                if (same) Core.reachHint(profile.toString())
                 return if (same) Result.SAME else Result.UPDATED
             }
             // only the hub itself can take the keys away; the sign-in page of a hotel network cannot
@@ -74,14 +78,20 @@ class HubApi(private val context: Context) {
         return (0 until hubs.length()).map(hubs::getJSONObject).firstOrNull { it.getString("id") == id }
     }
 
+    private fun reports() = store.read("state")?.let(::JSONObject)?.optBoolean("reports", true) ?: false
+
+    /** The hub should hear about its servers before the usual time. */
+    fun news() = Core.reachNews() && reports()
+
     private fun headers(token: String) = mapOf(
         "Authorization" to "Bearer $token",
         "X-App-Version" to version(context),
         "X-Os-Version" to "Android ${Build.VERSION.RELEASE}",
     )
 
-    private fun load(address: String, token: String, etag: String?): Triple<Int, String, String> {
-        val headers = headers(token) + if (etag.isNullOrEmpty()) emptyMap() else mapOf("If-None-Match" to etag)
+    private fun load(address: String, token: String, etag: String?, words: String): Triple<Int, String, String> {
+        val headers = headers(token) +
+            mapOf("If-None-Match" to etag.orEmpty(), "X-Reach" to words).filterValues(String::isNotEmpty)
         return try {
             get(address, headers)
         } catch (e: IOException) {

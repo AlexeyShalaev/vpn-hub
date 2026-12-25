@@ -4,6 +4,7 @@ package trial
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -37,6 +38,8 @@ type fakeHub struct {
 	revoked atomic.Bool
 	more    atomic.Value // text of further servers for the profile
 	lists   atomic.Value // map[string]packedList, nil as from a hub that knows nothing about lists
+	port    atomic.Value // the new port of the first server, empty while it stands where it stood
+	words   atomic.Value // what the app has said last about the servers, see core/reach.go
 }
 
 type packedList struct {
@@ -93,7 +96,8 @@ func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 		}
 		_, _ = io.WriteString(w, `{"token": "token-of-the-invitation"}`)
 	})
-	routes.HandleFunc("GET /api/v1/client/profile", func(w http.ResponseWriter, _ *http.Request) {
+	routes.HandleFunc("GET /api/v1/client/profile", func(w http.ResponseWriter, r *http.Request) {
+		hub.words.Store(r.Header.Get("X-Reach"))
 		if hub.revoked.Load() {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = io.WriteString(w, `{"code": "UNAUTHORIZED"}`)
@@ -105,10 +109,11 @@ func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 			text, _ := json.Marshal(offered)
 			lists = `, "lists": ` + string(text)
 		}
-		_, _ = fmt.Fprintf(w, `{"schema": 1, "revision": "r%d", "device": {"id": "d1", "name": "Ноутбук мамы"}, "directSites": [], "servers": [
+		port, _ := hub.port.Load().(string)
+		_, _ = fmt.Fprintf(w, `{"schema": 1, "revision": "r%d%s", "device": {"id": "d1", "name": "Ноутбук мамы"}, "directSites": [], "servers": [
 			{"id": "s1", "name": "Амстердам", "location": "Нидерланды", "state": "ready", "usage": {"used": 0, "limit": null}, "connections": [
 			{"proto": "outline", "state": "ready", "core": {"type": "ss", "server": %q, "port": %s,
-			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}%s]%s}`, len(more), vpnHost, vpnPort, password, more, lists)
+			 "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}%s]%s}`, len(more), port, vpnHost, cmp.Or(port, vpnPort), password, more, lists)
 	})
 	routes.HandleFunc("GET /api/v1/client/lists/{list}", func(w http.ResponseWriter, r *http.Request) {
 		offered, _ := hub.lists.Load().(map[string]packedList)

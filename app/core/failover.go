@@ -66,6 +66,9 @@ type keeper struct {
 	explaining   atomic.Bool
 	changed      atomic.Bool // there is something new about the network
 
+	reach  *reach   // for the owner of the hub
+	silent []string // the ones that the last look at all of them has found silent
+
 	entry *keeper // of the server that stands first, see chain.go
 	lane  *lane   // the own way that it looks after, see ways.go
 }
@@ -83,7 +86,7 @@ func newKeeper(proxies map[string]C.Proxy) *keeper {
 	k := &keeper{
 		entrance: door, proxies: proxies, every: checkEvery, network: networks.Load(), patience: silence, pause: firstWait,
 		answers: make(chan map[string]error, 1), good: map[string]int{}, need: map[string]int{}, reasons: map[string]string{},
-		resting: map[string]rest{}, explainEvery: firstExplain, own: &ownTurns,
+		resting: map[string]rest{}, explainEvery: firstExplain, own: &ownTurns, reach: &sights,
 	}
 	if first := entryOf(proxies); first != nil {
 		k.entry = newKeeper(first.way)
@@ -107,6 +110,7 @@ func (k *keeper) sleep(ctx context.Context, wait time.Duration) bool {
 func (k *keeper) look(ctx context.Context) time.Duration {
 	begins := k.swept.IsZero()
 	if begins {
+		leaveBlocked(firstOf(k.proxies))
 		preferQuiet(firstOf(k.proxies))
 	}
 	chain, _, health := state(k.proxies)
@@ -184,13 +188,21 @@ func (k *keeper) loadHere(ctx context.Context) {
 		go func() { // among the programs that come to this place at the same time
 			if k.entry != nil {
 				waitUntil(ctx, k.turns.book(comeApart))
+				here := networks.Load()
 				leaveFrozen(ctx, k.entry.proxies, inUse(k.entry.proxies), func(from, to string) {
+					k.entry.sees().froze(from, here)
+					k.entry.sees().heard(to, here, 0, true)
 					k.entry.follow(from, to)
 					k.bring(exit)
 				})
 			}
 			waitUntil(ctx, k.turns.book(comeApart))
-			leaveFrozen(ctx, k.proxies, exit, k.follow)
+			here := networks.Load()
+			leaveFrozen(ctx, k.proxies, exit, func(from, to string) {
+				k.sees().froze(from, here)
+				k.sees().heard(to, here, 0, true)
+				k.follow(from, to)
+			})
 		}()
 	}
 }
@@ -210,10 +222,23 @@ func (k *keeper) ask(ctx context.Context, name string, limit time.Duration, answ
 func (k *keeper) askNow(ctx context.Context, name string, limit time.Duration, answers chan<- answer) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	asked := time.Now()
+	asked, here := time.Now(), networks.Load()
 	_, err := k.proxies[name].URLTest(ctx, checkURL, nil)
-	answers <- answer{name, err, time.Since(asked)}
+	took := time.Since(asked)
+	if err == nil {
+		k.sees().heard(name, here, took, false)
+	}
+	answers <- answer{name, err, took}
 	quit(k.proxies, name)
+}
+
+// sees is nil for what the network here does not see: the second server of two, and the own ways, which only borrow the
+// connections of the usual one.
+func (k *keeper) sees() *reach {
+	if k.entry != nil || k.lane != nil {
+		return nil
+	}
+	return k.reach
 }
 
 // askInTurn asks one after another until enough is known.
@@ -248,9 +273,11 @@ func (k *keeper) candidates(name string) []string {
 // settle asks the connection in use, and the others too when it is late, one after another. The app moves only when
 // another one has answered, so the network of this device works, and the one in use then fails once more.
 func (k *keeper) settle(ctx context.Context, name string) {
+	k.silent = nil
 	if k.entry != nil && !k.entryWorks(ctx, name) {
 		return
 	}
+	here := networks.Load()
 	others, before, usual := k.candidates(name), k.received(), time.Duration(0)
 	for _, check := range k.proxies[name].DelayHistory() {
 		if check.Delay > 0 { // the last answer; a slow server gets more time
@@ -304,6 +331,7 @@ func (k *keeper) settle(ctx context.Context, name string) {
 	}
 	renew(k.proxies[name])
 	if best == len(others) {
+		k.silent = append(failed, name)
 		if k.entry == nil || !k.otherEntry(ctx, name) {
 			k.nobody(ctx, failed)
 		}
@@ -351,6 +379,7 @@ func (k *keeper) settle(ctx context.Context, name string) {
 	}
 	for _, other := range append(failed, name) { // the network works, so it is their fault
 		k.leaveAlone(other)
+		k.sees().quiet(other, here, other == name)
 	}
 	k.move(name, others[best])
 }
@@ -433,6 +462,7 @@ func (k *keeper) stay() {
 }
 
 func (k *keeper) move(from, to string) {
+	k.sees().heard(to, networks.Load(), 0, true) // it has just answered
 	if time.Since(k.since) > stable {
 		delete(k.need, from)
 	}
@@ -512,7 +542,7 @@ func (k *keeper) next(now string, all bool) (names []string) {
 // sweep checks connections one after another, and those that may be used next also by loading: the network may freeze
 // them. It gives way when the one in use is in trouble.
 func (k *keeper) sweep(ctx context.Context, names, almost []string) {
-	answers, all, asked := make(chan answer, len(names)), map[string]error{}, 0
+	answers, all, asked, here := make(chan answer, len(names)), map[string]error{}, 0, networks.Load()
 	for _, name := range names {
 		if !waitUntil(ctx, time.Now().Add(min(sweepApart, k.every/4))) {
 			return
@@ -527,8 +557,13 @@ func (k *keeper) sweep(ctx context.Context, names, almost []string) {
 		a := <-answers
 		if a.err == nil && slices.Contains(almost, a.name) && frozen(ctx, k.proxies, a.name) {
 			a.err = errFrozen
+			k.sees().froze(a.name, here)
+		} else if a.err == nil && slices.Contains(almost, a.name) {
+			k.sees().heard(a.name, here, 0, true)
 		}
-		all[a.name] = a.err
+		if all[a.name] = a.err; a.err != nil && k.sees().lately() { // or the network was lost
+			k.sees().quiet(a.name, here, false)
+		}
 	}
 	select {
 	case k.answers <- all:
