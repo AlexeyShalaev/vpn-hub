@@ -83,11 +83,17 @@ jobs:
           KV=0.6.7
           curl -sSfL "https://github.com/yannh/kubeconform/releases/download/v${KV}/kubeconform-linux-amd64.tar.gz" \
             | tar -xz kubeconform
+          mkdir -p schemas
           for overlay in bundled-db external-db; do
             echo "── overlay: $overlay ──"
-            kubectl kustomize "deploy/k8s/overlays/$overlay" \
-              | ./kubeconform -strict -summary -ignore-missing-schemas \
-                  -kubernetes-version 1.30.0
+            kubectl kustomize "deploy/k8s/overlays/$overlay" > manifests.yaml
+            # GitHub ограничивает частые скачивания схем: полученные остаются в папке, за остальными приходим ещё раз
+            for try in 1 2 3 4; do
+              ./kubeconform -strict -summary -ignore-missing-schemas -n 1 -cache schemas \
+                -kubernetes-version 1.30.0 manifests.yaml && break
+              [ "$try" -lt 4 ] || exit 1
+              sleep $((try * 15))
+            done
           done
           echo "✅ манифесты k8s валидны по схемам"
 
