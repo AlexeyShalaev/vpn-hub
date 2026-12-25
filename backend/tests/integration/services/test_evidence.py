@@ -247,6 +247,6 @@ async def test_server_list_loads_client_reports_in_one_query(uow, settings, sess
         listed = await ServerService(uow, settings).list("owner")
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", count)
-    assert len(statements) == 1
+    assert len(statements) == 2  # the reports of the owner and the words of the apps, each once for all servers
     states = {data["id"]: _client_rows(data)["home", "transfer", "awg"]["state"] for data in listed}
     assert states == {sids[0]: "success", sids[1]: "failure", sids[2]: "success"}

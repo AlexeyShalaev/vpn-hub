@@ -414,6 +414,26 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Обновите карточку и подтвердите изменение защиты ещё раз.",
         "en": "Refresh the server and confirm the protection change again.",
     },
+    "server.address_same": {
+        "ru": "Это и есть нынешний адрес сервера. Введите новый",
+        "en": "This is the address the server has now. Enter the new one",
+    },
+    "server.address_taken": {
+        "ru": "По этому адресу у вас уже записан другой сервер: «{server}»",
+        "en": "You already have another server at this address: “{server}”",
+    },
+    "server.address_silent": {
+        "ru": "По новому адресу никто не отвечает. Адрес сервера не изменён",
+        "en": "Nobody answers at the new address. The address of the server was not changed",
+    },
+    "server.address_other_server": {
+        "ru": "По новому адресу отвечает другой компьютер, не ваш сервер. Адрес не изменён",
+        "en": "Another computer answers at the new address, not your server. The address was not changed",
+    },
+    "server.address_confirm_key": {
+        "ru": "Проверьте новый адрес ещё раз и подтвердите, что это ваш сервер",
+        "en": "Check the new address again and confirm that it is your server",
+    },
     "server.archived": {
         "ru": "Сервер в архиве. Верните его из архива, чтобы выполнить эту операцию",
         "en": "The server is archived. Restore it to run this operation",

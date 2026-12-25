@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import shlex
 from collections.abc import Awaitable, Callable
@@ -36,6 +37,10 @@ class ServerCreds:
     authorize: Callable[[], Awaitable[None]] | None = field(default=None, repr=False, compare=False)
     # Called with the protocol id after Hub itself restarted that protocol's container (history timeline).
     on_restart: Callable[[str], Awaitable[None]] | None = field(default=None, repr=False, compare=False)
+    # Host key of the server ("ssh-ed25519 AAAA…"): connect only to a machine that has it. None — trust any.
+    host_key: str | None = field(default=None, repr=False, compare=False)
+    # Called with the host key after every successful login.
+    on_host_key: Callable[[str], Awaitable[None]] | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -48,6 +53,40 @@ class SshResult:
     def output(self) -> str:
         """Объединённый вывод — Amnezia матчит ошибки по нему целиком."""
         return (self.stdout or "") + (self.stderr or "")
+
+
+def _public(key: asyncssh.SSHKey) -> str:
+    """Type and body only: the comment is not a part of the key."""
+    return " ".join(key.export_public_key("openssh").decode().split()[:2])
+
+
+def _algorithms(key: asyncssh.SSHKey) -> list[str]:
+    name = key.get_algorithm()
+    return ["rsa-sha2-256", "rsa-sha2-512", "ssh-rsa"] if name == "ssh-rsa" else [name]
+
+
+def fingerprint(host_key: str) -> str:
+    """The form the owner sees in the terminal and in the panel of the provider: SHA256:…"""
+    return asyncssh.import_public_key(host_key).get_fingerprint()
+
+
+async def read_host_key(host: str, port: int, *, like: str | None = None, timeout: float = 10.0) -> str | None:
+    """Ask a machine for its host key without logging in: no user name, no password, no key goes there.
+
+    like: ask for a key of the same type. None — the machine answers, but has no such key.
+    OSError — nobody answers with SSH there.
+    """
+    options: dict[str, Any] = {}
+    if like:
+        options["server_host_key_algs"] = _algorithms(asyncssh.import_public_key(like))
+    try:
+        async with asyncio.timeout(timeout):
+            key = await asyncssh.get_server_host_key(host, port, **options)
+    except asyncssh.KeyExchangeFailed:
+        return None
+    except asyncssh.Error as e:
+        raise OSError(str(e)) from e
+    return _public(key) if key is not None else None
 
 
 def _rand_name() -> str:
@@ -85,6 +124,9 @@ class SshClient:
             "keepalive_interval": 10,
             "keepalive_count_max": 3,
         }
+        if self.creds.host_key:
+            pinned = asyncssh.import_public_key(self.creds.host_key)
+            opts |= {"known_hosts": ([pinned], [], []), "server_host_key_algs": _algorithms(pinned)}
         if self.creds.auth == "password":
             opts["password"] = self.creds.secret
         else:
@@ -97,6 +139,9 @@ class SshClient:
             self._conn = await asyncssh.connect(**opts)
         except (OSError, asyncssh.Error) as e:
             raise SshError(f"Не удалось подключиться к {self.creds.host}: {e}") from e
+        host_key = self._conn.get_server_host_key()
+        if host_key is not None and self.creds.on_host_key:
+            await self.creds.on_host_key(_public(host_key))
 
     async def close(self) -> None:
         if self._conn is not None:

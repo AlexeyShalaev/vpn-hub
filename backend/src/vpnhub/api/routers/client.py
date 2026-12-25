@@ -164,7 +164,7 @@ async def login(body: LoginIn, svc: ClientAppService = Apps) -> JSONResponse:
 async def profile(
     request: Request, ident: AppIdentity = Depends(require_app), svc: ClientAppService = Apps
 ) -> Response:
-    body, digest = await svc.profile(ident)
+    body, digest = await svc.profile(ident, request.headers.get("x-reach", ""))
     headers = {"ETag": f'"{digest}"', **_PRIVATE}
     if digest in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)

@@ -18,15 +18,18 @@ from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, Forbidden, NotFound, Unauthorized
 from vpnhub.infra.blocklists import BlocklistStore
 from vpnhub.infra.db.orm import models as m
+from vpnhub.infra.events import get_event_bus
 from vpnhub.infra.provisioning import core_config
 from vpnhub.infra.security import hash_token, new_session_token
 from vpnhub.infra.uow import Uow, UowTransaction
+from vpnhub.services import evidence
 from vpnhub.services.app_lists import offered
 from vpnhub.services.app_profile import AppProfile, ServerState, is_active
 from vpnhub.services.app_provisioning import AppProvisioner, failure_reason
 from vpnhub.services.audit import AuditService
 from vpnhub.services.auth import AuthService, Identity
 from vpnhub.services.devices import DeviceService, add_device
+from vpnhub.services.diagnostics import DiagnosticService, ReachReport
 from vpnhub.services.direct_sites import direct_sites
 
 SCHEMA = 1
@@ -74,6 +77,7 @@ class ClientAppService:
         self.profiles = AppProfile(uow, settings)
         self.lists = BlocklistStore(settings)
         self.provisioner = AppProvisioner(uow, settings)
+        self.diagnostics = DiagnosticService(uow, get_event_bus())
 
     # ------------------------------------------------------------- pairing ---
 
@@ -304,15 +308,38 @@ class ClientAppService:
         views = await self.profiles.inspect(tx, device, failure_reason(device_id))
         return device, views, await direct_sites(tx)
 
-    async def profile(self, ident: AppIdentity) -> tuple[dict[str, Any], str]:
+    async def profile(self, ident: AppIdentity, reach: str = "") -> tuple[dict[str, Any], str]:
         """(profile, etag). Reads only the database: servers are never contacted from here.
 
         `revision` covers what the VPN core depends on, so the app reconnects only when it changes: a new name
         of a server must not break a call. The ETag covers everything, traffic counters included.
+
+        reach: what the app says about the servers. It counts only when the app works with these very settings:
+        a word about the old address of a server says nothing about the new one.
         """
         async with self.uow.query() as tx:
             device, views, sites = await self._views(tx, ident.device_id)
-            servers = [
+            lists = await offered(tx, self.lists)
+        running = [
+            [view.server.id, conn.spec.id, conn.core]
+            for view in views
+            for conn in view.connections
+            if conn.core is not None
+        ]
+        revision = _digest({"connections": running, "directSites": sites})
+        report = ReachReport.read(reach)
+        if report is not None and report.rev == revision:
+            allowed = {view.server.id: {conn.spec.id for conn in view.connections} for view in views}
+            await self.diagnostics.reach(ident.device_id, allowed, report)
+        async with self.uow.query() as tx:
+            seen = await evidence.sightings(tx.session, [view.server.id for view in views])
+        profile = {
+            "schema": SCHEMA,
+            "revision": revision,
+            "device": {"id": device.id, "name": device.name},
+            "directSites": sites,
+            "lists": lists,
+            "servers": [
                 {
                     "id": view.server.id,
                     "name": view.server.name,
@@ -323,26 +350,13 @@ class ClientAppService:
                         {"proto": conn.spec.id, "state": conn.state, "reason": conn.reason, "core": conn.core}
                         for conn in view.connections
                     ],
+                    "usage": {"used": view.used, "limit": view.limit},
+                    # kinds of network where the family's devices cannot reach it: the app tries it last there
+                    "blockedOn": evidence.blocked_on(view.server, seen.get(view.server.id, [])),
                 }
                 for view in views
-            ]
-            running = [
-                [view.server.id, conn.spec.id, conn.core]
-                for view in views
-                for conn in view.connections
-                if conn.core is not None
-            ]
-            profile = {
-                "schema": SCHEMA,
-                "revision": _digest({"connections": running, "directSites": sites}),
-                "device": {"id": device.id, "name": device.name},
-                "directSites": sites,
-                "lists": await offered(tx, self.lists),
-                "servers": [
-                    {**server, "usage": {"used": view.used, "limit": view.limit}}
-                    for server, view in zip(servers, views, strict=True)
-                ],
-            }
+            ],
+        }
         return profile, _digest(profile)
 
     async def subscription(self, ident: AppIdentity) -> str:

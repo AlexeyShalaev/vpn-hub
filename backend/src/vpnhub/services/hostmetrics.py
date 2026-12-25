@@ -22,8 +22,8 @@ from dataclasses import replace
 from typing import Any
 
 import structlog
+from sqlalchemy import and_, func, insert, or_, select
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import func, insert, or_, select
 
 from vpnhub.api.config import Settings
 from vpnhub.core.errors import NotFound
@@ -34,7 +34,7 @@ from vpnhub.infra.provisioning.script_runner import list_known_containers
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.uow import Uow
-from vpnhub.services import history
+from vpnhub.services import evidence, history
 from vpnhub.services.metrics_retention import chunked_delete, raw_retention_override
 from vpnhub.services.protection import guarded_creds
 from vpnhub.services.traffic import (
@@ -492,6 +492,12 @@ class HostMetricsService:
         return {
             "observations_hourly": rolled,
             "purged_observations": await chunked_delete(self.uow, row, row.at < raw_cutoff),
+            # the last word of a device counts for a day, there is no reason to keep it longer
+            "purged_reach": await chunked_delete(
+                self.uow,
+                row,
+                and_(row.stage == history.REACH, row.result != "changed", row.at < now - 2 * evidence.REACH_WINDOW),
+            ),
             "purged_observations_hourly": await chunked_delete(self.uow, agg, agg.bucket < hourly_cutoff),
         }
 

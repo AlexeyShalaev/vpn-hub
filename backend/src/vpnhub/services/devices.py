@@ -47,16 +47,23 @@ class DeviceService:
         async with self.uow.query() as tx:
             archived = await tx.servers.archived_ids()
             devices = await tx.devices.for_user(user_id)
-            names = await self._server_names(tx, devices)
+            servers = await self._servers(tx, devices)
+            names = {sid: server.name for sid, server in servers.items()}
+            moved = {
+                c.id
+                for d in devices
+                if d.app is None  # an app and a subscription link take the new address themselves
+                for c in d.configs
+                if c.handed_ip and c.server_id in servers and c.handed_ip != servers[c.server_id].ip
+            }
             route = await self._routes(tx, devices)
-            return [device_to_dict(d, archived, names, route.get(d.id)) for d in devices]
+            return [device_to_dict(d, archived, names, route.get(d.id), moved) for d in devices]
 
-    async def _server_names(self, tx: UowTransaction, devices: Sequence[m.Device]) -> dict[str, str]:
+    async def _servers(self, tx: UowTransaction, devices: Sequence[m.Device]) -> dict[str, m.Server]:
         ids = {c.server_id for d in devices for c in d.configs}
         if not ids:
             return {}
-        servers = await tx.session.scalars(select(m.Server).where(m.Server.id.in_(ids)))
-        return {s.id: s.name for s in servers}
+        return {s.id: s for s in await tx.session.scalars(select(m.Server).where(m.Server.id.in_(ids)))}
 
     async def _routes(self, tx: UowTransaction, devices: Sequence[m.Device]) -> dict[str, str]:
         """Через какой сервер устройство сейчас выходит в интернет: id устройства → id сервера.

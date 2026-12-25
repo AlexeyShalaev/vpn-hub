@@ -20,6 +20,7 @@ import contextlib
 import json
 import re
 import shlex
+from dataclasses import replace
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 
@@ -96,6 +97,23 @@ class OutlineProvisioner:
         await self.open_firewall(ssh, keys_port)
         await guard_ip_options(ssh)
         return material
+
+    async def set_hostname(self, ssh: SshClient, host: str) -> ServerMaterial:
+        """The address of the server has changed: new keys and Outline Manager get the new one."""
+        if not is_valid_host(host):
+            raise errors.make("internal", f"Outline: недопустимый адрес {host!r}")
+        body = "/tmp/outline_hostname.json"  # noqa: S108 — временный файл на удалённом хосте, ниже удаляем
+        try:
+            await ssh.upload_to_host(json.dumps({"hostname": host}), body)
+            url = f"{self._local_api()}/server/hostname-for-access-keys"
+            res = await ssh.run(f'{_CURL} -X PUT -H "Content-Type: application/json" -d @{body} "{url}"')
+            if res.exit_status != 0:
+                raise errors.make("internal", f"Outline: смена адреса не удалась (rc={res.exit_status})")
+        finally:
+            await ssh.run(f"rm -f {body} 2>/dev/null || true")
+        u = urlparse(self.material.outline_api_url)
+        netloc = f"[{host}]:{u.port}" if ":" in host else f"{host}:{u.port}"
+        return replace(self.material, outline_api_url=urlunparse(u._replace(netloc=netloc)))
 
     async def open_firewall(self, ssh: SshClient, keys_port: str) -> None:
         """Best-effort: открыть keys-port (tcp+udp) на хостовом файрволе. Сбои игнорируем.

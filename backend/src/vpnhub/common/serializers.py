@@ -178,6 +178,7 @@ def device_to_dict(
     archived_server_ids: set[str] | frozenset[str] = frozenset(),
     server_names: dict[str, str] | None = None,
     route: str | None = None,
+    moved: set[str] | frozenset[str] = frozenset(),
 ) -> dict:
     names = server_names or {}
     return {
@@ -204,6 +205,8 @@ def device_to_dict(
                 "status": c.status,
                 # сервер в архиве: конфиг сохранён, но не работает, пока владелец не вернёт сервер
                 "serverArchived": c.server_id in archived_server_ids,
+                # у сервера другой адрес, чем в скачанном файле: файл надо скачать заново
+                "outdated": c.id in moved,
             }
             for c in d.configs
         ],

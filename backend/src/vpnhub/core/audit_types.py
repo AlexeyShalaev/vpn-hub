@@ -20,6 +20,7 @@ SERVER_ARCHIVE = "server.archive"
 SERVER_UNARCHIVE = "server.unarchive"
 SERVER_GUARD = "server.guard"
 SERVER_UPDATE = "server.update"
+SERVER_ADDRESS = "server.address"
 DEVICE_CONNECT = "device.connect"
 DEVICE_DISCONNECT = "device.disconnect"
 DIRECT_SITES = "hub.direct_sites"
@@ -40,6 +41,7 @@ LABELS: dict[str, str] = {
     SERVER_UNARCHIVE: "Сервер возвращён из архива",
     SERVER_GUARD: "Включён фильтр от взлома",
     SERVER_UPDATE: "Обновление системы сервера",
+    SERVER_ADDRESS: "Изменён адрес сервера",
     DEVICE_CONNECT: "Подключено приложение",
     DEVICE_DISCONNECT: "Отключено приложение",
     DIRECT_SITES: "Изменён список сайтов мимо VPN",

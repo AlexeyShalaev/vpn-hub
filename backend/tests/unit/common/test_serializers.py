@@ -545,6 +545,7 @@ def test__device_to_dict__maps_configs_to_camelcase() -> None:
                 "proto": "awg",
                 "status": "active",
                 "serverArchived": False,
+                "outdated": False,
             }
         ],
     }
