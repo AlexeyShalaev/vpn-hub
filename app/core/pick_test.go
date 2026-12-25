@@ -406,7 +406,7 @@ func TestAmneziaServersDoNotCompareTheExtraPackets(t *testing.T) {
 				t.Fatal(name, one.ID, err)
 			}
 			way.wear(next, one.ID)
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), probeTimeout) // a lost greeting is repeated after 5 s
 			if ms, err := load(ctx, way.DialContext); err != nil {
 				t.Errorf("%s server, %s: %v", name, one.ID, err)
 			} else {

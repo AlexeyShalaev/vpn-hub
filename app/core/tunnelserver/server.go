@@ -82,7 +82,7 @@ func (p *Port) BatchSize() int                                { return 1 }
 func Open(t *testing.T, talk func(conn net.Conn, target string), send func(flow, target string, data []byte, answer func([]byte, net.Addr))) map[string]any {
 	t.Helper()
 	return open(t, talk, send, func(tun wgTun.Device, port wgConn.Bind) device {
-		return amnezia.NewDevice(tun, port, wgDevice.NewLogger(wgDevice.LogLevelError, "awg "), 0)
+		return amnezia.NewDevice(tun, port, logger(), 0)
 	})
 }
 
@@ -90,8 +90,19 @@ func Open(t *testing.T, talk func(conn net.Conn, target string), send func(flow,
 func OpenOld(t *testing.T, talk func(conn net.Conn, target string), send func(flow, target string, data []byte, answer func([]byte, net.Addr))) map[string]any {
 	t.Helper()
 	return open(t, talk, send, func(tun wgTun.Device, port wgConn.Bind) device {
-		return amneziaV1.NewDevice(tun, port, wgDevice.NewLogger(wgDevice.LogLevelError, "awg "), 0)
+		return amneziaV1.NewDevice(tun, port, logger(), 0)
 	})
+}
+
+// logger tells about errors, and why the server has not answered a greeting.
+func logger() *wgDevice.Logger {
+	out := wgDevice.NewLogger(wgDevice.LogLevelError, "awg ")
+	out.Verbosef = func(format string, args ...any) {
+		if strings.Contains(format, "ConsumeMessageInitiation") {
+			out.Errorf(format, args...)
+		}
+	}
+	return out
 }
 
 type device interface {
