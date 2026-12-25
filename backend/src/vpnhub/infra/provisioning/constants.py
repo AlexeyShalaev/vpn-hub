@@ -33,6 +33,9 @@ VENDOR_OPENVPN = "openvpn"
 VENDOR_OUTLINE = "outline"
 VENDOR_HYSTERIA2 = "hysteria2"
 
+# Прокси для Telegram (infra/provisioning/telegram_proxy): не VPN, поэтому его нет в PROTOCOLS
+TELEGRAM_CONTAINER = "vpnhub-telegram"
+
 # --- Hysteria2 дефолты (apernet/hysteria) ---
 # маскировочный сайт: сервер отвечает как реальный HTTPS-хост на любой неаутентифицированный
 # запрос (masquerade proxy), а salamander-обфускация прячет сам QUIC от DPI.

@@ -9,6 +9,9 @@ import { VPN_LABEL } from "../lib/types";
 
 // ---------- icons ----------
 const PATHS: Record<string, ReactNode> = {
+  telegram: (
+    <path d="M21.5 3.5 2.8 10.7c-.7.3-.7 1.2 0 1.4l4.7 1.5 1.8 5.6c.2.6 1 .8 1.5.3l2.6-2.6 4.8 3.5c.5.4 1.2.1 1.3-.5l3.1-15.2c.1-.8-.5-1.4-1.1-1.2ZM7.5 13.6l10.3-6.8-7.6 8" />
+  ),
   // ключ доступа (passkey)
   key: (
     <>

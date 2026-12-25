@@ -8,6 +8,7 @@ const PROTO_KEY: Record<string, TKey> = {
   hysteria2: "proto.hysteria2",
   openvpn: "proto.openvpn",
   outline: "proto.outline",
+  telegram: "proto.telegram",
 };
 
 /** Имя протокола для людей; незнакомый код показываем как есть. */

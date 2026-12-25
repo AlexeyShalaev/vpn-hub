@@ -25,6 +25,10 @@ DEVICE_CONNECT = "device.connect"
 DEVICE_DISCONNECT = "device.disconnect"
 DIRECT_SITES = "hub.direct_sites"
 APP_LISTS = "hub.app_lists"
+TELEGRAM_INSTALL = "telegram.install"
+TELEGRAM_REMOVE = "telegram.remove"
+TELEGRAM_LINK = "telegram.link"
+TELEGRAM_RENEW = "telegram.renew"
 
 # code -> человекочитаемая русская подпись
 LABELS: dict[str, str] = {
@@ -46,6 +50,10 @@ LABELS: dict[str, str] = {
     DEVICE_DISCONNECT: "Отключено приложение",
     DIRECT_SITES: "Изменён список сайтов мимо VPN",
     APP_LISTS: "Включены или выключены списки рекламы и мошенников",
+    TELEGRAM_INSTALL: "Установка прокси для Telegram",
+    TELEGRAM_REMOVE: "Удалён прокси для Telegram",
+    TELEGRAM_LINK: "Выдана ссылка для Telegram",
+    TELEGRAM_RENEW: "Заменена ссылка для Telegram",
 }
 
 

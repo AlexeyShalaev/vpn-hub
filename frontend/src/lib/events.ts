@@ -18,7 +18,7 @@ export function keysToInvalidate(topic: string, id: string | null | undefined): 
   if (topic === "server") {
     const keys: unknown[][] = [["servers"]];
     if (id) {
-      keys.push(["server", id], ["server-access", id]);
+      keys.push(["server", id], ["server-access", id], ["telegram", id]);
     }
     return keys;
   }

@@ -217,7 +217,13 @@ class ProvisioningService:
         self, tx: UowTransaction, server_id: str, vendor: str, proto_ids: tuple[str, ...] | list[str] | None = None
     ) -> None:
         """Пометить выбранные протоколы вендора как installing (перед фоновой установкой; None → все)."""
-        for proto_id in self.resolve_proto_ids(vendor, proto_ids):
+        planned = self.resolve_proto_ids(vendor, proto_ids)
+        # порт прокси Telegram: Docker сказал бы только «порт занят», и уже после удаления старого контейнера
+        proxy = await tx.session.get(m.TelegramProxy, server_id)
+        specs = [pc.spec_by_id(proto_id) for proto_id in planned]
+        if proxy and any(s.transport == "tcp" and s.default_port == str(proxy.port) for s in specs):
+            raise BadRequest(key="server.port_held_by_telegram", params={"port": proxy.port})
+        for proto_id in planned:
             sp = await self._get_or_create_sp(tx, server_id, proto_id)
             sp.state, sp.error, sp.error_code, sp.installed, sp.running = "installing", None, None, False, False
 
@@ -712,6 +718,17 @@ class ProvisioningService:
         return drop
 
     async def reconcile_users(self, user_ids: list[str], *, owner_id: str, server_ids: Iterable[str]) -> list[dict]:
+        """Отозвать ссылки Telegram и конфиги тех, кому серверы больше не открыты.
+
+        Возвращает неподтверждённые отзывы по серверу и протоколу.
+        """
+        from vpnhub.services.telegram_proxy import TelegramProxyService  # noqa: PLC0415 — цикл через servers
+
+        server_ids = list(server_ids)
+        telegram = await TelegramProxyService(self.uow, self.settings, self.bus).reconcile(server_ids)
+        return [*await self._reconcile_configs(user_ids, owner_id=owner_id, server_ids=server_ids), *telegram]
+
+    async def _reconcile_configs(self, user_ids: list[str], *, owner_id: str, server_ids: Iterable[str]) -> list[dict]:
         """Собрать общий план отзыва по затронутым пользователям до открытия SSH.
 
         Сверяются только серверы владельца из `server_ids` (см. revoke_plan). Возвращает

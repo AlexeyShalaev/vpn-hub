@@ -492,6 +492,44 @@ class DeviceConfig(BaseTable):
     device: Mapped[Device] = relationship(back_populates="configs")
 
 
+class TelegramProxy(BaseTable, DatetimeColumnsMixin):
+    """The proxy for Telegram on a server. Not a VPN: it is never in a profile, a device or a limit."""
+
+    __tablename__ = "telegram_proxies"
+    server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"), primary_key=True)
+    state: Mapped[str] = mapped_column(String(16), default="installing")  # installing|installed|error
+    step: Mapped[str] = mapped_column(String(16), default="server")  # what an installation is doing now
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    port: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None until a free one is found
+    site: Mapped[str] = mapped_column(String(253))  # the site a stranger sees
+    version: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    running: Mapped[bool] = mapped_column(Boolean, default=False)
+    # the links on the server differ from telegram_links: the next sync repeats
+    pending: Mapped[bool] = mapped_column(Boolean, default=False)
+    telegram_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # the server reaches Telegram
+    port_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # the hub reaches the port
+    checked_at: Mapped[float | None] = mapped_column(nullable=True)
+    # telemt does not start without a user: a switched off one with a random secret
+    idle_secret_encrypted: Mapped[str] = mapped_column(Text)
+
+
+class TelegramLink(BaseTable):
+    """One person's link to the proxy of one server. The id is the only name the server knows."""
+
+    __tablename__ = "telegram_links"
+    __table_args__ = (UniqueConstraint("server_id", "user_id", name="telegram_links_uq"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    server_id: Mapped[str] = mapped_column(ForeignKey("servers.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    secret_encrypted: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[float] = mapped_column()
+    # "address port site" of the link the person got last; another one now means the link is dead
+    handed_to: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_seen_at: Mapped[float | None] = mapped_column(nullable=True)
+    octets: Mapped[int] = mapped_column(BigInteger, default=0)  # the counter of the program at the last look
+
+
 class TrafficSample(BaseTable):
     """Дельта-сэмпл трафика/подключений одного клиента по протоколу за один sync-тик.
 

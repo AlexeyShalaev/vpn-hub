@@ -1911,6 +1911,12 @@ ul.plain > li {
   display: grid;
   gap: 2px;
 }
+ul.plain > li.telegram-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .steps,
 .bullets {
   display: grid;

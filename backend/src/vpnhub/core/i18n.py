@@ -466,6 +466,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Не удалось выполнить операцию на сервере: {error}",
         "en": "Failed to perform the operation on the server: {error}",
     },
+    "server.port_held_by_telegram": {
+        "ru": "Порт {port} занят прокси для Telegram. Переставьте прокси на другой порт и повторите",
+        "en": "Port {port} is taken by the proxy for Telegram. Move the proxy to another port and try again",
+    },
     "server.preset_or_values_required": {"ru": "Укажите preset или values", "en": "Specify preset or values"},
     "server.protocol_not_installed": {"ru": "Протокол не установлен", "en": "Protocol is not installed"},
     "server.protocol_not_installed_on_server": {
@@ -553,6 +557,36 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     "serverAccess.external_not_found": {
         "ru": "Этого ключа уже нет на сервере",
         "en": "This key is no longer on the server",
+    },
+    "telegram.busy": {
+        "ru": "Прокси для Telegram сейчас устанавливается. Подождите, пока установка закончится",
+        "en": "The proxy for Telegram is being installed. Wait until it is done",
+    },
+    "telegram.confirm_required": {
+        "ru": "Подтвердите, что понимаете риск для адреса сервера",
+        "en": "Confirm that you understand the risk for the address of the server",
+    },
+    "telegram.no_link": {"ru": "У этого человека нет ссылки", "en": "This person has no link"},
+    "telegram.not_installed": {
+        "ru": "На сервере нет прокси для Telegram",
+        "en": "There is no proxy for Telegram on the server",
+    },
+    "telegram.not_ready": {
+        "ru": "Прокси для Telegram сейчас не работает. Попробуйте позже",
+        "en": "The proxy for Telegram does not work right now. Try again later",
+    },
+    "telegram.port_invalid": {"ru": "Порт: число от 1 до 65535", "en": "Port: a number from 1 to 65535"},
+    "telegram.port_taken": {
+        "ru": "Порт {port} уже занят: {name}. Выберите другой",
+        "en": "Port {port} is already taken: {name}. Choose another one",
+    },
+    "telegram.remove_failed": {
+        "ru": "Сервер не подтвердил удаление, прокси мог остаться. Проверьте связь с сервером и повторите",
+        "en": "The server did not confirm the removal, the proxy may still be there. Check the connection and repeat",
+    },
+    "telegram.site_invalid": {
+        "ru": "Сайт: только имя, например www.bing.com",
+        "en": "Site: only its name, for example www.bing.com",
     },
     "traffic.server_not_found": {"ru": "Сервер не найден", "en": "Server not found"},
     # AUTO-KEYS-END

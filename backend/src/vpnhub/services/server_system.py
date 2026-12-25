@@ -58,6 +58,7 @@ _ALIVE = {
     pc.OPENVPN.id: "openvpn",
     pc.OUTLINE.id: "outline-ss-serv",
     pc.HYSTERIA2.id: "hysteria",
+    "telegram": "telemt",
 }
 
 _running: set[str] = set()  # servers this process is updating right now
@@ -68,6 +69,10 @@ class UpdateFailedError(Exception):
     def __init__(self, code: str, detail: str | None = None) -> None:
         super().__init__(code)
         self.code, self.detail = code, detail
+
+
+def _container(pid: str) -> str:
+    return pc.TELEGRAM_CONTAINER if pid == "telegram" else pc.spec_by_id(pid).container
 
 
 def is_updating(server: m.Server) -> bool:
@@ -187,6 +192,9 @@ class ServerSystemService:
                 raise BadRequest(key="server.update_by_hand")
             if any(p.state == "installing" for p in server.protocols):
                 raise BadRequest(key="server.protocol_busy")
+            proxy = await tx.session.get(m.TelegramProxy, sid)
+            if proxy is not None and proxy.state == "installing":
+                raise BadRequest(key="telegram.busy")
             now = time.time()
             server.system_update = {"phase": "updating", "code": "lists", "startedAt": now}
             if not await self.servers._active_windows(tx, owner_id, sid, now):
@@ -379,7 +387,7 @@ class ServerSystemService:
                     for pid, state in before.items():
                         # `docker stop` does not outlive a restart of Docker (--restart always)
                         if state == "stopped" and now.get(pid, "stopped") != "stopped":
-                            await ssh.run(f"sudo -n docker stop {pc.spec_by_id(pid).container}")
+                            await ssh.run(f"sudo -n docker stop {_container(pid)}")
                 order = ("stopped", "started", "alive", "answers")
                 down = [
                     pid for pid, state in before.items() if order.index(now.get(pid, "stopped")) < order.index(state)
@@ -410,25 +418,29 @@ class ServerSystemService:
     async def _health(self, sid: str, ssh: SshClient) -> dict[str, str]:
         """proto → stopped | started (container only) | alive (its VPN runs) | answers (its TCP port opens)."""
         server = await self._server(sid)
+        async with self.uow.query() as tx:
+            proxy = await tx.session.get(m.TelegramProxy, sid)
+        installed = [
+            (sp.proto, int(sp.port or 0) if sp.proto in TCP_PROTOS else None) for sp in server.protocols if sp.installed
+        ]
+        if proxy is not None and proxy.state == "installed":
+            installed.append(("telegram", proxy.port))
         out: dict[str, str] = {}
-        for sp in server.protocols:
-            if not sp.installed or sp.proto not in _ALIVE:
+        for pid, port in installed:
+            if pid not in _ALIVE:
                 continue
-            box = pc.spec_by_id(sp.proto).container
+            box = _container(pid)
             res = await ssh.run(
                 f"sudo -n docker inspect -f '{{{{.State.Running}}}}' {box} && "
                 f"sudo -n docker exec {box} sh -c 'cat /proc/[0-9]*/comm; ls /sys/class/net'"
             )
             words = res.stdout.split()
             if not words or words[0] != "true":
-                out[sp.proto] = "stopped"
-            elif _ALIVE[sp.proto] not in words:
-                out[sp.proto] = "started"
-            elif (
-                sp.proto in TCP_PROTOS
-                and (await probe_tcp(server.ip, int(sp.port or 0), self.settings.monitor_timeout)).ok
-            ):
-                out[sp.proto] = "answers"
+                out[pid] = "stopped"
+            elif _ALIVE[pid] not in words:
+                out[pid] = "started"
+            elif port is not None and (await probe_tcp(server.ip, port, self.settings.monitor_timeout)).ok:
+                out[pid] = "answers"
             else:
-                out[sp.proto] = "alive"
+                out[pid] = "alive"
         return out

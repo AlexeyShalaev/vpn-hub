@@ -3,7 +3,12 @@ import { keysToInvalidate } from "./events";
 
 describe("keysToInvalidate", () => {
   it("server + id → список серверов, конкретный сервер и его доступы", () => {
-    expect(keysToInvalidate("server", "srv-1")).toEqual([["servers"], ["server", "srv-1"], ["server-access", "srv-1"]]);
+    expect(keysToInvalidate("server", "srv-1")).toEqual([
+      ["servers"],
+      ["server", "srv-1"],
+      ["server-access", "srv-1"],
+      ["telegram", "srv-1"],
+    ]);
   });
 
   it("server без id → только список серверов (коарс-грейн сигнал)", () => {

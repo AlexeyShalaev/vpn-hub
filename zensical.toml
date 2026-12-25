@@ -20,6 +20,7 @@ nav = [
         { "Приложение в терминале" = "member/terminal.md" },
         { "Мой VPN и устройства" = "member/devices.md" },
         { "Настроить вручную" = "member/get-config.md" },
+        { "Telegram без VPN" = "member/telegram.md" },
     ] },
     { "Установка" = [
         { "С чего начать" = "deploy/index.md" },
@@ -45,6 +46,7 @@ nav = [
         { "Серверы" = [
             { "Добавить и настроить" = "owner/servers.md" },
             { "Какой VPN поставить" = "owner/vpn.md" },
+            { "Прокси для Telegram" = "guide/telegram.md" },
             { "Если что-то сломалось" = "owner/diagnostics.md" },
             { "Кто пользуется" = "owner/clients.md" },
         ] },

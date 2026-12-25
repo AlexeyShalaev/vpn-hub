@@ -105,6 +105,15 @@ class SyncService:
                     return {"server": server_id, "reachable": False, "error": "system update"}
             return await self._sync_server_impl(server_id)
 
+    async def refresh_telegram(self, server_id: str) -> None:
+        """The proxy for Telegram follows the database with every sync: best effort."""
+        from vpnhub.services.telegram_proxy import TelegramProxyService  # noqa: PLC0415 — cycle through servers
+
+        try:
+            await TelegramProxyService(self.uow, self.settings, self.bus).refresh(server_id)
+        except Exception as e:
+            log.warning("sync: telegram proxy failed", server=server_id, error=str(e))
+
     async def read_system(self, server_id: str, *, packages: bool | None = None) -> None:
         """Facts about the operating system after a sync: best effort. packages — see refresh()."""
         from vpnhub.services.server_system import ServerSystemService  # noqa: PLC0415 — it calls sync itself
@@ -565,6 +574,7 @@ class SyncService:
                 done += 1
                 if result.get("reachable"):
                     await self.read_system(sid)
+                    await self.refresh_telegram(sid)
             except Exception as e:  # один сбойный сервер не должен ронять тик
                 log.warning("sync tick: server failed", server=sid, error=str(e))
         if ids:

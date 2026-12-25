@@ -82,6 +82,16 @@ async def _reencrypt_all(uow: Uow, old_secret: str, new_secret: str) -> int:
                 if plain:
                     sp.material_encrypted = encrypt_secret(new_secret, plain)
                     n += 1
+        for proxy in (await tx.session.scalars(select(m.TelegramProxy))).all():
+            plain = decrypt_secret(old_secret, proxy.idle_secret_encrypted)
+            if plain:
+                proxy.idle_secret_encrypted = encrypt_secret(new_secret, plain)
+                n += 1
+        for link in (await tx.session.scalars(select(m.TelegramLink))).all():
+            plain = decrypt_secret(old_secret, link.secret_encrypted)
+            if plain:
+                link.secret_encrypted = encrypt_secret(new_secret, plain)
+                n += 1
     return n
 
 
