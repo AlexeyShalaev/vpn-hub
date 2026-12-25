@@ -166,7 +166,10 @@ export function HelpDetails({ r }: { r: HelpRequest }) {
     ],
   ];
   if (seen.vpn) {
-    rows.push([t("ask.vpn"), t(`ask.vpn.${seen.vpn}`)], [t("ask.city"), seen.city || t("ask.cityAuto")]);
+    rows.push(
+      [t("ask.vpn"), t(`ask.vpn.${seen.vpn}`)],
+      [t("ask.city"), seen.city || t(seen.own ? "ask.cityOwn" : "ask.cityAuto")],
+    );
   }
   if (seen.other) rows.push([t("ask.other"), t("ask.otherOn")]);
   for (const s of r.servers) {

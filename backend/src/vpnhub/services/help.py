@@ -32,6 +32,8 @@ KINDS = ("nothing", "site", "slow", "breaks")
 # the conclusion of the app, see app/lib/help.dart
 FOUND = (
     "service",
+    "access",
+    "stuck",
     "offline",
     "closed",
     "off",
@@ -49,7 +51,8 @@ FOUND = (
 )
 ANSWERS = ("ok", "silent", "frozen")
 # things on the device that explain a silent server better than the server does
-_ON_DEVICE = ("offline", "other_vpn", "listed", "closed", "off")
+_ON_DEVICE = ("service", "offline", "other_vpn", "listed", "entry", "closed", "off", "stuck")
+OWN = "own"  # a city from a file of the person, the Hub does not know it
 _VERSION = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}")
 
 
@@ -69,7 +72,7 @@ def clean_seen(raw: dict[str, Any], allowed: dict[str, set[str]]) -> dict[str, A
     return {
         "found": one_of("found", FOUND),
         "vpn": one_of("vpn", ("on", "off")),
-        "city": one_of("city", tuple(allowed)),  # empty: the app chooses by itself
+        "city": one_of("city", (*allowed, OWN)),  # empty: the app chooses by itself
         "other": raw.get("other") is True,
         "listed": raw.get("listed") is True,
         "update": update if isinstance(update, str) and _VERSION.fullmatch(update) else "",
@@ -234,7 +237,10 @@ class HelpService:
             "why": why,
             "seen": {key: row.seen.get(key) for key in ("found", "vpn", "other", "listed", "update")}
             # a city of another owner is not named
-            | {"city": next((s.name for s in states if s.id == row.seen.get("city")), "")},
+            | {
+                "city": next((s.name for s in states if s.id == row.seen.get("city")), ""),
+                "own": row.seen.get("city") == OWN,
+            },
             "servers": [server.as_dict() for server in states],
             "options": options,
             "suggested": suggestion(why, row.seen, states),
@@ -316,7 +322,8 @@ def conclusion(seen: dict[str, Any], servers: list[_Server]) -> dict[str, Any]:
     if all(server.trouble for server in focus):
         return result(str(focus[0].trouble), focus[0])
     if seen.get("found") in _ON_DEVICE:
-        return result(seen["found"])
+        # "offline" of the Hub is about a server
+        return result("no_internet" if seen["found"] == "offline" else seen["found"])
     focus = [server for server in focus if not server.trouble]
     if all(server.checked and not server.answers for server in focus):
         if len(focus) > 1:

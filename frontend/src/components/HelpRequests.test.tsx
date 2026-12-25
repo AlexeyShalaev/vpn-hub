@@ -19,7 +19,7 @@ const request = (over: Partial<HelpRequest> = {}): HelpRequest => ({
   answer: null,
   waiting: true,
   why: { code: "blocked", server: "s", protocols: [] },
-  seen: { found: "silent", vpn: "on", other: false, listed: false, update: "", city: "" },
+  seen: { found: "silent", vpn: "on", other: false, listed: false, update: "", city: "", own: false },
   servers: [{ id: "s", name: "Амстердам", trouble: "blocked", used: 1, limit: null, checked: { xray: "silent" } }],
   options: [{ do: "auto" }],
   suggested: null,

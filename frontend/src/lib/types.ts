@@ -149,6 +149,10 @@ export interface HelpRequest {
       | "closed"
       | "off"
       | "other_vpn"
+      | "service"
+      | "no_internet"
+      | "entry"
+      | "stuck"
       | "listed"
       | "nothing"
       | "silent"
@@ -159,7 +163,15 @@ export interface HelpRequest {
     server: string | null;
     protocols: string[];
   };
-  seen: { found: string; vpn: "" | "on" | "off"; other: boolean; listed: boolean; update: string; city: string };
+  seen: {
+    found: string;
+    vpn: "" | "on" | "off";
+    other: boolean;
+    listed: boolean;
+    update: string;
+    city: string;
+    own: boolean;
+  };
   servers: {
     id: string;
     name: string;

@@ -332,8 +332,10 @@ async def test_blocked_server_comes_from_the_words_of_the_family(svc, family, se
 async def test_what_the_app_saw(svc, family, session_maker, settings) -> None:
     owner, member, server, phone = family
     silent, works = {"xray": "silent", "awg": "silent"}, {"xray": "ok", "awg": "ok"}
-    for found in ("other_vpn", "listed", "offline", "off"):
-        assert (await _why(svc, owner, phone, found=found, servers={server.id: silent}))[0] == found
+    for found in ("other_vpn", "listed", "offline", "off", "entry", "stuck", "service"):
+        assert (await _why(svc, owner, phone, found=found, servers={server.id: silent}))[0] == found.replace(
+            "offline", "no_internet"
+        )
     assert await _why(svc, owner, phone, servers={server.id: silent}) == ("silent", None)
     assert (await _why(svc, owner, phone, servers={server.id: {"xray": "frozen", "awg": "silent"}}))[0] == "frozen"
     assert await _why(svc, owner, phone, servers={server.id: works}, update="0.18.0") == ("update", {"do": "update"})
