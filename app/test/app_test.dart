@@ -39,76 +39,78 @@ class Phone {
   Phone(this.state, this.profiles) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('vpnhub'),
-      (call) async {
-        calls.add(call.method);
-        switch (call.method) {
-          case 'device':
-            return {'name': 'Телефон', 'os': 'Android 16', 'version': '0.1.0'};
-          case 'read':
-            final name = call.arguments as String;
-            final value = name == 'state' ? state : profiles[name.substring(8)];
-            return value == null ? null : jsonEncode(value);
-          case 'save':
-            if (full) throw PlatformException(code: 'no space');
-            if (call.arguments case final Map<Object?, Object?> onComputer) {
-              if (onComputer['after'] != revision) return false;
-              state = jsonDecode(onComputer['state']! as String) as Map<String, dynamic>;
-              return true;
-            }
-            state = jsonDecode(call.arguments as String) as Map<String, dynamic>;
-          case 'refresh':
-            return refresh;
-          case 'start':
-            status = {'state': 'connecting'};
-            return true;
-          case 'stop' || 'status' || 'open' when dead:
-            throw PlatformException(code: 'no service');
-          case 'stop':
-            status = {'state': 'off'};
-          case 'pause':
-            final end = DateTime.now().add(Duration(seconds: call.arguments as int));
-            status = {'state': 'off', 'pause': end.millisecondsSinceEpoch};
-          case 'status':
-            return jsonEncode({...status, if (onComputer) 'saved': revision});
-          case 'signIn':
-            passed = call.arguments as String;
-            return terminal;
-          case 'journal':
-            return '23.12 01:00:00 s1/xray: down';
-          case 'connections':
-            return jsonEncode(connections);
-          case 'apps':
-            return apps;
-          case 'exportFile':
-            saved = (call.arguments as Map)['text'] as String;
-            return true;
-          case 'importFile':
-            return file;
-          case 'probe':
-            return jsonEncode(probe((call.arguments as Map)['name'] as String));
-          case 'open':
-            return screen;
-          case 'addWidget':
-            widget = call.arguments as String;
-            return canAddWidget;
-          case 'install' when !onComputer:
-            return false;
-          case 'update':
-            if (damaged) throw PlatformException(code: 'the file is not the one that was signed');
-          case 'tray':
-            tray = call.arguments as Map;
-          case 'notify':
-            messages.add(call.arguments as Map);
-          case 'hotkey':
-            hotkeys.add(call.arguments as String);
-            return hotkey;
-          case 'site':
-            final text = call.arguments as String;
-            return text.contains('.') ? text.toLowerCase() : null;
-        }
-        return answers[call.method]?.call(call.arguments);
-      },
+      answer,
     );
+  }
+
+  Future<Object?> answer(MethodCall call) async {
+    calls.add(call.method);
+    switch (call.method) {
+      case 'device':
+        return {'name': 'Телефон', 'os': 'Android 16', 'version': '0.1.0'};
+      case 'read':
+        final name = call.arguments as String;
+        final value = name == 'state' ? state : profiles[name.substring(8)];
+        return value == null ? null : jsonEncode(value);
+      case 'save':
+        if (full) throw PlatformException(code: 'no space');
+        if (call.arguments case final Map<Object?, Object?> onComputer) {
+          if (onComputer['after'] != revision) return false;
+          state = jsonDecode(onComputer['state']! as String) as Map<String, dynamic>;
+          return true;
+        }
+        state = jsonDecode(call.arguments as String) as Map<String, dynamic>;
+      case 'refresh':
+        return refresh;
+      case 'start':
+        status = {'state': 'connecting'};
+        return true;
+      case 'stop' || 'status' || 'open' when dead:
+        throw PlatformException(code: 'no service');
+      case 'stop':
+        status = {'state': 'off'};
+      case 'pause':
+        final end = DateTime.now().add(Duration(seconds: call.arguments as int));
+        status = {'state': 'off', 'pause': end.millisecondsSinceEpoch};
+      case 'status':
+        return jsonEncode({...status, if (onComputer) 'saved': revision});
+      case 'signIn':
+        passed = call.arguments as String;
+        return terminal;
+      case 'journal':
+        return '23.12 01:00:00 s1/xray: down';
+      case 'connections':
+        return jsonEncode(connections);
+      case 'apps':
+        return apps;
+      case 'exportFile':
+        saved = (call.arguments as Map)['text'] as String;
+        return true;
+      case 'importFile':
+        return file;
+      case 'probe':
+        return jsonEncode(probe((call.arguments as Map)['name'] as String));
+      case 'open':
+        return screen;
+      case 'addWidget':
+        widget = call.arguments as String;
+        return canAddWidget;
+      case 'install' when !onComputer:
+        return false;
+      case 'update':
+        if (damaged) throw PlatformException(code: 'the file is not the one that was signed');
+      case 'tray':
+        tray = call.arguments as Map;
+      case 'notify':
+        messages.add(call.arguments as Map);
+      case 'hotkey':
+        hotkeys.add(call.arguments as String);
+        return hotkey;
+      case 'site':
+        final text = call.arguments as String;
+        return text.contains('.') ? text.toLowerCase() : null;
+    }
+    return answers[call.method]?.call(call.arguments);
   }
 
   Map<String, dynamic>? state;

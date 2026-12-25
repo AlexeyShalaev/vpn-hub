@@ -19,6 +19,7 @@ import 'hotkey.dart';
 import 'own.dart';
 import 'sites.dart';
 import 'traffic.dart';
+import 'tv.dart';
 import 'tuning.dart';
 import 'ways.dart';
 
@@ -32,12 +33,14 @@ class SettingsScreen extends StatelessWidget {
     final model = context.model;
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
     final themes = {
-      'system': trDevice('Как в системе', 'Same as the phone'),
+      if (!onTv) 'system': trDevice('Как в системе', 'Same as the phone'),
       'light': tr('Светлая', 'Light'),
       'dark': tr('Тёмная', 'Dark'),
     };
+    final theme = onTv && model.theme == 'system' ? 'dark' : model.theme;
     final languages = {'system': trDevice('Как в системе', 'Same as the phone'), 'ru': 'Русский', 'en': 'English'};
 
+    final files = !lacks.contains('files');
     return Page2(
       title: tr('Настройки', 'Settings'),
       children: [
@@ -50,7 +53,13 @@ class SettingsScreen extends StatelessWidget {
               subtitle: waysSettingsText(model),
               onTap: () => open(const WaysScreen()),
             ),
-          if (!onIPhone)
+          if (onAndroid && !onTv && model.hubs.isNotEmpty)
+            RowTile(
+              tr('Подключить телевизор', 'Connect a television'),
+              subtitle: tr('По коду на его экране', 'With the code on its screen'),
+              onTap: () => scanTv(context),
+            ),
+          if (!onIPhone && (!lacks.contains('files') || model.own.isNotEmpty))
             RowTile(
               tr('Свои подключения', 'Your own connections'),
               subtitle: ownSettingsText(model),
@@ -83,18 +92,29 @@ class SettingsScreen extends StatelessWidget {
                 'Also after a restart. Turn it off here: from the iPhone settings it turns on again',
               ),
             )
-          else
-            RowTile(
-              tr('Держать VPN включённым', 'Keep the VPN on'),
-              subtitle: trDevice(
-                'В настройках телефона: шестерёнка рядом с VPN Hub → «Постоянная VPN». Запрет интернета без VPN там же, но он отключит и приложения, которые идут мимо VPN',
-                'In the phone settings: the gear next to VPN Hub → "Always-on VPN". Forbidding the internet without the VPN there also stops the apps that go past the VPN',
+          else ...[
+            if (onTv)
+              SwitchTile(
+                tr('Включать вместе с телевизором', 'Turn on with the television'),
+                subtitle: tr('Если VPN был включён перед выключением', 'If the VPN was on before the shutdown'),
+                on: model.autoStart,
+                onChanged: (on) => model.change(() => model.autoStart = on, reconnect: false),
               ),
-              onTap: Native.openVpnSettings,
-            ),
+            if (!lacks.contains('vpn'))
+              RowTile(
+                tr('Держать VPN включённым', 'Keep the VPN on'),
+                subtitle: trDevice(
+                  'В настройках телефона: шестерёнка рядом с VPN Hub → «Постоянная VPN». Запрет интернета без VPN там же, но он отключит и приложения, которые идут мимо VPN',
+                  'In the phone settings: the gear next to VPN Hub → "Always-on VPN". Forbidding the internet without the VPN there also stops the apps that go past the VPN',
+                ),
+                onTap: Native.openVpnSettings,
+              ),
+          ],
           SwitchTile(
             tr('Доступ к домашней сети', 'Home network'),
-            subtitle: tr('Принтер, телевизор, роутер', 'Printer, TV, router'),
+            subtitle: onTv
+                ? tr('Телефон, медиасервер, роутер', 'Phone, media server, router')
+                : tr('Принтер, телевизор, роутер', 'Printer, TV, router'),
             on: model.lan,
             onChanged: (on) => model.change(() => model.lan = on),
           ),
@@ -156,12 +176,12 @@ class SettingsScreen extends StatelessWidget {
         Rows(title: tr('Вид', 'Look'), [
           RowTile(
             tr('Тема', 'Theme'),
-            value: themes[model.theme],
+            value: themes[theme],
             onTap: () => chooseOne(
               context,
               tr('Тема', 'Theme'),
               themes,
-              model.theme,
+              theme,
               (v) => model.change(() => model.theme = v, reconnect: false),
             ),
           ),
@@ -176,7 +196,7 @@ class SettingsScreen extends StatelessWidget {
               (v) => model.change(() => chosenLanguage = v, reconnect: false),
             ),
           ),
-          if (onAndroid)
+          if (onAndroid && !onTv)
             RowTile(
               tr('Виджет на экран телефона', 'Widget for the home screen'),
               subtitle: tr(
@@ -206,14 +226,18 @@ class SettingsScreen extends StatelessWidget {
             ),
         ]),
         Rows(
-          title: tr('Перенос настроек', 'Moving the settings'),
-          note: trDevice(
-            'Списки сайтов, DNS и вид для другого устройства. Хабы и ключи в файл не попадают',
-            'Lists of sites, DNS and the look for another device. Hubs and keys are not in the file',
-          ),
+          title: files ? tr('Перенос настроек', 'Moving the settings') : null,
+          note: files
+              ? trDevice(
+                  'Списки сайтов, DNS и вид для другого устройства. Хабы и ключи в файл не попадают',
+                  'Lists of sites, DNS and the look for another device. Hubs and keys are not in the file',
+                )
+              : null,
           [
-            RowTile(tr('Сохранить в файл', 'Save to a file'), onTap: () => _export(context, model)),
-            RowTile(tr('Взять из файла', 'Take from a file'), onTap: () => _import(context, model)),
+            if (files) ...[
+              RowTile(tr('Сохранить в файл', 'Save to a file'), onTap: () => _export(context, model)),
+              RowTile(tr('Взять из файла', 'Take from a file'), onTap: () => _import(context, model)),
+            ],
             RowTile(tr('Вернуть исходные', 'Back to the defaults'), onTap: () => _reset(context, model)),
           ],
         ),
@@ -233,6 +257,11 @@ class SettingsScreen extends StatelessWidget {
                       'Новая версия ставится, когда через VPN ничего не идёт. Он прервётся меньше чем на минуту',
                       'A new version is installed when nothing goes through the VPN. It is off for less than a minute',
                     )
+                  : onTv
+                  ? tr(
+                      'Когда телевизором не пользуются. Если Android требует разрешения, скажет кнопка «Обновить»',
+                      'While nobody uses the television. If Android needs a permission, there is an "Update" button',
+                    )
                   : tr(
                       'По Wi-Fi, пока телефон лежит без дела. Если Android требует разрешения, придёт уведомление',
                       'On Wi-Fi, while nobody uses the phone. If Android needs a permission, you get a notification',
@@ -240,7 +269,9 @@ class SettingsScreen extends StatelessWidget {
               on: model.autoUpdate,
               onChanged: (on) => model.change(() => model.autoUpdate = on, reconnect: false),
             ),
-          RowTile(tr('Исходный код, GPL-3.0', 'Source code, GPL-3.0'), onTap: () => Native.openUrl(_source)),
+          lacks.contains('browser')
+              ? RowTile(tr('Исходный код, GPL-3.0', 'Source code, GPL-3.0'), subtitle: _source.split('//').last)
+              : RowTile(tr('Исходный код, GPL-3.0', 'Source code, GPL-3.0'), onTap: () => Native.openUrl(_source)),
           RowTile(
             tr('Лицензии', 'Licences'),
             onTap: () => showLicensePage(context: context, applicationName: 'VPN Hub'),
@@ -327,9 +358,15 @@ Future<void> offerUpdate(BuildContext context, Offer offer) async {
             'The app downloads and installs the new version itself and then opens again. The VPN is off for less than a minute. Hubs and settings stay.',
           )
         : tr(
-            'Приложение скачает новую версию, а Android спросит, можно ли её установить. Потом откройте приложение снова: VPN включится сам. Хабы и настройки останутся.',
-            'The app downloads the new version, and Android asks whether to install it. Then open the app again: the VPN turns on by itself. Hubs and settings stay.',
-          ),
+                'Приложение скачает новую версию, а Android спросит, можно ли её установить. Потом откройте приложение снова: VPN включится сам. Хабы и настройки останутся.',
+                'The app downloads the new version, and Android asks whether to install it. Then open the app again: the VPN turns on by itself. Hubs and settings stay.',
+              ) +
+              (onTv
+                  ? tr(
+                      '\n\nВ первый раз телевизор откроет список приложений, которым можно устанавливать другие. Включите в нём VPN Hub и вернитесь назад.',
+                      '\n\nThe first time, the television opens a list of apps that may install others. Turn VPN Hub on in it and go back.',
+                    )
+                  : ''),
     action: tr('Обновить', 'Update'),
     danger: false,
   );
@@ -389,7 +426,7 @@ class HubsScreen extends StatelessWidget {
       onRefresh: model.refreshAll,
       bottom: BigButton(
         tr('Добавить хаб', 'Add a hub'),
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConnectScreen())),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddHubScreen())),
       ),
       children: [
         for (final hub in model.hubs)

@@ -123,7 +123,10 @@ object Pause {
     private const val TAG = "VpnHub"
 }
 
-/** The alarm of [Pause.wake], and the start of the phone. */
+/** The alarm of [Pause.wake], and the start of the phone or of the television. */
 class PauseEnd : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Pause.goOn(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        if (Pause.exists(context)) return Pause.goOn(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED && Vpn.comesBack(context)) Vpn.start(context)
+    }
 }

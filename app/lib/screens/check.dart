@@ -100,8 +100,10 @@ class _CheckScreenState extends State<CheckScreen> {
         children: [
           if (trouble) ...[BigButton(helpText, onPressed: () => _help(context)), const SizedBox(height: 10)],
           BigButton(tr('Проверить ещё раз', 'Check again'), quiet: trouble, onPressed: _check, busy: _look.running),
-          const SizedBox(height: 10),
-          BigButton(tr('Сохранить отчёт', 'Save a report'), quiet: true, onPressed: _look.running ? null : _save),
+          if (!lacks.contains('files')) ...[
+            const SizedBox(height: 10),
+            BigButton(tr('Сохранить отчёт', 'Save a report'), quiet: true, onPressed: _look.running ? null : _save),
+          ],
         ],
       ),
       children: [

@@ -491,6 +491,8 @@ class AppModel extends ChangeNotifier {
 
   Future<void> load() async {
     device = await Native.device();
+    onTv = device['tv'] == 'yes';
+    lacks = {...?device['lacks']?.split(' ')};
     final text = await _readState() ?? '';
     if (text.isNotEmpty) _take(text);
     for (final hub in hubs) {

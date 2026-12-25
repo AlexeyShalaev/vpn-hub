@@ -13,10 +13,12 @@ String get language {
 /// Both texts stand next to each other in the code, so neither can be forgotten.
 String tr(String ru, String en) => language == 'ru' ? ru : en;
 
-/// The same for texts about the device, written for a phone. Both Russian words change alike.
-String trDevice(String ru, String en) => !onComputer
-    ? tr(ru, en)
-    : tr(ru.replaceAll('телефон', 'компьютер').replaceAll('Телефон', 'Компьютер'), en.replaceAll('phone', 'computer'));
+/// The same for texts about the device, written for a phone. The Russian words change alike.
+String trDevice(String ru, String en) => onComputer
+    ? tr(ru.replaceAll('телефон', 'компьютер').replaceAll('Телефон', 'Компьютер'), en.replaceAll('phone', 'computer'))
+    : onTv
+    ? tr(ru.replaceAll('телефон', 'телевизор').replaceAll('Телефон', 'Телевизор'), en.replaceAll('phone', 'television'))
+    : tr(ru, en);
 
 /// "3 сервера": [one] for 1, [few] for 2-4, [many] for the rest.
 String count(int n, (String, String, String) ru, (String, String) en) {

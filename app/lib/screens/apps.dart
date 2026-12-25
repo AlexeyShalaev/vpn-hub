@@ -72,19 +72,22 @@ class _AppsScreenState extends State<AppsScreen> {
       _pin();
     });
 
+    final side = onTv ? 120.0 : 20.0;
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: context.c.bg,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        toolbarHeight: 52,
-      ),
+      appBar: onTv
+          ? null
+          : AppBar(
+              backgroundColor: context.c.bg,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+              toolbarHeight: 52,
+            ),
       body: SafeArea(
         top: false,
         child: CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              padding: EdgeInsets.fromLTRB(side, onTv ? 36 : 4, side, 0),
               sliver: SliverList.list(
                 children: [
                   Semantics(header: true, child: Text(tr('Приложения', 'Apps'), style: Styles.title)),
@@ -126,7 +129,7 @@ class _AppsScreenState extends State<AppsScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Text(
-                        tr(
+                        trDevice(
                           'В настройках телефона запрещён интернет без VPN. Поэтому приложения, которые идут мимо VPN, останутся без интернета. Выключить запрет: «Настройки → Держать VPN включённым».',
                           'The phone settings forbid the internet without the VPN, so apps that go past the VPN have no internet. To allow it: Settings → Keep the VPN on.',
                         ),
@@ -159,7 +162,7 @@ class _AppsScreenState extends State<AppsScreen> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              padding: EdgeInsets.fromLTRB(side, 0, side, 24),
               sliver: DecoratedSliver(
                 decoration: BoxDecoration(color: context.c.surface, borderRadius: BorderRadius.circular(16)),
                 sliver: SliverList.builder(

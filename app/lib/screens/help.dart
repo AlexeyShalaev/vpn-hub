@@ -325,7 +325,12 @@ class _WriteScreenState extends State<WriteScreen> {
     final facts = helpFacts(model, widget.check), words = helpWords(_kind, _text.text.trim());
     return Page2(
       title: writeText,
-      intro: _lost
+      intro: byHand && onTv
+          ? tr(
+              'Хаб сейчас не примет просьбу. Сфотографируйте этот экран и отправьте тому, кто дал вам VPN.',
+              'The hub does not take requests now. Photograph this screen and send it to the person who gave you the VPN.',
+            )
+          : _lost
           ? tr(
               'Хаб сейчас не отвечает. Отправьте этот текст сами тому, кто дал вам VPN.',
               'The hub does not answer now. Send this text yourself to the person who gave you the VPN.',
@@ -339,7 +344,9 @@ class _WriteScreenState extends State<WriteScreen> {
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          byHand
+          byHand && onTv
+              ? const SizedBox()
+              : byHand
               ? BigButton(
                   onComputer ? tr('Скопировать текст', 'Copy the text') : tr('Отправить через…', 'Send with…'),
                   onPressed: () => _share(facts),

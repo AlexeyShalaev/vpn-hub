@@ -4,10 +4,12 @@ import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.ConnectivityManager
@@ -106,7 +108,7 @@ class MainActivity : FlutterActivity() {
                     "name" to deviceName(),
                     "os" to "Android ${Build.VERSION.RELEASE}",
                     "version" to HubApi.version(this),
-                ),
+                ) + if (onTv(this)) mapOf("tv" to "yes", "lacks" to lacks().joinToString(" ")) else emptyMap(),
             )
             "read" -> inBackground(result) { store.read(text) }
             "save" -> inBackground(result) {
@@ -227,7 +229,7 @@ class MainActivity : FlutterActivity() {
     private fun askAndStart(result: MethodChannel.Result) {
         val consent = VpnService.prepare(this)
         if (consent != null) return forAnswer(result, CONSENT, consent)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !onTv(this) && // a television shows none
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS) // works without it too
@@ -303,6 +305,10 @@ class MainActivity : FlutterActivity() {
     private fun apps(): List<Map<String, Any>> {
         val launchable = packageManager
             .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .plus(
+                // apps for a television are often only in this list
+                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0),
+            )
             .map { it.activityInfo.packageName }.toSet()
         return packageManager.getInstalledApplications(0)
             .filter { it.packageName != packageName }
@@ -327,6 +333,16 @@ class MainActivity : FlutterActivity() {
         ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }.getOrNull()
 
+    /** What this television does not have: some makers leave these screens out, others put an excuse in their place. */
+    private fun lacks() = mapOf(
+        "vpn" to Intent(Settings.ACTION_VPN_SETTINGS),
+        "files" to Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),
+        "browser" to Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE),
+    ).filterValues {
+        val app = it.resolveActivity(packageManager)?.packageName
+        app == null || app == "com.android.tv.frameworkpackagestubs"
+    }.keys
+
     private fun deviceName(): String =
         Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
             ?: "${Build.MANUFACTURER} ${Build.MODEL}"
@@ -342,6 +358,10 @@ class MainActivity : FlutterActivity() {
         private const val NOTIFICATIONS = 4
         private const val ICON = 96
         private const val MAX_FILE = 1024 * 1024
+
+        /** A remote instead of a finger, and no notifications. */
+        fun onTv(context: Context) = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            context.getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
 
         /** The running interface, null when there is none. It answers only on the main thread. */
         @Volatile var app: MethodChannel? = null

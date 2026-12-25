@@ -101,7 +101,8 @@ func TestRussianApps(t *testing.T) {
 	for id, want := range map[string]bool{
 		"ru.sberbankmobile": true, "ru.rostel": true, "ru.oneme.app": true, "com.vkontakte.android": true, "com.wildberries.ru": true,
 		"ru.yandex.taxi": true, "com.yandex.bank": true, "ru.mail.mailapp": true, "www.metro.com": true,
-		"com.yandex.browser": false, "com.yandex.browser.lite": false, "ru.yandex.searchplugin": false, "com.yandex.searchapp": false, "ru.mail.browser": false,
+		"ru.kinopoisk": true, "ru.kinopoisk.tv": true, "ru.start.androidtv": true, "com.vgtrk.smotrim.tv": true, "ru.rt.video.app.tv": true, "com.vk.tv": true,
+		"com.google.android.youtube.tv": false, "com.yandex.browser": false, "com.yandex.browser.lite": false, "ru.yandex.searchplugin": false, "com.yandex.searchapp": false, "ru.mail.browser": false,
 		"org.telegram.messenger": false, "com.android.chrome": false, "ru.sberbankmobile.fake": false, "ru.yandex": false, "#": false, "": false,
 	} {
 		if got := IsRussianApp(id); got != want {

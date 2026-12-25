@@ -37,6 +37,73 @@ class HomeScreen extends StatelessWidget {
     final least = letters * ((onComputer ? 240 : 300) + (two ? 90 : 0) + (letters > 1.2 && _narrow(context) ? 70 : 0));
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
+    // everything between the picture and the switch
+    final notices = [
+      if (model.profile(model.asked)?.request case final request?) ...[
+        HelpLine(request, onTap: () => open(const HelpScreen())),
+        const SizedBox(height: 6),
+      ],
+      if (!status.off && model.ownNetworks.isNotEmpty) ...[
+        OwnLine(onTap: () => open(const OwnScreen())),
+        const SizedBox(height: 6),
+      ],
+      if (!status.off && model.ways.isNotEmpty && !onIPhone) ...[
+        WaysLine(onTap: () => open(const WaysScreen())),
+        const SizedBox(height: 6),
+      ],
+      if (!status.off && model.closedNews != null) ...[
+        GuardLine(
+          onTap: () {
+            model.looked();
+            open(const BlockedScreen());
+          },
+        ),
+        const SizedBox(height: 6),
+      ],
+      if ((trouble && !status.shut) || model.canPause || paused) ...[
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 12,
+          children: [
+            if (trouble && !status.shut) TextButton(onPressed: () => open(const HelpScreen()), child: Text(helpText)),
+            if (model.canPause)
+              TextButton(onPressed: () => _choosePause(context, model), child: Text(tr('Пауза', 'Pause'))),
+            if (paused) TextButton(onPressed: model.keepOff, child: Text(keepOffText)),
+          ],
+        ),
+        const SizedBox(height: 6),
+      ],
+      if (throughFails(model)) ...[
+        BigButton(withoutSecondText, quiet: true, onPressed: model.goStraight),
+        const SizedBox(height: 10),
+      ],
+      if (status.shut) ...[
+        BigButton(openInternetText, quiet: true, onPressed: () => _open(context, model)),
+        const SizedBox(height: 10),
+      ],
+    ];
+    // the switch stays in its place also when the rest has to be scrolled
+    final toggle = BigButton(
+      paused
+          ? turnOnNowText
+          : status.off
+          ? tr('Включить VPN', 'Turn the VPN on')
+          : status.lock == 'closed' && view.look != Look.on
+          ? tr('Выключить и открыть интернет', 'Turn off and open the internet')
+          : tr('Выключить', 'Turn off'),
+      color: status.off ? context.c.ok : null,
+      quiet: !status.off,
+      first: true,
+      onPressed: () => _toggle(context, model),
+    );
+    final route = _Route(
+      view.look,
+      onFirst: () => open(const ThroughScreen()),
+      onCity: () => open(const ServersScreen()),
+      onDirect: () => open(const SitesScreen()),
+    );
+    if (onTv) return _television(context, view.title, text, notices, toggle, route);
+
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -104,83 +171,117 @@ class HomeScreen extends StatelessWidget {
                                 constraints: BoxConstraints(minHeight: least, maxHeight: max(480, least)),
                                 child: Padding(
                                   padding: EdgeInsets.symmetric(vertical: onComputer ? 14 : 24),
-                                  child: _Route(
-                                    view.look,
-                                    onFirst: () => open(const ThroughScreen()),
-                                    onCity: () => open(const ServersScreen()),
-                                    onDirect: () => open(const SitesScreen()),
-                                  ),
+                                  child: route,
                                 ),
                               ),
                             ),
                           ),
-                          if (model.profile(model.asked)?.request case final request?) ...[
-                            HelpLine(request, onTap: () => open(const HelpScreen())),
-                            const SizedBox(height: 6),
-                          ],
-                          if (!status.off && model.ownNetworks.isNotEmpty) ...[
-                            OwnLine(onTap: () => open(const OwnScreen())),
-                            const SizedBox(height: 6),
-                          ],
-                          if (!status.off && model.ways.isNotEmpty && !onIPhone) ...[
-                            WaysLine(onTap: () => open(const WaysScreen())),
-                            const SizedBox(height: 6),
-                          ],
-                          if (!status.off && model.closedNews != null) ...[
-                            GuardLine(
-                              onTap: () {
-                                model.looked();
-                                open(const BlockedScreen());
-                              },
-                            ),
-                            const SizedBox(height: 6),
-                          ],
-                          if ((trouble && !status.shut) || model.canPause || paused) ...[
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: 12,
-                              children: [
-                                if (trouble && !status.shut)
-                                  TextButton(onPressed: () => open(const HelpScreen()), child: Text(helpText)),
-                                if (model.canPause)
-                                  TextButton(
-                                    onPressed: () => _choosePause(context, model),
-                                    child: Text(tr('Пауза', 'Pause')),
-                                  ),
-                                if (paused) TextButton(onPressed: model.keepOff, child: Text(keepOffText)),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                          ],
-                          if (throughFails(model)) ...[
-                            BigButton(withoutSecondText, quiet: true, onPressed: model.goStraight),
-                            const SizedBox(height: 10),
-                          ],
-                          if (status.shut) ...[
-                            BigButton(openInternetText, quiet: true, onPressed: () => _open(context, model)),
-                            const SizedBox(height: 10),
-                          ],
+                          ...notices,
                         ],
                       ),
                     ),
                   ],
                 ),
               ),
-              // stays in its place also when the rest has to be scrolled
-              BigButton(
-                paused
-                    ? turnOnNowText
-                    : status.off
-                    ? tr('Включить VPN', 'Turn the VPN on')
-                    : status.lock == 'closed' && view.look != Look.on
-                    ? tr('Выключить и открыть интернет', 'Turn off and open the internet')
-                    : tr('Выключить', 'Turn off'),
-                color: status.off ? context.c.ok : null,
-                quiet: !status.off,
-                onPressed: () => _toggle(context, model),
-              ),
+              toggle,
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// The state and the switch on the left, the way of the internet on the right.
+  Widget _television(
+    BuildContext context,
+    String title,
+    String text,
+    List<Widget> notices,
+    Widget toggle,
+    Widget route,
+  ) {
+    final model = context.model;
+    void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    return Scaffold(
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(48, 32, 48, 32),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Logo(size: 30),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          model.hubs.length > 1 ? model.active?.name ?? 'VPN Hub' : 'VPN Hub',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Styles.row.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Expanded(
+                    child: CustomScrollView(
+                      slivers: [
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(title, style: Styles.title.copyWith(fontSize: 34)),
+                              if (text.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(text, style: Styles.body(context)),
+                              ],
+                              if (model.news) ...[
+                                const SizedBox(height: 14),
+                                _News(onOpen: () => open(const SitesScreen())),
+                              ],
+                              const Spacer(),
+                              const SizedBox(height: 12),
+                              ...notices,
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  toggle,
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: BigButton(
+                          tr('Настройки', 'Settings'),
+                          quiet: true,
+                          onPressed: () => open(const SettingsScreen()),
+                        ),
+                      ),
+                      if (model.update case final offer?) ...[
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: BigButton(
+                            model.updating ? updatingText(model) : tr('Обновить', 'Update'),
+                            quiet: true,
+                            onPressed: model.updating ? null : () => offerUpdate(context, offer),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 56),
+            SizedBox(width: 380, child: route),
+          ],
         ),
       ),
     );
@@ -292,11 +393,14 @@ class _News extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
-              tooltip: tr('Понятно', 'Got it'),
-              onPressed: read,
-              icon: Icon(Icons.close_rounded, size: 20, color: context.c.onDirectBg),
-            ),
+            if (onTv) // a remote does not reach a button inside a line, and the line itself is enough
+              const SizedBox(width: 14)
+            else
+              IconButton(
+                tooltip: tr('Понятно', 'Got it'),
+                onPressed: read,
+                icon: Icon(Icons.close_rounded, size: 20, color: context.c.onDirectBg),
+              ),
           ],
         ),
       ),
@@ -355,7 +459,11 @@ class _Route extends StatelessWidget {
         Align(
           alignment: Alignment.topLeft,
           child: _Stop(
-            icon: onComputer ? Icons.laptop_mac_rounded : Icons.smartphone_rounded,
+            icon: onComputer
+                ? Icons.laptop_mac_rounded
+                : onTv
+                ? Icons.tv_rounded
+                : Icons.smartphone_rounded,
             title: tr('Вы', 'You'),
             text: on
                 ? '↓ ${bytes(status.down)}/$speed'

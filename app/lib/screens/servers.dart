@@ -23,7 +23,7 @@ class ServersScreen extends StatelessWidget {
       bottom: BigButton(
         tr('Добавить хаб', 'Add a hub'),
         quiet: true,
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ConnectScreen())),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddHubScreen())),
       ),
       children: [
         for (final hub in model.hubs) _HubServers(hub),
@@ -150,6 +150,7 @@ class _HubServers extends StatelessWidget {
     final profile = model.profile(hub);
     final active = model.activeId == hub.id;
     void choose(String server) => model.choose(hub, server);
+    void order() => Navigator.push(context, MaterialPageRoute(builder: (_) => AutomaticScreen(hub.id)));
 
     return Rows(
       title: hub.name == hostOf(hub.url) ? hub.name : '${hub.name}, ${hostOf(hub.url)}',
@@ -163,7 +164,9 @@ class _HubServers extends StatelessWidget {
         if (profile == null)
           RowTile(
             tr('Список ещё не загружен', 'The list is not loaded yet'),
-            subtitle: tr('Потяните вниз, чтобы обновить', 'Pull down to refresh'),
+            subtitle: onTv
+                ? tr('Появится, когда хаб ответит', 'It appears when the hub answers')
+                : tr('Потяните вниз, чтобы обновить', 'Pull down to refresh'),
           )
         else if (profile.revoked)
           RowTile(
@@ -176,14 +179,12 @@ class _HubServers extends StatelessWidget {
             subtitle: _autoText(hub.automatic(profile), profile.servers.length),
             selected: active && hub.server.isEmpty,
             onTap: () => choose(''),
-            trailing: profile.servers.length < 2
+            trailing: profile.servers.length < 2 || onTv
                 ? null
-                : TextButton(
-                    onPressed: () =>
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => AutomaticScreen(hub.id))),
-                    child: Text(tr('Порядок', 'Order')),
-                  ),
+                : TextButton(onPressed: order, child: Text(tr('Порядок', 'Order'))),
           ),
+          if (onTv && profile.servers.length > 1) // a remote does not reach a button inside a row
+            RowTile(tr('Порядок для «Авто»', 'Order for "Automatic"'), onTap: order),
           for (final s in profile.servers)
             ChoiceTile(
               s.name,
@@ -241,13 +242,46 @@ class AutomaticScreen extends StatelessWidget {
     void change(void Function() edit) =>
         model.change(edit, reconnect: hub.server.isEmpty && model.status.hub == hub.id);
 
+    void use(Server s, bool on) {
+      if (!on && used == 1) return say(context, tr('Нужен хотя бы один город', 'At least one city is needed'));
+      change(() => on ? hub.skipped.remove(s.id) : hub.skipped.add(s.id));
+    }
+
+    void move(int from, int to) => change(() {
+      final ids = [for (final s in servers) s.id];
+      ids.insert(to, ids.removeAt(from));
+      hub.order = ids;
+    });
+
+    // a remote does not drag
+    void ask(int i, Server s) => chooseOne(
+      context,
+      s.name,
+      {
+        if (i > 0) 'up': tr('Поднять выше', 'Move up'),
+        if (i < servers.length - 1) 'down': tr('Опустить ниже', 'Move down'),
+        'use': hub.skipped.contains(s.id) ? tr('Использовать', 'Use it') : tr('Не использовать', 'Do not use it'),
+      },
+      '',
+      (what) => switch (what) {
+        'up' => move(i, i - 1),
+        'down' => move(i, i + 1),
+        _ => use(s, hub.skipped.contains(s.id)),
+      },
+    );
+
     var place = 0;
     return Page2(
       title: tr('Авто: города и порядок', 'Automatic: cities'),
-      intro: tr(
-        'VPN берёт первый сверху город, который отвечает. Перетащите города как удобно, а лишние выключите.',
-        'The VPN takes the first city from the top that answers. Drag them into your order and turn off those you do not want.',
-      ),
+      intro: onTv
+          ? tr(
+              'VPN берёт первый сверху город, который отвечает. Нажмите на город, чтобы передвинуть его или убрать.',
+              'The VPN takes the first city from the top that answers. Press a city to move it or to leave it out.',
+            )
+          : tr(
+              'VPN берёт первый сверху город, который отвечает. Перетащите города как удобно, а лишние выключите.',
+              'The VPN takes the first city from the top that answers. Drag them into your order and turn off those you do not want.',
+            ),
       children: [
         Rows(
           note: tr(
@@ -255,33 +289,34 @@ class AutomaticScreen extends StatelessWidget {
             'A city that the owner of the hub adds later goes to the end of the list.',
           ),
           [
-            ReorderableListView(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              buildDefaultDragHandles: false,
-              proxyDecorator: (child, _, _) =>
-                  Material(color: context.c.surface2, borderRadius: BorderRadius.circular(16), child: child),
-              onReorderItem: (from, to) => change(() {
-                final ids = [for (final s in servers) s.id];
-                ids.insert(to, ids.removeAt(from));
-                hub.order = ids;
-              }),
-              children: [
-                for (final (i, s) in servers.indexed)
-                  _AutomaticTile(
-                    key: ValueKey(s.id),
-                    index: i,
-                    server: s,
-                    place: hub.skipped.contains(s.id) ? null : ++place,
-                    onChanged: (on) {
-                      if (!on && used == 1) {
-                        return say(context, tr('Нужен хотя бы один город', 'At least one city is needed'));
-                      }
-                      change(() => on ? hub.skipped.remove(s.id) : hub.skipped.add(s.id));
-                    },
-                  ),
-              ],
-            ),
+            if (onTv)
+              for (final (i, s) in servers.indexed)
+                RowTile(
+                  s.name,
+                  subtitle: _aboutCity(s),
+                  color: hub.skipped.contains(s.id) ? context.c.text2 : null,
+                  value: hub.skipped.contains(s.id) ? tr('Не используется', 'Not used') : '${++place}',
+                  onTap: () => ask(i, s),
+                )
+            else
+              ReorderableListView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                proxyDecorator: (child, _, _) =>
+                    Material(color: context.c.surface2, borderRadius: BorderRadius.circular(16), child: child),
+                onReorderItem: move,
+                children: [
+                  for (final (i, s) in servers.indexed)
+                    _AutomaticTile(
+                      key: ValueKey(s.id),
+                      index: i,
+                      server: s,
+                      place: hub.skipped.contains(s.id) ? null : ++place,
+                      onChanged: (on) => use(s, on),
+                    ),
+                ],
+              ),
           ],
         ),
         if (hub.order.isNotEmpty || hub.skipped.isNotEmpty)
@@ -296,6 +331,15 @@ class AutomaticScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+String? _aboutCity(Server server) {
+  final about = switch (server) {
+    Server(ready: false) => stateText(server.state, server.reason),
+    Server(blocked: _?) => takenLastText(server),
+    _ => server.location == server.name ? '' : server.location,
+  };
+  return about.isEmpty ? null : about;
 }
 
 class _AutomaticTile extends StatelessWidget {
@@ -313,14 +357,9 @@ class _AutomaticTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final about = switch (server) {
-      Server(ready: false) => stateText(server.state, server.reason),
-      Server(blocked: _?) => takenLastText(server),
-      _ => server.location == server.name ? '' : server.location,
-    };
     return SwitchTile(
       server.name,
-      subtitle: about.isEmpty ? null : about,
+      subtitle: _aboutCity(server),
       color: place == null ? context.c.text2 : null,
       on: place != null,
       onChanged: onChanged,

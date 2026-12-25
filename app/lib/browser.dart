@@ -9,6 +9,12 @@ import 'api.dart';
 import 'i18n.dart';
 import 'native.dart';
 import 'pairing.dart';
+import 'tv.dart';
+
+final _random = Random.secure();
+
+/// 32 random bytes as text.
+String newSecret() => base64UrlEncode([for (var i = 0; i < 32; i++) _random.nextInt(256)]).replaceAll('=', '');
 
 /// What the browser is shown instead of [secret]: S256 of RFC 7636.
 String challengeOf(String secret) => base64UrlEncode(sha256.convert(ascii.encode(secret)).bytes).replaceAll('=', '');
@@ -19,21 +25,28 @@ String challengeOf(String secret) => base64UrlEncode(sha256.convert(ascii.encode
 /// itself. So the code in it works only together with a secret that never leaves this app, and a link that
 /// nobody here waits for is not used.
 class BrowserSignIn {
-  BrowserSignIn(this.hub, {@visibleForTesting String? secret})
-    : _secret = secret ?? base64UrlEncode([for (var i = 0; i < 32; i++) _random.nextInt(256)]).replaceAll('=', '');
+  BrowserSignIn(this.hub, {@visibleForTesting String? secret}) : _secret = secret ?? newSecret(), _tv = null;
 
-  static final _random = Random.secure();
+  /// For the television whose code this phone has read. Its secret is not here, so the code of the hub goes there.
+  BrowserSignIn.forTv(this.hub, TvCall this._tv) : _secret = '';
+
   static BrowserSignIn? _waiting;
 
   final String hub, _secret;
+  final TvCall? _tv;
   late void Function(Object answer) _onAnswer;
 
   Uri page(String deviceName) => Uri.parse('$hub/connect').replace(
     fragment: Uri(
       queryParameters: {
-        'challenge': challengeOf(_secret),
-        'name': deviceName,
-        'platform': Platform.isMacOS ? 'mac' : Platform.operatingSystem,
+        'challenge': _tv?.challenge ?? challengeOf(_secret),
+        'name': _tv?.name ?? deviceName,
+        'platform': _tv != null
+            ? 'android'
+            : Platform.isMacOS
+            ? 'mac'
+            : Platform.operatingSystem,
+        if (_tv != null) 'tv': '1', // an older hub does not know it and asks about "this device"
       },
     ).query,
   );
