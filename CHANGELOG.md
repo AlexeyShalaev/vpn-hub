@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.24.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.23.0...v0.24.0) (2026-12-25)
+
+
+### Features
+
+* **app:** ads and fraud lists from the hub, and a pause of the VPN (0.15.0) ([46c03b4](https://github.com/AlexeyShalaev/vpn-hub/commit/46c03b434a33b3140b094fa92c18211237cc013a))
+* **app:** own ways for sites and programs, version 0.14.0 ([038af21](https://github.com/AlexeyShalaev/vpn-hub/commit/038af215f9bf4d9e0f3e02a43361dd279451ed20))
+* **app:** version 0.13.0 with two servers in a row and own WireGuard files ([7769bee](https://github.com/AlexeyShalaev/vpn-hub/commit/7769bee5a6b960e11219b41d73d703c9e574160a))
+* the hub loads lists of ads and fraud for the apps ([87883c6](https://github.com/AlexeyShalaev/vpn-hub/commit/87883c6ce8326b957cde7471ef259431ca24aeb4))
+
 ## [0.23.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.22.0...v0.23.0) - 2026-12-24
 
 - The VPN Hub app stands out less in the network: Xray connections look like Firefox, and XHTTP takes all programs through one connection to the server. Some providers slow a VPN down by the number of its connections. Nothing has to be changed on the servers
