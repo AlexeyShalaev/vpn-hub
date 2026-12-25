@@ -75,6 +75,7 @@ type keeper struct {
 
 type rest struct {
 	failures int
+	vain     int // times that nobody has answered, this one among the first to ask again
 	until    time.Time
 }
 
@@ -413,14 +414,21 @@ func (k *keeper) checkAll(ctx context.Context, name string, begins bool) {
 
 func (k *keeper) leaveAlone(name string) {
 	failures := k.resting[name].failures + 1
-	k.resting[name] = rest{failures, time.Now().Add(k.every * rests[min(failures, len(rests))-1])}
+	k.resting[name] = rest{failures: failures, until: time.Now().Add(k.every * rests[min(failures, len(rests))-1])}
 }
 
 // nobody has answered. Whether the network or the servers are to blame is not known, so the others are asked again after
-// the shortest rest, and the one in use before that.
+// the shortest rest, and the one in use before that. A few of them come back sooner at first: the network may have
+// stumbled just when the server in use has died.
 func (k *keeper) nobody(ctx context.Context, failed []string) {
+	soon := k.firstOfServers(failed)
 	for _, name := range failed {
-		k.resting[name] = rest{k.resting[name].failures, time.Now().Add(k.every)}
+		old, wait := k.resting[name], k.every
+		if slices.Contains(soon, name) {
+			wait = min(wait, firstWait<<min(old.vain, 10))
+			old.vain++
+		}
+		k.resting[name] = rest{old.failures, old.vain, time.Now().Add(wait)}
 	}
 	pause := k.pause
 	if Listed() {
@@ -436,6 +444,21 @@ func (k *keeper) nobody(ctx context.Context, failed []string) {
 	if k.exits == nil && k.lane == nil { // or it is asked twice
 		k.lookAtNetwork(ctx)
 	}
+}
+
+// firstOfServers picks the best connections of a few servers, one of each: the ways to one server often fail together.
+func (k *keeper) firstOfServers(names []string) (out []string) {
+	if k.lane != nil { // nobody waits for it
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, name := range alternatives(k.proxies, inUse(k.proxies)) {
+		if server := serverOf(name); slices.Contains(names, name) && !seen[server] && len(out) <= spares {
+			seen[server] = true
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // explain writes a failure into the journal, once.
