@@ -169,6 +169,7 @@ func stop() {
 	executor.Shutdown()
 	forgetInterface()
 	closeProxies(forgetProxies())
+	leaveGuard()
 	running = false
 }
 
@@ -299,6 +300,9 @@ func parse(home, text string) (*config.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, list := range guardLists {
+		cfg.RuleProviders[list] = guardRule{list}
+	}
 	ways, _ := received[waysPart].([]any)
 	if entry != nil {
 		err = entry.put(cfg.Proxies, kept["proxies"])
@@ -328,7 +332,7 @@ func Status() string {
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
 		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
 		"listed": health == "down" && Listed(), "entry": entry, "entryDown": dead, "own": ownHealth(proxies),
-		"ways": waysHealth(proxies),
+		"ways": waysHealth(proxies), "guard": guardStatus(),
 	})
 	return string(text)
 }

@@ -1,0 +1,141 @@
+# Names that the ad and fraud lists for the app never close, whatever a downloaded list says, see infra/blocklists.py.
+# Neither the name itself nor a zone around it. With "+." the fraud list does not touch its subdomains either.
+
+# Places that people trust with money and papers.
++.alfabank.ru +.americanexpress.com +.banki.ru +.cbr.ru +.domclick.ru +.emias.info +.europa.eu +.finuslugi.ru
++.gazprombank.ru +.gibdd.ru +.gosuslugi.ru +.gov.ru +.gov.uk +.government.ru +.halvacard.ru +.kremlin.ru
++.mastercard.com +.mironline.ru +.mkb.ru +.moex.com +.mos.ru +.nalog.gov.ru +.nalog.ru +.nspk.ru +.open.ru
++.otpbank.ru +.ozonbank.ru +.paypal.com +.pfr.gov.ru +.pochtabank.ru +.psbank.ru +.raiffeisen.ru +.revolut.com
++.rosbank.ru +.rshb.ru +.sber.ru +.sberbank-ast.ru +.sberbank.com +.sberbank.ru +.sbp.nspk.ru +.sfr.gov.ru
++.sovcombank.ru +.stripe.com +.t-bank-app.ru +.tbank.ru +.tinkoff.ru +.usa.gov +.visa.com +.vtb.ru +.wise.com
+
+# Russian banks and government sites: category-bank-ru and category-gov-ru of https://github.com/v2fly/domain-list-community
+# (MIT, Copyright (c) 2018-2019 V2Ray).
++.49gov.ru +.abr.ru +.absolutbank.ru +.adm-achinsk.ru +.adm-nao.ru +.adm-yeisk.ru +.adm44.ru +.admbal.ru +.admbrk.ru
++.admgor.nnov.ru +.admhmao.ru +.admin-smolensk.ru +.admirk.ru +.admkamyshin.info +.admkrsk.ru +.admlip.ru
++.admnoyabrsk.ru +.admnvrsk.ru +.admoblkaluga.ru +.admobninsk.ru +.admomsk.ru +.admsurgut.ru +.admtroitsk.ru
++.admtuapse.ru +.admtyumen.ru +.admugansk.ru +.admvol.ru +.adygeya.ru +.adygheya.ru +.agroros.ru +.ai-bank.ru
++.akbars.ru +.akcept.ru +.akibank.ru +.ako.ru +.akzs.ru +.albank.ru +.alefbank.com +.alfa.me +.alfabank.sale
++.alfabank.st +.alfadirect.ru +.altai-republic.ru +.altai.ru +.altairegion22.ru +.amur.ru +.amurobl.ru
++.anapa-official.ru +.ankb.ru +.anzhero.ru +.aosd.ru +.apkbank.ru +.arbitr.ru +.aresbank.ru +.arkhangelsk.ru
++.armawir.ru +.asi.ru +.asia-pay.ru +.astrakhan.ru +.astrgorod.ru +.astrobl.ru +.astroblduma.ru +.atb.su +.atmr.ru
++.autofinancebank.ru +.autokreditbank.ru +.avangard.ru +.aversbank.ru +.avo.ru +.bancaintesa.ru +.bank-arzamas.ru
++.bank-credit-suisse-moscow.ru +.bank-hlynov.ru +.bank.yandex.ru +.bank131.com +.bank131.ru +.bankermak.ru
++.bankofkazan.ru +.bankperm.ru +.bankstavr.ru +.bankvl.ru +.barnaul.org +.bashkiria.ru +.bashkortostan.ru +.bbr.ru
++.bcs-bank.ru +.bcs.ru +.belgorod.ru +.belovo42.ru +.belregion.ru +.best2pay.net +.bfa.ru +.bga32.ru +.bir.ru
++.biysk22.ru +.blanc.ru +.bm-bank.ru +.bmwbank.ru +.boc.ru +.broker.ru +.bryansk.ru +.bryanskobl.ru +.bspb.ru
++.buryatia.ru +.bystrobank.ru +.cap.ru +.cbg.ru +.centrinvest.ru +.chel.ru +.chelindbank.ru +.chelinvest.ru
++.chelyabinsk.ru +.cherkessk09.ru +.chita.ru +.chukotka.ru +.chuvashia.ru +.cibank.ru +.cifra-bank.ru +.cikrf.ru
++.city-yaroslavl.ru +.cmrbank.ru +.coalmetbank.ru +.commerzbank.ru +.credit-zenit.ru +.crediteurope.ru +.creditural.ru
++.crimea.ru +.customs.ru +.dagestan.ru +.dagminobr.ru +.databank.ru +.dbmoscow.ru +.dbo-dengi.online +.dcapital.ru
++.derbent.ru +.derzhava.ru +.deutsche-bank.ru +.deutschebank.ru +.domrfbank.ru +.donland.ru +.dosaaf.ru
++.duma-vologda.ru +.duma.yar.ru +.duma32.ru +.duma39.ru +.duma72.ru +.dumahmao.ru +.dumasakhalin.ru +.dumask.ru
++.dvbank.ru +.dvinaland.ru +.e-dag.ru +.e-mordovia.ru +.e-yakutia.ru +.eao.ru +.ebs.ru +.edu-74.ru +.edu.ru
++.edu22.info +.efbank.ru +.egais.ru +.egov-buryatia.ru +.ekburg.ru +.elkurultay.ru +.emb.ru +.energobank.ru
++.energotransbank.com +.engels-city.ru +.evrofinance.ru +.eximbank.ru +.expobank.ru +.favt.ru +.fedsfm.ru
++.finambank.ru +.finance.ozon.ru +.finstarbank.ru +.fipi.ru +.fips.ru +.forabank.ru +.forshtadt.ru +.fsb.ru +.fss.ru
++.fstec.ru +.gazprombank.com +.gazprombank.investments +.gaztransbank.ru +.gebank.ru +.genbank.ru +.gks.ru
++.gorod-elista.ru +.gorodazov.ru +.gorodperm.ru +.goskey.ru +.gosnadzor.ru +.gost.ru +.gostinfo.ru +.gov-murman.ru
++.gov39.ru +.gov74.ru +.government-nnov.ru +.govvrn.ru +.gpb.ru +.grfc.ru +.grozmer.ru +.grozny.ru +.gshra.ru
++.gsrb.ru +.gsrk.ru +.gsrm.ru +.gu-st.ru +.gubernator96.ru +.home.bank +.homecredit.ru +.hural-buryatia.ru
++.huralrk.ru +.hva.im +.i-ola.ru +.ibamoscow.ru +.icbcmoscow.ru +.iltumen.ru +.in-bank.ru +.ingobank.ru
++.ingushetia.ru +.investpay.ru +.irk.ru +.irkobl.ru +.irkutsk.ru +.isnbank.ru +.itb.ru +.ivanovo.ru +.ivanovoobl.ru
++.izbirkom.ru +.izh.ru +.izhevsk.ru +.jamal.ru +.jar.ru +.jpmorgan.ru +.k-bnk.ru +.kalmregion.ru +.kalmykia.ru
++.kaluga-gov.ru +.kaluga.ru +.kamchatka.ru +.kamensk-uralskiy.ru +.kamgov.ru +.kamkombank.ru +.karelia-zs.ru
++.karelia.ru +.kaspiysk.org +.kazan.ru +.kbb.ru +.kbr.ru +.kchgov.ru +.kchr.info +.kchr.ru +.kemerovo.ru
++.khabarovsk.ru +.khabarovskadm.ru +.khabkrai.ru +.khakassia.ru +.khogov.ru +.khural.org +.khv.ru +.kirov.ru
++.kirovreg.ru +.klgd.ru +.kopeysk-okrug.ru +.koronapay.com +.koshelev-bank.ru +.kosoblduma.ru +.kostroma.ru
++.krasnodar.ru +.krasnodar.su +.krasnoyarsk.ru +.krd.ru +.kremlinbank.ru +.krskstate.ru +.ksrf.ru +.kuban.ru
++.kubankredit.ru +.kubzsk.ru +.kurgan-city.ru +.kurgan.ru +.kurganobl.ru +.kursk.ru +.kurskduma.ru +.kuzbank.ru
++.lanta.ru +.lenobl.ru +.lenoblzaks.ru +.lipetsk.ru +.lockobank.ru +.magadan.ru +.magnitogorsk.ru +.magoblduma.ru
++.maikop.ru +.mari-el.ru +.mari.ru +.marine.ru +.maritimebank.com +.mcbank.ru +.mcx.ru +.metallinvestbank.ru
++.meteoinfo.ru +.meteorf.ru +.metib.ru +.mfk-bank.ru +.mgfoms.ru +.mhcb.ru +.mhcbr.ru +.mid.ru +.midural.ru +.mil.ru
++.minfin.ru +.minfintuva.ru +.minstroyrf.ru +.mk-chr.ru +.mkrf.ru +.modulbank.ru +.mondnr.ru +.moneta.ru +.mordovia.ru
++.mos-gorsud.ru +.mos-sud.ru +.mosgorzdrav.ru +.mosoblduma.ru +.mospat.ru +.mosreg.ru +.mspbank.ru +.mtsbank.ru
++.mtsdengi.ru +.murmansk.ru +.murom.info +.mvd.ru +.mvs-bank.ru +.my-evp.ru +.myapelsin.ru +.mytyshi.ru
++.n-vartovsk.ru +.nabchelny.ru +.nalchik.ru +.nationalclearingcentre.ru +.netschool.website +.nevadm.ru +.nico-bank.ru
++.nipbank.ru +.nkcbank.ru +.nmosk.ru +.nn.ru +.nobl.ru +.noosferabank.ru +.norvikbank.ru +.nov.ru +.novikom.ru
++.novo-sibirsk.ru +.novobank.ru +.novoblduma.ru +.novoshakhtinsk.org +.novosibirsk.ru +.novreg.ru +.ns-bank.ru
++.nsd.ru +.nsk.ru +.nskbl.ru +.nslnr.su +.nso.ru +.nsrd.ru +.ntagil.org +.nvkb.ru +.oblsovet.ru +.okbank.ru
++.oktadm.ru +.omsk.ru +.omskportal.ru +.ooc-school.ru +.orb.ru +.orbank.ru +.orel-region.ru +.oreloblsovet.ru
++.orenburg-gov.ru +.oskol.city +.parlament09.ru +.parlamentchr.ru +.parlamentri.ru +.patriarchia.ru +.payment.ru
++.payzonaecom.com +.penza.ru +.perm.ru +.permkrai.ru +.pervbank.ru +.pfrf.ru +.pikhtabank.ru +.pnzreg.ru +.poidem.ru
++.pravdnr.ru +.pravitelstvorb.ru +.pravmin74.ru +.prim-edu.ru +.primbank.ru +.primorsky.ru +.priobye.ru +.priovtb.com
++.prvadm.ru +.prvbank.ru +.psb-ocenka.ru +.psb.ru +.psk.ru +.pskb.com +.pskov.ru +.pskovgorod.ru +.ptz.ru
++.pvubank.com +.rbsgate.com +.rbsuat.com +.rdb.ru +.regionvideo.ru +.rencapbank.ru +.rencredit.ru +.resocreditbank.ru
++.rkomi.ru +.rkursk.ru +.rncb.ru +.rncoluminis.ru +.ro-edu.ru +.rosatom.ru +.roscosmos.ru +.rosdorbank.ru
++.rosgvard.ru +.rosminzdrav.ru +.rosmorport.ru +.rospotrebnadzor.ru +.rosreestr.ru +.rostov-gorod.ru +.rsb.ru
++.rso-a.ru +.rtyva.ru +.ru.ccb.com +.rubtsovsk.org +.rupto.ru +.ryazan.ru +.rybinsk.ru +.sakhalin.ru +.salavatsovet.ru
++.samara.ru +.samgd.ru +.samregion.ru +.saratov.ru +.saratovmer.ru +.sbibankllc.ru +.sbpvtb.ru +.scb.ru +.sdm.ru
++.sdnao.ru +.seb.ru +.selkombank.ru +.sergiev-posad.ru +.sevastopol.ru +.seversknet.ru +.sevnb.ru +.sevzakon.ru
++.sibsoc.ru +.sinara.ru +.slavbank.ru +.slbank.ru +.sledcom.ru +.smbcr-bank.ru +.smbfin.ru +.smoladmin.ru
++.smolensk.ru +.smoloblduma.ru +.snbank.ru +.sngb.ru +.sobranie.info +.sochiadm.ru +.socium-bank.ru +.solid.ru
++.solidbank.ru +.spb.ru +.spbexchange.ru +.spvb.ru +.srd.ru +.ssb.msk.ru +.stavkray.ru +.stavropol.ru
++.sterlitamakadm.ru +.stv.ru +.sudrf.ru +.surgut.ru +.svoi.ru +.syktyvkar-sovet.ru +.tagancity.ru +.tagbank.ru
++.takzdorovo.ru +.tambov.ru +.tambovoblduma.ru +.tatar.ru +.tatarstan.ru +.tatsotsbank.ru +.tgl.ru +.thbank.ru
++.timerbank.ru +.tkbbank.ru +.tochka-tech.com +.tochka.com +.tom.ru +.tomedu.ru +.tomsk.ru +.toyota-bank.ru
++.transstroybank.ru +.trudvsem.ru +.tsaritsyn.ru +.tsbnk.ru +.tsk.ru +.tula.ru +.tularegion.ru +.tuva.ru +.tver.ru
++.tverreg.ru +.tyumen-city.ru +.tyumen.ru +.ubrr.ru +.ubs.com +.udm.ru +.udmgossovet.ru +.udmurt.ru +.udmurtia.ru
++.udprf.ru +.ulan-ude.ru +.ulgov.ru +.umbank.ru +.unicredit.ru +.unicreditbank.ru +.united.ru +.uralfd.ru
++.uralprombank.ru +.uralsib.ru +.vbrr.ru +.veb.ru +.venets-bank.ru +.vetrf.ru +.vfbank.ru +.vl.ru +.vladikavkaz.ru
++.vladimir.ru +.vladivostok.ru +.vlb100.ru +.vlbb.ru +.vlc.ru +.volgadmin.ru +.volganet.net +.volgoduma.ru
++.volgograd.ru +.vologda-oblast.ru +.vologda.ru +.vologdazso.ru +.voronezh-city.ru +.voronezh.ru +.vrn.ru
++.vrnoblduma.ru +.vskhakasia.ru +.vsrf.ru +.vtb-direct.com +.vtb-grants.fut.ru +.vtb.com +.vtbbo.ru
++.vtbglobalperspectives.com +.wb-bank.ru +.westernunion.ru +.xacavurt.ru +.xn----7sbabb9bafefpyi3bm2b9a2gra.xn--p1ai
++.xn----ftbdvalramfg2j.xn--p1ai +.xn--80aa4alnee.xn--p1ai +.xn--80aacoonefzg3am8b1fsb.xn--p1ai
++.xn--80aafc4bdoy.xn--p1ai +.xn--80abucjiibhv9a.xn--p1ai +.xn--80acgfbsl1azdqr.xn--p1ai +.xn--80ae1alafffj1i.xn--p1ai
++.xn--80aesfpebagmfblc0a.xn--p1ai +.xn--80ahqgjaddr.xn--p1ai +.xn--80ajghhoc2aj1c8b.xn--p1ai +.xn--80atapud1a.xn--p1ai
++.xn--80aze9d.xn--p1ai +.xn--90ab2c.xn--p1ai +.xn--90acagbhgpca7c8c7f.xn--p1ai +.xn--90adear.xn--p1ai
++.xn--90aivcdt6dxbc.xn--p1ai +.xn--b1aew.xn--p1ai +.xn--b1afabzvcegckfhg.xn--p1ai +.xn--d1acchc3adyj9k.xn--p1ai
++.yakutia.ru +.yamal.ru +.yanao.ru +.yandex-bank.net +.yaroslavl.ru +.yarregion.ru +.yb-payment.ru +.yoobusiness.ru
++.yuzhno-sakh.ru +.zabedu.ru +.zaksob.ru +.zdrav10.ru +.zenit-card.ru +.zenit.ru +.ziraatbank.ru +.zlat-go.ru
++.zs74.ru +.zseao.ru +.zskaluga.ru +.zsko.ru +.zskuzbass.ru +.zsnso.ru +.zsperm.ru +.zspo.ru +.zsro.ru +.zsso.ru
++.zsto.ru +.zsvo.ru
+
+# Big services, shops, stores of apps and their updates. Some were listed by mistake: a false alarm costs more than an ad.
+2gis.com 2gis.ru aaplimg.com accounts.google.com adobe.com aeroflot.ru akamai.net akamaihd.net akamaized.net
+alibaba.com aliexpress.com aliexpress.ru amazon.co.uk amazon.com amazon.de amazonaws.com amd.com android.com
+anthropic.com apkpure.com apple.com appmetrica.yandex.ru apps.apple.com apteka.ru archive.org archlinux.org auto.ru
+aviasales.ru avito.ru avito.st azureedge.net battle.net beeline.ru bing.com bitbucket.org boxberry.ru brave.com
+canonical.com canva.com cdek.ru cdn-apple.com cdninstagram.com championat.com chatgpt.com cian.ru citilink.ru
+claude.ai claude.com cloud.mail.ru cloudflare-dns.com cloudflare.com cloudfront.net debian.org deepseek.com detmir.ru
+digicert.com discord.com discord.gg discordapp.com disk.yandex.ru dnevnik.ru dns-shop.ru docker.com docker.io
+docs.google.com dom.ru dpd.ru drive.google.com drive2.ru drom.ru dropbox.com duckduckgo.com dzen.ru e.mail.ru ea.com
+eapteka.ru ebay.com eldorado.ru epicgames.com f-droid.org facebook.com fastly.net fbcdn.net fedoraproject.org
+figma.com firefox.com forms.gle foxford.ru g.co gazeta.ru gemini.google.com ggpht.com ghcr.io gismeteo.ru github.com
+githubassets.com githubusercontent.com gitlab.com globalsign.com gmail.com goldapple.ru goo.gl google.com google.ru
+googleapis.com googleusercontent.com googlevideo.com gstatic.com habr.com help.mail.ru hh.ru hse.ru huawei.com
+icloud.com imgsmail.ru instagram.com intel.com itunes.apple.com ivi.ru jsdelivr.net kernel.org kinopoisk.ru kion.ru
+kommersant.ru kp.ru kpfu.ru lamoda.ru lenta.com lenta.ru letsencrypt.org linkedin.com litres.ru live.com magnit.ru
+mail.google.com mail.ru mail.yandex.ru max.ru medium.com megafon.ru megamarket.ru messenger.com metrika.yandex.ru
+mi.com microsoft.com microsoftonline.com minecraft.net mojang.com mosreg.ru mozilla.net mozilla.org
+msftconnecttest.com msftncsi.com msu.ru mts.ru mvideo.ru my.mail.ru mycdn.me mzstatic.com netflix.com nintendo.com
+nodejs.org notion.so npmjs.com npmjs.org ntp.org nvidia.com oaistatic.com oaiusercontent.com office.com office365.com
+ok.ru okko.tv one.one.one.one onedrive.com oneme.ru openai.com opera.com ostrovok.ru outlook.com ozon.ru ozone.ru
+passport.yandex.ru pastebin.com perekrestok.ru perplexity.ai pikabu.ru pinterest.com play.google.com playhop.com
+playstation.com pobeda.aero pochta.ru premier.one proton.me protonmail.com pypi.org python.org rambler.ru rbc.ru
+redd.it reddit.com redditstatic.com ria.ru roblox.com rt.ru rustore.ru rutube.ru rzd.ru s7.ru samokat.ru samsung.com
+samsungapps.com scdn.co scores24.live sectigo.com sharepoint.com signal.org sites.google.com skyeng.ru skype.com
+slack.com snapchat.com snapcraft.io sourceforge.net spbu.ru speedtest.net sports.ru spotify.com stackexchange.com
+stackoverflow.com steamcommunity.com steampowered.com steamstatic.com storage.yandexcloud.net superjob.ru t.co t.me
+t2.ru tass.ru tdesktop.com tele2.ru telegra.ph telegram.me telegram.org telesco.pe threads.net tiktok.com
+tiktokcdn.com trello.com tutu.ru twimg.com twitch.tv twitter.com ubisoft.com ubuntu.com uchi.ru unpkg.com userapi.com
+utair.ru vedomosti.ru viber.com virustotal.com vivaldi.com vk-cdn.net vk.com vk.me vk.ru vkontakte.ru vkuser.net
+vkusvill.ru vkvideo.ru w3.org wb.ru wbbasket.ru wbstatic.net whatsapp.com whatsapp.net wikidata.org wikimedia.org
+wikipedia.org wildberries.ru windows.com windows.net windowsupdate.com wink.ru withgoogle.com wordpress.com
+wordpress.org wp.com x.com xbox.com xiaomi.com ya.ru yahoo.com yandex.cloud yandex.com yandex.net yandex.ru
+yandexcloud.net yastatic.net yota.ru youtu.be youtube-nocookie.com youtube.com ytimg.com zoom.com zoom.us
+
+# Places where anybody can make a page: a page there may be listed, the place never. And zones of countries.
+3dn.ru ac.uk appspot.com asuscomm.com at.ua azurewebsites.net b-cdn.net backblazeb2.com beget.app beget.tech
+blob.core.windows.net blogspot.com blogspot.ru carrd.co cloudapp.net cloudpub.ru co.il co.in co.jp co.kr co.uk com.au
+com.br com.cn com.kz com.ru com.tr com.ua ddns.net digitaloceanspaces.com do.am duckdns.org dynu.net eu.org
+firebaseapp.com fly.dev framer.app framer.website freeddns.org github.io gitlab.io glitch.me godaddysites.com
+herokuapp.com hopto.org jimdosite.com keenetic.link keenetic.name keenetic.pro kiev.ua lpmotortest.com msk.ru my1.ru
+myqnapcloud.com myshopify.com mywire.org narod.ru narod2.ru net.ru nethouse.ru netlify.app ngrok-free.app ngrok.app
+ngrok.io nip.io no-ip.com no-ip.org notion.site ondigitalocean.app onrender.com ooguy.com org.kz org.ru org.uk
+pages.dev pp.ru r2.dev repl.co replit.app ru.com run.app s3.amazonaws.com s3.eu-central-1.amazonaws.com
+s3.us-east-1.amazonaws.com selcdn.ru selstorage.ru spb.ru square.site sslip.io strikingly.com su.com surge.sh
+synology.me sytes.net tilda.cc tilda.ws timeweb.cloud trycloudflare.com tw1.ru tw1.su typedream.app ucoz.com ucoz.net
+ucoz.ru ukit.me us.com vercel.app web.app webflow.io webnode.page weebly.com wix.com wixsite.com wixstudio.com
+workers.dev za.com zapto.org

@@ -76,6 +76,8 @@ class Now private constructor(
                 Vpn.State.OFF -> when {
                     hub == null -> now(Look.OFF, R.string.connect_hub)
                     servers.isEmpty() -> now(Look.OFF, R.string.disconnected)
+                    Pause.lasts(context) ->
+                        Now(Look.OFF, name, words.getString(R.string.paused_short, Pause.time(context)), id, chosen, cities)
                     else -> now(Look.OFF, R.string.off_title)
                 }
                 Vpn.State.ON -> {

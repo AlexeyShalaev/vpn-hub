@@ -12,6 +12,11 @@ import (
 // wayOf tells what the core does with a connection to a site or to a bare address.
 func wayOf(t *testing.T, settings string) func(to string) string {
 	t.Helper()
+	return wayAt(t, t.TempDir(), settings)
+}
+
+func wayAt(t *testing.T, home, settings string) func(to string) string {
+	t.Helper()
 	text, err := Build(strings.Replace(hubProfile, `"id": "VPN"`, `"id": "s2"`, 1), settings)
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +30,12 @@ func wayOf(t *testing.T, settings string) func(to string) string {
 			t.Fatal(err)
 		}
 	}
+	for _, list := range guardLists {
+		cfg.RuleProviders[list] = guardRule{list}
+	}
 	tunnel.UpdateRules(cfg.Rules, cfg.SubRules, cfg.RuleProviders)
+	Guard(home, settings)
+	t.Cleanup(leaveGuard)
 	return func(to string) string {
 		m := &C.Metadata{NetWork: C.TCP, Type: C.TUN, DstPort: 443, Host: to}
 		if address, err := netip.ParseAddr(to); err == nil {

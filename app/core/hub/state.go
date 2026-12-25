@@ -38,6 +38,8 @@ type State struct {
 	VPNApps   []string   `json:"vpnApps"`
 	LAN       *bool      `json:"lan"`
 	NoAds     bool       `json:"noAds"`
+	Fraud     *bool      `json:"fraud"`   // sites of fraud are closed, see core/guard.go
+	Allowed   []string   `json:"allowed"` // names that stay open anyway
 	DNS       string     `json:"dns"`
 	Own       []core.Own `json:"own"`  // WireGuard files, with their keys
 	Ways      []core.Way `json:"ways"` // sites and programs with a server of their own
@@ -132,10 +134,15 @@ func (s *Store) Plan() (Plan, error) {
 	if st.Proxy.On {
 		door = st.Proxy.Door
 	}
+	hubs := []string{}
+	for _, one := range st.Hubs {
+		hubs = append(hubs, one.URL)
+	}
 	settings, err := json.Marshal(map[string]any{
 		"server": h.Server, "protocols": h.Protocols, "order": h.Order, "skipped": h.Skipped, "through": h.Through,
 		"hubSites": h.HubSites, "onlySites": st.OnlySites, "sites": sites, "inside": st.Inside, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
 		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door, "own": st.Own, "ways": st.Ways,
+		"fraud": st.Fraud == nil || *st.Fraud, "allowed": st.Allowed, "hub": h.ID, "hubs": hubs,
 		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down,
 	})
 	return Plan{h.ID, last.Revision(), string(last.Profile), string(settings)}, err

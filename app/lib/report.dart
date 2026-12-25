@@ -47,8 +47,12 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
         'lists: ${model.lists.join(' ')}, taken back: ${model.inside.length}, list of the hub: ${hub?.hubSites}',
     'Apps: ${model.onlyApps ? 'only ${model.vpnApps.length} in the VPN' : '${model.apps.length} past the VPN'}'
         '${onAndroid ? ', Russian ones past it: ${model.russianAppsPast}, taken back: ${model.appsInside.length}' : ''}',
-    'DNS: ${model.dns.isEmpty ? 'default' : 'own'}, home network: ${model.lan}, ads blocked: ${model.noAds}, starts with the computer: ${model.autoStart}, '
+    'DNS: ${model.dns.isEmpty ? 'default' : 'own'}, home network: ${model.lan}, starts with the computer: ${model.autoStart}, '
         'no internet without the VPN: ${model.lock}${status.lock.isEmpty ? '' : ', now ${status.lock}'}',
+    // which sites were closed or allowed is private
+    'Ads: ${model.noAds}, closed ${status.closed('ads')} times. Fraud: ${model.fraud}, closed ${status.closed('fraud')} times. '
+        'Lists of the hub: ${[for (final MapEntry(:key, :value) in (profile?.lists ?? const {}).entries) '$key ${value.count} of ${value.at}'].join(', ')}, '
+        'allowed: ${model.allowed.length}',
     if (model.own.isNotEmpty)
       'Own connections: ${model.own.length}, on: ${model.own.where((o) => o.on).length}, '
           'for the whole internet: ${model.own.where((o) => o.whole).length}, silent: ${model.own.where(model.ownSilent).length}',

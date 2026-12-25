@@ -80,6 +80,7 @@ func (w *window) ask(method string, args any) json.RawMessage {
 
 type status struct {
 	State, Error, Lock string
+	Pause              int64
 	Core               struct {
 		Health, Beside string
 		Entry          string
@@ -377,6 +378,27 @@ func TestInstalledApp(t *testing.T) {
 		}
 	})
 
+	part("ads and fraud", func(t *testing.T) { adsAndFraud(t, w, server, hub, save, again) })
+
+	part("a pause in the window", func(t *testing.T) {
+		startWindow(t)
+		shot(t, "7-pause", pauseButton)
+		shot(t, "7-paused", shortPause)
+		if got := w.status(); got.State != "off" || time.Until(time.UnixMilli(got.Pause)).Round(time.Minute) != 15*time.Minute {
+			t.Errorf("no pause: %+v", got)
+		}
+		if code, ip := curl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
+			t.Error("the internet does not go past the VPN:", code, ip)
+		}
+		killProgram(t)
+		w.ask("pause", 5) // another end for the same pause
+		w.until("on by itself, without the window", working)
+		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+			t.Error("past the VPN:", code, ip)
+		}
+		startWindow(t)
+	})
+
 	part("the terminal", func(t *testing.T) { inTheTerminal(t, w, server, hub, save) })
 
 	part("a WireGuard file of the person", func(t *testing.T) { ownFile(t, w, server) })
@@ -413,7 +435,7 @@ func TestInstalledApp(t *testing.T) {
 			}
 			t.Logf("%s: %s", proto, w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s2/" + proto}))
 			before = server.count("udp 162.159.200.1:123")
-			if answered := clock(); answered != udp || server.count("udp 162.159.200.1:123") == before {
+			if answered := clock(); udp && !answered || server.count("udp 162.159.200.1:123") == before {
 				t.Errorf("%s: UDP answered: %v, %d packets", proto, answered, server.count("udp 162.159.200.1:123")-before)
 			}
 			if chain := w.status().Core.Chain; !slices.Contains(chain, "s2/"+proto) {

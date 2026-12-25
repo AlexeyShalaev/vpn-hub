@@ -28,6 +28,7 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	if err != nil {
 		return err
 	}
+	Guard(home, settingsJSON)
 	knowPrograms(cfg)
 	cfg.Rules = append([]C.Rule{besideRule{}}, cfg.Rules...)
 	tun := LC.Tun{Device: ownCard, AutoRoute: true, AutoDetectInterface: true}

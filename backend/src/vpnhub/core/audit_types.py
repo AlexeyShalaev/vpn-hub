@@ -23,6 +23,7 @@ SERVER_UPDATE = "server.update"
 DEVICE_CONNECT = "device.connect"
 DEVICE_DISCONNECT = "device.disconnect"
 DIRECT_SITES = "hub.direct_sites"
+APP_LISTS = "hub.app_lists"
 
 # code -> человекочитаемая русская подпись
 LABELS: dict[str, str] = {
@@ -42,6 +43,7 @@ LABELS: dict[str, str] = {
     DEVICE_CONNECT: "Подключено приложение",
     DEVICE_DISCONNECT: "Отключено приложение",
     DIRECT_SITES: "Изменён список сайтов мимо VPN",
+    APP_LISTS: "Включены или выключены списки рекламы и мошенников",
 }
 
 

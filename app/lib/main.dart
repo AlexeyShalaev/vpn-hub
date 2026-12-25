@@ -9,6 +9,7 @@ import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
 import 'pairing.dart';
+import 'screens/blocked.dart';
 import 'screens/connect.dart';
 import 'screens/home.dart';
 import 'screens/servers.dart';
@@ -164,6 +165,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   }
 
   String _tray = '', _trouble = '', _hotkey = '';
+  DateTime? _closed; // the last site of fraud that the person was told about
   bool? _asked; // the hotkey was pressed to turn the VPN on or off, and the person does not know yet what came out
   late final _screens = _Screens(onComputer ? _updateTray : () {});
 
@@ -198,6 +200,16 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       Native.notify(view.title, text ?? '', brief: true);
     }
     _trouble = trouble;
+
+    final closed = model.status.fraud;
+    if (closed != null && closed.at != _closed && DateTime.now().difference(closed.at).inMinutes < 1) {
+      Native.notify(
+        tr('Закрыт сайт ${closed.site}', 'Closed: ${closed.site}'),
+        tr('Он есть в списке сайтов мошенников', 'It is in a list of fraud sites'),
+        buttons: [(title: tr('Посмотреть', 'Look'), does: 'closed')],
+      );
+    }
+    _closed = closed?.at;
   }
 
   /// What a person chose next to the clock or in a notification, or 'hotkey'.
@@ -207,6 +219,9 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       case 'cities':
         await Native.show();
         _openScreen('cities');
+      case 'closed':
+        await Native.show();
+        _openScreen('closed');
       case 'city':
         _tray = ''; // a menu of Linux moves the tick by itself and has to be told again
         await _chooseCity(about[0], about[1]);
@@ -215,6 +230,14 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
         _updateTray();
       case 'internet':
         await model.openInternet();
+        _updateTray();
+      case 'pause':
+        await model.poll();
+        if (model.canPause) await model.pause(Duration(minutes: int.parse(about[0])));
+        _updateTray();
+      case 'stay':
+        await model.poll();
+        if (model.status.pause != null) await model.keepOff(); // or the VPN is back already
         _updateTray();
       case 'hotkey' when model.hubs.isEmpty:
         await Native.show();
@@ -276,9 +299,11 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     final screen = switch (name) {
       'cities' => const ServersScreen(),
       'direct' => const SitesScreen(),
+      'closed' => const BlockedScreen(),
       _ => null,
     };
     if (screen == null) return;
+    if (name == 'closed') model.looked();
     _soon(
       (navigator) => navigator
         ..popUntil((route) => route.isFirst)

@@ -25,6 +25,7 @@ const (
 	password = "trial"
 	nobody   = "9.9.9.9"  // nothing else here talks to it
 	noApple  = "9.9.9.10" // the same for knock.swift
+	secret   = "secret-"  // names that start so are known only to this test
 )
 
 // vpnServer is a Shadowsocks server on this computer. Its own way out is bound to the network card, so what
@@ -151,6 +152,12 @@ func (s *vpnServer) dialOnce(target string) (net.Conn, error) {
 func (s *vpnServer) throughExit(target string) (net.Conn, error) {
 	if strings.HasPrefix(target, nobody+":") || strings.HasPrefix(target, noApple+":") {
 		return nil, errors.New("nobody is there")
+	}
+	// Nobody opens these names. But a new run of the service gives the same addresses to other names, and a program of the
+	// system may still try an old one. The app would ask the network for the name then: the exit passes for another VPN.
+	if strings.HasPrefix(target, secret) {
+		fmt.Println("the server of the trial refuses an address from before:", target)
+		return nil, errors.New("nobody opens that")
 	}
 	conn, err := net.Dial("tcp4", s.exit)
 	if err != nil {

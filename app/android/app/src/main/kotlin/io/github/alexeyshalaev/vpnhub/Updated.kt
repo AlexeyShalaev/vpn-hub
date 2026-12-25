@@ -15,6 +15,7 @@ class Updated : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (Vpn.wasOn(context) && VpnService.prepare(context) == null) Vpn.start(context)
+        Pause.goOn(context)
         AutoUpdate.plan(context, again = true)
         HubWidget.update(context)
         val asked = AppUpdate.wasAsked(context)

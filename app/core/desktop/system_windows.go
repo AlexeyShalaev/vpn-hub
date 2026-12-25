@@ -102,3 +102,6 @@ func osVersion() string {
 	}
 	return "Windows 10"
 }
+
+// sinceStart is how long the computer runs, with the time that it has slept.
+func sinceStart() time.Duration { return windows.DurationSinceBoot() }

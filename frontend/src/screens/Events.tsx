@@ -25,6 +25,7 @@ function typeOptions(t: TFunc): { value: string; label: string }[] {
     { value: "device.connect", label: t("events.typeDeviceConnect") },
     { value: "device.disconnect", label: t("events.typeDeviceDisconnect") },
     { value: "hub.direct_sites", label: t("events.typeDirectSites") },
+    { value: "hub.app_lists", label: t("events.typeAppLists") },
   ];
 }
 

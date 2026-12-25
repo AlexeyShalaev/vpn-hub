@@ -92,7 +92,7 @@ final class Vpn {
     /// What needs the running core goes to the extension while the VPN is on: a second connection with the same keys would
     /// break the first one, and a hub whose address is blocked here is reached through the VPN.
     func ask(_ method: String, _ arguments: Any?) async throws -> Any? {
-        if ["refresh", "probe", "journal", "connections", "restart"].contains(method) {
+        if ["refresh", "probe", "journal", "connections", "closed", "guard", "restart"].contains(method) {
             _ = try? await load()
             if isOn { return try await askExtension(method, arguments, wait: 60) }
         }

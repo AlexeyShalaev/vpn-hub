@@ -49,7 +49,7 @@ func TestWhereOwnWaysStand(t *testing.T) {
 	rules, config := rulesOf(t, asText(settings))
 	last := -1
 	for _, rule := range []string{
-		"IP-CIDR,10.66.0.0/24,own-abcd,no-resolve", "DOMAIN-SUFFIX,part.wiki.example,way:0", "DOMAIN-SUFFIX,part.wiki.example,REJECT",
+		"IP-CIDR,10.66.0.0/24,own-abcd,no-resolve", "RULE-SET,fraud,REJECT", "DOMAIN-SUFFIX,part.wiki.example,way:0", "DOMAIN-SUFFIX,part.wiki.example,REJECT",
 		"IP-CIDR,203.0.113.0/24,own-whole,no-resolve", "DOMAIN-SUFFIX,wiki.example,own-whole",
 		"AND,((RULE-SET,set-telegram),(RULE-SET,ads)),REJECT", "RULE-SET,set-telegram,way:1,no-resolve", "PROCESS-NAME,browser.exe,way:2",
 		"PROCESS-NAME,browser.exe,REJECT", "PROCESS-NAME,other.exe,DIRECT", "DOMAIN-SUFFIX,wiki.example,DIRECT", "RULE-SET,ads,REJECT", "RULE-SET,banks,DIRECT",

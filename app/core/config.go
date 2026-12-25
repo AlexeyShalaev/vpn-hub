@@ -53,6 +53,10 @@ type Settings struct {
 	DNS       string            `json:"dns"`       // own DNS server: address, https:// or tls://; empty for the default
 	LAN       bool              `json:"lan"`       // keep the home network reachable
 	NoAds     bool              `json:"noAds"`     // refuse connections to advertising and tracking
+	Fraud     bool              `json:"fraud"`     // and to sites of fraud, see guard.go
+	Allowed   []string          `json:"allowed"`   // names that stay open whatever those two lists say
+	Hub       string            `json:"hub"`       // the id of the hub whose lists they are
+	Hubs      []string          `json:"hubs"`      // addresses of all hubs, they stay open too
 	// Programs of a computer: a file name on Windows (chrome.exe), the folder of a program elsewhere
 	// (/Applications/Firefox.app, /opt/google/chrome/), a file on Linux when it has no folder of its own
 	// (/usr/bin/telegram-desktop). Phones split apps with the system instead.
@@ -139,6 +143,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
 	rules := []string{"IP-CIDR,172.19.0.0/30,REJECT,no-resolve", "IP-CIDR6,::/0,REJECT,no-resolve"}
 	rules = append(rules, own.rules...)
+	rules = append(rules, "RULE-SET,"+fraudNames+",REJECT")
 	rules = append(rules, ways.sites...)
 	rules = append(rules, ways.programs...)
 	rules = append(rules, appRules(set.Apps, set.OnlyApps)...)
@@ -173,10 +178,10 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	}
 	ready, providers := readyLists(chosen)
 	maps.Copy(providers, ways.sets)
-	if set.NoAds { // the lists have whole zones, so it stands before them
-		providers["ads"] = map[string]any{"type": "inline", "behavior": "domain", "payload": strings.Fields(ads)}
-		rules = append(rules, "RULE-SET,ads,REJECT")
+	for _, list := range guardLists { // guard.go takes their place
+		providers[list] = map[string]any{"type": "inline", "behavior": "domain", "payload": []string{}}
 	}
+	rules = append(rules, "RULE-SET,"+adNames+",REJECT") // the ready lists have whole zones, so it stands before them
 	rules = append(rules, ready...)
 	rules = append(rules, orNothing("MATCH", rest, "")...)
 
@@ -222,7 +227,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		},
 		"proxies": append(own.proxies, proxies...), "proxy-groups": groups,
 		"rule-providers": providers, "rules": rules,
-		"sub-rules": map[string]any{doorRules: slices.Concat(own.rules, ways.sites, []string{"MATCH," + groupTop})},
+		"sub-rules": map[string]any{doorRules: slices.Concat(own.rules, []string{"RULE-SET," + fraudNames + ",REJECT"}, ways.sites, []string{"MATCH," + groupTop})},
 		waysPart:    ways.targets,
 	}
 	if entries != nil {

@@ -10,6 +10,7 @@ import '../transfer.dart';
 import '../ui.dart';
 import '../update.dart';
 import '../words.dart';
+import 'blocked.dart';
 import 'check.dart';
 import 'connect.dart';
 import 'hotkey.dart';
@@ -95,14 +96,10 @@ class SettingsScreen extends StatelessWidget {
             on: model.lan,
             onChanged: (on) => model.change(() => model.lan = on),
           ),
-          SwitchTile(
-            tr('Блокировать рекламу', 'Block ads'),
-            subtitle: tr(
-              'Рекламные сети и счётчики посещений. Если сайт сломался, выключите',
-              'Advertising and tracking networks. Turn off if a site breaks',
-            ),
-            on: model.noAds,
-            onChanged: (on) => model.change(() => model.noAds = on),
+          RowTile(
+            tr('Реклама и мошенники', 'Ads and fraud'),
+            subtitle: guardSettingsText(model),
+            onTap: () => open(const BlockedScreen()),
           ),
           RowTile(
             'DNS',

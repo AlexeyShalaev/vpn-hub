@@ -9,6 +9,9 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
   while something is loading (`core/failover.go`). The person decides which cities it uses and in what order.
 - **Direct**, past the VPN: Russian sites and (on Android) Russian apps from the first start, own sites and apps, and the
   list of the hub. See `core/lists/README.md`.
+- **Ads and fraud**: names from two lists are refused on the device itself, and the person can let a name through. The hub
+  loads the lists once a day (`backend/src/vpnhub/infra/blocklists.py`), the app takes a new one without a new start of the
+  VPN (`core/guard.go`). A hub without lists leaves only the list of ads inside the app.
 - **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
 - **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
 - **No leaks**: DNS goes through the VPN, IPv6 is refused, and the core opens no local ports.
@@ -54,6 +57,10 @@ connection; the trials check this with a second WireGuard. The names of VPN prog
 `core/lock.go` who gets through, `core/lock_<system>.go` how: filters of Windows, pf on a Mac, nftables on Linux. The rules
 outlive the service, so `vpnhub-service open` and every uninstaller must remove them. The trial (`lock_test.go`) watches
 the network card like the provider does.
+
+A pause turns the VPN off until a moment and brings it back without the window: `core/desktop/pause.go` in the service,
+`Pause.kt` on Android, where the service stays in the foreground meanwhile. `--dart-define=PAUSE=45` makes every pause of
+an Android build last 45 seconds, for the trial.
 
 A computer has one VPN for everybody who uses it: any account on it can turn the VPN on and off and read its settings,
 keys included. On a computer shared with people you do not trust, do not connect a hub.

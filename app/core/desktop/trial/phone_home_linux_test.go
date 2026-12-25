@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const pauseOfTheTrial = 45 * time.Second // see PAUSE in app-android.yml
+
 // homeScreen tries what the app puts into Android itself: widgets, the long press on the icon, the notification.
 // The app speaks Russian here and the phone English, so the widgets must follow the app.
 func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, openApp func(*testing.T)) {
@@ -270,6 +272,139 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		look(t, "VPN выключен") // choosing does not switch
 	})
 
+	// pausing turns the VPN off for a while in the app. It gives the end of the pause.
+	pausing := func(t *testing.T, name string) time.Time {
+		t.Helper()
+		ready(t)
+		openApp(t)
+		if button, _ := find(10*time.Second, "Пауза"); button == nil {
+			press("BACK") // another screen was open
+		}
+		tap(t, "Пауза")
+		look(t, "1 час")
+		if name != "" {
+			photo(t, name+"-choose")
+		}
+		tap(t, "15 минут")
+		end := time.Now().Add(pauseOfTheTrial)
+		look(t, "Пауза до")
+		if name != "" {
+			photo(t, name)
+		}
+		press("HOME")
+		past(t)
+		return end
+	}
+	// back waits for the VPN, which nobody turns on
+	back := func(t *testing.T, end time.Time) {
+		t.Helper()
+		time.Sleep(time.Until(end) - 4*time.Second)
+		if _, ip := visit("https://example.com"); strings.HasPrefix(ip, "198.18.") && time.Until(end) > 0 {
+			t.Error("the pause has ended too early")
+		}
+		through(t, amsterdam)
+		t.Logf("a site opens through the VPN %.1f s after the end", time.Since(end).Seconds())
+	}
+
+	t.Run("a pause from the notification", func(t *testing.T) {
+		ready(t)
+		touch(t, home(t, "Осло"))
+		look(t, "Нет ответа")
+		button := notifications(t, "Пауза 15 минут")
+		photo(t, "pause-notification")
+		touch(t, button)
+		end := time.Now().Add(pauseOfTheTrial)
+		told(t, "VPN на паузе до", "Включить сейчас", "Не включать")
+		photo(t, "paused-notification")
+		shell("cmd statusbar collapse")
+		past(t)
+		touch(t, home(t, "Амстердам"))
+		look(t, "Пауза до") // choosing does not switch
+		photo(t, "paused-home")
+		back(t, end)
+		home(t, "VPN включён")
+	})
+
+	t.Run("a pause while the phone sleeps", func(t *testing.T) {
+		end := pausing(t, "paused-app")
+		t.Log(shell("dumpsys alarm | grep -A 4 " + appID + " | head -30"))
+		shell("dumpsys battery unplug")
+		press("SLEEP")
+		t.Log(shell("dumpsys deviceidle force-idle"))
+		time.Sleep(time.Until(end))
+		told(t, "VPN включён") // the emulated processor does not sleep, a real one may until the person takes the phone
+		t.Logf("on %.1f s after the end", time.Since(end).Seconds())
+		shell("dumpsys deviceidle unforce")
+		shell("dumpsys battery reset")
+		press("WAKEUP")
+		shell("wm dismiss-keyguard")
+		through(t, amsterdam)
+	})
+
+	t.Run("the person ends the pause", func(t *testing.T) {
+		pausing(t, "")
+		openApp(t)
+		tap(t, "Включить сейчас")
+		look(t, "VPN включён")
+		press("HOME")
+		through(t, amsterdam)
+		end := pausing(t, "")
+		openApp(t)
+		tap(t, "Не включать")
+		look(t, "VPN выключен")
+		press("HOME")
+		time.Sleep(time.Until(end) + 5*time.Second)
+		past(t)
+	})
+
+	t.Run("Android closes the app in a pause", func(t *testing.T) {
+		end := pausing(t, "")
+		t.Log(shell("su 0 kill -9 $(pidof " + appID + "); sleep 3; pidof " + appID + "; dumpsys activity services " + appID + " | grep -E 'ServiceRecord|isForeground|restart'"))
+		past(t)
+		back(t, end)
+	})
+
+	restart := func(t *testing.T) {
+		t.Helper()
+		adb(t, "reboot")
+		time.Sleep(10 * time.Second)
+		adb(t, "wait-for-device", "shell", `while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done`)
+		time.Sleep(15 * time.Second)
+		shell("wm dismiss-keyguard")
+	}
+
+	t.Run("a restart of the phone in a pause", func(t *testing.T) {
+		end := pausing(t, "")
+		restart(t)
+		time.Sleep(time.Until(end))
+		through(t, amsterdam)
+		home(t, "VPN включён")
+	})
+
+	t.Run("no pause when the phone allows no internet without the VPN", func(t *testing.T) {
+		if android < 29 {
+			t.Skip("Android 8 does not tell the app about it")
+		}
+		ready(t)
+		shell("settings put secure always_on_vpn_app " + appID)
+		shell("settings put secure always_on_vpn_lockdown 1")
+		restart(t)
+		through(t, amsterdam) // Android has turned it on
+		told(t, "VPN включён")
+		if strings.Contains(output("adb", "shell", "dumpsys", "notification", "--noredact"), "Пауза 15 минут") {
+			t.Error("the notification offers a pause")
+		}
+		openApp(t)
+		look(t, "Выключить")
+		photo(t, "pause-lockdown")
+		if button, _ := find(3*time.Second, "Пауза"); button != nil {
+			t.Error("the app offers a pause")
+		}
+		shell("settings delete secure always_on_vpn_app")
+		shell("settings delete secure always_on_vpn_lockdown")
+		restart(t)
+	})
+
 	t.Run("switched by the tile", func(t *testing.T) {
 		ready(t)
 		touch(t, home(t, "Выключить VPN"))
@@ -350,11 +485,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 
 	t.Run("a restart of the phone", func(t *testing.T) {
 		ready(t)
-		adb(t, "reboot")
-		time.Sleep(10 * time.Second)
-		adb(t, "wait-for-device", "shell", `while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done`)
-		time.Sleep(15 * time.Second)
-		shell("wm dismiss-keyguard")
+		restart(t)
 		home(t, "VPN выключен")
 		photo(t, "home-restarted")
 		touch(t, home(t, "Включить VPN"))

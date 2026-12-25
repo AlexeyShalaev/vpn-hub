@@ -34,6 +34,7 @@ func Start(home, profileJSON, settingsJSON string, tunFd int32, host Host) error
 	if err != nil {
 		return err
 	}
+	Guard(home, settingsJSON)
 	cfg.Rules = append([]C.Rule{ownerRule{host}}, cfg.Rules...)
 	process.DefaultPackageNameResolver = func(m *C.Metadata) (string, error) {
 		from, _ := netAddress(m.RawSrcAddr)

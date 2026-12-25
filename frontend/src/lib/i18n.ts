@@ -870,6 +870,21 @@ const ru = {
   "events.typeDeviceConnect": "Подключение устройства",
   "events.typeDeviceDisconnect": "Отключение устройства",
   "events.typeDirectSites": "Сайты мимо VPN",
+  "events.typeAppLists": "Списки рекламы и мошенников",
+  "appLists.title": "Реклама и мошенники",
+  "appLists.hint":
+    "Раз в день хаб загружает открытые списки имён и отдаёт их приложению VPN Hub. Сайты мошенников приложение закрывает сразу, рекламу — только если человек включил это у себя. Закрытое можно разрешить в приложении. Что открывают и что закрылось, хаб не узнаёт.",
+  "appLists.switch": "Отдавать списки приложениям",
+  "appLists.fraud": "Мошенники",
+  "appLists.ads": "Реклама",
+  "appLists.state": {
+    one: "{count} имя, загружено {date}",
+    two: "{count} имени, загружено {date}",
+    five: "{count} имён, загружено {date}",
+  },
+  "appLists.loading": "загружаем",
+  "appLists.off": "Выключено: сайты мошенников открываются, реклама закрывается по списку внутри приложения",
+  "appLists.failed": "Не удалось сохранить",
   "directSites.title": "Сайты мимо VPN",
   "directSites.hint":
     "Устройства, подключённые по ссылке, открывают эти сайты без VPN вместе со всеми поддоменами. Удобно для банков и госуслуг. Подойдут домены, IP-адреса и подсети, по одному в строке.",
@@ -2917,6 +2932,21 @@ const en = {
   "events.typeDeviceConnect": "Device connected",
   "events.typeDeviceDisconnect": "Device disconnected",
   "events.typeDirectSites": "Sites without VPN",
+  "events.typeAppLists": "Lists of ads and fraud",
+  "appLists.title": "Ads and fraud",
+  "appLists.hint":
+    "Once a day the hub loads public lists of names and gives them to the VPN Hub app. The app closes fraud sites at once, and ads only for people who have turned that on. Anything closed can be allowed in the app. The hub does not learn what people open or what was closed.",
+  "appLists.switch": "Give the lists to the apps",
+  "appLists.fraud": "Fraud",
+  "appLists.ads": "Ads",
+  "appLists.state": {
+    one: "{count} name, loaded {date}",
+    two: "{count} names, loaded {date}",
+    five: "{count} names, loaded {date}",
+  },
+  "appLists.loading": "loading",
+  "appLists.off": "Off: fraud sites open, ads are closed by the list inside the app",
+  "appLists.failed": "Could not save",
   "directSites.title": "Sites without VPN",
   "directSites.hint":
     "Devices connected by link open these sites, with all their subdomains, without the VPN. Handy for banks and government services. Use domains, IP addresses or subnets, one per line.",

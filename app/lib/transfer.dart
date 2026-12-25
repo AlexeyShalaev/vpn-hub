@@ -39,6 +39,7 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
   T among<T>(String key, List<T> known) => known.contains(file[key]) ? file[key] as T : known.first;
 
   final past = await sites('sites'), only = await sites('vpnSites'), inside = await sites('inside');
+  final allowed = await sites('allowed');
   final dns = file['dns'] is String && file['dns'] != '' ? await Native.dns(file['dns'] as String) : null;
   final sameSystem = file['system'] == (system ?? Platform.operatingSystem);
   final ways = <Map<String, dynamic>>[];
@@ -76,6 +77,8 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
       'autoUpdate': file['autoUpdate'] != false,
       'lan': file['lan'] != false,
       'noAds': file['noAds'] == true,
+      'fraud': file['fraud'] != false,
+      'allowed': allowed,
       'dns': dns ?? '',
       ...Tuning.fromJson(file).toJson(),
       'theme': among('theme', ['system', 'light', 'dark']),

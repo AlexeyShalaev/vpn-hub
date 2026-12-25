@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { AppListsCard } from "../components/AppListsCard";
 import { type ChartLine, LineChart } from "../components/chart";
 import { DirectSitesCard } from "../components/DirectSitesCard";
 import { Btn, FilePicker, Icon, KeyInput, Modal, ScreenHeader, Segmented, Spinner } from "../components/ui";
@@ -826,6 +827,7 @@ export function SystemScreen() {
       </div>
 
       <DirectSitesCard />
+      <AppListsCard />
 
       {/* (2b) Хранение метрик: ретеншн по времени/размеру + текущее использование */}
       {sysQ.data?.metrics && (

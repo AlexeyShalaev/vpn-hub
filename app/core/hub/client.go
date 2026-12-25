@@ -3,7 +3,6 @@ package hub
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -20,8 +19,6 @@ const (
 	Revoked = "revoked"
 	Offline = "offline"
 )
-
-const answerLimit = 4 << 20
 
 // Client asks the hubs whose addresses and tokens are in the store.
 type Client struct {
@@ -54,9 +51,7 @@ func (c Client) load(hubID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	headers := map[string]string{
-		"Authorization": "Bearer " + h.Token, "X-App-Version": c.Version, "X-Os-Version": c.OS,
-	}
+	headers := c.headers(h)
 	if last.Etag != "" && last.Profile != nil {
 		headers["If-None-Match"] = last.Etag
 	}
@@ -95,6 +90,27 @@ func (c Client) load(hubID string) (string, error) {
 	return "", errors.New("unexpected answer: " + http.StatusText(answer.Code))
 }
 
+func (c Client) headers(h Hub) map[string]string {
+	return map[string]string{"Authorization": "Bearer " + h.Token, "X-App-Version": c.Version, "X-Os-Version": c.OS}
+}
+
+// RefreshLists takes newer lists of ads and fraud from the chosen hub, see core/guard.go. It does not wait for them. The
+// core keeps them in its folder, home.
+func (c Client) RefreshLists(home string) {
+	p, err := c.Store.Plan()
+	if err != nil {
+		return
+	}
+	st, err := c.Store.State()
+	if err != nil {
+		return
+	}
+	if h, ok := st.Hub(p.HubID); ok && AllowedAddress(h.URL) {
+		headers, _ := json.Marshal(c.headers(h))
+		core.RefreshLists(home, h.ID, h.URL, string(headers), p.Profile, p.Settings)
+	}
+}
+
 // Only the hub itself can take the keys away; the sign-in page of a hotel network cannot.
 func isUnauthorized(body string) bool {
 	var answer struct {
@@ -119,7 +135,6 @@ func (c Client) keep(hubID string, value Saved) error {
 	return c.Store.Write("profile-"+hubID, string(text))
 }
 
-// fetch goes past the VPN first, and through it when the address of the hub is blocked here.
 func fetch(address string, headers map[string]string) (*core.Answer, error) {
 	if !AllowedAddress(address) {
 		return nil, errors.New("the hub needs https")
@@ -128,38 +143,7 @@ func fetch(address string, headers map[string]string) (*core.Answer, error) {
 	if err != nil {
 		return nil, err
 	}
-	if core.Running() {
-		answer, err := core.FetchDirect(address, string(text))
-		if err != nil {
-			answer, err = core.Fetch(address, string(text))
-		}
-		return answer, err
-	}
-	request, err := http.NewRequest(http.MethodGet, address, nil)
-	if err != nil {
-		return nil, err
-	}
-	for name, value := range headers {
-		request.Header.Set(name, value)
-	}
-	client := http.Client{
-		Timeout: 25 * time.Second,
-		Transport: &http.Transport{
-			Proxy: http.ProxyFromEnvironment, DialContext: core.Dial, ForceAttemptHTTP2: true, DisableKeepAlives: true,
-		},
-		// the token is meant for this address only
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	answer, err := client.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer answer.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(answer.Body, answerLimit))
-	if err != nil {
-		return nil, err
-	}
-	return &core.Answer{Code: answer.StatusCode, Body: string(body), Etag: answer.Header.Get("ETag")}, nil
+	return core.FetchHub(address, string(text))
 }
 
 // AllowedAddress tells whether the keys of the VPN may come from there. Plain http is only for a hub on this very

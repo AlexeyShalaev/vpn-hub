@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
@@ -64,6 +65,9 @@ class Phone {
             throw PlatformException(code: 'no service');
           case 'stop':
             status = {'state': 'off'};
+          case 'pause':
+            final end = DateTime.now().add(Duration(seconds: call.arguments as int));
+            status = {'state': 'off', 'pause': end.millisecondsSinceEpoch};
           case 'status':
             return jsonEncode({...status, if (onComputer) 'saved': revision});
           case 'signIn':
@@ -235,6 +239,103 @@ void main() {
     await tap(tester, find.text('Проверить соединение'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Подключитесь к Wi-Fi'), findsOneWidget);
+  });
+
+  testWidgets('a pause: two lengths, its end, and both ways out of it', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    const on = {
+      'state': 'on', 'hub': 'a', //
+      'core': {
+        'health': 'ok',
+        'chain': ['VPN', 'auto', 's1', 's1/xray'],
+      },
+    };
+    final model = await open(tester, phone);
+    Future<void> next([Map<String, dynamic>? status]) async {
+      if (status != null) phone.status = {...status};
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    }
+
+    expect(find.text('Пауза'), findsNothing, reason: 'the VPN is off');
+    await next(on);
+    final button = tester.getRect(find.widgetWithText(BigButton, 'Выключить'));
+    await tap(tester, find.text('Пауза'));
+    expect(find.textContaining('интернет откроется'), findsNothing);
+    await tap(tester, find.text('15 минут'));
+    final end = model.status.pause!;
+    expect(end.difference(DateTime.now()).inSeconds, inInclusiveRange(890, 900));
+    expect(find.text('Пауза до ${clock(end)}'), findsOneWidget);
+    expect(find.text('Потом VPN включится сам'), findsOneWidget);
+    expect(tester.getRect(find.widgetWithText(BigButton, 'Включить сейчас')), button);
+
+    await tap(tester, find.text('Включить сейчас'));
+    expect(phone.calls, contains('start'));
+    await next({...on, 'lock': 'closed'});
+    model.lock = true;
+    await tap(tester, find.text('Пауза'));
+    expect(find.textContaining('интернет откроется без VPN, потом снова закроется'), findsOneWidget);
+    await tap(tester, find.text('1 час'));
+    await tap(tester, find.text('Не включать'));
+    expect(phone.calls.where((c) => c == 'stop' || c == 'pause').last, 'stop');
+    expect(find.text('VPN выключен'), findsOneWidget);
+
+    await next({...on, 'lockdown': true});
+    expect(find.text('Пауза'), findsNothing, reason: 'the phone would allow no internet at all');
+    onIPhone = true;
+    await next(on);
+    expect(find.text('Пауза'), findsNothing);
+    onIPhone = false;
+
+    // a hub that goes away takes its pause along
+    phone.status = {'state': 'off', 'pause': DateTime.now().millisecondsSinceEpoch + 60000};
+    await model.poll();
+    phone.calls.clear();
+    await model.remove(model.active!);
+    expect(phone.calls, contains('stop'));
+  });
+
+  testWidgets('on a narrow phone the label of the line past the VPN leaves the last stop free', (tester) async {
+    final golos = FontLoader('Golos');
+    for (final file in Directory('assets/fonts').listSync().whereType<File>().where((f) => f.path.endsWith('.ttf'))) {
+      golos.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+    }
+    await tester.runAsync(golos.load);
+    final phone =
+        Phone(
+            {
+              'hubs': [hub('a', 'Дом')],
+              'active': 'a',
+              'sites': ['one.example', 'two.example'],
+            },
+            {
+              'a': profile([server('s1', 'Amsterdam')..['location'] = 'The Netherlands'], sites: ['x.ru']),
+            },
+          )
+          ..status = {
+            'state': 'on', 'hub': 'a', //
+            'core': {
+              'health': 'ok',
+              'chain': ['VPN', 'auto', 's1', 's1/xray'],
+            },
+          };
+    final model = await open(tester, phone);
+    tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+    await model.change(() => chosenLanguage = 'en');
+    await tester.pump(const Duration(seconds: 1));
+    final label = tester.getRect(
+      find.ancestor(of: find.textContaining('Direct:'), matching: find.byType(Material)).first,
+    );
+    expect(label.overlaps(tester.getRect(find.text('Internet'))), false);
+    expect(tester.getRect(find.widgetWithText(BigButton, 'Turn off')).bottom, lessThan(568));
   });
 
   testWidgets('another VPN on the computer is told in words', (tester) async {
@@ -1432,7 +1533,11 @@ void main() {
     expect(find.text('Обновлять автоматически', skipOffstage: false), findsNothing);
     await tap(tester, find.text('Напрямую'));
     expect(find.text('Приложения'), findsNothing);
-    expect(find.textContaining('приложение', skipOffstage: false), findsNothing);
+    expect(
+      // the settings under it can have "Удалить приложение" when the tests run on a Mac
+      find.descendant(of: find.byType(SitesScreen), matching: find.textContaining('приложение', skipOffstage: false)),
+      findsNothing,
+    );
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tap(tester, find.text('Тонкая настройка'));

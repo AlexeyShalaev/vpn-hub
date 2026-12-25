@@ -104,6 +104,21 @@ func TestMenu(t *testing.T) {
 		shot(t, "m-4-more")
 		closeWindow(t)
 	})
+	part("a pause", func(t *testing.T) {
+		paused := func(s status) bool { return off(s) && s.Pause > 0 }
+		t.Log(next(t, "pick", "m-4-pause", "Пауза: 15 минут"))
+		w.until("paused", paused)
+		t.Log(next(t, "pick", "m-4-paused", "Включить сейчас"))
+		w.until("on", at("s2"))
+		time.Sleep(3 * time.Second)
+		t.Log(next(t, "pick", "m-4-pause-again", "Пауза: 1 час"))
+		w.until("paused", paused)
+		t.Log(next(t, "pick", "m-4-paused-again", "Не включать"))
+		w.until("off", func(s status) bool { return off(s) && s.Pause == 0 })
+		w.ask("start", nil)
+		w.until("on", at("s2"))
+		time.Sleep(3 * time.Second)
+	})
 	part("the settings", func(t *testing.T) {
 		killProgram(t) // it still shows the cities
 		startWindow(t)

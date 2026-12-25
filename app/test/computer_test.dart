@@ -123,6 +123,28 @@ void main() {
     expect(model.activeId, 'a');
   });
 
+  testWidgets('a pause from the menu', (tester) async {
+    final phone = computer(2)..status = on('s1/xray');
+    final model = await open(tester, phone);
+    expect(titles(phone).take(5), ['VPN включён', 'Выключить', 'Пауза: 15 минут', 'Пауза: 1 час', '']);
+    await choose(tester, line(phone, 'Пауза: 1 час')['do']! as String);
+    final end = model.status.pause!;
+    expect(end.difference(DateTime.now()).inMinutes, inInclusiveRange(59, 60));
+    expect(titles(phone).take(4), ['Пауза до ${clock(end)}', 'Включить сейчас', 'Не включать', '']);
+    expect(phone.tray['tip'], 'VPN Hub: Пауза до ${clock(end)}');
+    await choose(tester, line(phone, 'Не включать')['do']! as String);
+    expect(titles(phone).take(3), ['VPN выключен', 'Включить', '']);
+
+    // the menu was opened before the pause ended
+    phone.status = on('s1/xray');
+    phone.calls.clear();
+    await choose(tester, 'stay');
+    expect(phone.calls, isNot(contains('stop')));
+    phone.status = {'state': 'off'};
+    await choose(tester, 'pause 15');
+    expect(phone.calls, isNot(contains('pause')));
+  });
+
   testWidgets('a long list ends with a line that opens the cities', (tester) async {
     final phone = computer(14, chosen: 's13');
     await open(tester, phone);

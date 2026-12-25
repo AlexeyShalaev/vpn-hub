@@ -5,6 +5,9 @@ import (
 	"os"
 	"strings"
 	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // letPeopleIn opens the switch for every person of this computer. The other services on it stay out, see
@@ -63,4 +66,11 @@ func osVersion() string {
 		}
 	}
 	return "Linux"
+}
+
+// sinceStart is how long the computer runs, with the time that it has slept.
+func sinceStart() time.Duration {
+	var now unix.Timespec
+	_ = unix.ClockGettime(unix.CLOCK_BOOTTIME, &now)
+	return time.Duration(now.Nano())
 }
