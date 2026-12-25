@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.24.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.23.0...v0.24.0) - 2026-12-25
+
+- Once a day the hub loads public lists of ads and fraud sites and gives them to the VPN Hub app. The app does not open known fake shops and banks, pyramid schemes and sites with viruses. It needs app 0.15.0
+- The hub does not learn what people open: names are compared on their devices. The lists can be turned off on the System page
+- App 0.15.0 can pause the VPN for 15 minutes or an hour, then it comes back by itself
+- App 0.14.0: single sites and programs can go through a city of their own while the rest goes as usual. 0.13.0 brought the way through another server and your own WireGuard files
+
 ## [0.23.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.22.0...v0.23.0) - 2026-12-24
 
 - The VPN Hub app stands out less in the network: Xray connections look like Firefox, and XHTTP takes all programs through one connection to the server. Some providers slow a VPN down by the number of its connections. Nothing has to be changed on the servers
