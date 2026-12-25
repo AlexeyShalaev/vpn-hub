@@ -104,7 +104,7 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 	open("another one", fraud, false)
 
 	// the same connection goes on while the lists change
-	done, held := download("/slow"), download("/", "--limit-rate", "10M")
+	done, held := download("/slow"), download("/", "--limit-rate", "10M", "-m", "40")
 	time.Sleep(2 * time.Second)
 	hub.offer(t, map[string][]string{"ads": {ad}, "fraud": {other}})
 	until("another list", closed(other))
@@ -114,14 +114,16 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 		t.Fatal("the download was too short to try anything:", got)
 	default:
 	}
-	if got := <-done; got != "200 209715200 1 <nil>" {
+	if got := <-done; got != wholeDownload {
 		t.Errorf("the download was broken: %s\n%s", got, w.ask("journal", nil))
 	}
 	if got := now(); got.State != "on" || got.Since != since {
 		t.Error("the VPN has started again:", got)
 	}
 
-	t.Log("a download that the program itself holds back: ", <-held)
+	if got := <-held; got != wholeDownload {
+		t.Errorf("a download that the program itself holds back: %s\n%s", got, w.ask("journal", nil))
+	}
 
 	again() // the list comes from the disk
 	open("after a new start", other, false)
@@ -133,6 +135,8 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 	open("no lists any more", ad, true)
 	open("the list in the app", "doubleclick.net", false)
 }
+
+const wholeDownload = "200 209715200 1 <nil>"
 
 // download gives the code of the answer, the size and the error in the end.
 func download(path string, more ...string) chan string {
