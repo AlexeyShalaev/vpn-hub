@@ -104,18 +104,14 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 	open("another one", fraud, false)
 
 	// the same connection goes on while the lists change
-	done := make(chan string)
-	go func() {
-		out, err := exec.Command("curl", "-4", "-sS", "-m", "60", "--limit-rate", "10M", "-o", os.DevNull, "-w", "%{http_code} %{size_download} %{num_connects}", "http://"+speedSite+"/").CombinedOutput()
-		done <- fmt.Sprint(string(out), " ", err)
-	}()
+	done, held := download("/slow"), download("/", "--limit-rate", "10M")
 	time.Sleep(2 * time.Second)
 	hub.offer(t, map[string][]string{"ads": {ad}, "fraud": {other}})
 	until("another list", closed(other))
 	open("not in the list any more", fraud, true)
 	select {
 	case got := <-done:
-		t.Error("the download was too short to try anything:", got)
+		t.Fatal("the download was too short to try anything:", got)
 	default:
 	}
 	if got := <-done; got != "200 209715200 1 <nil>" {
@@ -124,6 +120,8 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 	if got := now(); got.State != "on" || got.Since != since {
 		t.Error("the VPN has started again:", got)
 	}
+
+	t.Log("a download that the program itself holds back: ", <-held)
 
 	again() // the list comes from the disk
 	open("after a new start", other, false)
@@ -134,6 +132,17 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 	until("no lists of the hub", func() bool { return !closed(other)() })
 	open("no lists any more", ad, true)
 	open("the list in the app", "doubleclick.net", false)
+}
+
+// download gives the code of the answer, the size and the error in the end.
+func download(path string, more ...string) chan string {
+	done := make(chan string)
+	args := append([]string{"-4", "-sS", "-m", "60", "-o", os.DevNull, "-w", "%{http_code} %{size_download} %{num_connects}"}, more...)
+	go func() {
+		out, err := exec.Command("curl", append(args, "http://"+speedSite+path)...).CombinedOutput()
+		done <- fmt.Sprint(string(out), " ", err)
+	}()
+	return done
 }
 
 func memory() string {

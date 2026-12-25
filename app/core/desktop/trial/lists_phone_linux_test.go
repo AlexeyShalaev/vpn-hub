@@ -83,7 +83,7 @@ func adsAndFraud(t *testing.T, server *vpnServer, hub *fakeHub, openApp func(*te
 	until("not in the list any more", fraud, true)
 	select {
 	case got := <-done:
-		t.Error("the download was too short to try anything:", got)
+		t.Fatal("the download was too short to try anything:", got)
 	default:
 	}
 	if got := <-done; !strings.Contains(got, "200 MB <nil>") {

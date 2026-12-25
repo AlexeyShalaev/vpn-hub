@@ -300,6 +300,13 @@ func TestInstalledApp(t *testing.T) {
 				t.Error("too slow:", err)
 			}
 		}
+		held := []chan string{}
+		for range 4 {
+			held = append(held, download("/", "--limit-rate", "10M"))
+		}
+		for _, one := range held {
+			t.Log("a download that the program itself holds back: ", <-one)
+		}
 	})
 
 	part("programs", func(t *testing.T) {
