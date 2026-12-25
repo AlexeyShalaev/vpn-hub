@@ -83,7 +83,9 @@ void main() {
 
     test('has a number of four digits', () {
       expect(tvNumber(call.challenge), matches(r'^\d\d \d\d$'));
-      expect(tvNumber('A' * 43), '00 00');
+      // the page of the hub counts the same: frontend/src/lib/pairing.test.ts
+      expect(tvNumber('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'), '92 30');
+      expect(tvNumber('-_${'A' * 41}'), '09 76');
     });
   });
 

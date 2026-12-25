@@ -136,6 +136,12 @@ async def app_file(name: str, request: Request) -> AppFileResponse:
     return AppFileResponse(name, await open_app_file(name, ip or ""))
 
 
+@links_router.get("/tv", include_in_schema=False, dependencies=[Depends(rate_limit("client-files", 20, 3600))])
+async def tv_file(request: Request) -> AppFileResponse:
+    """The same file for a television, where every letter of an address is typed with the remote."""
+    return await app_file("vpn-hub.apk", request)
+
+
 @router.post("/pairings")
 async def create_pairing(
     body: PairingIn, ident: Identity = Depends(require_user), svc: ClientAppService = Apps

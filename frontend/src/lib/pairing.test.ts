@@ -10,6 +10,7 @@ import {
   pairPageUrl,
   signInAppUrl,
   spaced,
+  tvNumber,
   visitorPlatform,
 } from "./pairing";
 
@@ -45,6 +46,20 @@ describe("pairing", () => {
     ]) {
       expect(appRequestFromHash(bad)).toBeNull();
     }
+  });
+
+  it("reads what a television asks for and shows its number", () => {
+    const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    expect(appRequestFromHash(`#challenge=${challenge}&name=Sony&platform=android&tv=1&wait=1`)).toEqual({
+      challenge,
+      name: "Sony",
+      platform: "android",
+      tv: true,
+      wait: true,
+    });
+    // те же числа проверяет приложение: app/test/tv_test.dart
+    expect(tvNumber(challenge)).toBe("92 30");
+    expect(tvNumber(`-_${"A".repeat(41)}`)).toBe("09 76");
   });
 
   it("returns to the app only by its own scheme", () => {

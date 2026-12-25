@@ -8,6 +8,7 @@ from email.message import Message
 from urllib.error import URLError
 
 import pytest
+from starlette.requests import Request
 
 from vpnhub.api.routers import client
 from vpnhub.core.errors import NotFound, TooManyRequests
@@ -49,6 +50,15 @@ async def test__other_names__refused(opened: list[str]) -> None:
         with pytest.raises(NotFound):
             await app_files.open_app_file(name, "10.0.0.1")
     assert opened == []
+
+
+async def test__short_address_for_a_television__same_file(opened: list[str]) -> None:
+    request = Request({"type": "http", "method": "GET", "path": "/tv", "headers": [], "client": ("10.0.0.1", 0)})
+    response = await client.tv_file(request)
+    assert response.headers["content-disposition"] == 'attachment; filename="vpn-hub.apk"'
+    assert response.media_type == "application/vnd.android.package-archive"
+    response.file.close()
+    assert opened == ["vpn-hub.apk"]
 
 
 async def test__too_many_at_once__asked_to_wait() -> None:

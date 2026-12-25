@@ -316,7 +316,8 @@ export const createPairing = (b: { name: string; userId?: string; deviceId?: str
 export const peekPairing = (code: string) =>
   http.post<{ userName: string; deviceName: string; expiresAt: number }>("/client/pair/preview", { code });
 /** Согласие впустить приложение, которое открыло панель в браузере. Код подходит только ему. */
-export const authorizeApp = (b: AppRequest) => http.post<{ code: string; expiresAt: number }>("/client/authorize", b);
+export const authorizeApp = ({ challenge, name, platform, wait }: AppRequest) =>
+  http.post<{ code: string; expiresAt: number }>("/client/authorize", { challenge, name, platform, wait });
 export const removeDevice = (id: string) => http.del(`/me/devices/${id}`);
 // peek=true: только список протоколов/приложений для выбора, БЕЗ провижининга конфига на сервере
 export const genConfig = (b: {

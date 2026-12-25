@@ -937,12 +937,36 @@ const ru = {
   "app.stepAddressSub": "В приложении нажмите «Ввести адрес хаба».",
   "app.stepSignIn": "Войдите",
   "app.stepSignInSub": "Телефон и пароль те же, что в этой панели. Серверы появятся сами.",
+  "app.tv": "Телевизор",
+  "app.tvFor":
+    "Для телевизоров и приставок с Android TV или Google TV, например многих моделей Sony, TCL и Xiaomi. На Samsung (Tizen) и LG (webOS) приложение не ставится.",
+  "app.tvGet": "Поставьте на телевизор программу Downloader",
+  "app.tvGetSub": "Она бесплатная. Откройте на телевизоре Google Play и найдите Downloader, у неё оранжевый значок.",
+  "app.tvType": "Введите в ней адрес",
+  "app.tvTypeSub":
+    "Наберите его пультом в строке на первом экране и нажмите Go. Если страница не открылась, допишите в начале https://",
+  "app.tvAllow": "Разрешите установку",
+  "app.tvAllowSub":
+    "Телевизор скажет, что установка из этой программы запрещена. Откройте настройки, включите Downloader, вернитесь назад и нажмите «Установить».",
+  "app.tvOpen": "Откройте VPN Hub на телевизоре",
+  "app.tvOpenSub": "На экране появится код. Наведите на него камеру телефона и подтвердите подключение.",
+  "app.tvElse": "Downloader не нашёлся или не работает",
+  "app.tvElseSub":
+    "Скачайте файл на телефон и передайте на телевизор. Поможет программа Send files to TV: поставьте её на оба устройства и подключите их к одному Wi-Fi. На телевизоре выберите Receive, на телефоне Send и этот файл. Или запишите файл на флешку и откройте её на телевизоре.",
+  "app.tvFile": "Скачать файл для телевизора",
   "app.back": "Перейти в панель",
   "connectApp.title": "Вход в приложение",
   "connectApp.signIn": "Войдите, чтобы подключить приложение VPN Hub.",
   "connectApp.question": "Подключить это устройство?",
   "connectApp.warning":
     "Подтверждайте, только если вы сами сейчас нажали «Войти через браузер» в приложении. Устройство получит VPN от вашего имени.",
+  "connectApp.tv": "Телевизор",
+  "connectApp.tvQuestion": "Подключить телевизор?",
+  "connectApp.tvNumber": "Число на экране",
+  "connectApp.tvWarning":
+    "Подключайте, только если телевизор сейчас перед вами и на нём то же число. Если ссылку или код вам прислали, нажмите «Отмена»: иначе чужой телевизор получит VPN от вашего имени.",
+  "connectApp.tvDoneTitle": "Готово, вернитесь к телевизору",
+  "connectApp.tvDoneSub": "Через несколько секунд он покажет адрес хаба. Нажмите на пульте «ОК», и VPN можно включать.",
   "connectApp.allow": "Подключить",
   "connectApp.otherAccount": "Войти под другим именем",
   "connectApp.doneTitle": "Готово, возвращаемся в приложение",
@@ -3222,12 +3246,37 @@ const en = {
   "app.stepAddressSub": "Tap “Enter the address” in the app.",
   "app.stepSignIn": "Sign in",
   "app.stepSignInSub": "With the phone and password of this panel. The servers appear by themselves.",
+  "app.tv": "TV",
+  "app.tvFor":
+    "For televisions and boxes with Android TV or Google TV, such as many models of Sony, TCL and Xiaomi. It does not install on Samsung (Tizen) and LG (webOS).",
+  "app.tvGet": "Put the Downloader app on the television",
+  "app.tvGetSub": "It is free. Open Google Play on the television and look for Downloader, it has an orange icon.",
+  "app.tvType": "Enter the address in it",
+  "app.tvTypeSub":
+    "Type it with the remote in the line on its first screen and press Go. If the page does not open, add https:// in front.",
+  "app.tvAllow": "Allow the installation",
+  "app.tvAllowSub":
+    "The television says that this app may not install others. Open the settings, turn Downloader on, go back and press Install.",
+  "app.tvOpen": "Open VPN Hub on the television",
+  "app.tvOpenSub": "A code appears on the screen. Point the camera of your phone at it and say yes.",
+  "app.tvElse": "There is no Downloader or it does not work",
+  "app.tvElseSub":
+    "Download the file to your phone and pass it to the television. The app Send files to TV helps: put it on both devices and connect them to the same Wi-Fi. Choose Receive on the television, Send and this file on the phone. Or put the file on a USB stick and open it on the television.",
+  "app.tvFile": "Download the file for the television",
   "app.back": "Go to the panel",
   "connectApp.title": "Sign in to the app",
   "connectApp.signIn": "Sign in to connect the VPN Hub app.",
   "connectApp.question": "Connect this device?",
   "connectApp.warning":
     "Confirm only if you have just tapped “Sign in with the browser” in the app yourself. The device will get the VPN in your name.",
+  "connectApp.tv": "Television",
+  "connectApp.tvQuestion": "Connect the television?",
+  "connectApp.tvNumber": "Number on the screen",
+  "connectApp.tvWarning":
+    "Connect only if the television is in front of you now and shows the same number. If somebody sent you the link or the code, press Cancel: otherwise a stranger's television gets the VPN in your name.",
+  "connectApp.tvDoneTitle": "Done, go back to the television",
+  "connectApp.tvDoneSub":
+    "In a few seconds it shows the address of the hub. Press OK on the remote, and the VPN is ready to turn on.",
   "connectApp.allow": "Connect",
   "connectApp.otherAccount": "Use another account",
   "connectApp.doneTitle": "Done, going back to the app",

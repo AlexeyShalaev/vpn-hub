@@ -53,6 +53,10 @@ export interface AppRequest {
   challenge: string;
   name: string;
   platform: Exclude<Device["platform"], "router">;
+  /** Спрашивает телевизор: он показывает то же число, что и страница, см. `tvNumber`. */
+  tv?: boolean;
+  /** Телевизор заберёт ответ у хаба сам, возвращаться в приложение не нужно. */
+  wait?: boolean;
 }
 
 const REQUEST_SYSTEMS: readonly string[] = ["ios", ...APP_SYSTEMS];
@@ -65,7 +69,20 @@ export function appRequestFromHash(hash: string): AppRequest | null {
   if (!/^[\w-]{43}$/.test(challenge) || !REQUEST_SYSTEMS.includes(platform)) return null;
   // имя прислали снаружи: длинное вытеснило бы с экрана остальной вопрос
   const name = (params.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
-  return { challenge, name, platform: platform as AppRequest["platform"] };
+  return {
+    challenge,
+    name,
+    platform: platform as AppRequest["platform"],
+    ...(params.get("tv") === "1" && { tv: true }),
+    ...(params.get("wait") === "1" && { wait: true }),
+  };
+}
+
+/** Число из просьбы, «47 21»: так же его считает телевизор, и человек видит, что подключает именно свой. */
+export function tvNumber(challenge: string): string {
+  const [a, b, c] = atob(challenge.slice(0, 4).replace(/-/g, "+").replace(/_/g, "/"));
+  const n = (a.charCodeAt(0) * 65536 + b.charCodeAt(0) * 256 + c.charCodeAt(0)) % 10000;
+  return String(n).padStart(4, "0").replace(/^(..)/, "$1 ");
 }
 
 /** Возврат в приложение после согласия. Адрес не берётся из запроса, поэтому увести код в другое место нельзя. */
