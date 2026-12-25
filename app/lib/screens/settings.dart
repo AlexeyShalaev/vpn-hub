@@ -59,12 +59,6 @@ class SettingsScreen extends StatelessWidget {
               subtitle: ownSettingsText(model),
               onTap: () => open(const OwnScreen()),
             ),
-          if (onAndroid && !onTv && model.hubs.isNotEmpty)
-            RowTile(
-              tr('Подключить телевизор', 'Connect a television'),
-              subtitle: tr('По коду на его экране', 'With the code on its screen'),
-              onTap: () => scanTv(context),
-            ),
         ]),
         Rows(title: tr('Подключение', 'Connection'), [
           if (onComputer) ...[
@@ -225,6 +219,14 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
         ]),
+        if (onAndroid && !onTv && model.hubs.isNotEmpty)
+          Rows([
+            RowTile(
+              tr('Подключить телевизор', 'Connect a television'),
+              subtitle: tr('По коду на его экране', 'With the code on its screen'),
+              onTap: () => scanTv(context),
+            ),
+          ]),
         Rows(
           title: files ? tr('Перенос настроек', 'Moving the settings') : null,
           note: files
