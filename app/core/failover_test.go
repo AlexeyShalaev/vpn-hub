@@ -176,6 +176,7 @@ func (p *person) start(t *testing.T, servers []any, every time.Duration) {
 	if p.entry != nil {
 		p.entry.every, p.entry.own = every, p.own
 	}
+	p.startHunt()
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan bool)
 	go func() {

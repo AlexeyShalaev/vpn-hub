@@ -4,6 +4,7 @@ import '../check.dart';
 import '../help.dart';
 import '../i18n.dart';
 import '../main.dart';
+import '../model.dart';
 import '../native.dart';
 import '../report.dart';
 import '../ui.dart';
@@ -117,6 +118,13 @@ class _CheckScreenState extends State<CheckScreen> {
                 : null,
             trailing: _mark(context, _look.hub),
           ),
+          if (model.status.picking)
+            RowTile(pickingText, subtitle: tr('Обычные здесь не проходят', 'The usual ones do not get through here'))
+          else if (model.status.picked.isNotEmpty)
+            RowTile(
+              tr('Подобраны настройки для этой сети', 'Settings were found for this network'),
+              subtitle: _picked(model),
+            ),
         ]),
         for (final s in servers)
           Rows(title: s.name, [
@@ -137,6 +145,13 @@ class _CheckScreenState extends State<CheckScreen> {
           ]),
       ],
     );
+  }
+
+  /// "Амстердам, Xray Reality: похож на Safari".
+  String _picked(AppModel model) {
+    final status = model.status, way = (status.entry.isEmpty ? status.connection : status.entry).split('/');
+    final city = model.server(model.hubs.where((h) => h.id == status.hub).firstOrNull, way.first)?.name;
+    return '${city ?? way.first}, ${protocolName(way.last)}: ${pickedText(status.picked)}';
   }
 
   Widget _mark(BuildContext context, bool? ok) => switch (ok) {

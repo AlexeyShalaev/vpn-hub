@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	C "github.com/metacubex/mihomo/constant"
@@ -17,17 +18,17 @@ var networks atomic.Int32
 // leaveFrozen loads a little data through the connection in use. Some networks let it start and then freeze it,
 // while the short checks of the core still pass, so the core would stay there. Then the first connection that
 // really works is chosen instead: another way to the same server, or another server if the choice is automatic.
-// Follow brings the programs there.
-func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string, follow func(from, to string)) {
+// Follow brings the programs there. Stuck tells that everything else fails too.
+func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string, follow func(from, to string)) (stuck bool) {
 	others := alternatives(proxies, now)
-	if len(others) == 0 || !frozen(ctx, proxies, now) || ctx.Err() != nil {
-		return
+	if len(others) == 0 && variedOf(proxies[now]) == nil || !frozen(ctx, proxies, now, freezePause) || ctx.Err() != nil {
+		return false
 	}
 	note("%s: this network freezes it", now)
 	for _, name := range others {
 		_, err := load(ctx, proxies[name].DialContext)
 		if ctx.Err() != nil {
-			return
+			return false
 		}
 		if err != nil {
 			continue
@@ -35,22 +36,40 @@ func leaveFrozen(ctx context.Context, proxies map[string]C.Proxy, now string, fo
 		use(proxies, name)
 		follow(now, name)
 		note("%s: chosen instead", name)
-		return
+		return false
 	}
+	return true
 }
 
-func frozen(ctx context.Context, proxies map[string]C.Proxy, name string) bool {
+// frozen loads something twice, because the network or the server may have been lost meanwhile. A server that a filter holds
+// just now for another reason tells nothing about the data: with a pause it is asked again after that.
+func frozen(ctx context.Context, proxies map[string]C.Proxy, name string, pause time.Duration) bool {
 	proxy, ok := proxies[name]
 	if !ok {
 		return false
 	}
-	if _, err := load(ctx, proxy.DialContext); !errors.Is(err, errFrozen) {
-		return false
+	patience, stopped := probeTimeout, false
+	for range 4 {
+		once, cancel := context.WithTimeout(ctx, patience)
+		_, err := load(once, proxy.DialContext)
+		cancel()
+		switch {
+		case err == nil || ctx.Err() != nil:
+			return false
+		case !errors.Is(err, errFrozen):
+			if pause == 0 || !waitUntil(ctx, time.Now().Add(pause)) {
+				return false
+			}
+		case stopped:
+			return true
+		default:
+			patience, stopped = probeTimeout/2, true
+		}
+		if way := sharedOf(proxy); way != nil { // it would ask through the same frozen connection
+			way.renew()
+		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout/2) // once more: the network or the server was lost meanwhile?
-	defer cancel()
-	_, err := load(ctx, proxy.DialContext)
-	return errors.Is(err, errFrozen)
+	return false
 }
 
 // ranking lists the connections that the choices of the person allow, the best first.
@@ -77,7 +96,7 @@ func ranking(proxies map[string]C.Proxy, now string) (out []string) {
 	if entryOf(proxies) != nil { // a tunnel that an own way has open would lose its server
 		out = slices.DeleteFunc(out, func(name string) bool { return name != now && keepsOne(proxies[name]) && laneNeeds(proxies, name) })
 	}
-	return out
+	return variedLast(proxies, out)
 }
 
 // alternatives lists what can be used instead of a connection, the same server first.

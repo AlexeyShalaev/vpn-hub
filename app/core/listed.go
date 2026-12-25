@@ -102,6 +102,9 @@ func (k *keeper) lookAtNetwork(ctx context.Context) {
 			return
 		}
 		if open {
+			if k.hunt != nil {
+				k.hunt.alive.Store(here + 1)
+			}
 			for _, name := range silent {
 				sees.quiet(name, here, false)
 			}

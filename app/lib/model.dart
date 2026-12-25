@@ -297,6 +297,12 @@ class Status {
   /// No server answers because the network lets through only the sites of a list, see core/listed.go.
   bool get listed => _core['listed'] == true;
 
+  /// The app tries other settings because the usual ones do not get through here, see core/pick.go.
+  bool get picking => state == 'on' && _core['picking'] == true;
+
+  /// What it has found for this network, see [pickedText]. Empty for the usual settings.
+  String get picked => state == 'on' ? _core['picked'] as String? ?? '' : '';
+
   /// Whether the server of a WireGuard file answers: "ok", "down", or empty when nobody has asked it lately.
   String own(String id) => (_core['own'] as Map?)?[id] as String? ?? '';
 
@@ -336,7 +342,7 @@ class Status {
 /// Changes to the connections for difficult networks; zero and empty mean "as the hub gave it", see
 /// core/tuning.go.
 class Tuning {
-  Tuning({this.mtu = 0, this.browser = '', this.up = 0, this.down = 0});
+  Tuning({this.mtu = 0, this.browser = '', this.up = 0, this.down = 0, this.pick = true});
 
   /// Values that make no sense are left out, because a file with settings may have any.
   factory Tuning.fromJson(Map<String, dynamic> j) {
@@ -349,6 +355,7 @@ class Tuning {
       browser: browsers.contains(j['browser']) ? j['browser'] as String : '',
       up: within('up', 1, 10000),
       down: within('down', 1, 10000),
+      pick: j['pick'] != false,
     );
   }
 
@@ -357,14 +364,18 @@ class Tuning {
   int mtu, up, down;
   String browser;
 
+  /// The app may try other values by itself where the usual ones do not get through.
+  bool pick;
+
   void _become(Tuning saved) {
     mtu = saved.mtu;
     browser = saved.browser;
     up = saved.up;
     down = saved.down;
+    pick = saved.pick;
   }
 
-  Map<String, dynamic> toJson() => {'mtu': mtu, 'browser': browser, 'up': up, 'down': down};
+  Map<String, dynamic> toJson() => {'mtu': mtu, 'browser': browser, 'up': up, 'down': down, 'pick': pick};
 }
 
 /// A proxy on this computer that leads into the VPN, see core/door.go.

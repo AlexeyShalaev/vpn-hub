@@ -973,6 +973,21 @@ class SwitchView {
         ),
       );
     }
+    if (status.picking) {
+      return SwitchView(
+        Look.trouble,
+        pickingText,
+        status.health == 'ok'
+            ? tr(
+                'Подключение есть, но данные по нему останавливаются. Это может занять несколько минут',
+                'It connects, but the data stops on the way. This can take a few minutes',
+              )
+            : tr(
+                'Обычные здесь не проходят. Это может занять несколько минут',
+                'The usual ones do not get through here. This can take a few minutes',
+              ),
+      );
+    }
     if (status.state == 'on' && status.health == 'ok') {
       final id = status.connection.split('/').first;
       final name = model.server(model.hubs.where((h) => h.id == status.hub).firstOrNull, id)?.name;

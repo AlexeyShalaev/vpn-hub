@@ -31,6 +31,8 @@
     <string name="vpn_on">VPN включён</string>
     <string name="no_answer">Нет ответа</string>
     <string name="no_answer_about">Сервер не отвечает. VPN пробует дальше</string>
+    <string name="picking">Подбираем настройки для этой сети</string>
+    <string name="picking_about">Обычные здесь не проходят. Это может занять несколько минут</string>
     <string name="listed">Только разрешённые сайты</string>
     <string name="listed_about">Оператор сейчас пропускает только их. Поможет Wi-Fi. Когда это закончится, VPN включится сам</string>
     <string name="no_internet">Интернета нет</string>

@@ -40,7 +40,7 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
   return [
     'VPN Hub ${model.device['version']}, ${Platform.operatingSystem}, ${model.device['os']}',
     '$now, UTC${now.timeZoneOffset.isNegative ? '-' : '+'}${now.timeZoneOffset.abs().toString().substring(0, 4)}',
-    'VPN: ${status.state}, ${status.health}, ${status.entry.isEmpty ? '' : '${names[status.entry]}${status.entryDown ? ' (no answer)' : ''} → '}${names[status.connection] ?? 'no connection'}, error: ${status.error}${status.beside.isEmpty ? '' : ', another VPN: ${status.beside}'}${status.listed ? ', only permitted sites open' : ''}',
+    'VPN: ${status.state}, ${status.health}, ${status.entry.isEmpty ? '' : '${names[status.entry]}${status.entryDown ? ' (no answer)' : ''} → '}${names[status.connection] ?? 'no connection'}, error: ${status.error}${status.beside.isEmpty ? '' : ', another VPN: ${status.beside}'}${status.listed ? ', only permitted sites open' : ''}${status.picking ? ', looking for other settings' : ''}${status.picked.isEmpty ? '' : ', settings found for this network: ${status.picked}'}',
     'Hub answers: ${hubAnswers ?? 'unknown'}, profile of ${profile?.fetchedAt}, revoked: ${profile?.revoked}, hubs: ${model.hubs.length}',
     'Server: ${names[hub?.server] ?? model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, through: ${_first(model, hub)}, chosen protocols: ${hub?.protocols.length ?? 0}, turned off: ${hub?.protocolSkipped.values.fold<int>(0, (n, off) => n + off.length) ?? 0}',
     'Sites: ${model.onlySites ? 'only ${model.vpnSites.length} in the VPN' : '${model.sites.length} past the VPN'}, '
@@ -68,7 +68,7 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
             WayState.usual => 'silent, goes the usual way',
             WayState.closed => 'silent, closed',
           }}',
-    'Tuning: packet ${model.tuning.mtu}, browser ${model.tuning.browser}, speed ${model.tuning.down}/${model.tuning.up}, '
+    'Tuning: packet ${model.tuning.mtu}, browser ${model.tuning.browser}, speed ${model.tuning.down}/${model.tuning.up}, finds others by itself: ${model.tuning.pick}, '
         'proxy: ${model.proxy.on}${status.proxyBusy ? ', its port is busy' : ''}',
     for (final s in servers) ...[
       '',

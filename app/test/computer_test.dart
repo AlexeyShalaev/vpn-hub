@@ -206,6 +206,15 @@ void main() {
     expect(phone.messages.single['title'], 'Серверы не отвечают');
     expect(phone.messages.single['brief'], '');
     expect(buttons(), ['cities', 'off']);
+    phone.status = {
+      ...phone.status,
+      'core': {...phone.status['core']! as Map, 'picking': true},
+    };
+    await wait(tester, 2);
+    expect(titles(phone).first, 'Подбираем настройки для этой сети');
+    phone.status = on('s2/xray', health: 'down');
+    await wait(tester, 2);
+    expect(phone.messages, hasLength(1), reason: 'the search is no other trouble');
     model.active!.through = 's1';
     phone.status = {'state': 'off', 'error': 'no_server'};
     await wait(tester, 2);

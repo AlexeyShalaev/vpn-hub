@@ -77,6 +77,19 @@ class TuningScreen extends StatelessWidget {
             ],
           ),
         Rows(
+          note: tr(
+            'Если в этой сети не работает ни одно подключение, приложение само по одному пробует другие значения и запоминает для неё то, что помогло. Заданное здесь вами не меняется.',
+            'When no connection works in a network, the app tries other values by itself, one at a time, and remembers for this network what has helped. What you set here stays.',
+          ),
+          [
+            SwitchTile(
+              tr('Подбирать настройки', 'Find settings automatically'),
+              on: tuning.pick,
+              onChanged: (on) => model.change(() => tuning.pick = on),
+            ),
+          ],
+        ),
+        Rows(
           title: tr('AmneziaWG и OpenVPN', 'AmneziaWG and OpenVPN'),
           note: tr(
             'Уменьшите, если VPN включён, но страницы открываются не до конца. Такое бывает в мобильных сетях.',
