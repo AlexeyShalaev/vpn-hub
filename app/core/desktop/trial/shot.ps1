@@ -24,6 +24,7 @@ if ([W]::GetForegroundWindow() -ne $window) { # a panel of Windows is open over 
   [W]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
   Start-Sleep -Milliseconds 1000
   [void][W]::SetForegroundWindow($window)
+  Start-Sleep -Milliseconds 1000 # the first click after it was lost otherwise
 }
 $r = New-Object W+Rect
 [void][W]::GetWindowRect($window, [ref]$r)
@@ -35,7 +36,9 @@ foreach ($step in $Steps) {
   } else {
     $x, $y = $step.Split(',')
     [void][W]::SetCursorPos($r.Left + [int]$x, $r.Top + [int]$y)
+    Start-Sleep -Milliseconds 200
     [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 60
     [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
   }
   Start-Sleep -Milliseconds 1500
