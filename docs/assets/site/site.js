@@ -150,7 +150,24 @@
     }
   }
 
+  /** The code on a television opens the page /tv/#…, and the app takes what stands after #. */
+  class TvLink extends HTMLElement {
+    connectedCallback() {
+      const code = new URLSearchParams(location.hash.slice(1));
+      const link = document.createElement("a");
+      if (!code.get("c") || !code.get("k") || !code.get("a")) {
+        this.textContent = "Откройте VPN Hub на телевизоре и наведите камеру телефона на код: он приведёт сюда.";
+        return;
+      }
+      link.className = "md-button md-button--primary";
+      link.href = `vpnhub://tv?${code}`;
+      link.textContent = "Открыть приложение";
+      this.replaceChildren(link);
+    }
+  }
+
   customElements.define("vpn-demo", VpnDemo);
+  customElements.define("tv-link", TvLink);
   customElements.define("os-name", OsName);
   customElements.define("copy-line", CopyLine);
 }
