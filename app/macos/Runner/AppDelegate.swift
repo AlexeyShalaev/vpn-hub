@@ -3,6 +3,14 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
+  static func main() {
+    if let copy = Copy.here() {  // before the window is made
+      NSApplication.shared.delegate = copy
+      withExtendedLifetime(copy) { NSApplication.shared.run() }
+    }
+    _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)
+  }
+
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
     return !Tray.shared.isShown
   }
