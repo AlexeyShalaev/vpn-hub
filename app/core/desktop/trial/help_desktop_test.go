@@ -58,6 +58,7 @@ func asksForHelp(t *testing.T, w *window, first *vpnServer, address string, hub 
 	w.until("silent", func(s status) bool { return s.State == "on" && s.Core.Health == "down" })
 	startWindow(t)
 	shot(t, "6-trouble")
+	time.Sleep(12 * time.Second) // Windows shows its message about the trouble over the button for some seconds
 	shot(t, "6-help", helpMe)
 	time.Sleep(12 * time.Second) // it tries every city
 	shot(t, "6-help-found")
