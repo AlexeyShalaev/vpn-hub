@@ -30,6 +30,7 @@ from vpnhub.core.errors import NotFound
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.hostmetrics import HOST_METRICS_CMD, HostMetrics, parse_host_metrics
 from vpnhub.infra.provisioning import constants as pc
+from vpnhub.infra.provisioning.errors import ProvisioningError
 from vpnhub.infra.provisioning.script_runner import list_known_containers
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
@@ -586,7 +587,8 @@ class HostMetricsService:
                 for proto in protos:
                     try:
                         await enable_stats(pc.spec_by_id(proto), ssh)
-                    except (SshError, OSError) as e:
+                    # a stopped container has nothing to read: the other protocols still get their turn
+                    except (SshError, OSError, ProvisioningError) as e:
                         log.warning("reconcile enable_stats failed", server=server.id, proto=proto, error=str(e))
         except (SshError, OSError) as e:  # сервер недоступен — пропускаем, подхватит следующий заход
             log.info("reconcile ssh skipped", server=server.id, error=str(e))
