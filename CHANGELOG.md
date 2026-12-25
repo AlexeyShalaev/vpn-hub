@@ -5,15 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.24.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.23.0...v0.24.0) (2026-12-25)
+## [0.24.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.23.0...v0.24.0) - 2026-12-25
 
-
-### Features
-
-* **app:** ads and fraud lists from the hub, and a pause of the VPN (0.15.0) ([46c03b4](https://github.com/AlexeyShalaev/vpn-hub/commit/46c03b434a33b3140b094fa92c18211237cc013a))
-* **app:** own ways for sites and programs, version 0.14.0 ([038af21](https://github.com/AlexeyShalaev/vpn-hub/commit/038af215f9bf4d9e0f3e02a43361dd279451ed20))
-* **app:** version 0.13.0 with two servers in a row and own WireGuard files ([7769bee](https://github.com/AlexeyShalaev/vpn-hub/commit/7769bee5a6b960e11219b41d73d703c9e574160a))
-* the hub loads lists of ads and fraud for the apps ([87883c6](https://github.com/AlexeyShalaev/vpn-hub/commit/87883c6ce8326b957cde7471ef259431ca24aeb4))
+- Once a day the hub loads public lists of ads and fraud sites and gives them to the VPN Hub app. The app does not open known fake shops and banks, pyramid schemes and sites with viruses. It needs app 0.15.0
+- The hub does not learn what people open: names are compared on their devices. The lists can be turned off on the System page
+- App 0.15.0 can pause the VPN for 15 minutes or an hour, then it comes back by itself
+- App 0.14.0: single sites and programs can go through a city of their own while the rest goes as usual. 0.13.0 brought the way through another server and your own WireGuard files
 
 ## [0.23.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.22.0...v0.23.0) - 2026-12-24
 

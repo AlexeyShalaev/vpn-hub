@@ -27,6 +27,28 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.24.0",
+        "date": "2026-12-25",
+        "notes": [
+            {
+                "ru": "Хаб раз в день загружает открытые списки рекламы и сайтов мошенников и отдаёт их приложению VPN Hub. Приложение не открывает известные поддельные магазины и банки, финансовые пирамиды и сайты с вирусами. Нужно приложение 0.15.0",  # noqa: E501
+                "en": "Once a day the hub loads public lists of ads and fraud sites and gives them to the VPN Hub app. The app does not open known fake shops and banks, pyramid schemes and sites with viruses. It needs app 0.15.0",  # noqa: E501
+            },
+            {
+                "ru": "Какие сайты открывают люди, хаб не узнаёт: имена сверяются на их устройствах. Выключить списки можно на странице «Система»",  # noqa: E501
+                "en": "The hub does not learn what people open: names are compared on their devices. The lists can be turned off on the System page",  # noqa: E501
+            },
+            {
+                "ru": "Приложение 0.15.0 умеет ставить VPN на паузу: на 15 минут или на час, потом он включится сам",  # noqa: E501
+                "en": "App 0.15.0 can pause the VPN for 15 minutes or an hour, then it comes back by itself",  # noqa: E501
+            },
+            {
+                "ru": "Приложение 0.14.0: отдельные сайты и программы могут идти через свой город, остальное как обычно. В 0.13.0 появились путь через другой сервер и свои файлы WireGuard",  # noqa: E501
+                "en": "App 0.14.0: single sites and programs can go through a city of their own while the rest goes as usual. 0.13.0 brought the way through another server and your own WireGuard files",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.23.0",
         "date": "2026-12-24",
         "notes": [
