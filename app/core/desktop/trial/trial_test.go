@@ -146,7 +146,7 @@ func reaches(address string) bool {
 
 // clock asks a time server over UDP and tells whether it answered.
 func clock() bool {
-	conn, err := net.Dial("udp4", "162.159.200.1:123")
+	conn, err := net.Dial("udp4", timeServer)
 	if err != nil {
 		return false
 	}
@@ -443,9 +443,9 @@ func TestInstalledApp(t *testing.T) {
 				t.Errorf("%s: %s %s, %d connections", proto, code, ip, server.countAll()-before)
 			}
 			t.Logf("%s: %s", proto, w.ask("probe", map[string]string{"hub": "hub-trial", "name": "s2/" + proto}))
-			before = server.count("udp 162.159.200.1:123")
-			if answered := clock(); udp && !answered || server.count("udp 162.159.200.1:123") == before {
-				t.Errorf("%s: UDP answered: %v, %d packets", proto, answered, server.count("udp 162.159.200.1:123")-before)
+			before = server.count("udp " + timeServer)
+			if answered := clock(); !answered || server.count("udp "+timeServer) == before {
+				t.Errorf("%s: UDP answered: %v, %d packets", proto, answered, server.count("udp "+timeServer)-before)
 			}
 			if chain := w.status().Core.Chain; !slices.Contains(chain, "s2/"+proto) {
 				t.Error(proto, chain)
