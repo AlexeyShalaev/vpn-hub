@@ -31,6 +31,7 @@ import type {
   MemberCandidate,
   MetricsOverview,
   Monitoring,
+  MyTelegram,
   MyUsage,
   Passkey,
   PasskeyConfig,
@@ -48,6 +49,7 @@ import type {
   Session,
   SystemInfo,
   SystemStorage,
+  TelegramProxy,
   UpdateCheck,
   UpgradeResult,
   UpgradeStatus,
@@ -138,6 +140,15 @@ export const closeHelp = (device: string) => http.post(`/help/${device}/close`);
 export const syncServer = (id: string) => http.post<Server & { syncSucceeded?: boolean }>(`/servers/${id}/sync`);
 export const serverSystem = (id: string, action: "check" | "protect" | "update") =>
   http.post<Server>(`/servers/${id}/system/${action}`, action === "update" ? { confirmed: true } : undefined);
+export const telegramProxy = (id: string) => http.get<TelegramProxy>(`/servers/${id}/telegram`);
+export const installTelegram = (id: string, port?: number, site?: string) =>
+  http.post<TelegramProxy>(`/servers/${id}/telegram`, { port, site, confirmed: true });
+export const removeTelegram = (id: string) => http.del<TelegramProxy>(`/servers/${id}/telegram`);
+export const renewTelegramLink = (id: string, userId: string) =>
+  http.post<TelegramProxy>(`/servers/${id}/telegram/links/${userId}/renew`);
+export const myTelegram = () => http.get<MyTelegram[]>("/me/telegram");
+export const connectTelegram = (id: string) =>
+  http.post<{ tg: string; web: string; ready: boolean }>(`/me/telegram/${id}`);
 export const systemUpdatePreview = (id: string) =>
   http.get<{ people: { name: string; devices: number }[]; external: number; chainedServers: string[] }>(
     `/servers/${id}/system/update`,

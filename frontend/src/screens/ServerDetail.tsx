@@ -6,6 +6,7 @@ import { DiagnosticsCard } from "../components/DiagnosticsCard";
 import { HistoryCard } from "../components/HistoryCard";
 import { ReachCard } from "../components/ReachCard";
 import { ServerSystemCard } from "../components/ServerSystemCard";
+import { TelegramProxyCard } from "../components/TelegramProxyCard";
 import { Btn, Field, Icon, Modal, ScreenHeader, Segmented, Spinner, StatusBadge } from "../components/ui";
 import { ask } from "../lib/dialog";
 import { type TFunc, useT } from "../lib/i18n";
@@ -1726,6 +1727,7 @@ export function ServerDetailScreen() {
               </div>
             </div>
             <ChainSection server={server} />
+            <TelegramProxyCard server={server} />
           </div>
         </fieldset>
       )}

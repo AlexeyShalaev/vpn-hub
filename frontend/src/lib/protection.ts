@@ -41,13 +41,16 @@ export function previewMessage(preview: GroupChangePreview, t: TFunc): string {
     .join("\n\n");
 }
 
+const REVOKE_REASON = {
+  protected: "protection.revokeProtected",
+  unconfirmed: "protection.revokeUnconfirmed",
+  later: "protection.revokeLater",
+} as const;
+
 // Что Hub не смог отозвать после операции с группой или пулом; null — всё подтверждено.
 export function revokeFailedMessage(rows: RevokeFailure[] | undefined, t: TFunc): string | null {
   if (!rows?.length) return null;
-  const lines = rows.map(
-    (r) =>
-      `${r.serverName} · ${r.proto} · ${r.configs} · ${t(r.reason === "protected" ? "protection.revokeProtected" : "protection.revokeUnconfirmed")}`,
-  );
+  const lines = rows.map((r) => `${r.serverName} · ${r.proto} · ${r.configs} · ${t(REVOKE_REASON[r.reason])}`);
   return [t("protection.revokeFailed"), lines.join("\n"), t("protection.revokeFailedHint")].join("\n\n");
 }
 

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { NavLink } from "../components/NavLink";
 import { ConnectDeviceModal, canConnect, NewDeviceModal } from "../components/NewDevice";
 import { RouteMap } from "../components/RouteMap";
+import { TelegramCard } from "../components/TelegramCard";
 import { Btn, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
 import { type TFunc, useT } from "../lib/i18n";
 import { protoLabel } from "../lib/protoLabel";
@@ -319,6 +320,8 @@ export function DevicesScreen() {
           )}
         </div>
       )}
+
+      <TelegramCard />
 
       {limited && <TrafficUsageCard rows={rows} />}
 
