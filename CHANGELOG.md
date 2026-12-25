@@ -5,6 +5,18 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.25.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.24.0...v0.25.0) (2026-12-25)
+
+
+### Features
+
+* a blocked server, its new address, and whole downloads on Windows (app 0.16.0) ([b7ad640](https://github.com/AlexeyShalaev/vpn-hub/commit/b7ad6404995c120790abc2e5e3456c7b404ac06d))
+
+
+### Bug Fixes
+
+* **app:** ask the hub at growing intervals while no server answers ([2f27aad](https://github.com/AlexeyShalaev/vpn-hub/commit/2f27aadb966aa5cb22d756db9672f192295b853c))
+
 ## [0.24.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.23.0...v0.24.0) - 2026-12-25
 
 - Once a day the hub loads public lists of ads and fraud sites and gives them to the VPN Hub app. The app does not open known fake shops and banks, pyramid schemes and sites with viruses. It needs app 0.15.0
