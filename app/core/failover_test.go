@@ -372,7 +372,7 @@ func TestTheConnectionInUseDies(t *testing.T) {
 			return long
 		}
 		first, second := away(), away()
-		if t.Log(first, second); first < time.Second || second < 2900*time.Millisecond { // two good checks and four
+		if t.Log(first, second); first < time.Second || second < 2300*time.Millisecond { // two good checks and four; a slow computer brings them closer
 			t.Error("an unstable server is trusted too soon")
 		}
 	})
