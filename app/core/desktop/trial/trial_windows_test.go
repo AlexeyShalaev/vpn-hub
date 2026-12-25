@@ -32,7 +32,8 @@ const (
 	curlID  = "curl.exe"
 	nowhere = "NUL"
 	// places in the window
-	direct, settings, mainButton = "258,411", "314,61", "178,553"
+	direct, settings, mainButton = "258,382", "314,61", "178,553"
+	pauseButton, shortPause      = "178,515", "178,504"
 	hotkeyRow                    = "178,533"
 	confirm, proceed, back       = "178,497", "178,553", "36,57"
 	banks                        = "286,441"
@@ -365,3 +366,8 @@ func otherProgram() *exec.Cmd {
 var messageButtons = [][2]string{{"button", "Сменить город"}, {"button", "Выключить"}, {"center", "Выключить"}}
 
 func secondLanguage(*testing.T, bool) bool { return false }
+
+func setClock(t *testing.T, to time.Time) {
+	t.Helper()
+	run(t, "powershell", "-NoProfile", "-Command", fmt.Sprintf("Set-Date ([DateTimeOffset]::FromUnixTimeSeconds(%d).LocalDateTime)", to.Unix()))
+}

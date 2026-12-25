@@ -12,10 +12,12 @@ val signing = Properties().apply {
     rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
-// where new versions are; a trial has its own place, the same as in lib/update.dart
-val updates = (findProperty("dart-defines") as String?).orEmpty().split(",").filter { it.isNotEmpty() }
-    .map { String(Base64.getDecoder().decode(it)) }.firstOrNull { it.startsWith("FILES=") }?.removePrefix("FILES=")
-    ?: "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest"
+// a trial has its own values
+val defined = (findProperty("dart-defines") as String?).orEmpty().split(",").filter { it.isNotEmpty() }
+    .map { String(Base64.getDecoder().decode(it)).split("=", limit = 2) }.associate { it[0] to it.getOrElse(1) { "" } }
+
+// where new versions are, the same as in lib/update.dart
+val updates = defined["FILES"] ?: "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest"
 
 android {
     namespace = "io.github.alexeyshalaev.vpnhub"
@@ -34,6 +36,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         buildConfigField("String", "FILES", "\"$updates\"")
+        buildConfigField("long", "PAUSE", "${defined["PAUSE"] ?: "0"}L") // seconds instead of what the person asked for
     }
 
     buildFeatures {

@@ -3,6 +3,7 @@
 package trial
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -23,7 +24,8 @@ const (
 	data        = "/Library/Application Support/VPN Hub"
 	curlID      = "curl"
 	// places in the window
-	direct, settings, mainButton = "250,411", "306,62", "170,553"
+	direct, settings, mainButton = "250,382", "306,62", "170,553"
+	pauseButton, shortPause      = "170,515", "170,504"
 	hotkeyRow                    = "170,534"
 	confirm, proceed, back       = "170,497", "170,553", "28,58"
 	banks                        = "278,441"
@@ -297,3 +299,8 @@ func otherProgram() *exec.Cmd { return exec.Command("bash", "menu.sh", "hold") }
 var messageButtons = [][2]string{{"button", "Сменить город"}, {"button", "Выключить"}}
 
 func secondLanguage(*testing.T, bool) bool { return false }
+
+func setClock(t *testing.T, to time.Time) {
+	t.Helper()
+	run(t, "sudo", "date", "-f", "%s", fmt.Sprint(to.Unix()))
+}

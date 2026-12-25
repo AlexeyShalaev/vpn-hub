@@ -1,6 +1,7 @@
 package io.github.alexeyshalaev.vpnhub
 
 import android.annotation.TargetApi
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -20,6 +21,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
@@ -98,10 +100,22 @@ object Vpn {
     }
 
     fun stop(context: Context) {
-        if (state != State.OFF) {
+        if (state != State.OFF || Pause.lasts(context)) {
             stopping = true
+            Pause.clear(context)
             context.startService(Intent(context, HubVpnService::class.java).setAction(HubVpnService.STOP))
         }
+    }
+
+    fun pause(context: Context, length: Long) {
+        context.startService(
+            Intent(context, HubVpnService::class.java).setAction(HubVpnService.PAUSE).putExtra("length", length),
+        )
+    }
+
+    /** The service has got the order to go off for a while, or goes on after that. */
+    fun waits(wait: Boolean) {
+        stopping = wait
     }
 }
 
@@ -138,9 +152,38 @@ class HubVpnService : VpnService(), Host {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         command = startId
         if (intent?.action == STOP) {
+            forgetPause()
             worker.submitSafely { shutDown(by = startId) }
             return START_NOT_STICKY
         }
+        if (intent?.action == PAUSE) {
+            if (Vpn.state == Vpn.State.OFF && !Pause.lasts(this)) { // it has gone off since the person saw the button
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            if (Vpn.state == Vpn.State.ON) lookAtLockdown()
+            if (Vpn.lockdown) { // switched on since the VPN connected: a pause would leave no internet at all
+                worker.submitSafely { tell() }
+                return START_STICKY
+            }
+            Pause.begin(this, intent.getLongExtra("length", Pause.USUAL))
+            return hold()
+        }
+        // Not the person: Android starts it after it has closed the app, or because of "Always-on VPN".
+        val byItself = intent == null || intent.action == SERVICE_INTERFACE || intent.action == GO_ON
+        if (byItself && Pause.lasts(this)) return hold()
+        if (byItself && Pause.exists(this)) {
+            showNotification(Words.of(this).getString(R.string.connecting))
+            endPause()
+            return START_STICKY
+        }
+        begin(startId)
+        return START_STICKY
+    }
+
+    private fun begin(startId: Int) {
+        forgetPause()
+        Vpn.waits(false)
         val before = shown
         if (Vpn.state == Vpn.State.ON && before != null) show(before) else showNotification(Words.of(this).getString(R.string.connecting))
         if (Vpn.state == Vpn.State.OFF) Vpn.set(this, Vpn.State.CONNECTING)
@@ -148,7 +191,112 @@ class HubVpnService : VpnService(), Host {
             connect(startId)
             keepFresh()
         }
+    }
+
+    // --- a pause, everything here is on the main thread, see Pause.kt ---
+
+    private val main = Handler(Looper.getMainLooper())
+    private val look = Runnable { lookAtPause() }
+    private val lookAtAlarm = AlarmManager.OnAlarmListener { lookAtPause() }
+    private val lookAtOnce = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = lookAtPause()
+    }
+
+    private fun hold(): Int {
+        Vpn.waits(true)
+        try {
+            showPause()
+        } catch (e: IllegalStateException) { // Android has started the service anew and does not let it stay
+            Log.w(TAG, "the pause goes on without the service: ${e.message}")
+            Pause.wake(this)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (pausing == null) {
+            pausing = this
+            registerReceiver(
+                lookAtOnce, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_TIME_CHANGED) },
+            )
+        }
+        worker.submitSafely {
+            if (!Pause.exists(this)) return@submitSafely // the person was faster
+            if (Vpn.state != Vpn.State.OFF) {
+                watcher.stop()
+                Core.stop()
+            }
+            Vpn.set(this, Vpn.State.OFF)
+            main.post { if (pausing == this) runCatching(::showPause) } // a connection that has just failed takes it away
+        }
+        Pause.wake(this)
+        val alarms = getSystemService(AlarmManager::class.java)
+        val end = SystemClock.elapsedRealtime() + Pause.left(this)
+        try {
+            alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, TAG, lookAtAlarm, main)
+        } catch (e: SecurityException) { // Android 12 and 13 want a permission for it, without one it may be ten minutes late
+            alarms.setWindow(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, 10 * 60_000, TAG, lookAtAlarm, main)
+        }
+        lookAtPause()
         return START_STICKY
+    }
+
+    /** Called when the phone wakes, when somebody sets its clock, and every few seconds while it is awake. */
+    fun lookAtPause() {
+        main.removeCallbacks(look)
+        if (pausing != this || !Pause.exists(this)) return
+        if (Pause.lasts(this)) {
+            main.postDelayed(look, Pause.left(this).coerceIn(50, 5_000))
+        } else {
+            endPause()
+        }
+    }
+
+    private fun endPause() {
+        val other = connectivity.allNetworks.any {
+            connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+        if (other) {
+            Log.i(TAG, "another VPN is on after the pause")
+            forgetPause()
+            Pause.sayNotBack(this, R.string.not_back_other)
+            worker.submitSafely { shutDown() }
+            return
+        }
+        prepare(this) // after a restart of the phone nobody is prepared; without the permission connect says so
+        begin(command)
+    }
+
+    private fun forgetPause() {
+        Pause.clear(this)
+        main.removeCallbacks(look)
+        getSystemService(AlarmManager::class.java).cancel(lookAtAlarm)
+        if (pausing != this) return
+        pausing = null
+        unregisterReceiver(lookAtOnce)
+    }
+
+    private fun showPause() {
+        val words = Words.of(this)
+        fun button(text: Int, action: String) = Notification.Action.Builder(
+            null, words.getString(text),
+            PendingIntent.getService(
+                this, 1, Intent(this, HubVpnService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
+            ),
+        ).build()
+        val title = words.getString(R.string.paused, Pause.time(this))
+        show(
+            notification(title, words.getString(R.string.paused_about))
+                .addAction(button(R.string.turn_on_now, START)).addAction(button(R.string.keep_off, STOP)).build(),
+        )
+    }
+
+    /** Android 10 and newer say it only while our interface is there, and "no" before. */
+    private fun lookAtLockdown() {
+        Vpn.lockdown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            isLockdownEnabled
+        } else {
+            Settings.Secure.getString(contentResolver, "always_on_vpn_app") == packageName &&
+                Settings.Secure.getInt(contentResolver, "always_on_vpn_lockdown", 0) == 1
+        }
     }
 
     private fun connect(by: Int = command) {
@@ -158,12 +306,6 @@ class HubVpnService : VpnService(), Host {
             Log.w(TAG, "cannot read the choices: ${e.message}")
             return if (Vpn.state == Vpn.State.ON) Unit else shutDown("failed", by)
         } ?: return unusable("no_hub", by)
-        Vpn.lockdown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            isLockdownEnabled
-        } else {
-            Settings.Secure.getString(contentResolver, "always_on_vpn_app") == packageName &&
-                Settings.Secure.getInt(contentResolver, "always_on_vpn_lockdown", 0) == 1
-        }
         val home = HubApi.home(this)
         try {
             Core.check(home, plan.profile, plan.settings) // before the working connection is replaced
@@ -173,7 +315,10 @@ class HubVpnService : VpnService(), Host {
         }
         watcher.start()
         val tun = try {
-            open(plan)
+            val assumed = Vpn.lockdown
+            val first = open(plan)
+            lookAtLockdown()
+            if (Vpn.lockdown == assumed) first else open(plan).also { first?.close() } // other apps belong into it then
         } catch (e: Exception) {
             Log.w(TAG, "cannot create the interface", e)
             null
@@ -217,7 +362,7 @@ class HubVpnService : VpnService(), Host {
      * notification makes no sound, and there is nothing for the person to do.
      */
     private fun tell() {
-        if (Vpn.state != Vpn.State.ON) return
+        if (Vpn.state != Vpn.State.ON || pausing != null) return
         val now = runCatching { Now.load(this) }.getOrNull() ?: return
         showNotification(now.text, now.about ?: now.city, since = if (now.look == Now.Look.ON) Vpn.since else 0)
     }
@@ -336,11 +481,17 @@ class HubVpnService : VpnService(), Host {
     }
 
     override fun onRevoke() { // another VPN was switched on, or the permission was taken away
+        if (pausing != null) return // the end of the pause looks at that
         worker.submitSafely { shutDown() }
     }
 
     override fun onDestroy() {
         unregisterReceiver(installed)
+        if (pausing == this) { // the alarm for a closed app stays
+            pausing = null
+            main.removeCallbacks(look)
+            unregisterReceiver(lookAtOnce)
+        }
         watcher.stop()
         if (Vpn.state != Vpn.State.OFF) { // otherwise a new service may already be using the core
             worker.submitSafely {
@@ -410,17 +561,14 @@ class HubVpnService : VpnService(), Host {
         )
     }
 
-    private fun showNotification(title: String, text: String = "", since: Long = 0) {
+    private fun notification(title: String, text: String, since: Long = 0): Notification.Builder {
         val words = Words.of(this)
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel("vpn", words.getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
                 .apply { setShowBadge(false) },
         )
-        val stop = PendingIntent.getService(
-            this, 1, Intent(this, HubVpnService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = Notification.Builder(this, "vpn")
+        return Notification.Builder(this, "vpn")
             .setSmallIcon(R.drawable.ic_vpn)
             .setContentTitle(title)
             .setContentText(text)
@@ -433,17 +581,31 @@ class HubVpnService : VpnService(), Host {
             .setUsesChronometer(since > 0)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
+    }
+
+    private fun showNotification(title: String, text: String = "", since: Long = 0) {
+        val words = Words.of(this)
+        fun order(action: String) = PendingIntent.getService(
+            this, 1, Intent(this, HubVpnService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val built = notification(title, text, since)
             .addAction(
                 Notification.Action.Builder(null, words.getString(R.string.change_city), MainActivity.open(this, MainActivity.CITIES))
                     .build(),
             )
-            .addAction(Notification.Action.Builder(null, words.getString(R.string.switch_off), stop).build())
+            .apply {
+                // the phone itself would allow no internet meanwhile
+                if (!Vpn.lockdown) {
+                    addAction(Notification.Action.Builder(null, words.getString(R.string.pause), order(PAUSE)).build())
+                }
+            }
+            .addAction(Notification.Action.Builder(null, words.getString(R.string.switch_off), order(STOP)).build())
             .build()
-        shown = notification
-        show(notification)
+        show(built)
     }
 
     private fun show(notification: Notification) {
+        shown = notification
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         } else {
@@ -453,14 +615,21 @@ class HubVpnService : VpnService(), Host {
 
     companion object {
         const val STOP = "io.github.alexeyshalaev.vpnhub.STOP"
+        const val START = "io.github.alexeyshalaev.vpnhub.START"
+        const val PAUSE = "io.github.alexeyshalaev.vpnhub.PAUSE"
+        const val GO_ON = "io.github.alexeyshalaev.vpnhub.GO_ON" // with the pause, or after it
+
+        /** The service while it waits for the end of a pause. */
+        @Volatile var pausing: HubVpnService? = null
+            private set
         private const val TAG = "VpnHub"
-        private const val OFF_NOTE = 2
+        const val OFF_NOTE = 2
         private const val CLOSED_NOTE = 5
         @Volatile private var shown: Notification? = null
 
         /** Shows the notification of the VPN once more, see [Updated]. */
         fun sayAgain(context: Context) {
-            if (Vpn.state == Vpn.State.OFF) return
+            if (Vpn.state == Vpn.State.OFF && pausing == null) return
             shown?.let { context.getSystemService(NotificationManager::class.java).notify(1, it) }
         }
 

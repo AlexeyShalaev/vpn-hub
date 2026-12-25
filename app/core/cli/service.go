@@ -17,6 +17,7 @@ type status struct {
 	Error  string // no_hub, no_server, failed
 	Hub    string // the one in use
 	Since  int64  // milliseconds
+	Pause  int64  // the VPN is off until then, in milliseconds, and comes back by itself; see desktop/pause.go
 	Lock   string // the internet past the VPN is "closed", or could not be: "failed"; see desktop/lock.go
 	Update *int   // percent of a new version
 	Core   struct {
@@ -321,6 +322,11 @@ func (c *cli) look(a *app) view {
 	}
 	if a.State == "off" {
 		off := view{state: "off", problem: a.Error, text: c.tr("VPN выключен", "The VPN is off")}
+		if a.Pause > 0 {
+			at := time.UnixMilli(a.Pause).Format("15:04")
+			off.text = c.tr("VPN на паузе до "+at+", потом включится сам. Включить сейчас: vpnhub on", "The VPN is paused until "+at+" and comes back by itself. To turn it on now: vpnhub on")
+			return off
+		}
 		switch a.Error {
 		case "no_hub":
 			off.text += ". " + noHub

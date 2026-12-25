@@ -231,6 +231,14 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       case 'internet':
         await model.openInternet();
         _updateTray();
+      case 'pause':
+        await model.poll();
+        if (model.canPause) await model.pause(Duration(minutes: int.parse(about[0])));
+        _updateTray();
+      case 'stay':
+        await model.poll();
+        if (model.status.pause != null) await model.keepOff(); // or the VPN is back already
+        _updateTray();
       case 'hotkey' when model.hubs.isEmpty:
         await Native.show();
       case 'on' || 'off' || 'hotkey':

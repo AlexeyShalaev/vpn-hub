@@ -20,10 +20,7 @@ import (
 	D "github.com/miekg/dns"
 )
 
-const (
-	nobody6 = "2001:db8:9::9"
-	secret  = "secret-" // names that start so are known only to this test
-)
+const nobody6 = "2001:db8:9::9"
 
 // traces of what must not be seen on the network card. An answer to something older may still come.
 var traces = map[string]string{"IPv4": "> " + nobody, "IPv6": "> " + nobody6, "DNS": "> 8.8.8.8", "names": secret}
@@ -113,11 +110,14 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 	}
 	off := func(s status) bool { return s.State == "off" && s.Error == "" && s.Lock == "" }
 	closed := func(s status) bool { return working(s) && s.Lock == "closed" }
+	// One run of the service opens it through the VPN once: the way out of the server passes for another VPN, so the
+	// service gives the real address of the site from then on, see gateways, and the way out refuses that.
+	page := "example.com"
 	site := func(t *testing.T, want string) { // "ours", "past" or "closed"
 		t.Helper()
 		got := ""
 		for started := time.Now(); time.Since(started) < 20*time.Second; time.Sleep(time.Second) {
-			code, ip := curl("https://example.com", "-I")
+			code, ip := curl("https://"+page, "-I")
 			switch {
 			case code == "000":
 				got = "closed"
@@ -294,6 +294,87 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		w.ask("start", nil)
 		w.until("on", closed)
 	})
+	pausing := func(t *testing.T, seconds int) (end time.Time) { // the end by a clock that nobody sets
+		t.Helper()
+		end = time.Now().Add(time.Duration(seconds) * time.Second)
+		w.ask("pause", seconds)
+		if s := w.status(); !off(s) || s.Pause == 0 {
+			t.Errorf("no pause: %+v", s)
+		}
+		site(t, "past")
+		return end
+	}
+	await := func(end time.Time) {
+		t.Helper()
+		if time.Until(end) < 0 {
+			t.Error("the steps have taken longer than the pause")
+		}
+		time.Sleep(time.Until(end) + time.Second)
+	}
+	// afterPause looks at the network card from the second after the end of the pause on
+	afterPause := func(how func()) {
+		t.Helper()
+		quiet(func() {
+			how()
+			w.until("on again", closed)
+			step("after the pause", func(t *testing.T) { site(t, "ours") })
+			if s := w.status(); s.Pause != 0 {
+				t.Errorf("the pause is still there: %+v", s)
+			}
+		})
+	}
+	end := time.Time{}
+	page = "example.org"
+	step("a pause", func(t *testing.T) { end = pausing(t, 15) })
+	await(end)
+	afterPause(func() {})
+	page = "example.com"
+	step("a crash of the service in a pause", func(t *testing.T) {
+		end = pausing(t, 25)
+		killService(t)
+		time.Sleep(2 * time.Second)
+		w.until("still paused", func(s status) bool { return off(s) && s.Pause > 0 })
+		site(t, "past")
+	})
+	await(end)
+	afterPause(func() {})
+	step("the service starts again in a pause", func(t *testing.T) {
+		end = pausing(t, 40)
+		stopService(t)
+		site(t, "closed") // nobody would close it at the end
+		startService(t)
+		w.until("still paused", func(s status) bool { return off(s) && s.Pause > 0 })
+		site(t, "past")
+	})
+	await(end)
+	afterPause(func() {})
+	step("the pause ends without the service", func(t *testing.T) {
+		end = pausing(t, 15)
+		stopService(t)
+	})
+	await(end)
+	quiet(func() { step("still without it", func(t *testing.T) { site(t, "closed") }) })
+	closeAtStart(t)
+	afterPause(func() {
+		step("the computer starts after the pause", func(t *testing.T) {
+			site(t, "closed")
+			startService(t)
+		})
+	})
+	page = "example.org"
+	step("somebody sets the clock back in a pause", func(t *testing.T) {
+		end = pausing(t, 20)
+		began := time.Now()
+		setClock(t, began.Add(-time.Hour))
+		t.Cleanup(func() { setClock(t, began.Add(time.Since(began))) })
+		w.until("back in time", func(s status) bool { return s.State != "off" })
+		if late := time.Since(end); late < -time.Second || late > 5*time.Second {
+			t.Errorf("%s after the end", late)
+		}
+		w.until("on", closed)
+		site(t, "ours")
+	})
+	page = "example.com"
 	step("the person turns the setting off", func(t *testing.T) {
 		save("lock", false)
 		w.until("on and open", func(s status) bool { return working(s) && s.Lock == "" })

@@ -4,6 +4,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -31,4 +32,11 @@ func osVersion() string {
 	}
 	parts := strings.Split(version, ".")
 	return "macOS " + strings.Join(parts[:min(2, len(parts))], ".")
+}
+
+// sinceStart is how long the computer runs, with the time that it has slept: this clock of a Mac does not stop then.
+func sinceStart() time.Duration {
+	var now unix.Timespec
+	_ = unix.ClockGettime(unix.CLOCK_MONOTONIC, &now)
+	return time.Duration(now.Nano())
 }

@@ -60,7 +60,7 @@ function Menu {
     if ($menu -ne [IntPtr]::Zero -and [M]::IsWindowVisible($menu)) {
       $title = New-Object Text.StringBuilder 200
       [void][M]::GetMenuString([M]::SendMessage($menu, 0x1E1, [IntPtr]0, [IntPtr]0), 0, $title, 200, 0x400)
-      if ("$title" -like 'VPN*') { return $menu }
+      if ("$title" -like 'VPN*' -or [int]"$title"[0] -eq 0x41F) { return $menu } # the letter of a pause
       Key 0x1B
     }
     Start-Sleep -Milliseconds 200
@@ -119,7 +119,9 @@ switch ($What) {
   'press' { Key 0x11, 0x12, 0x10, 0x56 }
   'button' { Button $Name $Text }
   'center' {
-    Start-Sleep 12 # it has gone from the screen
+    [void][M]::SetCursorPos(400, 400) # it stays while the mouse is over it
+    Start-Sleep 12 # it goes from the screen, or a click would find it instead of the list
+    for ($i = 0; $i -lt 40 -and (Buttons | Where-Object { $_.Current.Name -eq $Text }); $i++) { Start-Sleep 1 }
     Key 0x5B, 0x4E # Win+N, and Win+A before Windows 11
     if ([Environment]::OSVersion.Version.Build -lt 22000) { Key 0x5B, 0x41 }
     Start-Sleep 3

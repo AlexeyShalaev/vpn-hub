@@ -19,10 +19,18 @@ List<MenuLine> trayMenu(AppModel model) {
     line(SwitchView.of(model).title, ''),
     if (hub != null)
       line(
-        status.off ? tr('Включить', 'Turn on') : tr('Выключить', 'Turn off'),
+        status.pause != null
+            ? turnOnNowText
+            : status.off
+            ? tr('Включить', 'Turn on')
+            : tr('Выключить', 'Turn off'),
         status.off ? 'on' : 'off',
         hint: model.hotkey.isNotEmpty && model.hotkeyState == 'yes' ? keySigns(model.hotkey) : '',
       ),
+    if (status.pause != null) line(keepOffText, 'stay'),
+    if (model.canPause)
+      for (final length in pauses)
+        line(tr('Пауза: ${pauseLength(length)}', 'Pause: ${pauseLength(length)}'), 'pause ${length.inMinutes}'),
     if (status.shut) line(openInternetText, 'internet'),
     divider,
     if (hub != null) ...[

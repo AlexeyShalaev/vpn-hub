@@ -116,6 +116,9 @@ class Native {
   static Future<bool> start() async => await _call<bool>('start') ?? false;
   static Future<void> stop() => _call('stop');
 
+  /// Turns the VPN off, and the one who counts the time turns it on again: core/desktop/pause.go or Pause.kt.
+  static Future<void> pause(Duration length) => _call('pause', length.inSeconds);
+
   /// Opens the internet without the service, which does not answer. Asks for the password.
   static Future<void> openInternet() => _call('open');
   static Future<void> restart() => _call('restart');

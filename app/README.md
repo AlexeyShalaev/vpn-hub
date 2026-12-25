@@ -58,6 +58,10 @@ connection; the trials check this with a second WireGuard. The names of VPN prog
 outlive the service, so `vpnhub-service open` and every uninstaller must remove them. The trial (`lock_test.go`) watches
 the network card like the provider does.
 
+A pause turns the VPN off until a moment and brings it back without the window: `core/desktop/pause.go` in the service,
+`Pause.kt` on Android, where the service stays in the foreground meanwhile. `--dart-define=PAUSE=45` makes every pause of
+an Android build last 45 seconds, for the trial.
+
 A computer has one VPN for everybody who uses it: any account on it can turn the VPN on and off and read its settings,
 keys included. On a computer shared with people you do not trust, do not connect a hub.
 
