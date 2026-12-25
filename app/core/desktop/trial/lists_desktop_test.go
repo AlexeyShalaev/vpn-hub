@@ -111,7 +111,7 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 	open("not in the list any more", fraud, true)
 	select {
 	case got := <-done:
-		t.Error("the download was too short to try anything:", got)
+		t.Fatal("the download was too short to try anything:", got)
 	default:
 	}
 	if got := <-done; got != "200 209715200 1 <nil>" {
