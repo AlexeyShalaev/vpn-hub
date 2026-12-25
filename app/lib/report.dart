@@ -42,7 +42,7 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     '$now, UTC${now.timeZoneOffset.isNegative ? '-' : '+'}${now.timeZoneOffset.abs().toString().substring(0, 4)}',
     'VPN: ${status.state}, ${status.health}, ${status.entry.isEmpty ? '' : '${names[status.entry]}${status.entryDown ? ' (no answer)' : ''} → '}${names[status.connection] ?? 'no connection'}, error: ${status.error}${status.beside.isEmpty ? '' : ', another VPN: ${status.beside}'}${status.listed ? ', only permitted sites open' : ''}',
     'Hub answers: ${hubAnswers ?? 'unknown'}, profile of ${profile?.fetchedAt}, revoked: ${profile?.revoked}, hubs: ${model.hubs.length}',
-    'Server: ${names[hub?.server] ?? model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, through: ${_first(model, hub)}, chosen protocols: ${hub?.protocols.length ?? 0}',
+    'Server: ${names[hub?.server] ?? model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, through: ${_first(model, hub)}, chosen protocols: ${hub?.protocols.length ?? 0}, turned off: ${hub?.protocolSkipped.values.fold<int>(0, (n, off) => n + off.length) ?? 0}',
     'Sites: ${model.onlySites ? 'only ${model.vpnSites.length} in the VPN' : '${model.sites.length} past the VPN'}, '
         'lists: ${model.lists.join(' ')}, taken back: ${model.inside.length}, list of the hub: ${hub?.hubSites}',
     'Apps: ${model.onlyApps ? 'only ${model.vpnApps.length} in the VPN' : '${model.apps.length} past the VPN'}'

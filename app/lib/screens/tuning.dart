@@ -60,20 +60,19 @@ class TuningScreen extends StatelessWidget {
           Rows(
             title: tr('Способ подключения', 'Way of connecting'),
             note: tr(
-              'Приложение само находит способ, который работает. Выберите один, только если уверены в нём.',
-              'The app finds a way that works by itself. Choose one only when you are sure of it.',
+              'Приложение само находит способ, который работает. Можно задать порядок, выключить лишние или оставить один.',
+              'The app finds a way that works by itself. You can set the order, turn some off or keep only one.',
             ),
             [
               for (final s in model.profile(hub)!.servers)
                 RowTile(
                   s.name,
-                  value: hub.protocols[s.id] == null ? _auto : protocolName(hub.protocols[s.id]!),
-                  onTap: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
-                    builder: (_) => ProtocolSheet(hub, s.id),
-                  ),
+                  value: switch (hub.protocols[s.id]) {
+                    final only? => protocolName(only),
+                    null when hub.ownProtocols(s.id) => tr('Свой порядок', 'Own order'),
+                    null => _auto,
+                  },
+                  onTap: () => chooseProtocol(context, hub, s.id),
                 ),
             ],
           ),

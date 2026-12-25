@@ -450,6 +450,168 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('the protocol of the city is chosen on the main screen', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам'), server('s2', 'Варшава')]),
+      },
+    );
+    final model = await open(tester, phone);
+    expect(find.textContaining('Способ'), findsNothing); // "Automatic" has no city yet
+    phone.status = {
+      'state': 'on',
+      'hub': 'a',
+      'core': {
+        'health': 'ok',
+        'chain': ['VPN', 'auto', 's1', 's1/xray'],
+        'delays': {'s1/xray': 45, 's1/outline': 0},
+      },
+    };
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tap(tester, find.text('Xray Reality')); // of the city in use
+    expect(find.text('45 мс'), findsOneWidget);
+    expect(find.text('Не отвечает'), findsOneWidget);
+    await tap(tester, find.text('Outline'));
+    expect((phone.state!['hubs'] as List).first['protocols'], {'s1': 'outline'});
+    expect(model.active!.server, ''); // the city stays automatic
+    await tester.pump(const Duration(seconds: 2));
+    expect(phone.calls, contains('restart'));
+
+    phone.status = {'state': 'off'};
+    await model.choose(model.active!, 's2');
+    await tester.pump(const Duration(seconds: 2));
+    await tap(tester, find.text('Способ: авто'));
+    expect(find.text('Варшава'), findsWidgets);
+    await tap(tester, find.text('Outline'));
+    expect(model.active!.protocols, {'s1': 'outline', 's2': 'outline'});
+    expect(find.text('Outline'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('the protocols of a city: own order, unwanted ones, and never none', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам'), server('s2', 'Варшава')]),
+      },
+    )..status = {'state': 'on', 'hub': 'a', 'core': <String, dynamic>{}};
+    final model = await open(tester, phone);
+    List<Object?> saved() => [
+      for (final key in const ['protocolOrder', 'protocolSkipped']) (phone.state!['hubs'] as List).first[key],
+    ];
+    await tap(tester, find.text('Авто'));
+    await tap(tester, find.byIcon(Icons.tune_rounded).first);
+    await tap(tester, find.text('Порядок для «Авто»'));
+
+    final hand = await tester.startGesture(tester.getCenter(find.byIcon(Icons.drag_indicator_rounded).last));
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 6; i++) {
+      await hand.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await hand.up();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100)); // it slides into its place
+    }
+    expect(saved(), [
+      {
+        's1': ['outline', 'xray'],
+      },
+      isEmpty,
+    ]);
+    await tap(tester, find.text('Outline'));
+    expect(saved().last, {
+      's1': ['outline'],
+    });
+    await tap(tester, find.text('Xray Reality'));
+    expect(find.text('Нужен хотя бы один способ'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(phone.calls, contains('restart'));
+    expect([model.active!.uses('s1', 'outline'), model.active!.uses('s1', 'xray')], [false, true]);
+    expect(model.active!.uses('s2', 'outline'), isTrue); // another city keeps everything
+
+    // the same after a new start, and nonsense in the file does not stop the app
+    final again = Hub.fromJson(jsonDecode(jsonEncode(model.active!)) as Map<String, dynamic>);
+    expect(again.toJson(), model.active!.toJson());
+    expect(
+      Hub.fromJson({
+        ...model.active!.toJson(),
+        'protocolOrder': 1,
+        'protocolSkipped': {'s1': 'x'},
+      }).ownProtocols('s1'),
+      isFalse,
+    );
+
+    // one that was chosen by hand comes first, and the screen says so
+    await tester.pump(const Duration(seconds: 5));
+    model.change(() => model.active!.protocols['s1'] = 'outline');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(model.active!.uses('s1', 'outline'), isTrue);
+    await tap(tester, find.text('Сейчас только Outline'));
+    expect(model.active!.protocols, isEmpty);
+
+    await tap(tester, find.text('Вернуть порядок хаба'));
+    expect(saved(), [isEmpty, isEmpty]);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the protocol under the city covers nothing on a small phone with large text', (tester) async {
+    for (final (size, letters) in [
+      (const Size(320, 568), 1.0),
+      (const Size(320, 568), 1.5),
+      (const Size(390, 844), 1.0),
+    ]) {
+      for (final through in ['', 's2']) {
+        final phone =
+            Phone(
+                {
+                  'hubs': [
+                    {...hub('a', 'Дом'), 'server': 's1', 'through': through},
+                  ],
+                  'active': 'a',
+                },
+                {
+                  'a': profile([server('s1', 'Франкфурт-на-Майне, запасной'), server('s2', 'Варшава')]),
+                },
+              )
+              ..status = {
+                'state': 'on',
+                'hub': 'a',
+                'core': {
+                  'health': 'ok',
+                  'entry': through.isEmpty ? '' : 's2/xray',
+                  'chain': ['VPN', 's1', 's1/xray'],
+                },
+              };
+        final model = await open(tester, phone);
+        tester.view.physicalSize = size * 2;
+        tester.view.devicePixelRatio = 2;
+        tester.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pump(const Duration(seconds: 2));
+        final way = find.ancestor(of: find.text('Xray Reality'), matching: find.byType(InkWell)).first;
+        final past = find.ancestor(of: find.textContaining('апрямую'), matching: find.byType(InkWell)).first;
+        final internet = find.byIcon(Icons.language_rounded);
+        final reason = '$size $letters "$through"';
+        expect(tester.getRect(way).overlaps(tester.getRect(past)), isFalse, reason: reason);
+        expect(tester.getRect(way).overlaps(tester.getRect(internet)), isFalse, reason: reason);
+        await tap(tester, find.text('Xray Reality'));
+        await tap(tester, find.text('Порядок для «Авто»'));
+        expect(find.byType(ProtocolsScreen), findsOneWidget);
+        expect(model.active!.server, 's1');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
   testWidgets('through another server: the choice, the route and the way out', (tester) async {
     final phone = Phone(
       {

@@ -262,6 +262,11 @@ void main() {
       'home': (_) => null,
       'cities': (_) => const ServersScreen(),
       'order': (model) => AutomaticScreen(model.hubs.first.id),
+      'protocols': (model) => ProtocolsScreen(model.hubs.first.id, 's0'),
+      'home with a city': (model) {
+        model.hubs.first.server = 's0';
+        return null;
+      },
       'through': (_) => const ThroughScreen(),
       'settings': (_) => const SettingsScreen(),
       'hubs': (_) => const HubsScreen(),
@@ -370,6 +375,35 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await wait(tester);
       expect(model.hubs.first.order.take(2), ['s1', 's0']);
+    });
+
+    testWidgets('chooses the protocol of the city on the main screen, and its order', (tester) async {
+      final model = await open(tester);
+      await model.choose(model.hubs.first, 's0');
+      await wait(tester);
+      for (var i = 0; i < 6 && nameOf(now().context!) != 'Способ: авто'; i++) {
+        await tester.sendKeyEvent(i == 0 ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowUp);
+        await wait(tester);
+      }
+      expect(nameOf(now().context!), 'Способ: авто');
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await wait(tester);
+      for (var i = 0; i < 6 && nameOf(now().context!) != 'Порядок для «Авто»'; i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await wait(tester);
+      await wait(tester);
+      expect(nameOf(now().context!), 'Xray Reality');
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await wait(tester);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(nameOf(now().context!), 'Не использовать');
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await wait(tester);
+      expect(model.hubs.first.protocolSkipped, {
+        's0': {'xray'},
+      });
     });
 
     testWidgets('settings offer nothing that this television does not have', (tester) async {

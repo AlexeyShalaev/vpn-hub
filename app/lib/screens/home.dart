@@ -33,8 +33,14 @@ class HomeScreen extends StatelessWidget {
     final text = fine ? '' : view.text;
     final two = _firstStop(model) != null, paused = status.pause != null;
     final letters = MediaQuery.textScalerOf(context).scale(1);
+    final now = _protocol(model, view.look);
     // large letters take more lines on a narrow phone
-    final least = letters * ((onComputer ? 240 : 300) + (two ? 90 : 0) + (letters > 1.2 && _narrow(context) ? 70 : 0));
+    final least =
+        letters *
+        ((onComputer ? 240 : 300) +
+            (two ? 90 : 0) +
+            (now == null ? 0 : 60) +
+            (letters > 1.2 && _narrow(context) ? 70 : 0));
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
     // everything between the picture and the switch
@@ -101,6 +107,8 @@ class HomeScreen extends StatelessWidget {
       onFirst: () => open(const ThroughScreen()),
       onCity: () => open(const ServersScreen()),
       onDirect: () => open(const SitesScreen()),
+      protocol: now?.name,
+      onProtocol: () => chooseProtocol(context, model.active!, now!.server),
     );
     if (onTv) return _television(context, view.title, text, notices, toggle, route);
 
@@ -423,13 +431,39 @@ class _News extends StatelessWidget {
   );
 }
 
+/// The way of connecting to the server in use, or to the chosen one: its name and the server. Null while "Automatic" has
+/// not found a server yet, and where there is nothing to choose.
+({String name, String server})? _protocol(AppModel model, Look look) {
+  final hub = model.active, status = model.status, servers = model.profile(hub)?.servers ?? const [];
+  if (hub == null) return null;
+  final running = look == Look.on && status.hub == hub.id ? status.connection.split('/') : const <String>[];
+  final id = running.firstOrNull ?? (servers.length == 1 ? servers.single.id : hub.server);
+  final server = servers.where((s) => s.id == id).firstOrNull;
+  if (server == null || server.connections.length < 2) return null;
+  return (
+    name: switch (running.elementAtOrNull(1) ?? hub.protocols[id]) {
+      final proto? => protocolName(proto),
+      null => tr('Способ: авто', 'Way: automatic'),
+    },
+    server: id,
+  );
+}
+
 /// The label of the line past the VPN would cover the last stop of the route.
 bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 350;
 
 class _Route extends StatelessWidget {
-  const _Route(this.look, {required this.onFirst, required this.onCity, required this.onDirect});
+  const _Route(
+    this.look, {
+    required this.onFirst,
+    required this.onCity,
+    required this.onDirect,
+    required this.protocol,
+    required this.onProtocol,
+  });
   final Look look;
-  final VoidCallback onFirst, onCity, onDirect;
+  final VoidCallback onFirst, onCity, onDirect, onProtocol;
+  final String? protocol;
 
   @override
   Widget build(BuildContext context) {
@@ -477,7 +511,7 @@ class _Route extends StatelessWidget {
         ),
         if (first case (final name, final about))
           Align(
-            alignment: const Alignment(-1, -0.28),
+            alignment: Alignment(-1, protocol == null ? -0.28 : -0.4),
             child: Semantics(
               container: true,
               button: true,
@@ -496,23 +530,33 @@ class _Route extends StatelessWidget {
             ),
           ),
         Align(
-          alignment: Alignment(-1, first == null ? 0 : 0.3),
-          child: Semantics(
-            container: true,
-            button: true,
-            label: tr('Сменить город', 'Change the city'),
-            child: InkWell(
-              onTap: onCity,
-              borderRadius: BorderRadius.circular(26),
-              child: _Stop(
-                icon: Icons.location_on_rounded,
-                title: city,
-                text: about,
-                color: off ? c.track : (look == Look.trouble ? c.warn : c.ok),
-                full: on || look == Look.trouble,
-                large: true,
+          alignment: Alignment(
+            -1,
+            (first == null ? 0 : 0.3) - (protocol == null ? 0 : 0.2),
+          ), // above the line past the VPN
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                container: true,
+                button: true,
+                label: tr('Сменить город', 'Change the city'),
+                child: InkWell(
+                  onTap: onCity,
+                  borderRadius: BorderRadius.circular(26),
+                  child: _Stop(
+                    icon: Icons.location_on_rounded,
+                    title: city,
+                    text: about,
+                    color: off ? c.track : (look == Look.trouble ? c.warn : c.ok),
+                    full: on || look == Look.trouble,
+                    large: true,
+                  ),
+                ),
               ),
-            ),
+              if (protocol case final name?) _Protocol(name, onTap: onProtocol),
+            ],
           ),
         ),
         Align(
@@ -605,6 +649,51 @@ class _Route extends StatelessWidget {
     if (profile.servers.length == 1) return (profile.servers.single.name, about);
     return (auto, about.isEmpty ? namesOf(hub.automatic(profile)) : about);
   }
+}
+
+/// The way of connecting, under the name of the city.
+class _Protocol extends StatelessWidget {
+  const _Protocol(this.name, {required this.onTap});
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(left: _Stop.size + 14 - 10, top: 4, right: 44),
+    child: Semantics(
+      container: true,
+      button: true,
+      label: tr('Сменить способ подключения', 'Change the way of connecting'),
+      child: Material(
+        color: context.c.surface2,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 32),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Styles.small(context).copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Icon(Icons.expand_more_rounded, size: 18, color: context.c.text2),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// One circle of the route with its texts.
@@ -970,6 +1059,10 @@ class SwitchView {
 
 String get openInternetText => tr('Открыть интернет', 'Open the internet');
 
+/// The person has left only some protocols of this server.
+bool _narrowed(Hub hub, String server) =>
+    hub.protocols.containsKey(server) || (hub.protocolSkipped[server]?.isNotEmpty ?? false);
+
 String _noServer(AppModel model) => (model.active?.entry ?? '').isNotEmpty
     ? tr(
         'Город или другой сервер, через который вы к нему идёте, сейчас недоступен. Выберите другие или выключите второй сервер',
@@ -981,10 +1074,23 @@ String _noServer(AppModel model) => (model.active?.entry ?? '').isNotEmpty
               'Города, которые вы оставили для «Авто», сейчас недоступны. Выберите другой или разрешите больше городов',
               'The cities you left for "Automatic" are not available now. Choose another one or allow more cities',
             )
+          : model.active != null &&
+                model.active!
+                    .automatic(model.profile(model.active))
+                    .any((s) => s.ready && _narrowed(model.active!, s.id))
+          ? tr(
+              'Способы подключения, которые вы оставили, сейчас недоступны. Разрешите другие в настройках города',
+              'The ways of connecting that you left are not available now. Allow others in the settings of the city',
+            )
           : tr(
               'На хабе сейчас нет готовых серверов. Попробуйте позже',
               'The hub has no server ready now. Try again later',
             )
+    : _narrowed(model.active!, model.active!.server)
+    ? tr(
+        'Город или способ подключения, который вы для него оставили, сейчас недоступен. Выберите другие',
+        'The city, or the way of connecting that you left for it, is not available now. Choose others',
+      )
     : tr(
         'Выбранный город сейчас недоступен. Выберите другой или «Авто»',
         'The chosen city is not available now. Choose another one or "Automatic"',
