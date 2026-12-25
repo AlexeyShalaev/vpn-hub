@@ -275,6 +275,7 @@ def test__build_vless_url__reality_params__formats_expected_uri() -> None:
     assert "pbk=PBK" in url
     assert "sid=abcdef0123456789" in url
     assert "sni=www.googletagmanager.com" in url
+    assert "fp=firefox" in url  # как в своём приложении: Chrome фильтры в России считают
     assert url.endswith("#AmneziaVPN")
     assert "type=" not in url  # tcp опускается
 
@@ -347,6 +348,7 @@ def test__build_bundle_vpn_url__multi_container__roundtrips_with_default_contain
     assert [c["container"] for c in doc["containers"]] == ["amnezia-awg2", "amnezia-xray"]
     # xray last_config — строка с клиентским vless-outbound
     xr = json.loads(doc["containers"][1]["xray"]["last_config"])
+    assert xr["outbounds"][0]["streamSettings"]["realitySettings"]["fingerprint"] == "firefox"
     user = xr["outbounds"][0]["settings"]["vnext"][0]["users"][0]
     assert user["id"] == "UUID-1" and user["flow"] == "xtls-rprx-vision"
     assert xr["outbounds"][0]["streamSettings"]["realitySettings"]["publicKey"] == "PBK"
