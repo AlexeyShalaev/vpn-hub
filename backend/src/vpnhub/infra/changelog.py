@@ -39,8 +39,8 @@ RELEASES: list[Release] = [
                 "en": "The hub does not learn what people open: names are compared on their devices. The lists can be turned off on the System page",  # noqa: E501
             },
             {
-                "ru": "Приложение 0.15.0 умеет ставить VPN на паузу: на 15 минут или на час, потом он включится сам",  # noqa: E501
-                "en": "App 0.15.0 can pause the VPN for 15 minutes or an hour, then it comes back by itself",  # noqa: E501
+                "ru": "Приложение 0.15.0 умеет ставить VPN на паузу: на 15 минут или на час, потом он включится сам",
+                "en": "App 0.15.0 can pause the VPN for 15 minutes or an hour, then it comes back by itself",
             },
             {
                 "ru": "Приложение 0.14.0: отдельные сайты и программы могут идти через свой город, остальное как обычно. В 0.13.0 появились путь через другой сервер и свои файлы WireGuard",  # noqa: E501
