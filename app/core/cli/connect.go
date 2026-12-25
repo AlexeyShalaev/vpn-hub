@@ -313,7 +313,7 @@ func (c *cli) addHub(h map[string]any) error {
 	busy := a.State != "off" && !slices.ContainsFunc(older, inUse)
 	err = c.change(func(state map[string]any) {
 		if len(older) > 0 {
-			before := hubIn(state, older[0].ID)
+			before := client.HubIn(state, older[0].ID)
 			for _, what := range []string{"name", "server", "protocols", "protocolOrder", "protocolSkipped", "order", "skipped", "through", "hubSites"} {
 				if value, ok := before[what]; ok {
 					h[what] = value

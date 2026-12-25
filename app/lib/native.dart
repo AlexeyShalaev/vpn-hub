@@ -80,6 +80,9 @@ class Native {
     ],
   });
 
+  /// Something on the widget of a Mac has changed.
+  static Future<void> drawWidget() => _channel.invokeMethod('widget');
+
   /// Brings the window to the front.
   static Future<void> show() => _channel.invokeMethod('show');
 

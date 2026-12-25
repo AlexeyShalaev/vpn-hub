@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -173,7 +172,7 @@ func (c *cli) loadHub(h *hub) error {
 var errChanging = errors.New("the settings are being changed by another program")
 
 // change edits the choices of the person as they are saved now. When the window has changed them in the same moment,
-// the edit is made once more. What this version does not know stays as it is.
+// the edit is made once more.
 func (c *cli) change(edit func(state map[string]any)) error {
 	for try := range 10 {
 		time.Sleep(time.Duration(try) * 20 * time.Millisecond)
@@ -181,39 +180,17 @@ func (c *cli) change(edit func(state map[string]any)) error {
 		if err := c.ask("read", "state", &text); err != nil {
 			return err
 		}
-		state := map[string]any{}
-		if text != "" {
-			reader := json.NewDecoder(strings.NewReader(text))
-			reader.UseNumber()
-			if err := reader.Decode(&state); err != nil {
-				return err
-			}
-		}
-		edit(state)
-		var next bytes.Buffer
-		writer := json.NewEncoder(&next)
-		writer.SetEscapeHTML(false)
-		if err := writer.Encode(state); err != nil {
+		next, err := client.Edit(text, edit)
+		if err != nil {
 			return err
 		}
 		saved := false
-		err := c.ask("save", map[string]string{"state": strings.TrimSpace(next.String()), "after": client.Revision(text)}, &saved)
+		err = c.ask("save", map[string]string{"state": next, "after": client.Revision(text)}, &saved)
 		if err != nil || saved {
 			return err
 		}
 	}
 	return errChanging
-}
-
-// hubIn finds a hub in the state for an edit. It is empty for one that is gone.
-func hubIn(state map[string]any, id string) map[string]any {
-	list, _ := state["hubs"].([]any)
-	for _, one := range list {
-		if h, ok := one.(map[string]any); ok && h["id"] == id {
-			return h
-		}
-	}
-	return map[string]any{}
 }
 
 // again lets a running VPN take the change, and waits until it has.

@@ -33,7 +33,7 @@ const (
 )
 
 var everything = []string{
-	"/Applications/VPN Hub.app", service, data, "/var/run/vpnhub.sock", commandPath,
+	"/Applications/VPN Hub.app", service, data, "/var/run/vpnhub.sock", "/var/run/vpnhub-widget.sock", commandPath,
 	"/Library/LaunchDaemons/" + id + ".service.plist", "/Library/LaunchAgents/" + id + ".tray.plist",
 }
 

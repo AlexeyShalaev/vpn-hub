@@ -34,7 +34,7 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 | `core/hub/` | Go: the saved hubs and choices, refreshing the profile. Computers and the iPhone share it |
 | `core/iphone/`, `ios/` | Go and Swift: the VPN extension, as many connections as fit into its memory |
 | `windows/` | C++: the window and the icon next to the clock; `setup.iss` is the installer |
-| `macos/` | Swift: the window and the icon in the menu bar; `setup/` is the installer |
+| `macos/` | Swift: the window and the icon in the menu bar; `Widget/` is the widget for the desktop; `setup/` is the installer |
 | `linux/` | C++: the window and the icon in the panel; `setup/` is the package |
 | `lib/` | Flutter: the screens |
 
@@ -83,6 +83,12 @@ tries it: the VPN itself, splitting by programs and sites, a silent server, a cr
 
 The installer for macOS is built on a Mac with Xcode: `./tool/build_macos.sh`. `.github/workflows/app-macos.yml` builds and
 tries it in the same way. Both installers are not signed, so the systems warn about them once.
+
+The widget of macOS (`macos/Widget`, macOS 14 and newer) is a project of its own for Xcode, and `build_macos.sh` puts it
+into the app. WidgetKit takes an extension that is only signed ad hoc, as long as it is in a sandbox. The sandbox is
+open for one socket, `/var/run/vpnhub-widget.sock`, where the service tells what the widget draws and takes only "on",
+"off", "pause" and a city (`core/desktop/widget_darwin.go`): no choices, keys or sites. App groups would need a team of
+Apple, and without one macOS asks the person about them. The app asks macOS to draw the widget again after a change.
 
 The package for Linux is for Debian, Ubuntu and similar systems with systemd: `./tool/build_linux.sh`, tried by
 `.github/workflows/app-linux.yml`. The list of programs there leaves out Flatpak, AppImage and scripts, because a running

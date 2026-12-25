@@ -16,13 +16,15 @@ func seal(open []byte) ([]byte, error)     { return open, nil }
 func unseal(sealed []byte) ([]byte, error) { return sealed, nil }
 
 // Listen opens the place where the window finds the service.
-func Listen() (net.Listener, error) {
-	_ = os.Remove(client.Path) // left by a run that was interrupted
-	listener, err := net.Listen("unix", client.Path)
+func Listen() (net.Listener, error) { return listen(client.Path) }
+
+func listen(path string) (net.Listener, error) {
+	_ = os.Remove(path) // left by a run that was interrupted
+	listener, err := net.Listen("unix", path)
 	if err != nil {
 		return nil, err
 	}
-	if err := letPeopleIn(client.Path); err != nil {
+	if err := letPeopleIn(path); err != nil {
 		listener.Close()
 		return nil, err
 	}

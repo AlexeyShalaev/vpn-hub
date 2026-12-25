@@ -1,6 +1,7 @@
 import Cocoa
 import FlutterMacOS
 import UserNotifications
+import WidgetKit
 
 /// The icon in the menu bar, and everything else that lib/native.dart asks the window for.
 class Tray: NSObject, UNUserNotificationCenterDelegate {
@@ -25,6 +26,7 @@ class Tray: NSObject, UNUserNotificationCenterDelegate {
       case "tray": self?.show(args)
       case "notify": self?.notify(args)
       case "show": self?.openWindow()
+      case "widget": WidgetCenter.shared.reloadAllTimelines()
       case "hotkey":
         let taken = Hotkey.take(call.arguments as? String ?? "") { self?.act("hotkey") }
         result(taken ? "yes" : "taken")
