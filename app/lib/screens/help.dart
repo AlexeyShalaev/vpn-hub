@@ -354,6 +354,7 @@ class _WriteScreenState extends State<WriteScreen> {
       children: [
         Wrap(
           spacing: 8,
+          runSpacing: onComputer ? 8 : 0, // on a phone each one has room to touch around it
           children: [
             for (final MapEntry(key: kind, value: text) in helpKinds.entries)
               ChoiceChip(
