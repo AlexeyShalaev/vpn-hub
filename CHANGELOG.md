@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.26.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.25.0...v0.26.0) (2026-12-25)
+
+
+### Features
+
+* "Help me" in the app and requests for help in the hub, app 0.17.0 ([b85319b](https://github.com/AlexeyShalaev/vpn-hub/commit/b85319bd2991c8ac8c7bb90a74a3ea4c390cc539))
+
 ## [0.25.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.24.0...v0.25.0) - 2026-12-25
 
 - The Overview and the page of a server say that it seems blocked: the hub sees it, the devices of the family do not. They show since when, for how many devices and whether only on mobile internet. Apps 0.16.0 and newer report it
