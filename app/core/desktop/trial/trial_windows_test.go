@@ -321,6 +321,17 @@ func companyOn(t *testing.T, c *company, networks, zone string) {
 	t.Fatal("the other VPN does not start")
 }
 
+// companyAsUsual is a file for the whole internet: WireGuard closes everything that goes past it.
+func companyAsUsual(t *testing.T, c *company) {
+	t.Helper()
+	companyOn(t, c, "0.0.0.0/0", "")
+}
+
+// companyStays tells whether the tunnel still starts with the computer.
+func companyStays(*testing.T) bool {
+	return strings.Contains(output("sc.exe", "qc", "WireGuardTunnel$"+companyCard), "AUTO_START")
+}
+
 func companyOff(*testing.T) {
 	_ = output(wireguard, "/uninstalltunnelservice", companyCard)
 	for range 30 { // it does not take the same tunnel again before Windows has removed the old one

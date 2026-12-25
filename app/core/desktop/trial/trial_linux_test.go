@@ -302,10 +302,24 @@ const companyFile = "/etc/wireguard/" + companyCard + ".conf"
 
 var usualNames []byte // what /etc/resolv.conf was
 
+// companyAsUsual turns it on the way people do, without the DNS server, which needs one more program.
+func companyAsUsual(t *testing.T, c *company) {
+	t.Helper()
+	file := c.settings(t, true, allTraffic, "")
+	wg(t, "sed", "-i", "/^DNS/d", file)
+	wg(t, "install", "-D", "-m", "600", file, companyFile)
+	wg(t, "systemctl", "start", "wg-quick@"+companyCard)
+}
+
+func companyStays(*testing.T) bool {
+	return exec.Command("sudo", "test", "-s", companyFile).Run() == nil
+}
+
 func companyOff(*testing.T) {
 	if usualNames != nil {
 		_ = os.WriteFile("/etc/resolv.conf", usualNames, 0o644)
 	}
+	_ = output("sudo", "systemctl", "stop", "wg-quick@"+companyCard)
 	_ = output("sudo", "ip", "link", "del", companyCard)
 	_ = output("sudo", "rm", "-f", companyFile)
 	_ = output("sudo", "ip", "rule", "del", "not", "fwmark", "51820", "table", "51820")

@@ -48,3 +48,15 @@ func TestConnectedVPNsOfAMac(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestNameOfAQuickTunnel(t *testing.T) {
+	folder := t.TempDir()
+	for name, card := range map[string]string{"home.name": "utun3\n", "office.name": "utun7\n", "utun7.sock": ""} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(card), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if office, none := quickName(folder, "utun7"), quickName(folder, "utun9"); office != "office" || none != "" {
+		t.Error(office, none)
+	}
+}

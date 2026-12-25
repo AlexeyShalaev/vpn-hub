@@ -231,6 +231,7 @@ func companyOn(t *testing.T, c *company, networks, zone string) {
 	t.Helper()
 	wg(t, brew+"/wireguard-go", companyMac)
 	wg(t, brew+"/wg", "setconf", companyMac, c.settings(t, false, networks, zone))
+	wg(t, "sh", "-c", "echo "+companyMac+" > "+companyNote) // as wg-quick does it
 	wg(t, "ifconfig", companyMac, "inet", "10.77.0.2/32", "10.77.0.2", "mtu", "1280", "up")
 	routes := []string{networks, "10.78.0.0/24"}
 	if networks == "0.0.0.0/0" { // as wg-quick does it
@@ -275,9 +276,18 @@ func companyOff(t *testing.T) {
 	for _, service := range services() {
 		_ = output("sudo", "networksetup", "-setdnsservers", service, "empty")
 	}
-	_ = output("sudo", "rm", "-f", "/var/run/wireguard/"+companyMac+".sock") // the program ends without it
+	_ = output("sudo", "rm", "-f", "/var/run/wireguard/"+companyMac+".sock", companyNote) // the program ends without it
 	time.Sleep(time.Second)
 }
+
+const companyNote = "/var/run/wireguard/" + companyCard + ".name"
+
+// companyAsUsual is nothing more here: when wg-quick goes, it removes the route to its server, and that is this very Mac.
+func companyAsUsual(t *testing.T, _ *company) {
+	t.Skip("wg-quick would take the way to this Mac itself away")
+}
+
+func companyStays(*testing.T) bool { return true }
 
 func nameRule(*testing.T, string, bool) bool { return false }
 

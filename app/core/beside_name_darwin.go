@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -35,7 +36,7 @@ func nameCards(cards []neighbour) {
 		if who.off == "" && who.Open == "" { // wg-quick, see endOther
 			for _, folder := range []string{"wireguard", "amneziawg"} {
 				if _, err := os.Stat(socketFile(folder, card)); err == nil {
-					who.off = "socket " + folder
+					who.off, who.Tunnel = "socket "+folder, quickName("/var/run/"+folder, card)
 				}
 			}
 		}
@@ -45,8 +46,19 @@ func nameCards(cards []neighbour) {
 
 func socketFile(folder, card string) string { return "/var/run/" + folder + "/" + card + ".sock" }
 
+// quickName is what the person calls a tunnel of wg-quick: it notes the card in office.name.
+func quickName(folder, card string) string {
+	notes, _ := filepath.Glob(folder + "/*.name")
+	for _, note := range notes {
+		if text, _ := os.ReadFile(note); strings.TrimSpace(string(text)) == card {
+			return strings.TrimSuffix(filepath.Base(note), ".name")
+		}
+	}
+	return ""
+}
+
 // endOther turns a VPN off the way its authors describe: the system stops its own ones, and WireGuard ends when its socket
-// is removed.
+// is removed: then wg-quick cleans up after itself. Its script is not run, the person may change it without an administrator.
 func endOther(one neighbour) error {
 	kind, what, _ := strings.Cut(one.Who.off, " ")
 	if kind == "service" {
