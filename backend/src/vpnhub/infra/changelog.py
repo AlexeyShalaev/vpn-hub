@@ -27,6 +27,36 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.25.0",
+        "date": "2026-12-25",
+        "notes": [
+            {
+                "ru": "«Обзор» и страница сервера говорят, что сервер, похоже, заблокирован: хаб его видит, а устройства семьи нет. Видно, с какого времени, у скольких устройств и только ли на мобильном интернете. Об этом сообщают приложения версии 0.16.0 и новее",  # noqa: E501
+                "en": "The Overview and the page of a server say that it seems blocked: the hub sees it, the devices of the family do not. They show since when, for how many devices and whether only on mobile internet. Apps 0.16.0 and newer report it",  # noqa: E501
+            },
+            {
+                "ru": "Приложение сообщает только о серверах этого хаба: какой, каким способом и как быстро отвечает, как давно и мобильный ли интернет. Сайты, оператор и место не сообщаются, и это можно выключить в приложении",  # noqa: E501
+                "en": "The app reports only the servers of this hub: which one answers, which way, how fast, how long ago, and whether the internet is mobile. Never sites, the operator or the place, and the app has a switch for it",  # noqa: E501
+            },
+            {
+                "ru": "«Сменить адрес» переводит сервер на новый адрес. Хаб сверяет ключ сервера, чтобы не войти на чужой компьютер, и исправляет адрес в Outline и в мультихоп-цепочках. Можно вернуть прежний",  # noqa: E501
+                "en": "“Change the address” moves a server to a new address. The hub compares the key of the server, so it never logs in to somebody else's computer, and corrects the address in Outline and in multihop chains. You can go back to the previous one",  # noqa: E501
+            },
+            {
+                "ru": "Приложения и ссылки-подписки берут новый адрес сами. Кому нужно выдать файлы заново, хаб покажет списком, а человек увидит это на своей странице",  # noqa: E501
+                "en": "Apps and subscription links take the new address by themselves. The hub lists the people whose files have to be given out again, and they see it on their own page",  # noqa: E501
+            },
+            {
+                "ru": "Заблокированный сервер приложения в режиме «Авто» берут последним, и только в той сети, где он закрыт",  # noqa: E501
+                "en": "In automatic mode the apps try a blocked server last, and only on the kind of network where it is blocked",  # noqa: E501
+            },
+            {
+                "ru": "Приложение 0.16.0 для Windows: загрузки, которые программа замедляет или ставит на паузу, больше не обрываются",  # noqa: E501
+                "en": "App 0.16.0 for Windows: downloads that a program slows down or holds back no longer break off",
+            },
+        ],
+    },
+    {
         "v": "0.24.0",
         "date": "2026-12-25",
         "notes": [
