@@ -84,6 +84,17 @@ async def outdated(session: AsyncSession, server_id: str, current: str, target: 
     return [{"name": person, "devices": list(devices.values())} for person, devices in people.items()]
 
 
+async def outdated_telegram(session: AsyncSession, server_id: str, target: str) -> list[str]:
+    """People whose link for Telegram does not lead to `target`."""
+    rows = await session.execute(
+        select(m.User.name, m.TelegramLink.handed_to)
+        .join(m.TelegramLink, m.TelegramLink.user_id == m.User.id)
+        .where(m.TelegramLink.server_id == server_id)
+        .order_by(m.User.name)
+    )
+    return [name for name, handed in rows if (handed or "").split(" ")[0] != target]
+
+
 class ServerAddressService:
     def __init__(self, uow: Uow, settings: Settings, bus: EventBus | None = None) -> None:
         from vpnhub.services.servers import ServerService  # noqa: PLC0415 — it uses `move` from here
@@ -119,6 +130,7 @@ class ServerAddressService:
             "previousIp": server.previous_ip,
             "changedAt": server.ip_changed_at,
             "people": await outdated(tx.session, server.id, server.ip, target),
+            "telegram": await outdated_telegram(tx.session, server.id, target),
             "apps": len(apps.all()),
             "external": dict(Counter({p.proto: p.external_clients for p in server.protocols if p.external_clients})),
             "chains": [{"name": name, "ok": state == "linked"} for name, state in chains],
@@ -131,8 +143,9 @@ class ServerAddressService:
         async with self.uow.query() as tx:
             server = await self._ready(tx, owner_id, sid, ip)
             impact = await self._impact(tx, server, ip)
+            proxy = await tx.session.get(m.TelegramProxy, sid)
         found, host_key = await self._look(server, ip)
-        services = await self._services(server, ip, host_key) if host_key else {"login": None, "services": []}
+        services = await self._services(server, proxy, ip, host_key) if host_key else {"login": None, "services": []}
         return {**impact, "ip": ip, **found, **services}
 
     async def _ready(self, tx: UowTransaction, owner_id: str, sid: str, ip: str) -> m.Server:
@@ -148,6 +161,9 @@ class ServerAddressService:
             raise BadRequest(key="server.address_taken", params={"server": taken})
         if any(p.state == "installing" for p in server.protocols):
             raise BadRequest(key="server.protocol_busy")
+        proxy = await tx.session.get(m.TelegramProxy, sid)
+        if proxy is not None and proxy.state == "installing":
+            raise BadRequest(key="telegram.busy")
         return server
 
     async def _look(self, server: m.Server, ip: str) -> tuple[dict, str | None]:
@@ -172,26 +188,33 @@ class ServerAddressService:
             return {**found, "result": "different" if stranger else "unknown"}, None
         return {**found, "result": "same"}, known
 
-    async def _services(self, server: m.Server, ip: str, host_key: str) -> dict:
+    async def _services(self, server: m.Server, proxy: m.TelegramProxy | None, ip: str, host_key: str) -> dict:
         """Whether the VPN is ready there: answers | closed | running (UDP: cannot be asked) | stopped."""
-        installed = [p for p in server.protocols if p.installed and p.proto in pc.PROTOCOLS]
+        # proto, container, its TCP port or None
+        installed = [
+            (p.proto, pc.spec_by_id(p.proto).container, int(p.port or 0) if p.proto in TCP_PROTOS else None)
+            for p in server.protocols
+            if p.installed and p.proto in pc.PROTOCOLS
+        ]
+        if proxy is not None and proxy.state == "installed":
+            installed.append(("telegram", pc.TELEGRAM_CONTAINER, proxy.port))
         creds = replace(self.prov.creds(server), host=ip, host_key=host_key, on_host_key=None)
         try:
             async with SshClient(creds, connect_timeout=10) as ssh:
                 containers = await list_known_containers(ssh)
         except (SshError, OSError) as e:
             log.info("address check: no login", server=server.id, error=str(e))
-            return {"login": False, "services": [{"proto": p.proto, "state": "unknown"} for p in installed]}
+            return {"login": False, "services": [{"proto": proto, "state": "unknown"} for proto, _, _ in installed]}
 
-        async def state(p: m.ServerProtocol) -> dict[str, str]:
-            if not containers.get(pc.spec_by_id(p.proto).container):
-                return {"proto": p.proto, "state": "stopped"}
-            if p.proto not in TCP_PROTOS:
-                return {"proto": p.proto, "state": "running"}
-            probe = await probe_tcp(ip, int(p.port or 0), max(5.0, self.settings.monitor_timeout))
-            return {"proto": p.proto, "state": "answers" if probe.ok else "closed"}
+        async def state(proto: str, container: str, port: int | None) -> dict[str, str]:
+            if not containers.get(container):
+                return {"proto": proto, "state": "stopped"}
+            if port is None:
+                return {"proto": proto, "state": "running"}
+            probe = await probe_tcp(ip, port, max(5.0, self.settings.monitor_timeout))
+            return {"proto": proto, "state": "answers" if probe.ok else "closed"}
 
-        return {"login": True, "services": list(await asyncio.gather(*(state(p) for p in installed)))}
+        return {"login": True, "services": list(await asyncio.gather(*(state(*one) for one in installed)))}
 
     async def change(self, owner_id: str, sid: str, raw_ip: str, fingerprint_seen: str | None = None) -> dict:
         """Move the server. The same address again only repeats what did not work the last time."""

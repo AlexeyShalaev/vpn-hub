@@ -11,7 +11,7 @@ import builtins
 import json
 import time
 from collections.abc import Sequence
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import structlog
 from sqlalchemy import delete as sa_delete
@@ -44,6 +44,9 @@ from vpnhub.services.limits import effective_byte_limit, period_start, period_us
 from vpnhub.services.multihop import chain_operation, require_detached
 from vpnhub.services.protection import Mode, require_allowed, require_changes, still_allowed
 from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningService
+
+if TYPE_CHECKING:
+    from vpnhub.services.telegram_proxy import TelegramProxyService
 
 log = structlog.get_logger(__name__)
 
@@ -269,6 +272,11 @@ class ServerService:
         self.bus.publish(TOPIC_SERVER)
         return result
 
+    def _telegram(self) -> TelegramProxyService:
+        from vpnhub.services.telegram_proxy import TelegramProxyService  # noqa: PLC0415 — цикл импорта
+
+        return TelegramProxyService(self.uow, self.settings, self.bus)
+
     async def _mutable(self, tx: UowTransaction, owner_id: str, sid: str) -> m.Server:
         await require_changes(tx, [sid], owner_id)
         return await self._owned(tx, owner_id, sid)
@@ -437,6 +445,7 @@ class ServerService:
             )
             for vendor, proto_ids in reinstall.items():
                 await prov.mark_installing(tx, sid, vendor, proto_ids)
+            telegram_port = await self._telegram().move(tx, sid)
             await tx.session.flush()
             await tx.session.refresh(s)
             result = server_to_dict(s, self._secret(s))
@@ -445,6 +454,8 @@ class ServerService:
             prov.schedule_install(
                 sid, vendor, proto_ids, revision=s.protection_revision
             )  # долгая переустановка — в фоне
+        if telegram_port is not None:  # ссылки людей сохраняют секреты: меняется только адрес
+            self._telegram().schedule(sid, telegram_port)
         log.info("server_migration_started", server_id=sid, reinstall=reinstall)
         return {
             "server": result,
@@ -466,8 +477,11 @@ class ServerService:
                     else {p.vendor for p in s.protocols if p.installed and p.vendor in PROVISIONED_VENDORS}
                 )
                 server = s
+                telegram = s.archived_at is None and await tx.session.get(m.TelegramProxy, sid) is not None
             for vendor in vendors:
                 await prov.remove_vendor(server, vendor)  # снести контейнеры (пиры уйдут вместе с ними), best-effort
+            if telegram:
+                await self._telegram().clear(server)
             async with self.uow.transaction() as tx:
                 s = await self._mutable(tx, owner_id, sid)
                 await require_detached(tx, sid)
@@ -615,6 +629,7 @@ class ServerService:
         outcome = await syncer.sync_server(sid)
         if outcome.get("reachable"):
             await syncer.read_system(sid, packages=False)  # looking for updates is slow: the background tick does it
+            await syncer.refresh_telegram(sid)
         async with self.uow.query() as tx:
             s = await self._owned(tx, owner_id, sid)
             return {

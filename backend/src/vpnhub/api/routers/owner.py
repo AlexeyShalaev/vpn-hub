@@ -25,6 +25,7 @@ from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.server_address import ServerAddressService
 from vpnhub.services.server_system import ServerSystemService
 from vpnhub.services.servers import ServerService
+from vpnhub.services.telegram_proxy import TelegramProxyService
 from vpnhub.services.traffic import TrafficService
 
 router = APIRouter(prefix="/api/v1", tags=["owner"])
@@ -356,6 +357,55 @@ async def update_server_system(
 ) -> dict:
     """Update the packages and restart the server in the background; the phase is in `system.update`."""
     return await svc.start_update(ident.id, sid, confirmed=body.confirmed)
+
+
+class TelegramInstall(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    port: int | None = None
+    site: str | None = None
+    confirmed: StrictBool
+
+
+@router.get("/servers/{sid}/telegram")
+async def telegram_proxy(
+    sid: str,
+    ident: Identity = Depends(require_user),
+    svc: TelegramProxyService = Depends(service(TelegramProxyService)),
+) -> dict:
+    """The proxy for Telegram on the server and who has a link to it. Reads stored data only."""
+    return await svc.get(ident.id, sid)
+
+
+@router.post("/servers/{sid}/telegram")
+async def install_telegram_proxy(
+    sid: str,
+    body: TelegramInstall,
+    ident: Identity = Depends(require_user),
+    svc: TelegramProxyService = Depends(service(TelegramProxyService)),
+) -> dict:
+    """Install, update, repair, or move to another port or site, in the background. Links keep their secrets."""
+    return await svc.install(ident.id, sid, body.port, body.site, body.confirmed)
+
+
+@router.delete("/servers/{sid}/telegram")
+async def remove_telegram_proxy(
+    sid: str,
+    ident: Identity = Depends(require_user),
+    svc: TelegramProxyService = Depends(service(TelegramProxyService)),
+) -> dict:
+    """Remove the proxy from the server with every link to it."""
+    return await svc.remove(ident.id, sid)
+
+
+@router.post("/servers/{sid}/telegram/links/{user_id}/renew")
+async def renew_telegram_link(
+    sid: str,
+    user_id: str,
+    ident: Identity = Depends(require_user),
+    svc: TelegramProxyService = Depends(service(TelegramProxyService)),
+) -> dict:
+    """The old link of the person stops working at once; the new one waits for them in the panel."""
+    return await svc.renew(ident.id, sid, user_id)
 
 
 @router.get("/servers/{sid}/traffic")

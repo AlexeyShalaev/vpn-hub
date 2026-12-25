@@ -14,7 +14,7 @@ import re
 
 from vpnhub.common.net import is_valid_host, is_valid_port
 from vpnhub.infra.provisioning import errors, templates
-from vpnhub.infra.provisioning.constants import PROTOCOLS, ProtoSpec
+from vpnhub.infra.provisioning.constants import PROTOCOLS, TELEGRAM_CONTAINER, ProtoSpec
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 
 # docker ps --format '{{.Names}} {{.Ports}}' → имя контейнера + опубликованный порт
@@ -41,8 +41,8 @@ def _assert_safe_vars(script_vars: dict[str, str]) -> None:
             raise errors.make("internal", f"недопустимый {key}={val!r}")
 
 
-# все контейнеры, которыми управляет панель (amnezia-* + shadowbox); для сверки состояния
-_KNOWN_CONTAINERS = frozenset(spec.container for spec in PROTOCOLS.values())
+# все контейнеры, которыми управляет панель (amnezia-* + shadowbox + прокси Telegram); для сверки состояния
+_KNOWN_CONTAINERS = frozenset({*(spec.container for spec in PROTOCOLS.values()), TELEGRAM_CONTAINER})
 
 _DPKG_BUSY_ATTEMPTS = 30
 _DPKG_BUSY_DELAY = 10.0  # сек
@@ -126,8 +126,18 @@ async def _install_docker(ssh: SshClient) -> None:
         raise errors.make("docker_service_not_running")
 
 
+async def ready_host(ssh: SshClient) -> None:
+    """Права root, свободный менеджер пакетов, Docker."""
+    await _check_user_in_sudo(ssh)
+    await _wait_dpkg_free(ssh)
+    await _install_docker(ssh)
+
+
 def _check_docker_run_output(out: str) -> None:
-    if "address already in use" in out or "is already in use by container" in out:
+    if any(
+        text in out
+        for text in ("address already in use", "is already in use by container", "port is already allocated")
+    ):
         raise errors.make("port_in_use")
     if "invalid publish" in out:
         raise errors.make("docker_failed")
@@ -212,9 +222,7 @@ async def setup_container(
     """Полная установка контейнера-протокола на сервер (11 шагов setupContainer)."""
     _assert_safe_vars(script_vars)
     try:
-        await _check_user_in_sudo(ssh)
-        await _wait_dpkg_free(ssh)
-        await _install_docker(ssh)
+        await ready_host(ssh)
         await _prepare_host(ssh, script_vars)
         await _remove_container(ssh, script_vars)
         await _build_container(ssh, spec, script_vars)

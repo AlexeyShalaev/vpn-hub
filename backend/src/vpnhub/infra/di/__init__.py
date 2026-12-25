@@ -39,6 +39,7 @@ from vpnhub.services.server_address import ServerAddressService
 from vpnhub.services.server_system import ServerSystemService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.sync import SyncService
+from vpnhub.services.telegram_proxy import TelegramProxyService
 from vpnhub.services.traffic import TrafficService
 from vpnhub.services.traffic_rollup import TrafficRollupService
 
@@ -82,6 +83,10 @@ class AppProvider(Provider):
     @provide
     def server_system(self, uow: Uow, settings: Settings, bus: EventBus) -> ServerSystemService:
         return ServerSystemService(uow, settings, bus)
+
+    @provide
+    def telegram_proxy(self, uow: Uow, settings: Settings, bus: EventBus) -> TelegramProxyService:
+        return TelegramProxyService(uow, settings, bus)
 
     @provide
     def server_address(self, uow: Uow, settings: Settings, bus: EventBus) -> ServerAddressService:
