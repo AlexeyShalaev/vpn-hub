@@ -272,16 +272,12 @@ class WayScreen extends StatelessWidget {
               },
             ),
             for (final site in way.sites)
-              RowTile(
+              RemoveTile(
                 shownSite(site),
-                trailing: IconButton(
-                  tooltip: tr('Убрать $site', 'Remove $site'),
-                  onPressed: () {
-                    if (way.sites.length == 1) Navigator.pop(context);
-                    model.siteInWay(id, [site], remove: true);
-                  },
-                  icon: Icon(Icons.close_rounded, color: context.c.text2, size: 22),
-                ),
+                onRemove: () {
+                  if (way.sites.length == 1) Navigator.pop(context);
+                  model.siteInWay(id, [site], remove: true);
+                },
               ),
           ]),
         BigButton(

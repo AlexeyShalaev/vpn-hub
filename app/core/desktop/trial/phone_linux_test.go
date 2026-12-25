@@ -37,7 +37,16 @@ type node struct {
 	About   string `xml:"content-desc,attr"`
 	Bounds  string `xml:"bounds,attr"`
 	Enabled string `xml:"enabled,attr"`
+	Focused string `xml:"focused,attr"`
 	Inside  []node `xml:"node"`
+}
+
+// box is left, top, right and bottom.
+func (n node) box() (sides [4]int) {
+	for i, side := range number.FindAllString(n.Bounds, 4) {
+		sides[i], _ = strconv.Atoi(side)
+	}
+	return sides
 }
 
 func (n node) all() []node {
@@ -135,13 +144,8 @@ func openPage(t *testing.T, button, page string) {
 
 func touch(t *testing.T, what node) {
 	t.Helper()
-	at := number.FindAllString(what.Bounds, 4)
-	middle := func(a, b string) string {
-		from, _ := strconv.Atoi(a)
-		to, _ := strconv.Atoi(b)
-		return strconv.Itoa((from + to) / 2)
-	}
-	adb(t, "shell", "input", "tap", middle(at[0], at[2]), middle(at[1], at[3]))
+	at := what.box()
+	adb(t, "shell", "input", "tap", strconv.Itoa((at[0]+at[2])/2), strconv.Itoa((at[1]+at[3])/2))
 	time.Sleep(time.Second)
 }
 

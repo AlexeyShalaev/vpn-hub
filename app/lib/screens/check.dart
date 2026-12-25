@@ -88,20 +88,19 @@ class _CheckScreenState extends State<CheckScreen> {
             )
           : _look.frozen(model)
           ? tr(
-              'Сеть пропускает подключение, но останавливает данные. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
-              'This network lets connections start but stops the data. Try another one: mobile data instead of Wi-Fi, or the other way round.',
+              'Сеть пропускает подключение, но останавливает данные. ${otherNetwork()}',
+              'This network lets connections start but stops the data. ${otherNetwork()}',
             )
-          : tr(
-              'Ни один способ не сработал. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
-              'Nothing worked. Try another network: mobile data instead of Wi-Fi, or the other way round.',
-            ),
+          : tr('Ни один способ не сработал. ${otherNetwork()}', 'Nothing worked. ${otherNetwork()}'),
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (trouble) ...[BigButton(helpText, onPressed: () => _help(context)), const SizedBox(height: 10)],
           BigButton(tr('Проверить ещё раз', 'Check again'), quiet: trouble, onPressed: _check, busy: _look.running),
-          const SizedBox(height: 10),
-          BigButton(tr('Сохранить отчёт', 'Save a report'), quiet: true, onPressed: _look.running ? null : _save),
+          if (!lacks.contains('files')) ...[
+            const SizedBox(height: 10),
+            BigButton(tr('Сохранить отчёт', 'Save a report'), quiet: true, onPressed: _look.running ? null : _save),
+          ],
         ],
       ),
       children: [

@@ -170,3 +170,14 @@ String bypassText(AppModel model) {
   ];
   return parts.isEmpty ? tr('Всё идёт через VPN', 'Everything uses the VPN') : _capital(parts.join(', '));
 }
+
+/// What to do in a network that lets no VPN through.
+String otherNetwork() => onTv
+    ? tr(
+        'Попробуйте другую сеть, например раздайте интернет с телефона.',
+        'Try another network, for example share the internet of your phone.',
+      )
+    : tr(
+        'Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
+        'Try another network: mobile data instead of Wi-Fi, or the other way round.',
+      );

@@ -19,7 +19,7 @@ com.uip.gosuslugi2 ru.pkd.gosuslugi ru.dnevnik.* com.dnevnik.app ru.mes.* com.oc
 
 # Yandex, VK, MAX, Mail, Odnoklassniki. Browsers stay in the VPN: they open the rest of the internet too.
 ru.yandex.* com.yandex.* -com.yandex.browser* -ru.yandex.browser* -com.yandex.searchapp* -ru.yandex.searchplugin*
-com.edadeal.android ru.beru.android ru.foodfox.client ru.vseapteki ru.kinopoisk ru.zen.android ru.auto.ara
+com.edadeal.android ru.beru.android ru.foodfox.client ru.vseapteki ru.kinopoisk.* ru.kinopoisk ru.zen.android ru.auto.ara
 ru.oneme.app com.vkontakte.* com.vk.* ru.vk.* live.vkplay.app com.uma.musicvk ru.ok.* ru.mail.* -ru.mail.browser*
 
 # Shops
@@ -54,7 +54,8 @@ ru.autoteka.app ru.starline ru.starlinex.app
 # Television, films, music
 ru.rutube.* ru.ivi.client ru.more.play tv.okko.androidtv ru.rt.* com.dartit.RTcabinet ru.start.androidmobile gpm.tnt_premier
 com.vgtrk.smotrim com.ipspirates.ort limehd.ru.ctv limehd.ru.lite com.infolink.limeiptv com.gsgroup.tricoloronline.mobile
-com.zvooq.openplay ru.stoloto.mobile
+com.vgtrk.smotrim.tv ru.start.androidtv ru.tv1.android.tv ru.ntv.client ru.cn.tv tv.bolshoe.tv ru.ufanet.iptv com.spbtv.rosing
+com.iwedia.ui.beeline.atv com.zvooq.openplay ru.stoloto.mobile
 
 # Phone operators
 ru.mts.* ru.megafon.* ru.beeline.* ru.tele2.* ru.yota.android

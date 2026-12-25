@@ -31,7 +31,8 @@ func TestSignInWithTheBrowser(t *testing.T) {
 	adb(t, "shell", "pm clear "+appID)
 	adb(t, "shell", "am", "start", "-n", appID+"/.MainActivity")
 	tap(t, "Enter the address")
-	write(t, strings.Replace(hub.URL, "127.0.0.1", computer, 1))
+	home := strings.Replace(hub.URL, "127.0.0.1", computer, 1)
+	write(t, home)
 	tap(t, "Continue")
 	look(t, "Sign in with the browser")
 	photo(t, "8-sign-in")
@@ -52,4 +53,7 @@ func TestSignInWithTheBrowser(t *testing.T) {
 	}
 	look(t, "The servers are ready") // the hub has checked that this app knows the secret, see hub_test.go
 	photo(t, "8-connected")
+	tap(t, "Continue")
+	look(t, "VPN is off")
+	t.Run("a television", func(t *testing.T) { connectsTelevision(t, home) })
 }

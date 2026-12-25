@@ -91,6 +91,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M2.5 18h19l-1.8-2.6a1 1 0 0 0-.82-.44H5.12a1 1 0 0 0-.82.44z" />
     </>
   ),
+  tv: (
+    <>
+      <rect x="2.5" y="4" width="19" height="13" rx="1.8" />
+      <path d="M8 20.5h8" />
+    </>
+  ),
   router: (
     <>
       <rect x="3" y="13" width="18" height="7" rx="2" />

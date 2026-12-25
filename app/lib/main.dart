@@ -9,13 +9,16 @@ import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
 import 'pairing.dart';
+import 'remote.dart';
 import 'screens/blocked.dart';
 import 'screens/connect.dart';
 import 'screens/help.dart';
 import 'screens/home.dart';
 import 'screens/servers.dart';
 import 'screens/sites.dart';
+import 'screens/tv.dart';
 import 'tray.dart';
+import 'tv.dart';
 import 'ui.dart';
 import 'update.dart';
 
@@ -303,9 +306,10 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       }
       return;
     }
-    final invitation = parseInvitation(link);
-    if (invitation == null) return;
-    _soon((navigator) => navigator.push(MaterialPageRoute(builder: (_) => ConfirmScreen(invitation))));
+    final call = onComputer || onTv ? null : parseTv(link), invitation = parseInvitation(link);
+    if (call == null && invitation == null) return;
+    final screen = call == null ? ConfirmScreen(invitation!) : ConnectTvScreen(call);
+    _soon((navigator) => navigator.push(MaterialPageRoute(builder: (_) => screen)));
   }
 
   void _soon(void Function(NavigatorState navigator) go) => WidgetsBinding.instance
@@ -357,12 +361,14 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
         themeMode: switch (model.theme) {
           'light' => ThemeMode.light,
           'dark' => ThemeMode.dark,
-          _ => ThemeMode.system,
+          _ => onTv ? ThemeMode.dark : ThemeMode.system, // most televisions have no theme of their own
         },
         supportedLocales: const [Locale('en'), Locale('ru')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         // the screens are made for a phone, in a wide window they stay readable in the middle
-        builder: (context, child) => !onComputer
+        builder: (context, child) => onTv
+            ? Remote(child: child!)
+            : !onComputer
             ? child!
             : ColoredBox(
                 color: context.c.bg,
@@ -370,7 +376,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
                   child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child),
                 ),
               ),
-        home: model.hubs.isEmpty ? const ConnectScreen() : const HomeScreen(),
+        home: model.hubs.isEmpty ? const AddHubScreen() : const HomeScreen(),
       ),
     ),
   );

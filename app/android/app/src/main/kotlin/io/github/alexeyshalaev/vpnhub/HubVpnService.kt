@@ -36,6 +36,7 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 
 /** What the interface, the tile and the notification know about the VPN. */
 object Vpn {
@@ -82,6 +83,10 @@ object Vpn {
 
     /** Whether the VPN was on when the process ended. A reboot forgets it: that is what "Always-on VPN" is for. */
     fun wasOn(context: Context) = notes(context).getInt("on", 0) == boot(context)
+
+    /** A television often has no "Always-on VPN", so there the app itself turns the VPN on after a restart. */
+    fun comesBack(context: Context) = MainActivity.onTv(context) && notes(context).getInt("on", 0) != 0 && ready(context) &&
+        runCatching { JSONObject(Store(context).read("state")!!).optBoolean("autoStart", true) }.getOrDefault(false)
 
     private fun remember(context: Context, on: Boolean) =
         notes(context).edit().putInt("on", if (on) boot(context) else 0).apply()

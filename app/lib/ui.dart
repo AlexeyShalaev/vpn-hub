@@ -75,6 +75,7 @@ extension Colors2 on BuildContext {
 
 ThemeData appTheme(Brightness brightness) {
   final c = brightness == Brightness.light ? Palette.light : Palette.dark;
+  final focused = onTv ? c.text.withValues(alpha: 0.14) : null;
   final base = ThemeData(
     brightness: brightness,
     useMaterial3: true,
@@ -97,6 +98,7 @@ ThemeData appTheme(Brightness brightness) {
   );
   return base.copyWith(
     extensions: [c],
+    focusColor: focused,
     scaffoldBackgroundColor: c.bg,
     textTheme: base.textTheme.apply(bodyColor: c.text, displayColor: c.text),
     inputDecorationTheme: InputDecorationThemeData(
@@ -135,6 +137,7 @@ class Page2 extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (onTv) return _television(context);
     final list = ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
       children: [
@@ -164,11 +167,52 @@ class Page2 extends StatelessWidget {
       ),
     );
   }
+
+  /// What the page is about on the left, everything for the remote in one list on the right. The remote has "back".
+  Widget _television(BuildContext context) => Scaffold(
+    body: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: 340,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(48, 44, 28, 27),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(header: true, child: Text(title, style: Styles.title)),
+                if (intro != null) ...[
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: Text(intro!, overflow: TextOverflow.fade, style: Styles.body(context)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 44, 48, 36),
+            children: [
+              ...children,
+              if (bottom != null) Padding(padding: const EdgeInsets.only(top: 8), child: bottom),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 abstract final class Styles {
-  // a window at the clock is looked at from closer than a page, and a mouse needs less room than a finger
-  static double get _less => onComputer ? 1.5 : 0;
+  // a window at the clock is looked at from closer than a page, and a mouse needs less room than a finger; a television
+  // is looked at from the sofa
+  static double get _less => onComputer
+      ? 1.5
+      : onTv
+      ? -2
+      : 0;
   static TextStyle get title =>
       TextStyle(fontSize: 26 - _less * 2, fontWeight: FontWeight.w600, letterSpacing: -0.5, height: 1.2);
   static TextStyle get sheet => TextStyle(fontSize: 20 - _less, fontWeight: FontWeight.w600);
@@ -285,6 +329,31 @@ class RowTile extends StatelessWidget {
   );
 }
 
+/// A row that the person can take away. A remote does not reach a button inside a row, so on a television the row asks.
+class RemoveTile extends StatelessWidget {
+  const RemoveTile(this.title, {super.key, this.subtitle, required this.onRemove});
+  final String title;
+  final String? subtitle;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final what = tr('Убрать $title', 'Remove $title');
+    final cross = Icon(Icons.close_rounded, color: context.c.text2, size: 22);
+    return RowTile(
+      title,
+      subtitle: subtitle,
+      trailing: onTv ? cross : IconButton(tooltip: what, onPressed: onRemove, icon: cross),
+      onTap: !onTv
+          ? null
+          : () async {
+              final sure = await confirm(context, title: '$what?', text: '', action: tr('Убрать', 'Remove'));
+              if (sure) onRemove();
+            },
+    );
+  }
+}
+
 class SwitchTile extends StatelessWidget {
   const SwitchTile(
     this.title, {
@@ -310,7 +379,11 @@ class SwitchTile extends StatelessWidget {
       leading: leading,
       color: color,
       onTap: () => onChanged(!on),
-      trailing: Switch(value: on, onChanged: onChanged),
+      // for the remote the row is one thing
+      trailing: ExcludeFocus(
+        excluding: onTv,
+        child: Switch(value: on, onChanged: onChanged),
+      ),
     ),
   );
 }
@@ -392,10 +465,19 @@ class ChoiceTile extends StatelessWidget {
 }
 
 class BigButton extends StatelessWidget {
-  const BigButton(this.text, {super.key, required this.onPressed, this.quiet = false, this.busy = false, this.color});
+  const BigButton(
+    this.text, {
+    super.key,
+    required this.onPressed,
+    this.quiet = false,
+    this.busy = false,
+    this.first = false,
+    this.color,
+  });
   final String text;
   final VoidCallback? onPressed;
   final bool quiet, busy;
+  final bool first; // the remote of a television starts here
   final Color? color;
 
   @override
@@ -416,6 +498,7 @@ class BigButton extends StatelessWidget {
     final press = busy ? () {} : onPressed;
     if (!quiet) {
       return FilledButton(
+        autofocus: first && onTv,
         onPressed: press,
         style: color == null
             ? style
@@ -427,6 +510,7 @@ class BigButton extends StatelessWidget {
       );
     }
     return OutlinedButton(
+      autofocus: first && onTv,
       onPressed: press,
       style: style.copyWith(
         foregroundColor: WidgetStateProperty.resolveWith(
@@ -500,6 +584,7 @@ Future<bool> confirm(
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Отмена', 'Cancel'))),
           TextButton(
+            autofocus: onTv && !danger,
             onPressed: () => Navigator.pop(context, true),
             child: Text(action, style: danger ? TextStyle(color: context.c.danger) : null),
           ),

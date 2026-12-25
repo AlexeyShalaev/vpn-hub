@@ -148,10 +148,17 @@ class _BlockedScreenState extends State<BlockedScreen> {
                   color: c.fraud ? context.c.danger : context.c.text2,
                 ),
                 subtitle: '${c.fraud ? tr('Мошенники', 'Fraud') : tr('Реклама', 'Ads')}, ${ago(c.at)}',
-                trailing: TextButton(
-                  onPressed: () => _allow(model, c),
-                  child: Text(tr('Разрешить', 'Allow'), semanticsLabel: tr('Разрешить ${c.site}', 'Allow ${c.site}')),
-                ),
+                value: onTv ? tr('Разрешить', 'Allow') : null,
+                onTap: onTv ? () => _allow(model, c) : null, // a remote does not reach a button inside a row
+                trailing: onTv
+                    ? null
+                    : TextButton(
+                        onPressed: () => _allow(model, c),
+                        child: Text(
+                          tr('Разрешить', 'Allow'),
+                          semanticsLabel: tr('Разрешить ${c.site}', 'Allow ${c.site}'),
+                        ),
+                      ),
               ),
             if (shown.length < inOrder.length)
               RowTile(
@@ -177,14 +184,7 @@ class _BlockedScreenState extends State<BlockedScreen> {
               trailing: const SizedBox.shrink(),
             ),
             for (final site in model.allowed)
-              RowTile(
-                shownSite(site),
-                trailing: IconButton(
-                  tooltip: tr('Убрать $site', 'Remove $site'),
-                  onPressed: () => model.guard(() => model.allowed.remove(site)),
-                  icon: Icon(Icons.close_rounded, color: context.c.text2, size: 22),
-                ),
-              ),
+              RemoveTile(shownSite(site), onRemove: () => model.guard(() => model.allowed.remove(site))),
             if (model.allowed.length > 1)
               RowTile(
                 tr('Убрать все', 'Remove all'),

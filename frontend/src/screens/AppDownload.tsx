@@ -6,12 +6,13 @@ import { PLATFORM_LABEL } from "../lib/types";
 import { copyText, useStore } from "../store";
 
 const NAMES: Record<AppSystem | "ios", string> = { ...PLATFORM_LABEL, ios: "iPhone" };
+const CHOICES = [...APP_SYSTEMS, "ios", "tv"] as const;
 
 /** Страница `/app`: выбрать систему и скачать приложение. Вход в панель не нужен. */
 export function AppDownloadScreen() {
   const t = useT();
   const toast = useStore((s) => s.toast);
-  const [platform, setPlatform] = useState<AppSystem | "ios" | null>(() =>
+  const [platform, setPlatform] = useState<(typeof CHOICES)[number] | null>(() =>
     visitorPlatform(navigator.userAgent, navigator.maxTouchPoints),
   );
   const { host, protocol } = window.location;
@@ -21,7 +22,7 @@ export function AppDownloadScreen() {
       <main className="auth-card" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <PageHead title={t("app.title")} />
         <div role="group" aria-label={t("app.system")} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {([...APP_SYSTEMS, "ios"] as const).map((id) => (
+          {CHOICES.map((id) => (
             <button
               key={id}
               type="button"
@@ -31,7 +32,7 @@ export function AppDownloadScreen() {
               onClick={() => setPlatform(id)}
             >
               <Icon name={id} size={15} />
-              {NAMES[id]}
+              {id === "tv" ? t("app.tv") : NAMES[id]}
             </button>
           ))}
         </div>
@@ -48,6 +49,8 @@ export function AppDownloadScreen() {
           </>
         ) : protocol !== "https:" ? (
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{t("newDevice.codeNeedsHttps")}</p>
+        ) : platform === "tv" ? (
+          <Television host={host} />
         ) : (
           <>
             <Step n={1} title={t("app.stepInstall")} sub={t(`pair.${platform}Sub`)}>
@@ -72,6 +75,33 @@ export function AppDownloadScreen() {
         </a>
       </main>
     </div>
+  );
+}
+
+/** В телевизоре нет удобного браузера, поэтому файл берёт бесплатная программа Downloader по короткому адресу. */
+function Television({ host }: { host: string }) {
+  const t = useT();
+  return (
+    <>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{t("app.tvFor")}</p>
+      <Step n={1} title={t("app.tvGet")} sub={t("app.tvGetSub")} />
+      <Step n={2} title={t("app.tvType")} sub={t("app.tvTypeSub")}>
+        <div className="card-row mono" style={{ fontSize: 18, fontWeight: 700, overflowWrap: "anywhere" }}>
+          {host}/tv
+        </div>
+      </Step>
+      <Step n={3} title={t("app.tvAllow")} sub={t("app.tvAllowSub")} />
+      <Step n={4} title={t("app.tvOpen")} sub={t("app.tvOpenSub")} />
+      <details style={{ fontSize: 14 }}>
+        <summary style={{ fontWeight: 600, cursor: "pointer" }}>{t("app.tvElse")}</summary>
+        <p className="muted" style={{ margin: "10px 0", fontSize: 13, lineHeight: 1.5 }}>
+          {t("app.tvElseSub")}
+        </p>
+        <a className="btn" href={APP_DOWNLOAD.android} style={{ justifyContent: "center" }}>
+          {t("app.tvFile")}
+        </a>
+      </details>
+    </>
   );
 }
 

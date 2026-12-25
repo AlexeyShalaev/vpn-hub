@@ -21,6 +21,13 @@ bool onIPhone = Platform.isIOS;
 
 bool get onAndroid => !onComputer && !onIPhone;
 
+/// Android on a television: a remote instead of a finger, and some screens of the system are missing. See [AppModel.load].
+bool onTv = false;
+
+/// What this television does not have: 'vpn' (the settings of VPNs), 'files' (a choice of files) or 'browser'. Empty on a
+/// phone, see MainActivity.kt.
+Set<String> lacks = const {};
+
 /// Everything that only the operating system can do. The other side is MainActivity.kt on Android, Bridge.swift on an
 /// iPhone and core/desktop on a computer.
 class Native {

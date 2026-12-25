@@ -241,10 +241,13 @@ class _Card extends StatelessWidget {
                     Text(title, style: Styles.row.copyWith(fontWeight: FontWeight.w600)),
                     if (text.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      SelectionArea(
-                        child: Text(
-                          text,
-                          style: large ? Styles.body(context).copyWith(color: context.c.text) : Styles.body(context),
+                      ExcludeFocus(
+                        excluding: onTv,
+                        child: SelectionArea(
+                          child: Text(
+                            text,
+                            style: large ? Styles.body(context).copyWith(color: context.c.text) : Styles.body(context),
+                          ),
                         ),
                       ),
                     ],
@@ -325,7 +328,12 @@ class _WriteScreenState extends State<WriteScreen> {
     final facts = helpFacts(model, widget.check), words = helpWords(_kind, _text.text.trim());
     return Page2(
       title: writeText,
-      intro: _lost
+      intro: byHand && onTv
+          ? tr(
+              'Хаб сейчас не примет просьбу. Сфотографируйте этот экран и отправьте тому, кто дал вам VPN.',
+              'The hub does not take requests now. Photograph this screen and send it to the person who gave you the VPN.',
+            )
+          : _lost
           ? tr(
               'Хаб сейчас не отвечает. Отправьте этот текст сами тому, кто дал вам VPN.',
               'The hub does not answer now. Send this text yourself to the person who gave you the VPN.',
@@ -339,7 +347,9 @@ class _WriteScreenState extends State<WriteScreen> {
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          byHand
+          byHand && onTv
+              ? const SizedBox()
+              : byHand
               ? BigButton(
                   onComputer ? tr('Скопировать текст', 'Copy the text') : tr('Отправить через…', 'Send with…'),
                   onPressed: () => _share(facts),
@@ -382,11 +392,13 @@ class _WriteScreenState extends State<WriteScreen> {
         ),
         const SizedBox(height: 18),
         Rows(
-          title: tr('Будет отправлено', 'This will be sent'),
-          note: tr(
-            'Больше ничего: ни сайтов, ни адресов, ни названий сетей, ни ключей. И только когда вы нажмёте кнопку.',
-            'Nothing else: no sites, addresses, names of networks or keys. And only when you press the button.',
-          ),
+          title: byHand && onTv ? null : tr('Будет отправлено', 'This will be sent'),
+          note: byHand && onTv
+              ? null
+              : tr(
+                  'Больше ничего: ни сайтов, ни адресов, ни названий сетей, ни ключей. И только когда вы нажмёте кнопку.',
+                  'Nothing else: no sites, addresses, names of networks or keys. And only when you press the button.',
+                ),
           [
             Padding(
               padding: const EdgeInsets.all(16),

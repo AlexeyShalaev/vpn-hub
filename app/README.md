@@ -17,6 +17,9 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
   VPN (`core/guard.go`). A hub without lists leaves only the list of ads inside the app.
 - **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
 - **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
+- **Television**: the same APK on Android TV. The television shows a code, a phone takes it to the page of the hub and
+  hands the answer over the home network, sealed with the key from the code (`lib/tv.dart`), or the television fetches it
+  from the hub (`POST /api/v1/client/pair/waiting`). `lib/remote.dart` makes every screen work with arrows, OK and Back.
 - **No leaks**: DNS goes through the VPN, IPv6 is refused, and the core opens no local ports.
 
 ## Parts

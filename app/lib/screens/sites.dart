@@ -166,7 +166,7 @@ class SitesScreen extends StatelessWidget {
               SwitchTile(
                 tr('Российские приложения', 'Russian apps'),
                 subtitle: phoneCloses
-                    ? tr(
+                    ? trDevice(
                         'Сейчас через VPN: телефону запрещён интернет без него',
                         'In the VPN now: the phone forbids the internet without it',
                       )
@@ -215,39 +215,36 @@ class SitesScreen extends StatelessWidget {
             for (final site in own) _row(context, site, led, () => model.change(() => own.remove(site))),
           ],
         ),
-        Row(
-          children: [
-            Expanded(
-              child: BigButton(tr('Из файла', 'From a file'), quiet: true, onPressed: () => _import(context, model)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: BigButton(
-                tr('В файл', 'To a file'),
-                quiet: true,
-                onPressed: own.isEmpty
-                    ? null
-                    : () async {
-                        if (await Native.exportFile('vpn-hub-sites.txt', '${own.map(shownSite).join('\n')}\n') &&
-                            context.mounted) {
-                          say(context, tr('Сохранено', 'Saved'));
-                        }
-                      },
+        if (!lacks.contains('files'))
+          Row(
+            children: [
+              Expanded(
+                child: BigButton(tr('Из файла', 'From a file'), quiet: true, onPressed: () => _import(context, model)),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: BigButton(
+                  tr('В файл', 'To a file'),
+                  quiet: true,
+                  onPressed: own.isEmpty
+                      ? null
+                      : () async {
+                          if (await Native.exportFile('vpn-hub-sites.txt', '${own.map(shownSite).join('\n')}\n') &&
+                              context.mounted) {
+                            say(context, tr('Сохранено', 'Saved'));
+                          }
+                        },
+                ),
+              ),
+            ],
+          ),
       ],
     );
   }
 
-  static Widget _row(BuildContext context, String site, Map<String, String> led, VoidCallback remove) => RowTile(
+  static Widget _row(BuildContext context, String site, Map<String, String> led, VoidCallback remove) => RemoveTile(
     shownSite(site),
     subtitle: led[site] == null ? null : tr('Свой путь: ${led[site]}', 'Its own way: ${led[site]}'),
-    trailing: IconButton(
-      tooltip: tr('Убрать $site', 'Remove $site'),
-      onPressed: remove,
-      icon: Icon(Icons.close_rounded, color: context.c.text2, size: 22),
-    ),
+    onRemove: remove,
   );
 }

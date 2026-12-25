@@ -17,6 +17,7 @@ concurrency:
 env:
   TAGS: with_gvisor,no_easytier,no_tailscale,no_zerotier
   ANDROID_AVD_HOME: /home/runner/avd
+  WAIT: until [ "$(timeout 9 adb shell getprop sys.boot_completed)" = 1 ]; do sleep 2; done
 
 jobs:
   android:
@@ -54,7 +55,7 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-profile.apk
 
   trial:
-    name: Trial (Android ${{ matrix.android }})
+    name: Trial (Android ${{ matrix.android }}${{ matrix.tv && ', television' }})
     needs: android
     strategy:
       fail-fast: false
@@ -65,10 +66,14 @@ jobs:
           - { android: 13, api: "33" }
           - { android: 16, api: "36" }
           - { android: 17, api: "37.2" }
+          # there is no image of an old television for this processor, so a phone is told that it is one; its memory
+          # is that of a cheap television
+          - { android: 8, api: "26", tv: made, memory: 1536 }
+          - { android: 16, api: "36", tv: real, image: google-tv, memory: 3072 }
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
-      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+      IMAGE: system-images;android-${{ matrix.api }};${{ matrix.image || 'google_apis' }};x86_64
     defaults:
       run:
         working-directory: app
@@ -92,16 +97,25 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$sdk/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6
+          echo no | "$sdk/avdmanager" create avd -n phone -k "$IMAGE" -d ${{ matrix.tv && 'tv_1080p' || 'pixel_6' }}
           emulator_list=$("$ANDROID_HOME/emulator/emulator" -list-avds) && grep -qx phone <<< "$emulator_list"
       - name: Start the phone
         run: |
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
-          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat /tmp/emulator.log; exit 1; }
+          mkdir -p ~/.android && adb keygen ~/.android/adbkey # the image of a television asks for a key
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+            ${{ matrix.tv && format('-writable-system -memory {0}', matrix.memory) }} > /tmp/emulator.log 2>&1 &
+          timeout 420 bash -c "$WAIT" || { cat /tmp/emulator.log; exit 1; }
           adb shell settings put global hide_error_dialogs 1
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
+      - name: Make a television of it
+        if: matrix.tv == 'made'
+        run: |
+          adb root && sleep 3 && adb wait-for-device && adb remount
+          echo '<permissions><feature name="android.software.leanback"/><feature name="android.hardware.type.television"/></permissions>' > /tmp/tv.xml
+          adb push /tmp/tv.xml /system/etc/permissions/tv.xml
+          adb reboot && sleep 5 && timeout 300 bash -c "$WAIT"
       - name: Trial
         working-directory: app/core/desktop/trial
         env:
@@ -109,10 +123,11 @@ jobs:
           SHOTS: ${{ github.workspace }}/shots
         run: |
           mkdir -p "$SHOTS"
-          go test -count=1 -tags $TAGS,trial,phone -v -timeout 46m . # never a remembered result
+          sudo apt-get install -qq zbar-tools > /dev/null # reads the code on the screen of a television
+          go test -count=1 -tags $TAGS,trial,phone -run '${{ matrix.tv && 'TestTelevision' || '' }}' -v -timeout 46m . # never a remembered result
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots-android-${{ matrix.android }}
+          name: shots-android-${{ matrix.android }}${{ matrix.tv && '-tv' }}
           path: shots
           if-no-files-found: ignore

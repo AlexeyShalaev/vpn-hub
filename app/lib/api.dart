@@ -24,8 +24,8 @@ class ApiError implements Exception {
 /// that when this interface is closed (HubApi.kt).
 class Api {
   /// The address where the hub answers, and whether it lets the person sign in on its page: a hub before 0.21
-  /// has no such page.
-  static Future<({String url, bool browser})> find(String typed) async {
+  /// has no such page. With [waiting] a television can ask it for the answer itself, since 0.27.
+  static Future<({String url, bool browser, bool waiting})> find(String typed) async {
     final addresses = hubAddresses(typed);
     if (addresses.isEmpty) {
       throw ApiError(tr('Это не похоже на адрес хаба', 'This does not look like a hub address'));
@@ -36,7 +36,8 @@ class Api {
         final info = await _send('GET', '$url/api/v1/client/info');
         if (info['app'] == 'vpn-hub') {
           final ways = info['login'];
-          return (url: url, browser: ways is List && ways.contains('browser'));
+          bool has(String way) => ways is List && ways.contains(way);
+          return (url: url, browser: has('browser'), waiting: has('waiting'));
         }
       } on _NotAHub {
         continue;
@@ -53,8 +54,12 @@ class Api {
         );
   }
 
-  static Future<({String user, String device})> preview(Invitation invitation) async {
-    final r = await _send('POST', '${invitation.url}/api/v1/client/pair/preview', body: {'code': invitation.code});
+  static Future<({String user, String device})> preview(Invitation invitation, {String secret = ''}) async {
+    final r = await _send(
+      'POST',
+      '${invitation.url}/api/v1/client/pair/preview',
+      body: {'code': invitation.code, if (secret.isNotEmpty) 'verifier': secret},
+    );
     return (user: r['userName'] as String? ?? '', device: r['deviceName'] as String? ?? '');
   }
 
@@ -62,8 +67,14 @@ class Api {
       _connect(invitation.url, 'pair', {'code': invitation.code}, device, user);
 
   /// With the answer of the browser, see [BrowserSignIn].
-  static Future<Hub> pairFromBrowser(BrowserAnswer answer, Map<String, String> device) =>
-      _connect(answer.url, 'pair', {'code': answer.code, 'verifier': answer.secret}, device, '');
+  static Future<Hub> pairFromBrowser(BrowserAnswer answer, Map<String, String> device, {String user = ''}) =>
+      _connect(answer.url, 'pair', {'code': answer.code, 'verifier': answer.secret}, device, user);
+
+  /// The code for this television, null until the person has said yes on the page of the hub.
+  static Future<String?> waiting(String url, String secret) async {
+    final r = await _send('POST', '$url/api/v1/client/pair/waiting', body: {'verifier': secret});
+    return r['code'] as String?;
+  }
 
   static Future<Hub> login(String url, String phone, String password, Map<String, String> device) =>
       _connect(url, 'login', {'phone': phone, 'password': password}, device, '');

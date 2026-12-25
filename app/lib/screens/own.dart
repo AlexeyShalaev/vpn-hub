@@ -57,7 +57,10 @@ class OwnScreen extends StatelessWidget {
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OwnFileScreen(o.id))),
                   trailing: Semantics(
                     label: o.name,
-                    child: Switch(value: o.on, onChanged: (on) => turnOwn(context, o, on)),
+                    child: ExcludeFocus(
+                      excluding: onTv,
+                      child: Switch(value: o.on, onChanged: (on) => turnOwn(context, o, on)),
+                    ),
                   ),
                 ),
             ],
@@ -333,7 +336,7 @@ class _HomeNote extends StatelessWidget {
             'В сети, где сейчас компьютер, есть те же адреса: ${networks.join(', ')}. Они откроются в ней, а не через это подключение.',
             'The network around the computer has the same addresses: ${networks.join(', ')}. They open there and not through this connection.',
           )
-        : tr(
+        : trDevice(
             'В сети Wi-Fi, где сейчас телефон, есть те же адреса: ${networks.join(', ')}. Пока подключение включено, принтер и другие устройства с ними не откроются.',
             'The Wi-Fi around the phone has the same addresses: ${networks.join(', ')}. While this connection is on, the printer and other devices there do not open.',
           ),
@@ -490,14 +493,7 @@ class _OwnFileScreenState extends State<OwnFileScreen> {
                 trailing: const SizedBox.shrink(),
               ),
               for (final name in own.names)
-                RowTile(
-                  name,
-                  trailing: IconButton(
-                    tooltip: tr('Убрать $name', 'Remove $name'),
-                    onPressed: () => model.nameInOwn(own.id, [name], remove: true),
-                    icon: Icon(Icons.close_rounded, color: context.c.text2, size: 22),
-                  ),
-                ),
+                RemoveTile(name, onRemove: () => model.nameInOwn(own.id, [name], remove: true)),
             ],
           ),
         Rows([

@@ -9,19 +9,30 @@ import '../main.dart';
 import '../model.dart';
 import '../native.dart';
 import '../pairing.dart';
+import '../tv.dart';
 import '../ui.dart';
 import '../words.dart';
+import 'tv.dart';
+
+/// The first screen, also for one more hub.
+class AddHubScreen extends StatelessWidget {
+  const AddHubScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => onTv ? const TvScreen() : const ConnectScreen();
+}
 
 /// Ways to connect a hub: scan the code from the panel, or type the address.
 class ConnectScreen extends StatelessWidget {
   const ConnectScreen({super.key});
 
   Future<void> _scan(BuildContext context) async {
-    final found = await Navigator.push<Invitation>(
+    final hubs = [for (final hub in context.model.hubs) hub.url];
+    final found = await Navigator.push<Object>(
       context,
       MaterialPageRoute(
-        builder: (_) => ScanScreen(
-          read: parseInvitation,
+        builder: (_) => ScanScreen<Object>(
+          read: (text) => parseInvitation(text) ?? parseTv(text) ?? (isTvHubPage(text, hubs) ? text : null),
           hint: tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
           wrong: tr(
             'Это другой код. Нужен код из панели VPN Hub',
@@ -31,8 +42,14 @@ class ConnectScreen extends StatelessWidget {
         ),
       ),
     );
-    if (found != null && context.mounted) {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => ConfirmScreen(found)));
+    if (!context.mounted) return;
+    switch (found) {
+      case final Invitation invitation:
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => ConfirmScreen(invitation)));
+      case final TvCall call:
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => ConnectTvScreen(call)));
+      case final String page:
+        await Native.openUrl(page);
     }
   }
 
@@ -169,7 +186,8 @@ class _ScanScreenState<T extends Object> extends State<ScanScreen<T>> {
 
 /// The address, then the phone and password or the code.
 class AddressScreen extends StatefulWidget {
-  const AddressScreen({super.key});
+  const AddressScreen({super.key, this.known});
+  final String? known; // the hub of a television that asks only for a code
 
   @override
   State<AddressScreen> createState() => _AddressScreenState();
@@ -178,9 +196,11 @@ class AddressScreen extends StatefulWidget {
 class _AddressScreenState extends State<AddressScreen> {
   final _address = TextEditingController(), _phone = TextEditingController();
   final _password = TextEditingController(), _code = TextEditingController();
-  String? _url, _error;
+  late String? _url = widget.known;
+  String? _error;
   BrowserSignIn? _browser; // null for a hub without a page for this
-  bool _busy = false, _opened = false, _byCode = false, _hidden = true;
+  bool _busy = false, _opened = false, _hidden = true;
+  bool _byCode = onTv; // a password is long for a remote
 
   @override
   void dispose() {
@@ -193,11 +213,15 @@ class _AddressScreenState extends State<AddressScreen> {
 
   Future<void> _next() => _try(() async {
     if (_url == null) {
-      final (:url, :browser) = await Api.find(_address.text);
+      final (:url, :browser, :waiting) = await Api.find(_address.text);
       if (!mounted) return;
+      if (onTv && waiting) {
+        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => TvHubScreen(url)));
+        return;
+      }
       setState(() {
         _url = url;
-        _browser = browser ? BrowserSignIn(url) : null;
+        _browser = browser && !onTv ? BrowserSignIn(url) : null;
       });
     } else {
       final model = context.model;
@@ -275,7 +299,7 @@ class _AddressScreenState extends State<AddressScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: _url == null,
+    canPop: _url == widget.known,
     onPopInvokedWithResult: (popped, _) => popped ? null : _back(),
     child: Page2(
       key: ValueKey('$_url$_byCode'),
@@ -283,7 +307,12 @@ class _AddressScreenState extends State<AddressScreen> {
       intro: _url == null
           ? tr('Тот же адрес, по которому открывается панель.', 'The address that opens the panel.')
           : _byCode
-          ? tr('Введите код из панели.', 'Enter the code from the panel.')
+          ? onTv
+                ? tr(
+                    'Нажмите в панели «Добавить устройство» и введите код, который она покажет.',
+                    'Press "Add device" in the panel and enter the code that it shows.',
+                  )
+                : tr('Введите код из панели.', 'Enter the code from the panel.')
           : tr('Войдите так же, как в панель.', 'Sign in the same way as in the panel.'),
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
@@ -371,13 +400,15 @@ class _AddressScreenState extends State<AddressScreen> {
                   autofillHints: const [AutofillHints.password],
                   decoration: InputDecoration(
                     labelText: tr('Пароль', 'Password'),
-                    suffixIcon: IconButton(
-                      tooltip: _hidden
-                          ? tr('Показать пароль', 'Show the password')
-                          : tr('Скрыть пароль', 'Hide the password'),
-                      onPressed: () => setState(() => _hidden = !_hidden),
-                      icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                    ),
+                    suffixIcon: onTv
+                        ? null
+                        : IconButton(
+                            tooltip: _hidden
+                                ? tr('Показать пароль', 'Show the password')
+                                : tr('Скрыть пароль', 'Hide the password'),
+                            onPressed: () => setState(() => _hidden = !_hidden),
+                            icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                          ),
                   ),
                 ),
               ],
@@ -410,8 +441,9 @@ class ErrorText extends StatelessWidget {
 
 /// A link or a code can come from anybody, so the person always sees whose hub it is before anything happens.
 class ConfirmScreen extends StatefulWidget {
-  const ConfirmScreen(this.invitation, {super.key});
+  const ConfirmScreen(this.invitation, {super.key, this.secret = ''});
   final Invitation invitation;
+  final String secret; // of a television, when the code was made for it alone
 
   @override
   State<ConfirmScreen> createState() => _ConfirmScreenState();
@@ -431,10 +463,13 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
   Future<void> _look() async {
     setState(() => _error = null);
     try {
-      final preview = await Api.preview(widget.invitation);
+      final preview = await Api.preview(widget.invitation, secret: widget.secret);
       if (mounted) setState(() => _preview = preview);
     } on ApiError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (!mounted) return;
+      // a hub before 0.27 tells nothing about such a code, so there is only its address to show
+      final older = widget.secret.isNotEmpty && e.understood;
+      setState(() => older ? _preview = (user: '', device: '') : _error = e.message);
     }
   }
 
@@ -445,8 +480,12 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
     });
     final model = context.model;
     try {
-      final hub = await Api.pair(widget.invitation, model.device, user: _preview!.user)
-        ..hubSites = _sites;
+      final (:url, :code) = widget.invitation;
+      final user = _preview!.user;
+      final hub = await (widget.secret.isEmpty
+          ? Api.pair(widget.invitation, model.device, user: user)
+          : Api.pairFromBrowser((url: url, code: code, secret: widget.secret), model.device, user: user));
+      hub.hubSites = _sites;
       await model.add(hub);
       if (mounted) openPreparing(context, hub);
     } on ApiError catch (e) {
@@ -470,9 +509,9 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_preview == null && _error != null)
-          BigButton(tr('Попробовать ещё раз', 'Try again'), onPressed: _look)
+          BigButton(tr('Попробовать ещё раз', 'Try again'), first: true, onPressed: _look)
         else
-          BigButton(tr('Подключить', 'Connect'), onPressed: _connect, busy: _busy || _preview == null),
+          BigButton(tr('Подключить', 'Connect'), first: true, onPressed: _connect, busy: _busy || _preview == null),
         const SizedBox(height: 10),
         BigButton(tr('Отмена', 'Cancel'), quiet: true, onPressed: () => Navigator.pop(context)),
       ],
@@ -481,7 +520,7 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       Rows([
         RowTile(hostOf(widget.invitation.url), subtitle: tr('Адрес', 'Address')),
         if (_preview case final p?) ...[
-          RowTile(p.user, subtitle: tr('Учётная запись', 'Account')),
+          if (p.user.isNotEmpty) RowTile(p.user, subtitle: tr('Учётная запись', 'Account')),
           RowTile(
             p.device.isEmpty ? context.model.device['name'] ?? '' : p.device,
             subtitle: tr('Устройство', 'Device'),
@@ -551,6 +590,7 @@ class PreparingScreen extends StatelessWidget {
             ),
       bottom: BigButton(
         tr('Продолжить', 'Continue'),
+        first: true,
         onPressed: silent || (servers != null && (ready > 0 || !profile!.preparing))
             ? () => Navigator.popUntil(context, (r) => r.isFirst)
             : null,
