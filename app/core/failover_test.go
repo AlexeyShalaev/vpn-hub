@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -59,13 +60,25 @@ func (w *wire) set(t *testing.T, state int32) {
 	}
 }
 
+var ports atomic.Int32
+
+// nextPort is a port that the system gives to nobody by itself, so a test can close it and have it back.
+func nextPort() int { return 20000 + (os.Getpid()*100+int(ports.Add(1)))%10000 }
+
 func (w *wire) open(t *testing.T) {
 	t.Helper()
+	first := w.port == 0
+	if first {
+		w.port = nextPort()
+	}
 	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", w.port))
+	for tries := 0; first && err != nil && tries < 100; tries++ { // a program of this computer has it
+		w.port = nextPort()
+		listener, err = net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", w.port))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.port = listener.Addr().(*net.TCPAddr).Port
 	w.keep(listener)
 	go func() {
 		for {

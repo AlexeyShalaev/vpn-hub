@@ -557,11 +557,18 @@ type road struct {
 const forgotten = 3 * time.Minute // after the last greeting nobody knows any more
 
 func (r *road) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	conn, err := r.out.DialContext(ctx, network, address)
-	if err != nil {
-		return nil, err
+	for {
+		conn, err := r.out.DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		if fmt.Sprint(conn.LocalAddr()) != address {
+			return watchedConn{conn, r}, nil
+		}
+		// A server on this computer has stopped, and the system gave its port to us: we would hear only ourselves, take
+		// that for an answer and never let the server start again.
+		defer conn.Close() // the next one gets another port
 	}
-	return watchedConn{conn, r}, nil
 }
 
 func (r *road) ListenPacket(ctx context.Context, network, address string, to netip.AddrPort) (net.PacketConn, error) {
