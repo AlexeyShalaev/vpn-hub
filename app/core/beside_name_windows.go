@@ -24,6 +24,9 @@ var cardWords = [][2]string{
 	{"NordLynx", "NordVPN"}, {"ProtonVPN", "Proton VPN"}, {"Cloudflare", "Cloudflare WARP"}, {"Mullvad", "Mullvad"}, {"outline-tap", "Outline"},
 }
 
+// Drivers for cards of programs that do not tell their own names.
+var madeByPrograms = []string{"TAP-Windows", "OpenVPN", "Wintun", "tun2socks"}
+
 // Where the program is that the person has to open, inside the folder of programs.
 var windowsOf = map[string][]string{
 	amneziaVPN:  {`AmneziaVPN\AmneziaVPN.exe`},
@@ -50,17 +53,17 @@ func nameCards(cards []neighbour) {
 			if _, found := dialled[card]; found {
 				who = identity{Tunnel: card, System: true, off: "dialled"}
 			}
-		case serviceRuns(wireGuardService + card):
+		case tunnelRuns(wireGuardService+card, "wireguard.exe"):
 			who = identity{Name: "WireGuard", Tunnel: card, off: "tunnel"}
 		case card == amneziaVPN:
 			who.Name = amneziaVPN // it closes the internet itself when its tunnel is gone, so only it can turn it off
-		case serviceRuns(amneziaService + card):
+		case tunnelRuns(amneziaService+card, "amneziawg.exe"):
 			who = identity{Name: "AmneziaWG", Tunnel: card, off: "tunnel"}
 		default:
 			about := drivers[card] + " " + card
 			if known := slices.IndexFunc(cardWords, func(word [2]string) bool { return strings.Contains(about, word[0]) }); known >= 0 {
 				who.Name = cardWords[known][1]
-			} else {
+			} else if slices.ContainsFunc(madeByPrograms, func(word string) bool { return strings.Contains(about, word) }) {
 				nameless = append(nameless, i)
 			}
 		}
@@ -145,13 +148,24 @@ func endOther(one neighbour) error {
 	})
 }
 
-func serviceRuns(name string) (runs bool) {
-	_ = withService(name, windows.SERVICE_QUERY_STATUS, func(service *mgr.Service) error {
+// tunnelRuns tells whether the service holds a tunnel now, and is of this program: others have taken over the names of its
+// services together with its code.
+func tunnelRuns(name, program string) (runs bool) {
+	_ = withService(name, windows.SERVICE_QUERY_STATUS|windows.SERVICE_QUERY_CONFIG, func(service *mgr.Service) error {
 		now, err := service.Query()
-		runs = err == nil && now.State == svc.Running
+		if err != nil || now.State != svc.Running {
+			return err
+		}
+		about, err := service.Config()
+		runs = err == nil && runsProgram(about.BinaryPathName, program)
 		return err
 	})
 	return runs
+}
+
+func runsProgram(command, program string) bool {
+	args, err := windows.DecomposeCommandLine(command)
+	return err == nil && len(args) > 0 && strings.EqualFold(filepath.Base(args[0]), program)
 }
 
 func withService(name string, rights uint32, do func(*mgr.Service) error) error {

@@ -25,9 +25,12 @@ func nameCards(cards []neighbour) {
 		if err != nil {
 			continue
 		}
+		brand := slices.IndexFunc(cardNames, func(name [2]string) bool { return strings.HasPrefix(card, name[0]) })
 		switch link.Type() {
 		case "wireguard":
-			who.Name, who.Tunnel = "WireGuard", card
+			if who.Name, who.Tunnel = "WireGuard", card; brand >= 0 {
+				who = identity{Name: cardNames[brand][1]}
+			}
 		case "amneziawg":
 			who.Name, who.Tunnel = "AmneziaWG", card
 		default:
@@ -44,7 +47,7 @@ func nameCards(cards []neighbour) {
 			who.Open = firstFile("/opt/AmneziaVPN/bin/AmneziaVPN", "/opt/AmneziaVPN/client/AmneziaVPN.sh")
 		}
 		for _, vpn := range managed {
-			if vpn.has(card) {
+			if brand < 0 && vpn.has(card) {
 				who.Tunnel, who.off = vpn.name, "managed "+vpn.id
 				who.System = who.Name == ""
 			}
@@ -55,6 +58,9 @@ func nameCards(cards []neighbour) {
 		cards[i].Who = who
 	}
 }
+
+// Programs that have WireGuard inside and call their cards always the same. Only they can turn it off.
+var cardNames = [][2]string{{"nordlynx", "NordVPN"}, {"wg0-mullvad", "Mullvad"}, {"wg-mullvad", "Mullvad"}, {"wt0", "NetBird"}, {"proton", "Proton VPN"}}
 
 func firstFile(files ...string) string {
 	for _, file := range files {

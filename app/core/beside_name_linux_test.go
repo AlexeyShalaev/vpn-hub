@@ -54,6 +54,10 @@ func TestRoutingWithoutAnotherVPNAfterTheButton(t *testing.T) {
 	ip("address add 10.77.0.2/32 dev corp0")
 	ip("link set corp0 up")
 	ip("route add 10.78.0.0/24 dev corp0")
+	ip("link add wt0 type wireguard")
+	defer ip("link del wt0")
+	ip("link set wt0 up")
+	ip("route add 10.80.0.0/24 dev wt0")
 	held := &netlink.Tuntap{LinkAttrs: netlink.LinkAttrs{Name: "held0"}, Mode: netlink.TUNTAP_MODE_TUN, Queues: 1}
 	if err := netlink.LinkAdd(held); err != nil {
 		t.Fatal(err)
@@ -74,6 +78,9 @@ func TestRoutingWithoutAnotherVPNAfterTheButton(t *testing.T) {
 	}
 	now := look()
 	if one := now["corp0"]; one.Name != "WireGuard" || one.Tunnel != "corp0" || one.Clash || !one.Stops {
+		t.Errorf("%+v", one)
+	}
+	if one := now["wt0"]; one.Name != "NetBird" || one.Stops {
 		t.Errorf("%+v", one)
 	}
 	if one, me := now["held0"], os.Args[0]; one.Name != "" || !strings.HasSuffix(one.ID, me[strings.LastIndexByte(me, '/')+1:]) || one.Stops {
