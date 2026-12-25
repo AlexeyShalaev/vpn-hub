@@ -28,6 +28,17 @@ if ([W]::GetForegroundWindow() -ne $window) { # a panel of Windows is open over 
 }
 $r = New-Object W+Rect
 [void][W]::GetWindowRect($window, [ref]$r)
+function Click([int]$x, [int]$y) {
+  [void][W]::SetCursorPos($r.Left + $x, $r.Top + $y)
+  Start-Sleep -Milliseconds 200
+  [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 60
+  [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+}
+for ($i = 0; $i -lt 3 -and [W]::GetForegroundWindow() -ne $window; $i++) { # a closed message of Windows takes one more click
+  Click 160 14 # the title
+  Start-Sleep -Milliseconds 700
+}
 foreach ($step in $Steps) {
   if ($step -like 'wheel:*') {
     [void][W]::SetCursorPos($r.Left + 178, $r.Top + 400)
@@ -35,11 +46,7 @@ foreach ($step in $Steps) {
     [W]::mouse_event(0x800, 0, 0, [int]$step.Substring(6), [UIntPtr]::Zero)
   } else {
     $x, $y = $step.Split(',')
-    [void][W]::SetCursorPos($r.Left + [int]$x, $r.Top + [int]$y)
-    Start-Sleep -Milliseconds 200
-    [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 60
-    [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Click $x $y
   }
   Start-Sleep -Milliseconds 1500
 }

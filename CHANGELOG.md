@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.26.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.25.0...v0.26.0) - 2026-12-25
+
+- The Overview shows who asks for help: from which device, what they wrote and what the reason seems to be, with a button to where it is repaired. People send it with "Help me" in the app 0.17.0 and newer
+- You can answer right in the panel, and the answer appears in the app. You may add a button to it: another city, another way of connecting, an update. Nothing changes until the person presses it
+- A request is seen by the owners of the groups of that person, with their own servers only. It has no sites, addresses or keys, and the hub deletes it 30 days after it is closed
+
 ## [0.25.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.24.0...v0.25.0) - 2026-12-25
 
 - The Overview and the page of a server say that it seems blocked: the hub sees it, the devices of the family do not. They show since when, for how many devices and whether only on mobile internet. Apps 0.16.0 and newer report it
