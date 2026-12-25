@@ -5,29 +5,14 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.27.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.26.0...v0.27.0) (2026-12-25)
+## [0.27.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.26.0...v0.27.0) - 2026-12-26
 
-
-### Features
-
-* **app:** choose the protocol on the main screen, and its order for every city ([12d5094](https://github.com/AlexeyShalaev/vpn-hub/commit/12d509463a73cf8da6d527abe92022176bb1ae38))
-* **app:** the protocol on the main screen, and an order with switches for every city ([e049b93](https://github.com/AlexeyShalaev/vpn-hub/commit/e049b9384b928db56db85386e80ca7452afc27b7))
-* one command installs the app on Windows without the warning of SmartScreen ([2e7e563](https://github.com/AlexeyShalaev/vpn-hub/commit/2e7e56363387f825cede130aa1661a81fc4fdbcc))
-* one command installs the app on Windows without the warning of SmartScreen ([131a1ab](https://github.com/AlexeyShalaev/vpn-hub/commit/131a1ab12c7fb20904653323df2b1813245f8382))
-* **telegram:** a proxy for Telegram, installed and handed out by the hub ([5f3bd82](https://github.com/AlexeyShalaev/vpn-hub/commit/5f3bd82dc84deb381e4b00a39b626840dcfaaf75))
-* **telegram:** keep the old proxy working while an update fails, tests and a trial with real containers ([c276398](https://github.com/AlexeyShalaev/vpn-hub/commit/c276398b2d5c693bf6addb2fff0e302a3a6a15aa))
-* **telegram:** the hub installs, hands out and removes a proxy for Telegram ([f3f4bb4](https://github.com/AlexeyShalaev/vpn-hub/commit/f3f4bb4b2bd50b9cb3a8e95b7f43b4d05a40a8d3))
-* **telegram:** the panel turns the proxy on and gives each person a link ([6df4517](https://github.com/AlexeyShalaev/vpn-hub/commit/6df4517d0e62e14e2bf33ff224d6856dc1cca7b6))
-* the app on Android TV, connected by a code on its screen ([eae8d8f](https://github.com/AlexeyShalaev/vpn-hub/commit/eae8d8fdb5ab9f456dad4d9ea30080d6200aa067))
-
-
-### Bug Fixes
-
-* **app:** the first page of the settings of a phone stays as it was ([77d4889](https://github.com/AlexeyShalaev/vpn-hub/commit/77d4889391f01096d912904230069fdd7b39ec5c))
-* **configs:** Xray for AmneziaVPN looks like Firefox, as in our own app ([e7387fb](https://github.com/AlexeyShalaev/vpn-hub/commit/e7387fb3cecdf070097aa1c8b273b360a295b84a))
-* **configs:** Xray for AmneziaVPN looks like Firefox, as in our own app ([3420106](https://github.com/AlexeyShalaev/vpn-hub/commit/34201061ce71901315b7e3b9dcdb9312bf43d429))
-* **monitoring:** a stopped container no longer keeps the other protocols of its server without statistics ([83bca4c](https://github.com/AlexeyShalaev/vpn-hub/commit/83bca4c624e141b69ea38be66cd660aec3537d81))
-* **monitoring:** a stopped container no longer keeps the other protocols of its server without statistics ([ad2bdad](https://github.com/AlexeyShalaev/vpn-hub/commit/ad2bdade4606e4755beb1284abd177a4ca6dfb4a))
+- The VPN Hub app now runs on Android TV. The television shows a code and you sign in with your phone: scan it, compare the number and allow it. It needs the app 0.18.0, the App page tells how to install it
+- The hub can put a proxy for Telegram on a server, so Telegram opens without the VPN. The card is at the bottom of the Protocols tab of a server, and people get a button on their own page. Everybody has their own link, and it stops together with the access. Calls do not go through the proxy
+- Xray configs for AmneziaVPN and other apps now look like the Firefox browser: some providers do not let the look of Chrome through. If Xray did not connect there, get the config again: the ones given out before do not change by themselves
+- The App page has a command that installs the app on Windows without the warning about an unknown program
+- App 0.18.0: choose the protocol of the current server right on the main screen, set the order of protocols for each server and turn off the ones you do not need
+- A stopped container no longer keeps the other protocols of its server without exact statistics
 
 ## [0.26.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.25.0...v0.26.0) - 2026-12-25
 
