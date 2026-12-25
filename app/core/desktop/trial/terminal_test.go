@@ -86,6 +86,12 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	terminal(t, 0, "on")
 	goes("on", plain, true, false)
 
+	for range 5 { // a program must not get an address of the VPN from the memory of the system
+		terminal(t, 0, "pause", "1h")
+		goes("paused", plain, false, false)
+		terminal(t, 0, "on")
+		goes("on after a pause", plain, true, false)
+	}
 	terminal(t, 0, "pause", "1h")
 	goes("paused", plain, false, false)
 	if got := terminalJSON(t, 3, "status"); got["pausedUntil"] == nil || got["state"] != "off" {
