@@ -563,7 +563,7 @@ func (t *NativeTun) write(packetElementList [][]byte) (n int, err error) {
 		packetSize += len(packetElement)
 	}
 	t.rate.update(uint64(packetSize))
-	packet, err := t.session.AllocateSendPacket(packetSize)
+	packet, err := t.room(packetSize) // VPN Hub
 	if err == nil {
 		var index int
 		for _, packetElement := range packetElementList {
@@ -579,6 +579,24 @@ func (t *NativeTun) write(packetElementList [][]byte) (n int, err error) {
 		return 0, nil // Dropping when ring is full.
 	}
 	return 0, fmt.Errorf("write failed: %w", err)
+}
+
+const longestWait = 3 * time.Second // Windows needed a second at most
+
+// room waits while the ring is full. A lost packet costs its connection more, see README. VPN Hub.
+func (t *NativeTun) room(size int) ([]byte, error) {
+	packet, err := t.session.AllocateSendPacket(size)
+	if err != windows.ERROR_BUFFER_OVERFLOW {
+		return packet, err
+	}
+	for until := time.Now().Add(longestWait); err == windows.ERROR_BUFFER_OVERFLOW && time.Now().Before(until); {
+		time.Sleep(time.Millisecond)
+		if t.close.Load() == 1 {
+			return nil, windows.ERROR_HANDLE_EOF
+		}
+		packet, err = t.session.AllocateSendPacket(size)
+	}
+	return packet, err
 }
 
 func (t *NativeTun) Close() error {

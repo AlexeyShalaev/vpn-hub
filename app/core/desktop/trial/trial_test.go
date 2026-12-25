@@ -302,10 +302,12 @@ func TestInstalledApp(t *testing.T) {
 		}
 		held := []chan string{}
 		for range 4 {
-			held = append(held, download("/", "--limit-rate", "10M"))
+			held = append(held, download("/", "--limit-rate", "10M", "-m", "40"))
 		}
 		for _, one := range held {
-			t.Log("a download that the program itself holds back: ", <-one)
+			if got := <-one; got != wholeDownload {
+				t.Error("a download that the program itself holds back:", got)
+			}
 		}
 	})
 

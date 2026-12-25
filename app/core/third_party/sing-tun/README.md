@@ -31,5 +31,19 @@ the installer ended, so the new service was refused ("add route: 1.0.0.0/8: file
 Windows when the service crashes, is replaced, and when the computer starts again: "No internet without the VPN", see
 `core/lock.go`. Their provider names the service `VPNHub`, so Windows itself leaves them out when that service is gone.
 
+**The seventh change:** `room` in `tun_windows.go` and the option in `Start` of `stack_gvisor.go`, marked with "VPN Hub". On
+Windows a download that a program held back stopped for good or was reset, and others slowed down with it. Two things met:
+
+- The driver frees its ring of 8 MB in order, and Windows keeps packets that a program has not read in it for up to a second.
+  Meanwhile everything else soon fills the ring, and packets that found no room were dropped. Now they wait for it.
+- The clock of Windows moves in steps of half a millisecond or more, so the answer to a packet often seems to take no time.
+  The stack (RACK) then takes everything not yet answered for lost: about 40 of 100 packets went twice. After 15 times it
+  gives a connection up without a word, which took 0.2 s instead of minutes when the ring was full. RACK is off on Windows now,
+  what is lost is still found by SACK.
+
+How it was measured, with the installed app on Windows Server 2022 and 2025, `curl --limit-rate 10M`, 200 MB, four at a time and
+one alone: 0.14.0 broke 12 of 50 downloads. With the change none of 100 broke, and the slowest took 23 s where the limit
+allows 20. Before it was up to a minute. Every broken one was in the log of the stack as given up. `core/held_test.go` watches the second thing, the trial both.
+
 To update: copy the version that `go.mod` of mihomo asks for, repeat the changes if they are still needed, and run the trial
 on Windows (`desktop/trial`), its part "switching while other programs load".
