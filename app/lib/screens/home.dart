@@ -8,11 +8,13 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../others.dart';
 import '../own.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'blocked.dart';
 import 'help.dart';
+import 'others.dart';
 import 'own.dart';
 import 'servers.dart';
 import 'settings.dart';
@@ -169,6 +171,10 @@ class HomeScreen extends StatelessWidget {
                               ],
                             ),
                           ),
+                          if (model.rival case final other?) ...[
+                            const SizedBox(height: 12),
+                            BigButton(rivalText(other), quiet: true, onPressed: () => open(const OthersScreen())),
+                          ],
                           if (model.news) ...[
                             const SizedBox(height: 12),
                             _News(onOpen: () => open(const SitesScreen())),
@@ -349,6 +355,21 @@ class HomeScreen extends StatelessWidget {
 
   static Future<void> _toggle(BuildContext context, AppModel model) async {
     HapticFeedback.mediumImpact();
+    if (model.status.off && await Native.otherVpn()) {
+      final sure =
+          context.mounted &&
+          await confirm(
+            context,
+            title: tr('Сейчас включён другой VPN', 'Another VPN is on'),
+            text: trDevice(
+              'Телефон держит только один VPN: когда включится VPN Hub, другой выключится. Если он вернётся сам, уберите у него «Постоянную VPN» в настройках телефона.',
+              'The phone keeps only one VPN: when VPN Hub turns on, the other one goes off. If it comes back by itself, turn off "Always-on VPN" for it in the phone settings.',
+            ),
+            action: tr('Включить VPN Hub', 'Turn VPN Hub on'),
+            danger: false,
+          );
+      if (!sure) return;
+    }
     if (!await model.toggle() && context.mounted) {
       say(context, trDevice('Без разрешения телефона VPN не включить', 'The VPN needs the permission of the phone'));
     }
@@ -896,7 +917,7 @@ class SwitchView {
   }
 
   static SwitchView _of(AppModel model) {
-    final status = model.status, profile = model.profile(model.active);
+    final status = model.status, profile = model.profile(model.active), other = status.besideName;
     if (status.pause case final end? when status.off) {
       return SwitchView(
         Look.off,
@@ -958,15 +979,15 @@ class SwitchView {
         Look.trouble,
         tr('Сайты не открываются', 'Sites do not open'),
         tr(
-          'Другой VPN забирает себе имена всех сайтов. Выключите один из двух',
-          'Another VPN takes the names of all sites. Turn one of the two off',
+          '${other ?? 'Другой VPN'} забирает себе имена всех сайтов. Выключите один из двух',
+          '${other ?? 'Another VPN'} takes the names of all sites. Turn one of the two off',
         ),
       );
     }
     if (status.state == 'on' && status.beside == 'theirs') {
       return SwitchView(
         Look.trouble,
-        tr('Интернет идёт через другой VPN', 'Another VPN has your internet'),
+        tr('Интернет идёт через ${other ?? 'другой VPN'}', '${other ?? 'Another VPN'} has your internet'),
         tr(
           'Он забирает весь трафик. Выключите его, если нужен этот',
           'It takes all the traffic. Turn it off to use this one',
@@ -978,13 +999,23 @@ class SwitchView {
       final name = model.server(model.hubs.where((h) => h.id == status.hub).firstOrNull, id)?.name;
       final on = tr('VPN включён', 'VPN is on');
       if (name == null) return SwitchView(Look.on, on, '');
+      if (status.beside == 'both' && status.others.isNotEmpty && model.rival == null) {
+        return SwitchView(
+          Look.on,
+          on,
+          tr(
+            'Интернет идёт через «$name». Рядом включён ${other ?? 'другой VPN'}, вы решили его оставить',
+            'Your internet goes through $name. ${other ?? 'Another VPN'} is on as well, you chose to leave it',
+          ),
+        );
+      }
       if (status.beside == 'both') {
         return SwitchView(
           Look.on,
           on,
           tr(
-            'Другой VPN тоже забирает весь трафик, его сети могут не открываться. Выключите один из двух',
-            'Another VPN wants all the traffic too, its networks may not open. Turn one of the two off',
+            '${other ?? 'Другой VPN'} тоже забирает весь трафик, его сети могут не открываться. Выключите один из двух',
+            '${other ?? 'Another VPN'} wants all the traffic too, its networks may not open. Turn one of the two off',
           ),
         );
       }
@@ -993,8 +1024,8 @@ class SwitchView {
           Look.on,
           on,
           tr(
-            'Интернет идёт через «$name», сети другого VPN — через него',
-            'Your internet goes through $name, the networks of the other VPN go through it',
+            'Интернет идёт через «$name», сети ${other ?? 'другого VPN'} — через него',
+            'Your internet goes through $name, the networks of ${other ?? 'the other VPN'} go through it',
           ),
         );
       }
@@ -1012,7 +1043,7 @@ class SwitchView {
     if (status.state == 'on' && status.health == 'down' && status.beside == 'both') {
       return SwitchView(
         Look.trouble,
-        tr('Мешает другой VPN', 'Another VPN is in the way'),
+        tr('Мешает ${other ?? 'другой VPN'}', '${other ?? 'Another VPN'} is in the way'),
         tr(
           'Он тоже забирает весь трафик. Выключите один из двух',
           'It wants all the traffic too. Turn one of the two off',

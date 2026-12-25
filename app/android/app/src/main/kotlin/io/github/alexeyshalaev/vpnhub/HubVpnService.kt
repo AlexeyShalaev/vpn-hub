@@ -38,6 +38,14 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
+/** Whether the VPN of another app is on, while ours is off. Android does not tell whose it is. */
+fun otherVpn(context: Context): Boolean {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    return connectivity.allNetworks.any {
+        connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }
+}
+
 /** What the interface, the tile and the notification know about the VPN. */
 object Vpn {
     enum class State { OFF, CONNECTING, ON }
@@ -259,10 +267,7 @@ class HubVpnService : VpnService(), Host {
     }
 
     private fun endPause() {
-        val other = connectivity.allNetworks.any {
-            connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-        }
-        if (other) {
+        if (otherVpn(this)) {
             Log.i(TAG, "another VPN is on after the pause")
             forgetPause()
             Pause.sayNotBack(this, R.string.not_back_other)
