@@ -75,7 +75,8 @@ extension OtherVpns on AppModel {
     final host = '${own.core['server']}'.toLowerCase();
     if (!own.whole) return null;
     for (final hub in [?active, ...hubs]) {
-      if (server(hub, profile(hub)?.hosts[host] ?? '') case final server?) return (hub: hub, server: server);
+      final server = this.server(hub, profile(hub)?.hosts[host] ?? '');
+      if (server != null && server.ready) return (hub: hub, server: server);
     }
     return null;
   }
