@@ -40,6 +40,9 @@ MESSAGES: dict[str, str] = {
     "awg_clients_busy": "Операция с клиентом AmneziaWG не завершилась, пересборка не начата",
     "awg_restore_mismatch": "После пересборки AmneziaWG список пиров не совпал с сохранённым",
     "awg_apply_failed": "AmneziaWG не применил изменение к работающему интерфейсу",
+    "telegram_site": "Сервер не открывает сайт, под который маскируется прокси",
+    "telegram_not_applied": "Прокси Telegram не принял настройки",
+    "telegram_interrupted": "Установка прервалась",
     "internal": "Внутренняя ошибка provisioning",
 }
 

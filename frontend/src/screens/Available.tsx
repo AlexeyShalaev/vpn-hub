@@ -727,7 +727,7 @@ function AmneziaQrSeries({ config }: { config: string }) {
   );
 }
 
-function ConfigQr({ uri }: { uri: string }) {
+export function ConfigQr({ uri }: { uri: string }) {
   const t = useT();
   const [zoom, setZoom] = useState(false);
   const { data: qrUrl, isError } = useQuery({

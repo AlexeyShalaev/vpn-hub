@@ -301,6 +301,7 @@ const ru = {
   "proto.hysteria2": "Hysteria2",
   "proto.openvpn": "OpenVPN",
   "proto.outline": "Outline",
+  "proto.telegram": "Telegram",
 
   // статусы (пользователи/серверы/система)
   "diag.title": "Карта диагностики",
@@ -872,6 +873,10 @@ const ru = {
   "events.typeDeviceDisconnect": "Отключение устройства",
   "events.typeDirectSites": "Сайты мимо VPN",
   "events.typeAppLists": "Списки рекламы и мошенников",
+  "events.typeTelegramInstall": "Установка прокси для Telegram",
+  "events.typeTelegramRemove": "Удаление прокси для Telegram",
+  "events.typeTelegramLink": "Ссылка для Telegram",
+  "events.typeTelegramRenew": "Замена ссылки для Telegram",
   "appLists.title": "Реклама и мошенники",
   "appLists.hint":
     "Раз в день хаб загружает открытые списки имён и отдаёт их приложению VPN Hub. Сайты мошенников приложение закрывает сразу, рекламу — только если человек включил это у себя. Закрытое можно разрешить в приложении. Что открывают и что закрылось, хаб не узнаёт.",
@@ -933,6 +938,8 @@ const ru = {
   "app.stepInstall": "Скачайте и установите",
   "app.macCommand":
     "Или установите одной командой, тогда предупреждения не будет. Откройте «Терминал», вставьте её и введите пароль от Mac. При вводе он не виден.",
+  "app.windowsCommand":
+    "Или установите одной командой, тогда синего окна «Система Windows защитила ваш компьютер» не будет. Нажмите «Пуск», наберите PowerShell, откройте его и вставьте команду.",
   "app.stepAddress": "Введите адрес хаба",
   "app.stepAddressSub": "В приложении нажмите «Ввести адрес хаба».",
   "app.stepSignIn": "Войдите",
@@ -1416,6 +1423,7 @@ const ru = {
   "protection.revokeFailed": "Hub не подтвердил отзыв. Эти ключи могут продолжать работать:",
   "protection.revokeProtected": "сервер защищён, отзыв отложен до снятия защиты",
   "protection.revokeUnconfirmed": "сервер не подтвердил, конфиги сохранены",
+  "protection.revokeLater": "сервер не ответил, Hub повторит отзыв сам",
   "protection.revokeFailedHint":
     "Для защищённых серверов снимите защиту — Hub отзовёт ключи при синхронизации. Остальные конфиги отзовите на вкладке «Доступ» сервера после проверки.",
   "srvDetail.checkedAt": "проверен: {time}",
@@ -2290,6 +2298,8 @@ const ru = {
   "address.hubHere":
     "Сам хаб тоже работает на этом сервере. Поменяйте адрес и там, где записано имя хаба (в DNS), иначе хаб по нему не откроется. Если приложения входят в хаб прямо по адресу, их придётся подключить заново.",
   "address.files": "Файлы и QR-коды, которые вы уже раздали, ведут на старый адрес. Их нужно выдать заново:",
+  "address.telegram":
+    "Telegram через прокси: на странице «Мой VPN» нужно нажать «Подключить заново». Это касается: {people}.",
   "address.external":
     "Кроме того, есть клиенты, которых хаб не выдавал: {list}. Кому они принадлежат, он не знает, им тоже понадобится новый адрес.",
   "address.done": "Теперь сервер на адресе {ip}",
@@ -2324,6 +2334,101 @@ const ru = {
   "srvForm.addressApart":
     "На сервере работает VPN, поэтому адрес меняется отдельно: хаб проверит, что это тот же сервер, и покажет, кому нужны новые файлы.",
   "srvForm.toServer": "К серверу",
+  // прокси для Telegram: карточка владельца на странице сервера
+  "telegram.title": "Прокси для Telegram",
+  "telegram.about":
+    "С ним Telegram открывается без VPN: человек нажимает одну кнопку в своей панели. Через прокси идут сообщения, фото и файлы, но не звонки.",
+  "telegram.install": "Установить",
+  "telegram.installTitle": "Прокси для Telegram на «{name}»",
+  "telegram.riskTitle": "Из-за прокси сервер может потерять адрес",
+  "telegram.risk":
+    "Прокси для Telegram ищут и блокируют. Если заблокируют адрес этого сервера, на нём перестанет работать и VPN. Ставьте прокси туда, где потерю адреса вы переживёте.",
+  "telegram.riskAgree": "Понимаю: вместе с прокси может пропасть VPN на этом сервере",
+  "telegram.port": "Порт",
+  "telegram.portFree":
+    "443 — обычный порт сайтов, на нём прокси незаметнее всего. Если потом ставить сюда Xray, прокси придётся перенести.",
+  "telegram.portTaken": "Порт 443 занят: {name}. На другом порту прокси заметнее, потому что сайты там почти не живут.",
+  "telegram.portOther": "443 — обычный порт сайтов. На любом другом прокси заметнее.",
+  "telegram.site": "На какой сайт похож",
+  "telegram.siteHint":
+    "Посторонний, который откроет этот адрес, увидит настоящий сайт. Подойдёт крупный зарубежный сайт, открытый с этого сервера.",
+  "telegram.moves": "Прежние ссылки перестанут работать: людям нужно будет подключиться заново.",
+  "telegram.steps": "Ход установки",
+  "telegram.step.server": "Проверяем сервер",
+  "telegram.step.image": "Скачиваем программу",
+  "telegram.step.start": "Запускаем",
+  "telegram.step.check": "Проверяем связь с Telegram",
+  "telegram.stepsHint": "Обычно это пара минут. Страницу можно закрыть.",
+  "telegram.badge.ok": "работает",
+  "telegram.badge.attention": "нужно внимание",
+  "telegram.badge.stopped": "не работает",
+  "telegram.where": "Порт {port}, похож на {site}",
+  "telegram.version": "telemt {version}",
+  "telegram.update": "Обновить до {version}",
+  "telegram.updateBody": "Telegram у всех прервётся на несколько секунд. Ссылки останутся прежними.",
+  "telegram.again": "Установить ещё раз",
+  "telegram.settings": "Порт и сайт",
+  "telegram.settingsTitle": "Порт и сайт прокси",
+  "telegram.apply": "Перенести",
+  "telegram.remove": "Удалить прокси",
+  "telegram.removeTitle": "Удалить прокси для Telegram?",
+  "telegram.removeBody": "Все ссылки перестанут работать. VPN на сервере не изменится.",
+  "telegram.removed": "Прокси удалён",
+  "telegram.noTelegram": "Сервер сам не может открыть Telegram, поэтому и прокси не поможет. Попробуйте другой сервер.",
+  "telegram.portClosed": "Порт {port} снаружи не открывается. Разрешите его в настройках сети или защиты у хостера.",
+  "telegram.pending": "Сервер ещё не подтвердил последние изменения. Hub повторит сам при следующей сверке.",
+  "telegram.stopped": "Прокси остановлен на сервере. Установите его ещё раз: ссылки сохранятся.",
+  "telegram.oldWorks": "Прежний прокси продолжает работать.",
+  "telegram.people": "Люди с доступом",
+  "telegram.peopleHint":
+    "Каждый подключается сам: кнопка Telegram есть на странице «Мой VPN». Ссылка у каждого своя. Кто потерял доступ к серверу, теряет и её.",
+  "telegram.noLink": "ссылки ещё нет",
+  "telegram.linkOld": "нужно подключиться заново",
+  "telegram.notSeen": "ещё не заходил",
+  "telegram.seen": "последний раз {ago}",
+  "telegram.renew": "Заменить ссылку",
+  "telegram.renewTitle": "Заменить ссылку для «{name}»?",
+  "telegram.renewBody":
+    "Прежняя ссылка сразу перестанет работать. Человек получит новую, когда нажмёт кнопку Telegram в своей панели.",
+  "telegram.renewed": "Ссылка заменена",
+  "telegram.error.port_in_use": "Этот порт на сервере уже занят другой программой. Выберите другой.",
+  "telegram.error.telegram_site":
+    "Сервер не смог открыть сайт, на который должен быть похож прокси. Выберите другой сайт.",
+  "telegram.error.telegram_not_applied": "Программа не приняла настройки. Установите прокси ещё раз.",
+  "telegram.error.telegram_interrupted": "Установка прервалась: Hub перезапустился. Повторите её.",
+  "telegram.error.container_missing": "Прокси пропал с сервера. Установите его ещё раз: ссылки сохранятся.",
+  "telegram.error.docker_failed": "Не удалось скачать или запустить программу.",
+  "telegram.error.docker_pull_rate_limit": "Docker Hub временно не отдаёт образы этому серверу. Повторите через час.",
+  "telegram.error.server_busy": "Сервер сейчас ставит обновления. Повторите через несколько минут.",
+  "telegram.error.ssh": "Связь с сервером прервалась. Повторите.",
+  "telegram.error.SERVER_PROTECTED": "Изменения на сервере запрещены его защитой.",
+  "telegram.error.other": "Установка не удалась.",
+
+  // прокси для Telegram: участник
+  "myTelegram.title": "Telegram без VPN",
+  "myTelegram.sub": "Сообщения, фото и файлы. Для звонков включите VPN.",
+  "myTelegram.connect": "Подключить",
+  "myTelegram.open": "Открыть",
+  "myTelegram.again": "Подключить заново",
+  "myTelegram.outdated": "прежняя ссылка больше не работает",
+  "myTelegram.down": "сейчас не работает",
+  "myTelegram.openApp": "Открыть в Telegram",
+  "myTelegram.openHint": "Telegram спросит, подключить ли прокси. Согласитесь, и готово.",
+  "myTelegram.notReady":
+    "Сервер пока не ответил. Ссылка заработает, как только он выйдет на связь, обычно в течение нескольких минут.",
+  "myTelegram.otherDevice": "Telegram на другом телефоне? Наведите его камеру на код.",
+  "myTelegram.copy": "Скопировать",
+  "myTelegram.copied": "Ссылка скопирована",
+  "myTelegram.share": "Отправить",
+  "myTelegram.personal":
+    "Ссылка только ваша, для всех ваших устройств. Не публикуйте её: от толпы чужих людей сервер быстрее заблокируют.",
+  "myTelegram.offTitle": "Как выключить",
+  "myTelegram.off.ios": "iPhone: Настройки, Данные и память, Прокси",
+  "myTelegram.off.android": "Android: Настройки, Данные и память, Настройки прокси",
+  "myTelegram.off.desktop": "Компьютер: Настройки, Продвинутые настройки, Тип соединения",
+  "myTelegram.stuckTitle": "Telegram долго пишет «Соединение»",
+  "myTelegram.stuck":
+    "Некоторые мобильные операторы замечают и такие прокси, и связь замирает через несколько минут. Тогда включите VPN, а прокси выключите.",
 } satisfies Record<string, string | PluralForms>;
 
 export type Lang = "ru" | "en";
@@ -2610,6 +2715,7 @@ const en = {
   "proto.hysteria2": "Hysteria2",
   "proto.openvpn": "OpenVPN",
   "proto.outline": "Outline",
+  "proto.telegram": "Telegram",
 
   "diag.title": "Diagnostic map",
   "history.title": "History and fallback",
@@ -3182,6 +3288,10 @@ const en = {
   "events.typeDeviceDisconnect": "Device disconnected",
   "events.typeDirectSites": "Sites without VPN",
   "events.typeAppLists": "Lists of ads and fraud",
+  "events.typeTelegramInstall": "Telegram proxy installed",
+  "events.typeTelegramRemove": "Telegram proxy removed",
+  "events.typeTelegramLink": "Link for Telegram",
+  "events.typeTelegramRenew": "Link for Telegram replaced",
   "appLists.title": "Ads and fraud",
   "appLists.hint":
     "Once a day the hub loads public lists of names and gives them to the VPN Hub app. The app closes fraud sites at once, and ads only for people who have turned that on. Anything closed can be allowed in the app. The hub does not learn what people open or what was closed.",
@@ -3242,6 +3352,8 @@ const en = {
   "app.stepInstall": "Download and install",
   "app.macCommand":
     "Or install with one command, then there is no warning. Open Terminal, paste it and type the password of the Mac. It stays invisible while you type.",
+  "app.windowsCommand":
+    "Or install it with one command, then the blue window “Windows protected your PC” does not appear. Press Start, type PowerShell, open it and paste the command.",
   "app.stepAddress": "Enter the address of the hub",
   "app.stepAddressSub": "Tap “Enter the address” in the app.",
   "app.stepSignIn": "Sign in",
@@ -3728,6 +3840,7 @@ const en = {
   "protection.revokeFailed": "The Hub could not confirm these revocations. The keys may still work:",
   "protection.revokeProtected": "server protected, revocation waits until protection is lifted",
   "protection.revokeUnconfirmed": "server did not confirm, configs kept",
+  "protection.revokeLater": "the server did not answer, the Hub will repeat by itself",
   "protection.revokeFailedHint":
     "For protected servers, lift protection and the Hub revokes the keys on sync. Revoke the other configs on the server's Access tab after checking it.",
   "srvDetail.checkedAt": "checked: {time}",
@@ -4614,6 +4727,8 @@ const en = {
   "address.hubHere":
     "The hub itself runs on this server too. Change the address also where the name of the hub is kept (in DNS), or the hub will not open by it. If the apps use the hub by its bare address, they have to be connected again.",
   "address.files": "Files and QR codes you gave out before lead to the old address. They have to be given out again:",
+  "address.telegram":
+    "Telegram through the proxy: “Connect again” has to be pressed on the “My VPN” page by: {people}.",
   "address.external":
     "There are also clients the hub did not give out: {list}. It does not know whose they are; they need the new address too.",
   "address.done": "The server is now at {ip}",
@@ -4648,6 +4763,104 @@ const en = {
   "srvForm.addressApart":
     "The VPN works on this server, so its address is changed separately: the hub checks that it is the same server and shows who needs new files.",
   "srvForm.toServer": "To the server",
+  // the proxy for Telegram: the owner's card on the page of a server
+  "telegram.title": "Proxy for Telegram",
+  "telegram.about":
+    "With it Telegram opens without the VPN: a person presses one button in their panel. Messages, photos and files go through the proxy, calls do not.",
+  "telegram.install": "Install",
+  "telegram.installTitle": "Proxy for Telegram on “{name}”",
+  "telegram.riskTitle": "The proxy can cost the server its address",
+  "telegram.risk":
+    "Proxies for Telegram are searched for and blocked. If the address of this server gets blocked, the VPN on it stops working too. Put the proxy where you can live with losing the address.",
+  "telegram.riskAgree": "I understand: the VPN on this server may go down together with the proxy",
+  "telegram.port": "Port",
+  "telegram.portFree":
+    "443 is the usual port of sites, the proxy stands out least there. To install Xray here later, you will have to move the proxy.",
+  "telegram.portTaken":
+    "Port 443 is taken: {name}. On another port the proxy stands out more, because sites hardly ever use one.",
+  "telegram.portOther": "443 is the usual port of sites. On any other one the proxy stands out more.",
+  "telegram.site": "Which site it looks like",
+  "telegram.siteHint":
+    "A stranger who opens this address sees the real site. Take a large foreign site that opens from this server.",
+  "telegram.moves": "The present links will stop working: people will have to connect again.",
+  "telegram.steps": "Installation",
+  "telegram.step.server": "Checking the server",
+  "telegram.step.image": "Downloading the program",
+  "telegram.step.start": "Starting",
+  "telegram.step.check": "Checking the connection to Telegram",
+  "telegram.stepsHint": "It usually takes a couple of minutes. You can close the page.",
+  "telegram.badge.ok": "working",
+  "telegram.badge.attention": "needs attention",
+  "telegram.badge.stopped": "not working",
+  "telegram.where": "Port {port}, looks like {site}",
+  "telegram.version": "telemt {version}",
+  "telegram.update": "Update to {version}",
+  "telegram.updateBody": "Telegram will drop for everyone for a few seconds. The links stay the same.",
+  "telegram.again": "Install again",
+  "telegram.settings": "Port and site",
+  "telegram.settingsTitle": "Port and site of the proxy",
+  "telegram.apply": "Move",
+  "telegram.remove": "Remove the proxy",
+  "telegram.removeTitle": "Remove the proxy for Telegram?",
+  "telegram.removeBody": "Every link will stop working. The VPN on the server will not change.",
+  "telegram.removed": "Proxy removed",
+  "telegram.noTelegram":
+    "The server itself cannot open Telegram, so the proxy will not help either. Try another server.",
+  "telegram.portClosed":
+    "Port {port} does not open from outside. Allow it in the network or firewall settings of your hoster.",
+  "telegram.pending":
+    "The server has not confirmed the last changes yet. The Hub will repeat by itself with the next sync.",
+  "telegram.stopped": "The proxy is stopped on the server. Install it again: the links will be kept.",
+  "telegram.oldWorks": "The previous proxy goes on working.",
+  "telegram.people": "People with access",
+  "telegram.peopleHint":
+    "Everyone connects by themselves: the Telegram button is on the “My VPN” page. Each person has their own link and loses it together with the access to the server.",
+  "telegram.noLink": "no link yet",
+  "telegram.linkOld": "has to connect again",
+  "telegram.notSeen": "not used yet",
+  "telegram.seen": "last used {ago}",
+  "telegram.renew": "Replace the link",
+  "telegram.renewTitle": "Replace the link of “{name}”?",
+  "telegram.renewBody":
+    "The present link stops working at once. The person gets a new one by pressing the Telegram button in their panel.",
+  "telegram.renewed": "The link is replaced",
+  "telegram.error.port_in_use": "Another program on the server already uses this port. Choose another one.",
+  "telegram.error.telegram_site": "The server could not open the site the proxy should look like. Choose another site.",
+  "telegram.error.telegram_not_applied": "The program did not accept the settings. Install the proxy again.",
+  "telegram.error.telegram_interrupted": "The installation was interrupted: the Hub restarted. Repeat it.",
+  "telegram.error.container_missing": "The proxy is gone from the server. Install it again: the links will be kept.",
+  "telegram.error.docker_failed": "The program could not be downloaded or started.",
+  "telegram.error.docker_pull_rate_limit": "Docker Hub does not give images to this server for now. Repeat in an hour.",
+  "telegram.error.server_busy": "The server is installing updates right now. Repeat in a few minutes.",
+  "telegram.error.ssh": "The connection to the server was lost. Repeat.",
+  "telegram.error.SERVER_PROTECTED": "The protection of the server forbids changes.",
+  "telegram.error.other": "The installation failed.",
+
+  // the proxy for Telegram: a member
+  "myTelegram.title": "Telegram without the VPN",
+  "myTelegram.sub": "Messages, photos and files. For calls turn the VPN on.",
+  "myTelegram.connect": "Connect",
+  "myTelegram.open": "Open",
+  "myTelegram.again": "Connect again",
+  "myTelegram.outdated": "the previous link no longer works",
+  "myTelegram.down": "not working right now",
+  "myTelegram.openApp": "Open in Telegram",
+  "myTelegram.openHint": "Telegram asks whether to connect to the proxy. Agree, and that is it.",
+  "myTelegram.notReady":
+    "The server has not answered yet. The link starts working as soon as it does, usually within a few minutes.",
+  "myTelegram.otherDevice": "Telegram on another phone? Point its camera at the code.",
+  "myTelegram.copy": "Copy",
+  "myTelegram.copied": "Link copied",
+  "myTelegram.share": "Send",
+  "myTelegram.personal":
+    "The link is only yours, for all your devices. Do not publish it: a crowd on it can get the server blocked.",
+  "myTelegram.offTitle": "How to turn it off",
+  "myTelegram.off.ios": "iPhone: Settings, Data and Storage, Proxy",
+  "myTelegram.off.android": "Android: Settings, Data and Storage, Proxy Settings",
+  "myTelegram.off.desktop": "Computer: Settings, Advanced, Connection type",
+  "myTelegram.stuckTitle": "Telegram keeps saying “Connecting”",
+  "myTelegram.stuck":
+    "Some mobile operators notice proxies like this too, and the connection freezes after a few minutes. Then turn the VPN on and the proxy off.",
 } satisfies Dict;
 
 const DICTS: Record<Lang, Dict> = { ru, en };

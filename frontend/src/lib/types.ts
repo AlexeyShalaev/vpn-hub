@@ -190,9 +190,49 @@ export interface AddressInfo {
   changedAt: number | null;
   people: { name: string; devices: { name: string; platform: string; protos: string[] }[] }[]; // чьи файлы ведут на другой адрес
   apps: number; // устройства, которые возьмут адрес сами
+  telegram: string[]; // чьи ссылки на прокси Telegram ведут на другой адрес
   external: Record<string, number>; // протокол → клиенты, заведённые мимо панели
   chains: { name: string; ok: boolean }[]; // серверы, которые выходят в интернет через этот
   hubHere: boolean;
+}
+
+/** Прокси для Telegram на сервере. Это не VPN: в `vpns` и `protocols` сервера его нет. */
+export interface TelegramProxy {
+  state: "absent" | "installing" | "installed" | "error";
+  latestVersion: string;
+  defaultSite: string;
+  suggestedPort: number;
+  takenPorts: { port: number; name: string }[]; // TCP-порты VPN на этом сервере
+  step?: "server" | "image" | "start" | "check";
+  error?: string | null;
+  errorCode?: string | null;
+  port?: number | null; // null — свободный ещё не выбран
+  site?: string;
+  version?: string | null;
+  updateAvailable?: boolean;
+  running?: boolean;
+  pending?: boolean; // сервер ещё не подтвердил последние изменения ссылок
+  telegramOk?: boolean | null; // сервер дозванивается до Telegram
+  portOk?: boolean | null; // порт открывается снаружи
+  checkedAt?: number | null;
+  people?: TelegramPerson[];
+}
+
+export interface TelegramPerson {
+  userId: string;
+  name: string;
+  link: boolean;
+  createdAt?: number;
+  lastSeenAt?: number | null;
+  outdated?: boolean; // адрес, порт, сайт или секрет сменились: человеку нужно подключиться заново
+}
+
+export interface MyTelegram {
+  serverId: string;
+  serverName: string;
+  location: string;
+  working: boolean;
+  link: "none" | "current" | "outdated";
 }
 
 export interface AddressCheck extends AddressInfo {
@@ -465,7 +505,8 @@ export interface RevokeFailure {
   serverName: string;
   proto: string;
   configs: number;
-  reason: "protected" | "unconfirmed"; // protected — ключи в долге на отзыв; unconfirmed — конфиг сохранён
+  // protected — ключи в долге на отзыв; unconfirmed — конфиг сохранён; later — Hub сам повторит при сверке
+  reason: "protected" | "unconfirmed" | "later";
 }
 
 export type GroupChangeResult<T = Group> = T & { revokeFailed?: RevokeFailure[] };

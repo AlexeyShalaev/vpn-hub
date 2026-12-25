@@ -18,6 +18,7 @@ from vpnhub.core.errors import NotFound
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.hostmetrics import HostMetrics
 from vpnhub.infra.provisioning import constants as pc
+from vpnhub.infra.provisioning.errors import ProvisioningError
 from vpnhub.services import hostmetrics as hm
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.traffic import TRAFFIC_OK, PeerStat, ProtoTraffic
@@ -333,6 +334,29 @@ async def test__reconcile_owner__enables_stats_where_missing(svc, session_maker,
 
     await svc._reconcile_owner(owner.id)
     assert enabled == ["xray"]  # только xray (без ok); hysteria2 уже ok, awg — не stats
+
+
+async def test__reconcile_owner__stopped_container_does_not_stop_the_rest(svc, session_maker, monkeypatch):
+    async with seed(session_maker) as s:
+        owner = await make_user(s, phone="+79002220201")
+        srv = await make_server(s, owner_id=owner.id)
+        for proto in ("xray", "xray_xhttp"):
+            await make_server_protocol(s, server_id=srv.id, proto=proto, container=f"amnezia-{proto}", installed=True)
+
+    asked: list[str] = []
+
+    async def stopped_first(spec, ssh):
+        asked.append(spec.id)
+        if len(asked) == 1:
+            raise ProvisioningError("xray_read", "the container is not running")
+        return True
+
+    monkeypatch.setattr(hm, "SshClient", _FakeSshCM)
+    monkeypatch.setattr(hm, "enable_stats", stopped_first)
+    svc.settings.stats_auto_enable = True
+
+    await svc._reconcile_owner(owner.id)
+    assert sorted(asked) == ["xray", "xray_xhttp"]
 
 
 async def test__kick_reconcile__throttled_per_owner(svc, monkeypatch):

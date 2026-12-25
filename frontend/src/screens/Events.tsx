@@ -26,6 +26,10 @@ function typeOptions(t: TFunc): { value: string; label: string }[] {
     { value: "device.disconnect", label: t("events.typeDeviceDisconnect") },
     { value: "hub.direct_sites", label: t("events.typeDirectSites") },
     { value: "hub.app_lists", label: t("events.typeAppLists") },
+    { value: "telegram.install", label: t("events.typeTelegramInstall") },
+    { value: "telegram.remove", label: t("events.typeTelegramRemove") },
+    { value: "telegram.link", label: t("events.typeTelegramLink") },
+    { value: "telegram.renew", label: t("events.typeTelegramRenew") },
   ];
 }
 

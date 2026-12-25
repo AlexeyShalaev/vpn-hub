@@ -12,6 +12,7 @@ from vpnhub.services.configs import ConfigService
 from vpnhub.services.devices import DeviceService
 from vpnhub.services.groups import GroupService
 from vpnhub.services.me import MeService
+from vpnhub.services.telegram_proxy import TelegramProxyService
 
 router = APIRouter(prefix="/api/v1", tags=["member"])
 
@@ -40,6 +41,24 @@ async def available(
 @router.get("/me/usage")
 async def my_usage(ident: Identity = Depends(require_user), svc: MeService = Depends(service(MeService))) -> list[dict]:
     return await svc.usage(ident.id)
+
+
+@router.get("/me/telegram")
+async def my_telegram(
+    ident: Identity = Depends(require_user), svc: TelegramProxyService = Depends(service(TelegramProxyService))
+) -> list[dict]:
+    """Servers with a proxy for Telegram that are open to me. The links themselves are not here."""
+    return await svc.mine(ident.id)
+
+
+@router.post("/me/telegram/{sid}")
+async def connect_telegram(
+    sid: str,
+    ident: Identity = Depends(require_user),
+    svc: TelegramProxyService = Depends(service(TelegramProxyService)),
+) -> dict:
+    """My own link: tg:// for the app, https://t.me/ to send. The first call makes it. The link is a secret."""
+    return await svc.connect(ident.id, sid)
 
 
 @router.get("/me/devices")

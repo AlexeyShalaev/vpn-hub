@@ -42,6 +42,7 @@ from vpnhub.services.provisioning import (
     record_pending_revoke,
     settle_pending_revoke,
 )
+from vpnhub.services.telegram_proxy import TelegramProxyService, drop_person
 
 log = structlog.get_logger(__name__)
 
@@ -106,12 +107,17 @@ class AdminService:
             u.name, u.phone, u.status = name, normalize_phone(phone), status
             if new_password:
                 u.password_hash = hash_password(new_password)
+            # ссылка на прокси Telegram живёт на сервере и сессий не спрашивает: снимаем её отдельно
+            telegram = await drop_person(tx, uid) if status != "active" else set()
             # блокировка или смена пароля админом → немедленно гасим все сессии пользователя
             if status == "blocked" or new_password:
                 await tx.sessions.delete_for_subject(uid)
             await tx.session.flush()
             await tx.session.refresh(u)
-            return user_to_dict(u)
+            result = user_to_dict(u)
+        if telegram:
+            await TelegramProxyService(self.uow, self.settings).settle(telegram)
+        return result
 
     async def delete_user(self, uid: str) -> None:
         """Delete the user with their devices, and revoke their keys on the servers.
@@ -138,7 +144,10 @@ class AdminService:
             await record_pending_revoke(tx, refs)
             for d in devices:
                 await tx.session.delete(d)  # cascade deletes DeviceConfig
+            telegram = await drop_person(tx, uid)
             await tx.session.delete(u)
+        if telegram:
+            await TelegramProxyService(self.uow, self.settings).settle(telegram)
         if not refs:
             return
         failed = await ProvisioningService(self.uow, self.settings).revoke_on_servers(refs)

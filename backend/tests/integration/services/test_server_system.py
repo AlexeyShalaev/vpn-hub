@@ -194,6 +194,27 @@ async def test_failed_packages_do_not_restart(uow, settings, fake, ids) -> None:
     assert fake.boots == 1
 
 
+async def test_the_proxy_for_telegram_is_looked_at_too(uow, settings, fake, ids, session_maker, monkeypatch) -> None:
+    owner, sid = ids
+    async with seed(session_maker) as s:
+        s.add(m.TelegramProxy(server_id=sid, state="installing", site="example.com", idle_secret_encrypted="x"))
+    svc = ServerSystemService(uow, settings)
+    await svc.refresh(sid)
+    with pytest.raises(BadRequest, match="Telegram"):
+        await svc.start_update(owner, sid, confirmed=True)
+
+    async with seed(session_maker) as s:
+        proxy = await s.get(m.TelegramProxy, sid)
+        proxy.state, proxy.port = "installed", 2053
+    fake.boxes["vpnhub-telegram"] = True
+    works, broken = fake.run, "docker exec vpnhub-telegram"
+    monkeypatch.setattr(fake, "run", lambda c: "true\ntelemt\n" if broken in c and fake.boots == 1 else works(c))
+    monkeypatch.setattr(mod, "CHECK_TIMEOUT", 0.1)
+    await svc.start_update(owner, sid, confirmed=True)
+    update = (await _finished(svc, owner, sid))["update"]
+    assert (update["code"], update["detail"]) == ("protocols_down", "telegram")
+
+
 async def test_server_that_does_not_come_back(uow, settings, fake, ids, monkeypatch) -> None:
     owner, sid = ids
     fake.comes_back = False

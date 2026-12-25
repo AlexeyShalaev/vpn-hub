@@ -104,6 +104,9 @@ export function ReachCard({ server, disabled }: { server: Server; disabled: bool
           <People people={info.people} />
         </div>
       )}
+      {info && info.changedAt !== null && info.telegram.length > 0 && (
+        <p className="muted small">{t("address.telegram", { people: info.telegram.join(", ") })}</p>
+      )}
       {moving !== null && (
         <ChangeAddress
           server={server}
@@ -307,6 +310,7 @@ function ByHand({ info }: { info: AddressInfo }) {
           <People people={info.people} />
         </>
       )}
+      {info.telegram.length > 0 && <p>{t("address.telegram", { people: info.telegram.join(", ") })}</p>}
       {external.length > 0 && (
         <p className="muted small">
           {t("address.external", { list: external.map(([p, n]) => `${protoLabel(t, p)} (${n})`).join(", ") })}
