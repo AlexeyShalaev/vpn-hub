@@ -100,6 +100,13 @@ ThemeData appTheme(Brightness brightness) {
     extensions: [c],
     focusColor: focused,
     scaffoldBackgroundColor: c.bg,
+    // a picture of the page for the animation once crashed the graphics of Android 17, and the VPN with it
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        ...const PageTransitionsTheme().builders,
+        TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(allowSnapshotting: false),
+      },
+    ),
     textTheme: base.textTheme.apply(bodyColor: c.text, displayColor: c.text),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
