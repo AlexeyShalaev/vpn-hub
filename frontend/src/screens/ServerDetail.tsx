@@ -4,6 +4,7 @@ import { type AwgBuildChoice, AwgBuildPicker, awgInstallChoice } from "../compon
 import { type ChartLine, LineChart } from "../components/chart";
 import { DiagnosticsCard } from "../components/DiagnosticsCard";
 import { HistoryCard } from "../components/HistoryCard";
+import { ReachCard } from "../components/ReachCard";
 import { ServerSystemCard } from "../components/ServerSystemCard";
 import { Btn, Field, Icon, Modal, ScreenHeader, Segmented, Spinner, StatusBadge } from "../components/ui";
 import { ask } from "../lib/dialog";
@@ -818,7 +819,14 @@ function ChainSection({ server }: { server: Server }) {
               </Btn>
               {ch.state === "error" && (
                 <div role="alert" style={{ width: "100%", overflowWrap: "anywhere" }}>
-                  {t(ch.error === "exit_unconfirmed" ? "srvDetail.exitUnconfirmed" : "srvDetail.entryUnconfirmed")}
+                  {t(
+                    ch.error === "exit_unconfirmed"
+                      ? "srvDetail.exitUnconfirmed"
+                      : ch.error === "exit_moved"
+                        ? "srvDetail.exitMoved"
+                        : "srvDetail.entryUnconfirmed",
+                    { name: ch.exitServerName },
+                  )}
                 </div>
               )}
             </div>
@@ -1299,6 +1307,7 @@ export function ServerDetailScreen() {
 
       {activeTab === "connection" && (
         <div className="stack" role="tabpanel" id="server-tabpanel-connection" aria-labelledby="server-tab-connection">
+          {!archived && <ReachCard server={server} disabled={locked} />}
           {!archived && <ServerSystemCard server={server} disabled={locked || !online} />}
           {/* SSH */}
           <div className="card stack">

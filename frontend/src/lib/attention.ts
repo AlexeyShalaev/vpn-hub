@@ -39,6 +39,20 @@ export function attention(
       });
   }
   for (const s of live) {
+    const r = s.reach;
+    if (!r || !["blocked", "some", "protocol", "stopped"].includes(r.code)) continue; // одно устройство — ещё не беда
+    const mobile = r.code === "blocked" && r.networks.length === 1 && r.networks[0] === "mobile";
+    const code = r.code as "blocked" | "some" | "protocol" | "stopped";
+    out.push({
+      id: `reach:${s.id}`,
+      bad: r.code === "blocked",
+      title: { key: mobile ? "attention.blockedMobile" : `attention.${code}`, vars: { name: s.name } },
+      sub: { key: `attention.${code}Sub`, vars: { n: r.devices, of: r.of } },
+      action: "attention.look",
+      to: { screen: "server", params: { serverId: s.id } },
+    });
+  }
+  for (const s of live) {
     if (s.status === "offline") continue; // причина уже названа выше
     for (const p of s.protocols.filter((x) => x.state === "error"))
       out.push({

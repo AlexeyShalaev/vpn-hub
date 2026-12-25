@@ -202,6 +202,7 @@ const ru = {
   "myVpn.via": "через {city}",
   "myVpn.offline": "не в сети",
   "myVpn.notYet": "ещё не подключено",
+  "myVpn.newFile": "нужен новый файл",
   "myVpn.cityDown": "не отвечает",
   "myVpn.onTitle": "Всё работает",
   "myVpn.onSub": "Сейчас через VPN: {names}.",
@@ -2076,6 +2077,152 @@ const ru = {
   "ui.selectedCount": { one: "выбрано {n}", two: "выбрано {n}", five: "выбрано {n}" },
   "vpnAdv.clientsCount": { one: "Клиентов: {count}", two: "Клиентов: {count}", five: "Клиентов: {count}" },
   "vpnAdv.peersClients": { one: "Пиры / клиенты ({n})", two: "Пиры / клиенты ({n})", five: "Пиры / клиенты ({n})" },
+  "attention.blocked": "{name}: похоже, заблокирован",
+  "attention.blockedMobile": "{name}: похоже, заблокирован на мобильном интернете",
+  "attention.blockedSub": {
+    one: "Для хаба он работает, но {n} устройство семьи не может к нему подключиться.",
+    two: "Для хаба он работает, но {n} устройства семьи не могут к нему подключиться.",
+    five: "Для хаба он работает, но {n} устройств семьи не могут к нему подключиться.",
+  },
+  "attention.some": "{name}: доступен не всем",
+  "attention.someSub": "Устройств, которые не могут подключиться: {n} из {of}. Остальные подключаются.",
+  "attention.protocol": "{name}: часть протоколов закрыта",
+  "attention.protocolSub": "Сервер семье доступен, приложения сами берут другой протокол.",
+  "attention.stopped": "{name}: VPN остановлен",
+  "attention.stoppedSub": "Сервер включён, но протоколы, которыми к нему подключаются устройства, на нём не запущены.",
+  "reach.section": "Доступен ли семье",
+  "reach.none":
+    "Пока неизвестно: приложения ещё не сказали, отвечает ли им этот сервер. Об этом сообщают приложения VPN Hub 0.16 и новее, если это не выключено в их настройках.",
+  "reach.on.mobile": "на мобильном интернете",
+  "reach.on.other": "на Wi-Fi и по проводу",
+  "reach.on.any": "в любой сети",
+  "reach.title.blocked": "Похоже, заблокирован",
+  "reach.title.blocked.mobile": "Похоже, заблокирован только на мобильном интернете",
+  "reach.title.blocked.other": "Похоже, заблокирован только на Wi-Fi и по проводу",
+  "reach.title.some": "Доступен не всем",
+  "reach.title.protocol": "Закрыто: {proto}",
+  "reach.title.one": "Не отвечает одному устройству",
+  "reach.title.off": "Не отвечает никому",
+  "reach.title.stopped": "VPN на сервере остановлен",
+  "reach.title.fine": "Семье доступен",
+  "reach.since": "С {at}, {where}.",
+  "reach.fineOn": "Отвечает {where}.",
+  "reach.unknownOn": "Как {where}, пока неизвестно.",
+  "reach.silent": "Не отвечает: {proto}.",
+  "reach.blocked": {
+    one: "Для хаба сервер работает, но {n} устройство семьи не может к нему подключиться.",
+    two: "Для хаба сервер работает, но {n} устройства семьи не могут к нему подключиться.",
+    five: "Для хаба сервер работает, но {n} устройств семьи не могут к нему подключиться.",
+  },
+  "reach.blockedUnseen": {
+    one: "{n} устройство семьи не может подключиться к серверу. Сам хаб его ещё не проверил.",
+    two: "{n} устройства семьи не могут подключиться к серверу. Сам хаб его ещё не проверил.",
+    five: "{n} устройств семьи не могут подключиться к серверу. Сам хаб его ещё не проверил.",
+  },
+  "reach.some":
+    "Устройств, которые не могут подключиться: {n} из {of}. Остальные подключаются: так бывает, когда сервер закрыл один из операторов.",
+  "reach.protocol": "Сервер семье доступен. Устройств, которым не отвечает этот протокол: {n}.",
+  "reach.one": "Одного устройства мало, чтобы говорить о блокировке: дело может быть в нём самом или в его сети.",
+  "reach.oneProtocol":
+    "Устройство пользуется сервером, но не отвечает: {proto}. Одного устройства мало, чтобы говорить о блокировке.",
+  "reach.off": "Сервер не видят ни хаб, ни устройства семьи. Похоже, он выключен или у хостера авария.",
+  "reach.stopped": "Сервер включён, но на нём не запущено: {proto}.",
+  "reach.fine": {
+    one: "Отвечает {n} устройству, последнее сообщение {at}.",
+    two: "Отвечает {n} устройствам, последнее сообщение {at}.",
+    five: "Отвечает {n} устройствам, последнее сообщение {at}.",
+  },
+  "reach.do.address":
+    "Помогает новый адрес: закажите его у хостера для этого же сервера и нажмите «Сменить адрес». Пока его нет, приложения берут этот сервер последним.",
+  "reach.do.some": "Приложения сами возьмут другой город. Если таких устройств станет больше, поможет новый адрес.",
+  "reach.do.protocol":
+    "Приложения сами берут другой протокол, менять адрес рано. Тем, у кого файл с этим протоколом, выдайте другой.",
+  "reach.do.one": "Если так будет и у других, хаб скажет.",
+  "reach.do.off": "Новый адрес тут не поможет: посмотрите, включён ли сервер, в кабинете хостера.",
+  "reach.do.stopped": "Запустите его на вкладке «Протоколы».",
+  "address.now": "Адрес:",
+  "address.before": "До {at} был {ip}",
+  "address.change": "Сменить адрес",
+  "address.back": "Вернуть прежний",
+  "address.changeTitle": "Новый адрес для «{name}»",
+  "address.backTitle": "Прежний адрес для «{name}»",
+  "address.doneTitle": "Адрес «{name}» изменён",
+  "address.step.order":
+    "Попросите у хостера ещё один адрес (IP) для этого же сервера. Обычно это платная услуга в его кабинете.",
+  "address.step.attach": "Дождитесь, пока хостер подключит адрес к серверу. Иногда сервер нужно перезапустить.",
+  "address.step.enter": "Введите новый адрес здесь. Переустанавливать ничего не нужно.",
+  "address.new": "Новый адрес",
+  "address.checkHint":
+    "Сначала хаб только посмотрит, что это за компьютер и работает ли на нём VPN. Ничего не изменится, пока вы не подтвердите.",
+  "address.check": "Проверить",
+  "address.again": "Проверить ещё раз",
+  "address.other": "Другой адрес",
+  "address.apply": "Сменить адрес",
+  "address.result.same": "Это ваш сервер",
+  "address.result.same.text": "По адресу {ip} отвечает тот же самый сервер: хаб узнал его по ключу.",
+  "address.result.different": "Это другой компьютер",
+  "address.result.different.text":
+    "По адресу {ip} отвечает не ваш сервер: у него другой ключ. Хаб не стал туда входить, адрес не изменён. Проверьте, нет ли ошибки в адресе. Если это новый сервер или систему на нём ставили заново, нужен «Мигрировать на новый VPS».",
+  "address.result.unknown": "Не с чем сравнить",
+  "address.result.unknown.text":
+    "По адресу {ip} кто-то отвечает, но хаб ещё не запоминал ключ этого сервера, а по старому адресу его сейчас не спросить. Сравните отпечаток с тем, что показывает хостер или сам сервер.",
+  "address.result.silent": "Никто не отвечает",
+  "address.result.silent.text":
+    "По адресу {ip} хаб не увидел сервера. Возможно, хостер ещё не подключил адрес, сервер нужно перезапустить или в адресе ошибка.",
+  "address.keyKnown": "Ключ вашего сервера",
+  "address.keyThere": "Ключ по новому адресу",
+  "address.mine": "Отпечаток совпал, это мой сервер. Хаб войдёт туда с сохранённым паролем или ключом.",
+  "address.noLogin": "Войти на сервер по новому адресу не получилось, поэтому неизвестно, работает ли на нём VPN.",
+  "address.service.answers": "Работает и отвечает по новому адресу.",
+  "address.service.running": "Работает. Ответ по новому адресу этот протокол покажет только приложению.",
+  "address.service.closed": "Работает, но по новому адресу не отвечает. Посмотрите настройки сети и защиты у хостера.",
+  "address.service.stopped": "Остановлен на сервере.",
+  "address.service.unknown": "Неизвестно.",
+  "address.whatNext": "Что будет после смены",
+  "address.apps": {
+    one: "{n} устройство с приложением или ссылкой-подпиской возьмёт новый адрес само.",
+    two: "{n} устройства с приложением или ссылкой-подпиской возьмут новый адрес сами.",
+    five: "{n} устройств с приложением или ссылкой-подпиской возьмут новый адрес сами.",
+  },
+  "address.chains":
+    "Хаб перенастроит серверы, которые выходят в интернет через этот: {servers}. Соединения на них на миг прервутся.",
+  "address.hubHere":
+    "Сам хаб тоже работает на этом сервере. Поменяйте адрес и там, где записано имя хаба (в DNS), иначе хаб по нему не откроется. Если приложения входят в хаб прямо по адресу, их придётся подключить заново.",
+  "address.files": "Файлы и QR-коды, которые вы уже раздали, ведут на старый адрес. Их нужно выдать заново:",
+  "address.external":
+    "Кроме того, есть клиенты, которых хаб не выдавал: {list}. Кому они принадлежат, он не знает, им тоже понадобится новый адрес.",
+  "address.done": "Теперь сервер на адресе {ip}",
+  "address.doneApps":
+    "Приложения возьмут новый адрес сами в течение часа, а если старый не отвечает, то за несколько минут.",
+  "address.doneText": "Всё, что хаб выдаёт с этой минуты, ведёт на новый адрес.",
+  "address.doneBack":
+    "Если новый адрес окажется хуже, на странице сервера есть «Вернуть прежний». Не отказывайтесь от старого адреса у хостера, пока не убедитесь.",
+  "address.chainsBroken":
+    "Не удалось сообщить новый адрес серверам: {servers}. Пока это не сделано, их пользователи остаются без интернета.",
+  "address.repeat": "Повторить",
+  "address.repeated": "Готово, всё настроено",
+  "address.stillFailed": "Снова не получилось. Проверьте, что эти серверы в сети",
+  "address.outlineFailed":
+    "Outline на сервере не узнал новый адрес. Файлы и приложения хаба это не задевает, но ключи из Outline Manager будут со старым.",
+  "address.handOut": "Выдать заново",
+  "address.handOutHow":
+    "У этих людей файлы или QR-коды со старым адресом. Пусть откроют свою страницу хаба и скачают их ещё раз: после этого человек исчезнет из списка.",
+  "history.blocked": "Похоже, заблокирован",
+  "history.partlyBlocked": "Доступен не всем",
+  "history.protocolClosed": "Протокол закрыт",
+  "history.reachable": "Семья снова видит сервер",
+  "diag.other": "Wi-Fi и провод",
+  "diag.reach": "Приложения семьи",
+  "srvDetail.exitMoved":
+    "Сервер «{name}» переехал на другой адрес, а этот о нём ещё не знает. Откройте страницу «{name}» и нажмите «Повторить».",
+  "devices.outdated": "скачайте заново",
+  "devices.outdatedText":
+    "У сервера новый адрес, а файл или QR-код на этом устройстве ведёт на прежний. Скачайте его заново и замените.",
+  "devices.outdatedGo": "Скачать заново",
+  "devices.outdatedHint": "У сервера новый адрес. Файл или QR-код, который вы брали раньше, больше не подойдёт.",
+  "srvForm.addressApart":
+    "На сервере работает VPN, поэтому адрес меняется отдельно: хаб проверит, что это тот же сервер, и покажет, кому нужны новые файлы.",
+  "srvForm.toServer": "К серверу",
 } satisfies Record<string, string | PluralForms>;
 
 export type Lang = "ru" | "en";
@@ -2267,6 +2414,7 @@ const en = {
   "myVpn.via": "via {city}",
   "myVpn.offline": "offline",
   "myVpn.notYet": "not connected yet",
+  "myVpn.newFile": "needs a new file",
   "myVpn.cityDown": "not responding",
   "myVpn.onTitle": "All good",
   "myVpn.onSub": "On the VPN now: {names}.",
@@ -4148,6 +4296,156 @@ const en = {
   "ui.selectedCount": { one: "{n} selected", two: "{n} selected", five: "{n} selected" },
   "vpnAdv.clientsCount": { one: "Clients: {count}", two: "Clients: {count}", five: "Clients: {count}" },
   "vpnAdv.peersClients": { one: "Peers / clients ({n})", two: "Peers / clients ({n})", five: "Peers / clients ({n})" },
+  "attention.blocked": "{name}: it seems to be blocked",
+  "attention.blockedMobile": "{name}: it seems to be blocked on mobile internet",
+  "attention.blockedSub": {
+    one: "It works for the hub, but {n} device of the family cannot reach it.",
+    two: "It works for the hub, but {n} devices of the family cannot reach it.",
+    five: "It works for the hub, but {n} devices of the family cannot reach it.",
+  },
+  "attention.some": "{name}: not everybody can reach it",
+  "attention.someSub": "Devices that cannot connect: {n} of {of}. The others can.",
+  "attention.protocol": "{name}: some protocols are closed",
+  "attention.protocolSub": "The family can reach the server: the apps take another protocol by themselves.",
+  "attention.stopped": "{name}: the VPN is stopped",
+  "attention.stoppedSub": "The server is on, but the protocols the devices use are not running on it.",
+  "reach.section": "Can the family reach it",
+  "reach.none":
+    "Not known yet: the apps have not said whether this server answers them. VPN Hub apps 0.16 and later tell this, unless it is switched off in their settings.",
+  "reach.on.mobile": "on mobile internet",
+  "reach.on.other": "on Wi-Fi and by cable",
+  "reach.on.any": "on any network",
+  "reach.title.blocked": "It seems to be blocked",
+  "reach.title.blocked.mobile": "It seems to be blocked on mobile internet only",
+  "reach.title.blocked.other": "It seems to be blocked on Wi-Fi and by cable only",
+  "reach.title.some": "Not everybody can reach it",
+  "reach.title.protocol": "Closed: {proto}",
+  "reach.title.one": "Does not answer one device",
+  "reach.title.off": "Answers nobody",
+  "reach.title.stopped": "The VPN is stopped on the server",
+  "reach.title.fine": "The family can reach it",
+  "reach.since": "Since {at}, {where}.",
+  "reach.fineOn": "It answers {where}.",
+  "reach.unknownOn": "Not known yet {where}.",
+  "reach.silent": "No answer: {proto}.",
+  "reach.blocked": {
+    one: "The server works for the hub, but {n} device of the family cannot reach it.",
+    two: "The server works for the hub, but {n} devices of the family cannot reach it.",
+    five: "The server works for the hub, but {n} devices of the family cannot reach it.",
+  },
+  "reach.blockedUnseen": {
+    one: "{n} device of the family cannot reach the server. The hub has not checked it yet.",
+    two: "{n} devices of the family cannot reach the server. The hub has not checked it yet.",
+    five: "{n} devices of the family cannot reach the server. The hub has not checked it yet.",
+  },
+  "reach.some":
+    "Devices that cannot connect: {n} of {of}. The others can: this happens when one of the operators has closed the server.",
+  "reach.protocol": "The family can reach the server. Devices that get no answer by this protocol: {n}.",
+  "reach.one": "One device is not enough to speak of a block: the reason may be the device itself or its network.",
+  "reach.oneProtocol":
+    "The device uses the server, but gets no answer by: {proto}. One device is not enough to speak of a block.",
+  "reach.off":
+    "Neither the hub nor the devices of the family see the server. It seems to be off, or the hoster has a failure.",
+  "reach.stopped": "The server is on, but this is not running on it: {proto}.",
+  "reach.fine": {
+    one: "Answers {n} device, last word {at}.",
+    two: "Answers {n} devices, last word {at}.",
+    five: "Answers {n} devices, last word {at}.",
+  },
+  "reach.do.address":
+    "A new address helps: order one from the hoster for this same server and press “Change the address”. Until then the apps take this server last.",
+  "reach.do.some": "The apps take another city by themselves. If there are more such devices, a new address helps.",
+  "reach.do.protocol":
+    "The apps take another protocol by themselves, it is too early to change the address. Give another protocol to those who use a file with this one.",
+  "reach.do.one": "If others get the same, the hub will say so.",
+  "reach.do.off": "A new address will not help here: look in the hoster's panel whether the server is on.",
+  "reach.do.stopped": "Start it on the “Protocols” tab.",
+  "address.now": "Address:",
+  "address.before": "It was {ip} until {at}",
+  "address.change": "Change the address",
+  "address.back": "Go back to the old one",
+  "address.changeTitle": "A new address for “{name}”",
+  "address.backTitle": "The old address for “{name}”",
+  "address.doneTitle": "The address of “{name}” is changed",
+  "address.step.order":
+    "Ask the hoster for one more address (IP) for this same server. It is usually a paid service in their panel.",
+  "address.step.attach":
+    "Wait until the hoster has attached the address to the server. Sometimes the server has to be restarted.",
+  "address.step.enter": "Enter the new address here. Nothing has to be installed again.",
+  "address.new": "New address",
+  "address.checkHint":
+    "First the hub only looks which computer it is and whether the VPN works there. Nothing changes until you confirm.",
+  "address.check": "Check",
+  "address.again": "Check again",
+  "address.other": "Another address",
+  "address.apply": "Change the address",
+  "address.result.same": "This is your server",
+  "address.result.same.text": "The very same server answers at {ip}: the hub knows it by its key.",
+  "address.result.different": "This is another computer",
+  "address.result.different.text":
+    "Not your server answers at {ip}: its key is different. The hub did not log in there, the address is not changed. Check the address for a mistake. If it is a new server or its system was installed again, use “Migrate to a new VPS”.",
+  "address.result.unknown": "Nothing to compare with",
+  "address.result.unknown.text":
+    "Somebody answers at {ip}, but the hub has not remembered the key of this server yet and cannot ask for it at the old address now. Compare the fingerprint with what the hoster or the server itself shows.",
+  "address.result.silent": "Nobody answers",
+  "address.result.silent.text":
+    "The hub sees no server at {ip}. Maybe the hoster has not attached the address yet, the server needs a restart, or there is a mistake in the address.",
+  "address.keyKnown": "The key of your server",
+  "address.keyThere": "The key at the new address",
+  "address.mine":
+    "The fingerprint matches, this is my server. The hub will log in there with the saved password or key.",
+  "address.noLogin": "The hub could not log in at the new address, so it is not known whether the VPN works there.",
+  "address.service.answers": "It works and answers at the new address.",
+  "address.service.running": "It works. Whether it answers at the new address, only the app can tell.",
+  "address.service.closed":
+    "It works, but does not answer at the new address. Look at the network and firewall settings of the hoster.",
+  "address.service.stopped": "It is stopped on the server.",
+  "address.service.unknown": "Not known.",
+  "address.whatNext": "What happens after the change",
+  "address.apps": {
+    one: "{n} device with the app or a subscription link takes the new address by itself.",
+    two: "{n} devices with the app or a subscription link take the new address by themselves.",
+    five: "{n} devices with the app or a subscription link take the new address by themselves.",
+  },
+  "address.chains":
+    "The hub sets up again the servers that go to the internet through this one: {servers}. Connections there break for a moment.",
+  "address.hubHere":
+    "The hub itself runs on this server too. Change the address also where the name of the hub is kept (in DNS), or the hub will not open by it. If the apps use the hub by its bare address, they have to be connected again.",
+  "address.files": "Files and QR codes you gave out before lead to the old address. They have to be given out again:",
+  "address.external":
+    "There are also clients the hub did not give out: {list}. It does not know whose they are; they need the new address too.",
+  "address.done": "The server is now at {ip}",
+  "address.doneApps":
+    "The apps take the new address by themselves within an hour, or within a few minutes when the old one does not answer.",
+  "address.doneText": "Everything the hub gives out from now on leads to the new address.",
+  "address.doneBack":
+    "If the new address turns out worse, the page of the server has “Go back to the old one”. Do not give up the old address at the hoster until you are sure.",
+  "address.chainsBroken":
+    "The new address could not be told to: {servers}. Until that is done, people who use them have no internet.",
+  "address.repeat": "Try again",
+  "address.repeated": "Done, everything is set up",
+  "address.stillFailed": "It failed again. Check that these servers are online",
+  "address.outlineFailed":
+    "Outline on the server did not learn the new address. This does not touch the files and apps of the hub, but keys made in Outline Manager will have the old one.",
+  "address.handOut": "Give out again",
+  "address.handOutHow":
+    "These people have files or QR codes with the old address. Ask them to open their page of the hub and download them again: then the person leaves this list.",
+  "history.blocked": "It seems to be blocked",
+  "history.partlyBlocked": "Not everybody can reach it",
+  "history.protocolClosed": "A protocol is closed",
+  "history.reachable": "The family sees the server again",
+  "diag.other": "Wi-Fi and cable",
+  "diag.reach": "Apps of the family",
+  "srvDetail.exitMoved":
+    "The server “{name}” has moved to another address, and this one does not know it yet. Open the page of “{name}” and press “Try again”.",
+  "devices.outdated": "download again",
+  "devices.outdatedText":
+    "The server has a new address, but the file or QR code on this device leads to the old one. Download it again and replace it.",
+  "devices.outdatedGo": "Download again",
+  "devices.outdatedHint": "The server has a new address. The file or QR code you took before does not work any more.",
+  "srvForm.addressApart":
+    "The VPN works on this server, so its address is changed separately: the hub checks that it is the same server and shows who needs new files.",
+  "srvForm.toServer": "To the server",
 } satisfies Dict;
 
 const DICTS: Record<Lang, Dict> = { ru, en };

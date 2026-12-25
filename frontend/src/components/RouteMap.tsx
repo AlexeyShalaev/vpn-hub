@@ -1,5 +1,5 @@
 import { useT } from "../lib/i18n";
-import type { RouteView } from "../lib/route";
+import { isOutdated, type RouteView } from "../lib/route";
 import type { Device } from "../lib/types";
 import { Icon } from "./ui";
 
@@ -27,12 +27,14 @@ export function RouteMap({ view, onDevice }: { view: RouteView; onDevice: (d: De
               <Icon name={d.platform} size={22} />
               <span className="route-text">
                 <b>{d.name}</b>
-                <span className={d.via ? "route-on" : ""}>
+                <span className={d.via ? "route-on" : isOutdated(d) ? "route-down" : ""}>
                   {d.via
                     ? t("myVpn.via", { city: cityOf(d) || "—" })
-                    : d.app
-                      ? t(d.app.seen ? "myVpn.offline" : "myVpn.notYet")
-                      : t(d.configs.length ? "myVpn.offline" : "myVpn.notYet")}
+                    : isOutdated(d)
+                      ? t("myVpn.newFile")
+                      : d.app
+                        ? t(d.app.seen ? "myVpn.offline" : "myVpn.notYet")
+                        : t(d.configs.length ? "myVpn.offline" : "myVpn.notYet")}
                 </span>
               </span>
             </button>

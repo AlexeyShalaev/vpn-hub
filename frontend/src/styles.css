@@ -1883,6 +1883,54 @@ a.overview-row:hover {
   color: var(--text);
   font-weight: 600;
 }
+.reach {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+.reach.danger {
+  background: var(--danger-soft);
+}
+.reach.warn {
+  background: var(--warn-soft);
+}
+.reach.ok {
+  background: var(--ok-soft);
+}
+ul.plain {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+ul.plain > li {
+  display: grid;
+  gap: 2px;
+}
+.steps,
+.bullets {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+.keys {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+}
+.keys dt {
+  color: var(--text-2);
+}
+.keys dd {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
 .sys-result {
   padding: 11px 13px;
   border-radius: 11px;

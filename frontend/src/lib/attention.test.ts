@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { attention, onlineNow } from "./attention";
+import { tFor } from "./i18n";
+import { reachLines, reachTitle } from "./reach";
 import { systemState } from "./serverSystem";
-import type { Monitoring, MonitoringClient, Protocol, Server, ServerSystem } from "./types";
+import type { Monitoring, MonitoringClient, Protocol, Reach, Server, ServerSystem } from "./types";
 
 const server = (id: string, over: Partial<Server> = {}): Server =>
   ({ id, name: id, status: "online", protocols: [], vpns: [], ...over }) as Server;
@@ -47,6 +49,47 @@ describe("attention", () => {
       ["backup", false],
       ["update", false],
     ]);
+  });
+});
+
+describe("attention: what the apps of the family say", () => {
+  const reach = (over: Partial<Reach>): Reach => ({
+    code: "blocked",
+    networks: ["mobile", "other"],
+    fineOn: [],
+    unknownOn: [],
+    since: 1,
+    at: 2,
+    devices: 2,
+    of: 3,
+    protocols: ["xray"],
+    whole: true,
+    hubSees: true,
+    ...over,
+  });
+  const title = (over: Partial<Reach>) => attention([server("a", { reach: reach(over) })], [])[0]?.title.key;
+
+  it("tells a block everywhere from one on mobile internet", () => {
+    expect(title({})).toBe("attention.blocked");
+    expect(title({ networks: ["mobile"] })).toBe("attention.blockedMobile");
+    expect(title({ code: "protocol" })).toBe("attention.protocol");
+  });
+
+  it("keeps quiet about one device, and about a server that is off twice", () => {
+    expect(title({ code: "one", devices: 1 })).toBeUndefined();
+    expect(title({ code: "fine" })).toBeUndefined();
+    const off = attention([server("a", { status: "offline", reach: reach({ code: "off" }) })], []);
+    expect(off.map((x) => x.id)).toEqual(["down:a"]);
+  });
+
+  it("writes every conclusion in both languages without holes", () => {
+    for (const lang of ["ru", "en"] as const)
+      for (const code of ["blocked", "some", "protocol", "one", "off", "stopped", "fine"] as const)
+        for (const networks of [["mobile"], ["other"], ["mobile", "other"]] as Reach["networks"][]) {
+          const r = reach({ code, networks, fineOn: networks.length === 1 ? ["other"] : [], unknownOn: ["mobile"] });
+          const text = [reachTitle(tFor(lang), r), ...reachLines(tFor(lang), r, () => "12:00")].join(" ");
+          expect(text).not.toMatch(/undefined|[{}]/);
+        }
   });
 });
 

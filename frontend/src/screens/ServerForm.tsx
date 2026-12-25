@@ -566,6 +566,9 @@ export function ServerFormScreen() {
   const secretPlaceholder =
     form.auth === "key" ? t("srvForm.placeholderSshKey") : t("srvForm.placeholderPasswordForUser");
 
+  // с установленным VPN адрес меняется отдельным действием: оно проверит, что по новому адресу тот же сервер
+  const working = !!serverQ.data?.protocols.some((p) => p.installed);
+
   if (serverId && (serverQ.isLoading || priceQ.isLoading || !loaded)) {
     return (
       <div style={{ maxWidth: 620, margin: "0 auto", width: "100%" }}>
@@ -928,7 +931,18 @@ export function ServerFormScreen() {
             value={form.ip}
             onChange={(e) => set("ip", e.target.value)}
             placeholder="203.0.113.10"
+            readOnly={working}
           />
+          {working && (
+            <div className="rowflex" style={{ justifyContent: "space-between", marginTop: 6 }}>
+              <span className="muted small" style={{ flex: "1 1 220px" }}>
+                {t("srvForm.addressApart")}
+              </span>
+              <Btn sm onClick={() => go("server", { serverId: serverId ?? "" })}>
+                {t("srvForm.toServer")}
+              </Btn>
+            </div>
+          )}
         </Field>
 
         <div className="stack" style={{ gap: 12 }}>

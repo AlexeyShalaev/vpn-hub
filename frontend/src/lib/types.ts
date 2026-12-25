@@ -95,8 +95,43 @@ export interface Server {
   archivedAt?: number | null; // epoch секунд ухода в архив, null — рабочий сервер
   preferredBackupId?: string | null; // ручной выбор резерва владельцем; Hub ничего не переключает сам
   system?: ServerSystem | null; // null — панель ещё не смотрела
+  reach?: Reach | null; // null — приложения семьи о сервере ничего не сказали
   vpns: Vpn[];
   protocols: Protocol[];
+}
+
+/** Вывод хаба из того, что приложения семьи сказали о сервере за сутки. */
+export interface Reach {
+  code: "blocked" | "some" | "protocol" | "one" | "off" | "stopped" | "fine";
+  networks: ("mobile" | "other")[]; // где так
+  fineOn: ("mobile" | "other")[]; // где сервер отвечает
+  unknownOn: ("mobile" | "other")[]; // откуда никто ничего не сказал
+  since: number | null; // epoch секунд
+  at: number; // последнее слово приложений
+  devices: number; // о скольких устройствах речь
+  of: number; // сколько устройств что-то сказали
+  protocols: string[]; // id протоколов, которые молчат
+  whole: boolean; // молчит весь сервер, а не отдельные протоколы
+  hubSees: boolean;
+}
+
+export interface AddressInfo {
+  ip: string;
+  previousIp: string | null;
+  changedAt: number | null;
+  people: { name: string; devices: { name: string; platform: string; protos: string[] }[] }[]; // чьи файлы ведут на другой адрес
+  apps: number; // устройства, которые возьмут адрес сами
+  external: Record<string, number>; // протокол → клиенты, заведённые мимо панели
+  chains: { name: string; ok: boolean }[]; // серверы, которые выходят в интернет через этот
+  hubHere: boolean;
+}
+
+export interface AddressCheck extends AddressInfo {
+  result: "same" | "different" | "unknown" | "silent";
+  fingerprint: string | null;
+  known: string | null;
+  login: boolean | null;
+  services: { proto: string; state: "answers" | "closed" | "running" | "stopped" | "unknown" }[];
 }
 
 export interface ServerSystem {
@@ -414,6 +449,7 @@ export interface DeviceConfig {
   proto: string | null;
   status?: string; // active | revoked
   serverArchived?: boolean; // сервер в архиве: конфиг сохранён, но не работает
+  outdated?: boolean; // у сервера новый адрес: скачанный файл надо взять заново
 }
 
 export interface Device {
