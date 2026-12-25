@@ -108,7 +108,8 @@ func (c Client) News() bool {
 	return err == nil && st.reports()
 }
 
-// SoonAfter is the shortest time between two questions, for a server that has just fallen silent.
+// SoonAfter is the shortest time between two questions, for a server that has just fallen silent. Each next one waits
+// twice as long.
 const SoonAfter = 30 * time.Second
 
 // Lost tells that no server answers here: maybe one has another address already, and only the hub knows it.

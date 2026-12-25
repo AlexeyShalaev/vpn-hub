@@ -312,7 +312,7 @@ func (v *VPN) remember(isOn bool) {
 
 func (v *VPN) keepFresh() {
 	var last, lastTry time.Time
-	pause, counted, lost := firstRetry, true, false // lost: the hub was asked since the servers fell silent
+	pause, counted, soon := firstRetry, true, hub.SoonAfter // soon: until the next question while no server answers
 	for range time.Tick(5 * time.Second) {
 		if !v.isWanted() {
 			v.openNet() // when it did not work at once
@@ -339,17 +339,20 @@ func (v *VPN) keepFresh() {
 			continue
 		}
 		wait, silent := refreshEvery, hub.Lost()
-		if silent && !lost {
-			wait = hub.SoonAfter
-		} else if silent || why != "" {
+		if why != "" {
 			wait = retryEvery
+		}
+		if silent {
+			wait = soon
 		} else {
-			lost = false
+			soon = hub.SoonAfter
 		}
 		if time.Since(last) < wait && !v.client().News() {
 			continue
 		}
-		last, lost = time.Now(), silent
+		if last = time.Now(); silent {
+			soon = min(2*soon, retryEvery)
+		}
 		hubID := v.chosen()
 		if result := v.refresh(hubID); result != hub.Offline {
 			v.apply(hubID, result)

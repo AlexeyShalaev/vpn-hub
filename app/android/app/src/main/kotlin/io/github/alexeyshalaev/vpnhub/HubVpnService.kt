@@ -127,6 +127,7 @@ class HubVpnService : VpnService(), Host {
     private var refreshing = false
     private var refreshedAt = 0L
     private var lostAt = -30_000L // when the hub was asked because no server answers
+    private var asksSoon = false
     private var revision = "" // of the profile that the core runs
     @Volatile private var command = 0 // the last one received
     private lateinit var watcher: NetworkWatcher
@@ -477,9 +478,14 @@ class HubVpnService : VpnService(), Host {
     }
 
     private fun refreshLost() {
-        val now = SystemClock.elapsedRealtime()
-        if (!lost() || now - lostAt < 30_000) return
-        lostAt = now
+        if (!lost()) return
+        val wait = lostAt + 30_000 - SystemClock.elapsedRealtime()
+        if (wait > 0) {
+            if (!asksSoon) network.schedule({ asksSoon = false; runCatching(::refreshLost) }, wait, TimeUnit.MILLISECONDS)
+            asksSoon = true
+            return
+        }
+        lostAt = SystemClock.elapsedRealtime()
         refresh()
     }
 

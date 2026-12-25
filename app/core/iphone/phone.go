@@ -227,7 +227,8 @@ func isMobile(card string) bool { return strings.HasPrefix(card, "pdp_ip") }
 // keep does what has to happen without the app.
 func (p *Phone) keep(leave chan struct{}) {
 	asked, works := time.Now().Round(0).Add(tick-refreshEvery), time.Now().Round(0) // clocks that go on while the phone sleeps
-	least, tried, network, lost := uint64(1<<62), 0, "", false                      // lost: the hub was asked since the servers fell silent
+	least, tried, network := uint64(1<<62), 0, ""
+	soon := hub.SoonAfter // until the next question while no server answers
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	for {
@@ -263,15 +264,18 @@ func (p *Phone) keep(leave chan struct{}) {
 			p.again()
 		}
 		wait, silent := refreshEvery, card != "" && hub.Lost()
-		if silent && !lost {
-			wait = hub.SoonAfter
-		} else if silent || why != "" {
+		if why != "" {
 			wait = retryEvery
+		}
+		if silent {
+			wait = soon
 		} else {
-			lost = false
+			soon = hub.SoonAfter
 		}
 		if now.Sub(asked) >= wait || p.hubs.News() {
-			asked, lost = now, silent
+			if asked = now; silent {
+				soon = min(2*soon, retryEvery)
+			}
 			if st, err := p.store.State(); err == nil {
 				p.refresh(st.Active)
 			}

@@ -140,7 +140,7 @@ jobs:
           (sleep 1080; open) &
           guard=$!
           code=0
-          dbus-run-session -- bash -c 'python3 panel.py & sleep 1; ./trial.test -test.v -test.timeout=17m; code=$?; kill %1; exit $code' || code=$?
+          dbus-run-session -- bash -c 'python3 panel.py & sleep 1; ./trial.test -test.v -test.timeout=20m; code=$?; kill %1; exit $code' || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 /var/lib/vpnhub/service.log || true

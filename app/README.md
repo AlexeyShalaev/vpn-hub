@@ -63,7 +63,7 @@ the network card like the provider does.
 
 `core/reach.go` remembers what the failover has seen anyway and probes nothing for the report. A silence counts only while
 another server or an ordinary site answers. It is told before the usual hour when it has lasted ten minutes, or when the
-server is back. The hub is asked for a new address as soon as no server answers, then every five minutes; if it does not
+server is back. The hub is asked for a new address as soon as no server answers, then at growing intervals up to five minutes; if it does not
 answer either, `core/fetch.go` asks it through a server that is not in use.
 
 A pause turns the VPN off until a moment and brings it back without the window: `core/desktop/pause.go` in the service,
