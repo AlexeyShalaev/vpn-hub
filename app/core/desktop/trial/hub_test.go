@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -43,6 +44,8 @@ type fakeHub struct {
 	asked   atomic.Value // the last request for help, as it came
 	help    atomic.Value // the same with the answer of the owner, as the profile tells it; empty when there is none
 	heard   atomic.Bool  // the app has seen the answer
+	waits   atomic.Bool  // it keeps the answer for a television, as hubs since 0.27 do
+	said    sync.Map     // what stands for the secret of such a television, and whether the person said yes
 }
 
 type packedList struct {
@@ -85,7 +88,13 @@ func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 	say := func(pattern, text string) {
 		routes.HandleFunc(pattern, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, text) })
 	}
-	say("GET /api/v1/client/info", `{"app": "vpn-hub", "api": 1, "login": ["code", "password", "browser"]}`)
+	routes.HandleFunc("GET /api/v1/client/info", func(w http.ResponseWriter, _ *http.Request) {
+		more := ""
+		if hub.waits.Load() {
+			more = `, "waiting"`
+		}
+		_, _ = fmt.Fprintf(w, `{"app": "vpn-hub", "api": 1, "login": ["code", "password", "browser"%s]}`, more)
+	})
 	say("GET /connect", connectPage)
 	say("POST /api/v1/client/pair/preview", `{"userName": "Мама", "deviceName": "Ноутбук мамы"}`)
 	routes.HandleFunc("POST /api/v1/client/pair", func(w http.ResponseWriter, r *http.Request) {
@@ -98,6 +107,17 @@ func openHub(t *testing.T, vpnHost, vpnPort string) *fakeHub {
 			return
 		}
 		_, _ = io.WriteString(w, `{"token": "token-of-the-invitation"}`)
+	})
+	routes.HandleFunc("POST /api/v1/client/pair/waiting", func(w http.ResponseWriter, r *http.Request) {
+		var ask struct{ Verifier string }
+		_ = json.NewDecoder(r.Body).Decode(&ask)
+		sum := sha256.Sum256([]byte(ask.Verifier))
+		challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+		if _, ok := hub.said.LoadAndDelete(challenge); ok {
+			_, _ = fmt.Fprintf(w, `{"code": %q}`, challenge)
+			return
+		}
+		_, _ = io.WriteString(w, `{"code": null}`)
 	})
 	routes.HandleFunc("GET /api/v1/client/profile", func(w http.ResponseWriter, r *http.Request) {
 		hub.words.Store(r.Header.Get("X-Reach"))
