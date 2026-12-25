@@ -69,12 +69,20 @@ func asksForHelp(t *testing.T, way *wire, hub *fakeHub, openApp func(*testing.T)
 	photo(t, "6-help-sent")
 	lookAtRequest(t, hub, computer, port)
 
-	// the app is closed: the VPN asks the hub every five minutes while no server answers, and after a change of the network
+	// the app is closed: the VPN asks the hub right after its server has fallen silent, and then every five minutes
 	home()
 	answerHelp(hub, "s2")
-	airplane(t, true)
-	time.Sleep(3 * time.Second)
-	airplane(t, false)
+	way.cut.Store(false)
+	for started := time.Now(); ; time.Sleep(time.Second) {
+		if code, _ := visit("https://example.com"); code == "200" {
+			break
+		}
+		if time.Since(started) > time.Minute {
+			t.Fatal("the city does not come back")
+		}
+	}
+	way.cut.Store(true)
+	go visit("https://example.com")
 	for started := time.Now(); ; time.Sleep(2 * time.Second) {
 		if hub.heard.Load() {
 			t.Logf("the phone knows the answer after %.0f s", time.Since(started).Seconds())
@@ -91,7 +99,7 @@ func asksForHelp(t *testing.T, way *wire, hub *fakeHub, openApp func(*testing.T)
 	output("adb", "shell", "cmd", "statusbar", "collapse")
 
 	adb(t, "shell", "am", "start", "-n", appID+"/.MainActivity", "-a", appID+".HELP")
-	look(t, "Возьми другой город")
+	look(t, "The owner has answered\nВозьми другой город")
 	photo(t, "6-help-answer")
 	seen := func() bool {
 		before := second.count("example.com")

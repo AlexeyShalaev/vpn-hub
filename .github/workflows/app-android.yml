@@ -109,7 +109,7 @@ jobs:
           SHOTS: ${{ github.workspace }}/shots
         run: |
           mkdir -p "$SHOTS"
-          go test -count=1 -tags $TAGS,trial,phone -v -timeout 42m . # never a remembered result
+          go test -count=1 -tags $TAGS,trial,phone -v -timeout 46m . # never a remembered result
       - uses: actions/upload-artifact@v7
         if: always()
         with:
