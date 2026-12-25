@@ -238,6 +238,43 @@ async def test__authorize__damaged_request_or_blocked_person__refused(svc, setti
         await svc.pair(code, PHONE, "v" * 43)
 
 
+async def test__television__comes_for_the_code_once_after_the_yes(svc, settings, session_maker):
+    _owner, member, _server = await _world(session_maker, settings)
+    tv = "v" * 43
+    assert await svc.hand_over(tv) == {"code": None}
+    assert await _from_browser(svc, member, name="Гостиная", wait=True) == ""  # the browser does not get it
+    async with session_maker() as s:
+        assert (await s.scalars(select(m.DevicePairing))).one().waiting
+    for stranger in ("x" * 43, "", challenge_of(tv)):  # who has seen the picture knows the challenge only
+        assert await svc.hand_over(stranger) == {"code": None}
+    code = (await svc.hand_over(tv))["code"]
+    assert await svc.hand_over(tv) == {"code": None}
+    with pytest.raises(Unauthorized):
+        await svc.preview(code, "x" * 43)
+    assert (await svc.preview(code, tv))["userName"] == member.name
+    result = await svc.pair(code, PHONE, tv)
+    async with session_maker() as s:
+        assert (await s.get(m.Device, result["deviceId"])).name == "Гостиная"
+        assert (await s.scalars(select(m.DevicePairing))).all() == []
+
+
+async def test__television__a_late_one_or_two_answers__one_device_at_most(svc, settings, session_maker):
+    _owner, member, _server = await _world(session_maker, settings)
+    await _from_browser(svc, member, wait=True)
+    await _set(session_maker, m.DevicePairing, m.DevicePairing.user_id == member.id, expires_at=time.time() - 1)
+    assert await svc.hand_over("v" * 43) == {"code": None}
+    # the person has pressed twice
+    await _from_browser(svc, member, wait=True)
+    await _from_browser(svc, member, wait=True)
+    first, second = [(await svc.hand_over("v" * 43))["code"] for _ in range(2)]
+    assert first
+    assert second != first
+    # a code that went to a browser does not wait for anybody
+    await _set(session_maker, m.DevicePairing, m.DevicePairing.user_id == member.id, expires_at=time.time() - 1)
+    await _from_browser(svc, member)
+    assert await svc.hand_over("v" * 43) == {"code": None}
+
+
 async def test__pairing_for_another_person__admin_only(svc, settings, session_maker):
     owner, member, _server = await _world(session_maker, settings)
     with pytest.raises(Forbidden):

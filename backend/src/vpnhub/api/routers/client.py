@@ -45,6 +45,11 @@ class LinkIn(PairingIn):
 
 class CodeIn(BaseModel):
     code: str = Field("", max_length=64)
+    verifier: str = Field("", max_length=128)  # for a code from the browser
+
+
+class VerifierIn(BaseModel):
+    verifier: str = Field("", max_length=128)
 
 
 class AppIn(BaseModel):
@@ -66,6 +71,7 @@ class AuthorizeIn(BaseModel):
     challenge: str = Field("", max_length=64)
     name: str = Field("", max_length=120)
     platform: str = ""
+    wait: bool = False  # the device comes for the code itself
 
 
 class LoginIn(AppIn):
@@ -100,7 +106,7 @@ async def require_app(request: Request, svc: ClientAppService = Apps) -> AppIden
 @router.get("/info")
 async def info() -> dict:
     """Lets the app tell a VPN Hub address from any other site before asking for a password."""
-    return {"app": "vpn-hub", "api": API_LEVEL, "login": ["code", "password", "browser"]}
+    return {"app": "vpn-hub", "api": API_LEVEL, "login": ["code", "password", "browser", "waiting"]}
 
 
 class AppFileResponse(StreamingResponse):
@@ -149,13 +155,21 @@ async def authorize(
     body: AuthorizeIn, ident: Identity = Depends(require_user), svc: ClientAppService = Apps
 ) -> Response:
     """The page /connect of the panel asks for this after the person has confirmed the device."""
-    result = await svc.authorize(ident, challenge=body.challenge, name=body.name, platform=body.platform)
+    result = await svc.authorize(
+        ident, challenge=body.challenge, name=body.name, platform=body.platform, wait=body.wait
+    )
     return JSONResponse(result, headers=_PRIVATE)
 
 
 @router.post("/pair/preview", dependencies=[Depends(rate_limit("client-pair", 20, 300))])
 async def preview(body: CodeIn, svc: ClientAppService = Apps) -> dict:
-    return await svc.preview(body.code)
+    return await svc.preview(body.code, body.verifier)
+
+
+@router.post("/pair/waiting", dependencies=[Depends(rate_limit("client-waiting", 200, 300))])
+async def waiting(body: VerifierIn, svc: ClientAppService = Apps) -> JSONResponse:
+    """A television asks every few seconds whether the person has confirmed it on the phone."""
+    return JSONResponse(await svc.hand_over(body.verifier), headers=_PRIVATE)
 
 
 @router.post("/pair", dependencies=[Depends(rate_limit("client-pair", 20, 300))])

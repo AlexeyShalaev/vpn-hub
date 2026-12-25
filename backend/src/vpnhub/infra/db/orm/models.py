@@ -457,6 +457,8 @@ class DevicePairing(BaseTable):
     device_id: Mapped[str | None] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), nullable=True)
     # SHA-256 of the secret of the app that asked in the browser; without it anybody with the code may use it
     challenge: Mapped[str | None] = mapped_column(String(43), nullable=True)
+    # nobody has the code yet: a television that no browser can answer comes for it, see ClientAppService.hand_over
+    waiting: Mapped[bool] = mapped_column(Boolean, default=False)
     created_by: Mapped[str] = mapped_column(String(32))
     expires_at: Mapped[float] = mapped_column(index=True)
 

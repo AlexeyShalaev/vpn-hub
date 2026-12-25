@@ -107,11 +107,13 @@ class ClientAppService:
             )
             return {"code": code, "expiresAt": now + PAIRING_TTL, "userName": user.name}
 
-    async def authorize(self, actor: Identity, *, challenge: str, name: str, platform: str) -> dict:
+    async def authorize(self, actor: Identity, *, challenge: str, name: str, platform: str, wait: bool = False) -> dict:
         """The person has signed in to the panel in the browser and lets the app in under their name.
 
         The code goes back through a link that any app on the phone may catch, so it is bound to the secret
         of the app that asked, and is of no use without it.
+
+        With `wait` nobody gets the code here: the app is on another device, a television, and asks for it itself.
         """
         self._check_platform(platform)
         if not _CHALLENGE.fullmatch(challenge):
@@ -127,19 +129,57 @@ class ClientAppService:
                     user_id=user.id,
                     device_name=name.strip()[:120],
                     challenge=challenge,
+                    waiting=wait,
                     created_by=actor.id,
                     expires_at=now + BROWSER_TTL,
                 )
             )
-        return {"code": code, "expiresAt": now + BROWSER_TTL}
+        return {"code": "" if wait else code, "expiresAt": now + BROWSER_TTL}
 
-    async def preview(self, raw_code: str) -> dict:
-        """Whose account the code opens. Does not spend the code."""
+    async def hand_over(self, verifier: str) -> dict:
+        """The code for an app whose person has said yes on another device, see `authorize`. It is given once.
+
+        The code is None while nobody has said yes, and also for a secret that this Hub has never heard of: from
+        outside the two look the same. Only the hash is stored, so the code is made here.
+        """
+        now = time.time()
+        code = secrets.token_urlsafe(32)
+        async with self.uow.transaction() as tx:
+            pairing = (
+                await tx.session.scalars(
+                    select(m.DevicePairing)
+                    .where(
+                        m.DevicePairing.challenge == challenge_of(verifier),
+                        m.DevicePairing.waiting.is_(True),
+                        m.DevicePairing.expires_at > now,
+                    )
+                    .order_by(m.DevicePairing.expires_at.desc())
+                    .limit(1)
+                    .with_for_update()
+                )
+            ).first()
+            if pairing is None:
+                return {"code": None}
+            pairing.code_hash = hash_token(code)
+            pairing.waiting = False
+            pairing.expires_at = now + BROWSER_TTL
+        return {"code": code}
+
+    async def preview(self, raw_code: str, verifier: str = "") -> dict:
+        """Whose account the code opens. Does not spend the code. With `verifier` as in `pair`."""
+        code = raw_code.strip() if verifier else clean_code(raw_code)
+        challenge = challenge_of(verifier) if verifier else None
         async with self.uow.query() as tx:
-            pairing = await tx.session.get(m.DevicePairing, hash_token(clean_code(raw_code)))
+            pairing = await tx.session.get(m.DevicePairing, hash_token(code))
             user = await tx.users.get(pairing.user_id) if pairing else None
-            if pairing is None or user is None or pairing.challenge or pairing.expires_at < time.time():
-                raise Unauthorized(key="client.code_invalid")
+            if (
+                pairing is None
+                or user is None
+                or pairing.challenge != challenge
+                or pairing.waiting
+                or pairing.expires_at < time.time()
+            ):
+                raise Unauthorized(key="client.browser_code_invalid" if verifier else "client.code_invalid")
             return {"userName": user.name, "deviceName": pairing.device_name, "expiresAt": pairing.expires_at}
 
     async def pair(self, raw_code: str, app: AppInfo, verifier: str = "") -> dict:
@@ -152,7 +192,11 @@ class ClientAppService:
             row = (
                 await tx.session.execute(
                     delete(m.DevicePairing)
-                    .where(m.DevicePairing.code_hash == hash_token(code), m.DevicePairing.challenge == challenge)
+                    .where(
+                        m.DevicePairing.code_hash == hash_token(code),
+                        m.DevicePairing.challenge == challenge,
+                        m.DevicePairing.waiting.is_(False),
+                    )
                     .returning(
                         m.DevicePairing.user_id,
                         m.DevicePairing.device_name,
