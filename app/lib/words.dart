@@ -108,6 +108,18 @@ String waysText(AppModel model) {
   return more == 0 ? text : tr('$text, и ещё\u00a0$more', '$text, and $more more');
 }
 
+/// "Своим путём: YouTube, Кластер", when there are ways of both kinds and all of them work. Empty otherwise: then each
+/// kind has a line of its own.
+String bothText(AppModel model) {
+  final ways = model.ways, files = [...model.ownNetworks];
+  if (onIPhone || ways.isEmpty || files.isEmpty) return '';
+  if (files.any(model.ownSilent) || ways.any((w) => model.wayState(w) != WayState.fine)) return '';
+  final more = ways.length + files.length - 2, names = '${ways.first.what}, ${files.first.name}';
+  return more == 0
+      ? tr('Своим путём: $names', 'Own way: $names')
+      : tr('Своим путём: $names и ещё\u00a0$more', 'Own way: $names and $more more');
+}
+
 /// The lengths that a person can choose for a pause.
 const pauses = [Duration(minutes: 15), Duration(hours: 1)];
 
