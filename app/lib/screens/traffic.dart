@@ -89,7 +89,7 @@ class _TrafficScreenState extends State<TrafficScreen> {
           ? tr('Включите VPN, и здесь появятся открытые сайты.', 'Turn the VPN on to see the open sites here.')
           : _visits.isEmpty
           ? tr('Откройте сайт или приложение, и оно появится здесь.', 'Open a site or an app and it appears here.')
-          : tr(
+          : trDevice(
               'Нажмите на сайт, чтобы изменить его путь. Список виден только сейчас и нигде не сохраняется.',
               'Tap a site to change its way. The list is visible only now and is not saved anywhere.',
             ),

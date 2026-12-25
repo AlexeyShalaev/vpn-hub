@@ -464,9 +464,17 @@ class AppModel extends ChangeNotifier {
     updating = false;
     notifyListeners();
     onProblem?.call(
-      tr('Не получилось обновить. Скачайте файл и откройте его', 'The update failed. Download the file and open it'),
+      lacks.contains('browser')
+          ? tr(
+              'Не получилось обновить. Попробуйте позже или поставьте приложение заново, как в первый раз',
+              'The update failed. Try later, or install the app again as you did the first time',
+            )
+          : tr(
+              'Не получилось обновить. Скачайте файл и откройте его',
+              'The update failed. Download the file and open it',
+            ),
     );
-    await Native.openUrl(offer.page);
+    if (!lacks.contains('browser')) await Native.openUrl(offer.page);
   }
 
   /// The service has a new version ready and nothing uses the VPN now. A window that somebody looks at stays: it

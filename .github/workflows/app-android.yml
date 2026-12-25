@@ -68,7 +68,7 @@ jobs:
           - { android: 17, api: "37.2" }
           # there is no image of an old television for this processor, so a phone is told that it is one; its memory
           # is that of a cheap television
-          - { android: 8, api: "26", tv: made, memory: 1024 }
+          - { android: 8, api: "26", tv: made, memory: 1536 }
           - { android: 16, api: "36", tv: real, image: google-tv, memory: 3072 }
     runs-on: ubuntu-latest
     timeout-minutes: 55

@@ -17,7 +17,10 @@ String tr(String ru, String en) => language == 'ru' ? ru : en;
 String trDevice(String ru, String en) => onComputer
     ? tr(ru.replaceAll('телефон', 'компьютер').replaceAll('Телефон', 'Компьютер'), en.replaceAll('phone', 'computer'))
     : onTv
-    ? tr(ru.replaceAll('телефон', 'телевизор').replaceAll('Телефон', 'Телевизор'), en.replaceAll('phone', 'television'))
+    ? tr(
+        ru.replaceAll('телефон', 'телевизор').replaceAll('Телефон', 'Телевизор'),
+        en.replaceAll('phone', 'television').replaceAll('Tap ', 'Press '),
+      )
     : tr(ru, en);
 
 /// "3 сервера": [one] for 1, [few] for 2-4, [many] for the rest.

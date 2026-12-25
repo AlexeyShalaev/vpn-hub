@@ -61,19 +61,16 @@ func buttons(t *testing.T, keys ...string) {
 // walk goes with the arrows to what is called so, as a person does who sees the frame and the goal. It does not press.
 func walk(t *testing.T, texts ...string) {
 	t.Helper()
-	goal := look(t, texts...)
 	for range 40 {
 		var at *node
 		for _, n := range screen() {
-			if box := n.box(); n.Focused == "true" && box[3]-box[1] < 800 { // not the window itself
+			if box := n.box(); n.Focused == "true" && box[3] > box[1] && box[3]-box[1] < 800 { // not the window itself
 				at = &n
 			}
 		}
-		if found, _ := find(time.Second, texts...); found != nil {
-			goal = *found
-		}
-		key := "DPAD_DOWN"
-		if at != nil {
+		goal, _ := find(3*time.Second, texts...)
+		key := "DPAD_DOWN" // it may be further down
+		if at != nil && goal != nil {
 			from, to := at.box(), goal.box()
 			switch {
 			case to[0] < from[2] && from[0] < to[2] && to[1] < from[3] && from[1] < to[3]:
@@ -89,8 +86,9 @@ func walk(t *testing.T, texts ...string) {
 		}
 		buttons(t, key)
 	}
+	goal := look(t, texts...)
 	photo(t, "not-reached")
-	t.Fatalf("the arrows do not lead to %q", texts)
+	t.Fatalf("the arrows do not lead to %q at %s:\n%s", texts, goal.Bounds, output("adb", "exec-out", "uiautomator", "dump", "/dev/tty"))
 }
 
 func choose(t *testing.T, texts ...string) {
@@ -259,7 +257,7 @@ func TestTelevision(t *testing.T) {
 		openApp()
 		look(t, "VPN is on")
 		choose(t, "Settings")
-		look(t, "Help me")
+		look(t, "Hubs")
 		photo(t, "tv-8-settings")
 		choose(t, "Check the connection")
 		look(t, "Everything works")
@@ -285,11 +283,46 @@ func TestTelevision(t *testing.T) {
 		opens(t, true, 3*time.Minute)
 		openApp()
 		look(t, "VPN is on")
+	})
+
+	t.Run("an update", func(t *testing.T) {
+		installed := func() string {
+			return regexp.MustCompile(`lastUpdateTime=.*`).FindString(output("adb", "shell", "dumpsys", "package", appID))
+		}
+		before := installed() // the file is the same version, so only the time tells
+		choose(t, "Update")
+		look(t, "Version 99.0.0")
+		photo(t, "tv-8-update")
+		choose(t, "Update")
+		look(t, "For your security", "Allow VPN Hub to install apps?") // Android does not know yet that this app may install
+		photo(t, "tv-8-permission")
+		choose(t, "Settings")
+		look(t, "Allow from this source", "VPN Hub")
+		photo(t, "tv-8-source")
+		choose(t, "Allow from this source", "VPN Hub")
+		photo(t, "tv-8-allowed")
+		if found, _ := find(8*time.Second, "Do you want to"); found == nil { // a newer Android asks at once
+			buttons(t, "BACK")
+		}
+		look(t, "Do you want to")
+		photo(t, "tv-8-android-asks")
+		choose(t, "Update", "Install")
+		for started := time.Now(); installed() == before; time.Sleep(time.Second) {
+			if time.Since(started) > time.Minute {
+				photo(t, "tv-8-not-installed")
+				t.Fatal("not installed")
+			}
+		}
+		opens(t, true, 45*time.Second)
+	})
+
+	t.Run("it stays off after a restart when the person has turned it off", func(t *testing.T) {
+		openApp()
 		choose(t, "Turn off")
 		look(t, "VPN is off")
 		restart(t)
 		time.Sleep(30 * time.Second)
-		opens(t, false, time.Minute) // it stays off when the person has turned it off
+		opens(t, false, time.Minute)
 	})
 
 	t.Run("any phone through the hub", func(t *testing.T) {
