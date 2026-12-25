@@ -289,6 +289,7 @@ func (v *VPN) unusable(why string) {
 
 func (v *VPN) shutDown(why string) {
 	core.Stop()
+	forgetNames()
 	v.mu.Lock()
 	v.broken = why == "failed" && (v.broken || v.state == on)
 	v.state, v.err = off, why
