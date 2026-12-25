@@ -432,6 +432,35 @@ func TestBesideAnotherVPN(t *testing.T) {
 			})
 		}
 	})
+	t.Run("AmneziaVPN is named and left to its own program", func(t *testing.T) {
+		if os.Getenv("AMNEZIA") == "" {
+			t.Skip("it is not installed, see the workflow")
+		}
+		defer amneziaOff(t)
+		amneziaOn(t, other)
+		seen := func() (bool, string) {
+			others := w.status().Core.Others
+			return len(others) == 1 && others[0].Name == "AmneziaVPN" && others[0].Clashes && !others[0].Stops, fmt.Sprintf("%+v", others)
+		}
+		soon(t, "named", seen)
+		others := w.status().Core.Others
+		if len(others) != 1 {
+			return
+		}
+		if _, err := os.Stat(others[0].Open); err != nil {
+			t.Error("the program to open: ", err)
+		}
+		if _, err := w.try("otherOff", others[0].Card); err == "" {
+			t.Error("the service turned it off")
+		}
+		time.Sleep(3 * time.Second)
+		if still, what := seen(); !still {
+			t.Error("it is not as it was: ", what)
+		}
+		amneziaOff(t)
+		sees(t, "")
+		throughUs(t)
+	})
 }
 
 // wg runs a program with the rights of an administrator.

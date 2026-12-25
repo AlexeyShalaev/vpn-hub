@@ -289,6 +289,20 @@ func companyAsUsual(t *testing.T, _ *company) {
 
 func companyStays(*testing.T) bool { return true }
 
+// amneziaOn starts the part of AmneziaVPN that holds its card, as its service does. The window cannot be asked for it.
+func amneziaOn(t *testing.T, _ *company) {
+	t.Helper()
+	wg(t, "/Applications/AmneziaVPN.app/Contents/MacOS/amneziawg-go", amneziaCard)
+	wg(t, "ifconfig", amneziaCard, "inet", "10.79.0.2/32", "10.79.0.2", "mtu", "1280", "up")
+	for _, network := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
+		wg(t, "route", "-q", "-n", "add", "-inet", network, "-interface", amneziaCard)
+	}
+}
+
+func amneziaOff(*testing.T) { _ = output("sudo", "pkill", "-f", "amneziawg-go "+amneziaCard) }
+
+const amneziaCard = "utun88"
+
 func nameRule(*testing.T, string, bool) bool { return false }
 
 var brew = func() string {

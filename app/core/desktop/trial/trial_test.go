@@ -86,8 +86,8 @@ type status struct {
 		Entry          string
 		Chain          []string
 		Others         []struct {
-			Card, Name, Tunnel string
-			Clashes, Stops     bool
+			Card, Name, Tunnel, Open string
+			Clashes, Stops           bool
 		}
 	}
 }

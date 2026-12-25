@@ -325,6 +325,19 @@ func companyOff(*testing.T) {
 	_ = output("sudo", "ip", "rule", "del", "not", "fwmark", "51820", "table", "51820")
 }
 
+// amneziaOn starts the part of AmneziaVPN that holds its card, as its service does. The window cannot be asked for it.
+func amneziaOn(t *testing.T, _ *company) {
+	t.Helper()
+	wg(t, "/opt/AmneziaVPN/bin/amneziawg-go", "amn0")
+	wg(t, "ip", "address", "add", "10.79.0.2/32", "dev", "amn0")
+	wg(t, "ip", "link", "set", "amn0", "mtu", "1280", "up")
+	for _, network := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
+		wg(t, "ip", "route", "add", network, "dev", "amn0")
+	}
+}
+
+func amneziaOff(*testing.T) { _ = output("sudo", "pkill", "-f", "amneziawg-go amn0") }
+
 func nameRule(*testing.T, string, bool) bool { return false }
 
 // next uses what is next to the clock, see panel.py.

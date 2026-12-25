@@ -115,6 +115,18 @@ jobs:
           exit $code
       - name: Another VPN for the trial
         run: sudo apt-get install -yq --no-install-recommends wireguard-tools
+      - name: AmneziaVPN for the trial
+        if: github.event_name == 'workflow_dispatch' # 100 MB from others, too much for every pull request
+        run: |
+          file="$RUNNER_TEMP/amnezia.run"
+          curl -fsSL --retry 5 -o "$file" https://github.com/amnezia-vpn/amnezia-client/releases/download/5.1.1.10/AmneziaVPN_5.1.1.10_linux_x64.run
+          echo "37046d9eb3188d69d18b038e12a38b1d32dfe090a2b5721dc702f0e26cd97026  $file" | sha256sum -c
+          sudo apt-get install -yq --no-install-recommends libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-randr0 libxcb-render-util0 libxcb-image0 libgl1 libegl1 libfontconfig1
+          chmod +x "$file"
+          sudo QT_QPA_PLATFORM=minimal timeout 300 "$file" install --accept-licenses --default-answer --confirm-command
+          test -x /opt/AmneziaVPN/bin/AmneziaVPN
+          echo AMNEZIA=yes >> "$GITHUB_ENV"
       - name: Trial
         working-directory: app/core/desktop/trial
         env:
