@@ -12,6 +12,7 @@ import {
   spaced,
   tvNumber,
   visitorPlatform,
+  WINDOWS_COMMAND,
 } from "./pairing";
 
 describe("pairing", () => {
@@ -78,6 +79,9 @@ describe("pairing", () => {
   });
 
   it("installs the same file on a Mac with one command", () => {
+    expect(WINDOWS_COMMAND).toBe(
+      `curl.exe -fL -o "$env:TEMP\\vpn-hub-setup.exe" ${APP_DOWNLOAD.windows}; if ($?) { Start-Process "$env:TEMP\\vpn-hub-setup.exe" }`,
+    );
     expect(MAC_COMMAND).toContain(` ${APP_DOWNLOAD.mac} && sudo installer `);
   });
 

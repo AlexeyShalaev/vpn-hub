@@ -938,6 +938,8 @@ const ru = {
   "app.stepInstall": "Скачайте и установите",
   "app.macCommand":
     "Или установите одной командой, тогда предупреждения не будет. Откройте «Терминал», вставьте её и введите пароль от Mac. При вводе он не виден.",
+  "app.windowsCommand":
+    "Или установите одной командой, тогда синего окна «Система Windows защитила ваш компьютер» не будет. Нажмите «Пуск», наберите PowerShell, откройте его и вставьте команду.",
   "app.stepAddress": "Введите адрес хаба",
   "app.stepAddressSub": "В приложении нажмите «Ввести адрес хаба».",
   "app.stepSignIn": "Войдите",
@@ -3350,6 +3352,8 @@ const en = {
   "app.stepInstall": "Download and install",
   "app.macCommand":
     "Or install with one command, then there is no warning. Open Terminal, paste it and type the password of the Mac. It stays invisible while you type.",
+  "app.windowsCommand":
+    "Or install it with one command, then the blue window “Windows protected your PC” does not appear. Press Start, type PowerShell, open it and paste the command.",
   "app.stepAddress": "Enter the address of the hub",
   "app.stepAddressSub": "Tap “Enter the address” in the app.",
   "app.stepSignIn": "Sign in",

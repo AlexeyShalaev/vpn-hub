@@ -15,6 +15,8 @@ export const APP_DOWNLOAD: Record<AppSystem, string> = {
 };
 /** Установка на Mac одной командой: файл, скачанный не браузером, macOS открывает без предупреждения. */
 export const MAC_COMMAND = `curl -fL -o "$TMPDIR/vpn-hub.pkg" ${APP_DOWNLOAD.mac} && sudo installer -pkg "$TMPDIR/vpn-hub.pkg" -target / && open "/Applications/VPN Hub.app"`;
+/** То же для Windows: SmartScreen проверяет файлы, на которых браузер поставил отметку «из интернета». */
+export const WINDOWS_COMMAND = `curl.exe -fL -o "$env:TEMP\\vpn-hub-setup.exe" ${APP_DOWNLOAD.windows}; if ($?) { Start-Process "$env:TEMP\\vpn-hub-setup.exe" }`;
 export const appFile = (platform: Device["platform"]): string | undefined =>
   APP_SYSTEMS.includes(platform as AppSystem) ? APP_DOWNLOAD[platform as AppSystem] : undefined;
 
