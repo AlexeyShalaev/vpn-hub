@@ -45,7 +45,8 @@ class _RemoteState extends State<Remote> {
       now = null;
     }
     final box = now?.context?.findRenderObject();
-    final place = now != null && box is RenderBox && box.attached && box.hasSize ? now.rect : Rect.zero;
+    final shown = now != null && box is RenderBox && box.attached && box.hasSize && !_isText(now.context!);
+    final place = shown ? now.rect : Rect.zero;
     _frame.value = place.isFinite ? place : Rect.zero; // far outside of a list there is no place
   }
 
@@ -73,11 +74,15 @@ class _RemoteState extends State<Remote> {
     ),
   );
 
+  /// A field has a frame of its own.
+  static bool _isText(BuildContext context) =>
+      context.widget is EditableText || context.findAncestorWidgetOfExactType<EditableText>() != null;
+
   static Object? _press() {
     final context = FocusManager.instance.primaryFocus?.context;
     if (context == null) return null;
     // the keyboard was closed with "back", and the field still has the focus
-    if (context.findAncestorWidgetOfExactType<EditableText>() != null || context.widget is EditableText) {
+    if (_isText(context)) {
       return SystemChannels.textInput.invokeMethod<void>('TextInput.show');
     }
     return Actions.maybeInvoke(context, const ActivateIntent());
@@ -106,19 +111,19 @@ class _MoveAction extends Action<_Move> {
     final list = Scrollable.maybeOf(context)?.position ?? _pageOf(context);
     if (list != null && list.hasContentDimensions && (down ? list.extentAfter : list.extentBefore) > 0) {
       final box = list.context.notificationContext!.findRenderObject()! as RenderBox;
-      final seen = box.localToGlobal(Offset.zero) & box.size;
+      // the edge of a television may be cut off
+      final seen = (box.localToGlobal(Offset.zero) & box.size).deflate(28);
       double beyond(Rect r) => down ? r.bottom - seen.bottom : seen.top - r.top;
       // on a new page the first thing may be below the screen itself
       final ahead = from is! FocusScopeNode && beyond(from.rect) > 1;
       final next = ahead ? from.rect : _next(from, down);
+      double to(double way) =>
+          (list.pixels + (down ? way : -way)).clamp(list.minScrollExtent, list.maxScrollExtent).toDouble();
       if (ahead || next == null || beyond(next) > _step) {
-        final step = next == null || beyond(next) > _step ? _step : beyond(next) + 12;
-        return list.animateTo(
-          (list.pixels + (down ? step : -step)).clamp(list.minScrollExtent, list.maxScrollExtent),
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
-        );
+        final way = next == null || beyond(next) > _step ? _step : beyond(next);
+        return list.animateTo(to(way), duration: const Duration(milliseconds: 120), curve: Curves.easeOut);
       }
+      if (beyond(next) > 0) list.jumpTo(to(beyond(next)));
     }
     from.focusInDirection(intent.to);
     return null;

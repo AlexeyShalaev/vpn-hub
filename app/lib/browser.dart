@@ -13,8 +13,10 @@ import 'tv.dart';
 
 final _random = Random.secure();
 
+List<int> randomBytes(int length) => [for (var i = 0; i < length; i++) _random.nextInt(256)];
+
 /// 32 random bytes as text.
-String newSecret() => base64UrlEncode([for (var i = 0; i < 32; i++) _random.nextInt(256)]).replaceAll('=', '');
+String newSecret() => base64UrlEncode(randomBytes(32)).replaceAll('=', '');
 
 /// What the browser is shown instead of [secret]: S256 of RFC 7636.
 String challengeOf(String secret) => base64UrlEncode(sha256.convert(ascii.encode(secret)).bytes).replaceAll('=', '');

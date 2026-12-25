@@ -433,7 +433,7 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
   Widget build(BuildContext context) {
     final model = context.model, hubs = model.hubs, name = widget.call.name;
     final hub = _hub ?? model.active ?? hubs.firstOrNull;
-    final tv = name.isEmpty ? tr('телевизор', 'the television') : '«$name»';
+    final tv = name.isEmpty ? tr('телевизор', 'the television') : tr('«$name»', name);
     void leave() => Navigator.popUntil(context, (route) => route.isFirst);
 
     if (hub == null) {

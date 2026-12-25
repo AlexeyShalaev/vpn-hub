@@ -47,7 +47,7 @@ TvCall? parseTv(String text) {
     final parts = page ? Uri.splitQueryString(uri.fragment) : uri.queryParameters;
     final challenge = parts['c'] ?? '', key = base64Url.decode(base64Url.normalize(parts['k'] ?? ''));
     final at = [for (final one in (parts['a'] ?? '').split(',').take(3)) ?_place(one)];
-    if (!RegExp(r'^[\w-]{43}$').hasMatch(challenge) || key.length != 32 || at.isEmpty) return null;
+    if (!RegExp(r'^[\w-]{43}$').hasMatch(challenge) || key.length != 16 || at.isEmpty) return null;
     final name = (parts['n'] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
     return (challenge: challenge, name: name.substring(0, min(name.length, 60)), at: at, key: key);
   } on FormatException {
@@ -83,7 +83,7 @@ GCMBlockCipher _cipher(bool seal, TvCall call, Uint8List nonce) =>
 
 /// The one line that the phone sends: where the hub is and the code of the browser.
 String sealForTv(TvCall call, Invitation answer) {
-  final random = Random.secure(), nonce = Uint8List.fromList([for (var i = 0; i < 12; i++) random.nextInt(256)]);
+  final nonce = Uint8List.fromList(randomBytes(12));
   final text = utf8.encode(jsonEncode({'url': answer.url, 'code': answer.code}));
   return _text([...nonce, ..._cipher(true, call, nonce).process(text)]);
 }
@@ -148,7 +148,7 @@ class TvWait {
         challenge: challengeOf(secret),
         name: name.substring(0, min(name.length, 40)), // a longer one makes the picture too fine
         at: [for (final address in addresses.take(3)) (address, server.port)],
-        key: base64Url.decode(base64Url.normalize(newSecret())),
+        key: Uint8List.fromList(randomBytes(16)), // AES-128, a longer one makes the picture finer
       ),
       secret,
       onAnswer,

@@ -53,17 +53,17 @@ class SettingsScreen extends StatelessWidget {
               subtitle: waysSettingsText(model),
               onTap: () => open(const WaysScreen()),
             ),
-          if (onAndroid && !onTv && model.hubs.isNotEmpty)
-            RowTile(
-              tr('Подключить телевизор', 'Connect a television'),
-              subtitle: tr('По коду на его экране', 'With the code on its screen'),
-              onTap: () => scanTv(context),
-            ),
           if (!onIPhone && (!lacks.contains('files') || model.own.isNotEmpty))
             RowTile(
               tr('Свои подключения', 'Your own connections'),
               subtitle: ownSettingsText(model),
               onTap: () => open(const OwnScreen()),
+            ),
+          if (onAndroid && !onTv && model.hubs.isNotEmpty)
+            RowTile(
+              tr('Подключить телевизор', 'Connect a television'),
+              subtitle: tr('По коду на его экране', 'With the code on its screen'),
+              onTap: () => scanTv(context),
             ),
         ]),
         Rows(title: tr('Подключение', 'Connection'), [

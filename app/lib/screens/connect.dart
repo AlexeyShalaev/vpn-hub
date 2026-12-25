@@ -509,7 +509,7 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_preview == null && _error != null)
-          BigButton(tr('Попробовать ещё раз', 'Try again'), onPressed: _look)
+          BigButton(tr('Попробовать ещё раз', 'Try again'), first: true, onPressed: _look)
         else
           BigButton(tr('Подключить', 'Connect'), first: true, onPressed: _connect, busy: _busy || _preview == null),
         const SizedBox(height: 10),

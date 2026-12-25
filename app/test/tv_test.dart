@@ -35,7 +35,7 @@ void main() {
       challenge: challengeOf('secret'),
       name: 'Телевизор в зале',
       at: [('192.168.1.20', 40123), ('10.0.0.5', 40123)],
-      key: Uint8List.fromList(List.generate(32, (i) => i)),
+      key: Uint8List.fromList(List.generate(16, (i) => i)),
     );
 
     test('is understood by the camera of the app and by the link of the page', () {
@@ -49,7 +49,7 @@ void main() {
     });
 
     test('leads only to the home network', () {
-      TvCall? at(String place) => parseTv('vpnhub://tv?c=${call.challenge}&k=${'A' * 43}&a=$place&n=x');
+      TvCall? at(String place) => parseTv('vpnhub://tv?c=${call.challenge}&k=${'A' * 22}&a=$place&n=x');
       for (final place in ['8.8.8.8:5000', 'hub.example:5000', '[::1]:5000', '172.32.0.1:5000', '127.0.0.1:5000']) {
         expect(at(place), isNull, reason: place);
       }
@@ -63,7 +63,7 @@ void main() {
       for (final text in [
         'https://evil.example/tv/#${tvCode(call).split('#').last}',
         'vpnhub://pair?url=https://hub.example&code=ABCD2345',
-        'vpnhub://tv?c=short&k=${'A' * 43}&a=10.0.0.1:5000',
+        'vpnhub://tv?c=short&k=${'A' * 22}&a=10.0.0.1:5000',
         'vpnhub://tv?c=${call.challenge}&k=AAAA&a=10.0.0.1:5000',
         'vpnhub://tv?c=${call.challenge}&k=***&a=10.0.0.1:5000',
         'https://%',
@@ -139,7 +139,7 @@ void main() {
     });
 
     test('must lead to a hub', () {
-      final call = (challenge: 'A' * 43, name: '', at: [('10.0.0.1', 5000)], key: Uint8List(32));
+      final call = (challenge: 'A' * 43, name: '', at: [('10.0.0.1', 5000)], key: Uint8List(16));
       expect(openOnTv(call, sealForTv(call, answer)), answer);
       for (final bad in [
         (url: 'javascript:alert(1)', code: 'ABCDEFGH'),
