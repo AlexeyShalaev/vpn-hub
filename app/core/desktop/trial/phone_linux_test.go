@@ -419,6 +419,8 @@ func TestPhone(t *testing.T) {
 		throughTheVPN(t, 45*time.Second)
 	})
 
+	t.Run("a request for help", func(t *testing.T) { asksForHelp(t, way, hub, openApp) })
+
 	t.Run("the server moves to another address", func(t *testing.T) {
 		adb(t, "shell", "input", "keyevent", "HOME")
 		next := &vpnServer{}

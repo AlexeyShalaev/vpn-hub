@@ -521,6 +521,8 @@ func TestInstalledApp(t *testing.T) {
 		w.until("on again", working)
 	})
 
+	part("a request for help", func(t *testing.T) { asksForHelp(t, w, server, address, hub, choices, save, again) })
+
 	part("the network goes away and comes back", func(t *testing.T) {
 		loseNetwork(t, card)
 		started := time.Now()
