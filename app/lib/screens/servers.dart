@@ -496,7 +496,10 @@ class ProtocolSheet extends StatelessWidget {
     final chosen = hub.protocols[serverId];
     void choose(String? proto) {
       Navigator.pop(context);
-      model.change(() => proto == null ? hub.protocols.remove(serverId) : hub.protocols[serverId] = proto);
+      model.change(
+        () => proto == null ? hub.protocols.remove(serverId) : hub.protocols[serverId] = proto,
+        reconnect: model.mayUse(hub, serverId),
+      );
     }
 
     return SingleChildScrollView(
@@ -565,7 +568,7 @@ class ProtocolsScreen extends StatelessWidget {
     final server = model.server(hub, serverId);
     if (hub == null || server == null) return const Scaffold();
     final only = hub.protocols[serverId];
-    void change(void Function() edit) => model.change(edit, reconnect: model.status.hub == hub.id);
+    void change(void Function() edit) => model.change(edit, reconnect: model.mayUse(hub, serverId));
 
     return Page2(
       title: server.name,

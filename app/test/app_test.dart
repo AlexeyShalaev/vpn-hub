@@ -612,6 +612,51 @@ void main() {
     }
   });
 
+  testWidgets('protocols of a city that the VPN does not use: the connection stays', (tester) async {
+    Future<int> restarts(Map<String, dynamic> choices, {String city = 's2', List<Object>? ways}) async {
+      final phone = Phone(
+        {
+          'hubs': [
+            {...hub('a', 'Дом'), ...choices},
+          ],
+          'active': 'a',
+          'ways': ?ways,
+        },
+        {
+          'a': profile([server('s1', 'Амстердам'), server('s2', 'Варшава')]),
+        },
+      )..status = {'state': 'on', 'hub': 'a', 'core': <String, dynamic>{}};
+      final model = await open(tester, phone);
+      navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => ProtocolsScreen(model.hubs.first.id, city)));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      final before = phone.calls.where((c) => c == 'restart').length;
+      await tap(tester, find.text('Outline'));
+      await tester.pump(const Duration(seconds: 2));
+      expect((phone.state!['hubs'] as List).first['protocolSkipped'], {
+        city: ['outline'],
+      });
+      final after = phone.calls.where((c) => c == 'restart').length;
+      await tester.pumpWidget(const SizedBox());
+      return after - before;
+    }
+
+    expect(await restarts({'server': 's1'}), 0);
+    expect(await restarts({'server': ''}), 1, reason: '"Automatic" may go there next');
+    expect(
+      await restarts({
+        'server': '',
+        'skipped': ['s2'],
+      }),
+      0,
+    );
+    expect(await restarts({'server': 's2'}), 1);
+    expect(await restarts({'server': 's1', 'through': 's2'}), 1);
+    expect(await restarts({'server': 's1', 'through': 'auto'}), 1);
+    final way = {'id': 'w', 'set': 'youtube', 'server': 's2'};
+    expect(await restarts({'server': 's1'}, ways: [way]), 1);
+  });
+
   testWidgets('through another server: the choice, the route and the way out', (tester) async {
     final phone = Phone(
       {

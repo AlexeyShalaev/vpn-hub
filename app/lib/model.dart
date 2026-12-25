@@ -447,6 +447,14 @@ class AppModel extends ChangeNotifier {
       profile(hub)?.servers.where((s) => s.id == id).firstOrNull ??
       ownCities.where((o) => o.id == id).firstOrNull?.city;
 
+  /// Whether the running VPN may come to this server, so that a change of its protocols concerns it.
+  bool mayUse(Hub hub, String server) =>
+      ways.any((w) => w.server == server) ||
+      status.hub == hub.id &&
+          (hub.entry == server ||
+              hub.entry == Hub.anyServer ||
+              (hub.server.isEmpty ? !hub.skipped.contains(server) : hub.server == server));
+
   /// The server that the internet goes through now. The running VPN may still use the hub that was chosen before.
   Server? get serverInUse =>
       server(hubs.where((h) => h.id == status.hub).firstOrNull, status.connection.split('/').first);
