@@ -191,6 +191,19 @@ void main() {
     expect(check.usable(model), isTrue);
   });
 
+  test('a city that the owner has taken away after the check does not count', () async {
+    final phone = person(answers: {'s2/xray'}, chosen: {'server': 's1'});
+    final (model, check) = await look(phone);
+    expect(findTrouble(model, check).trouble, Trouble.city);
+    phone.profiles['a']!['profile'] = {
+      ...phone.profiles['a']!['profile'] as Map<String, dynamic>,
+      'servers': [server('s1', 'Амстердам')],
+    };
+    await model.refresh(model.active!);
+    expect(findTrouble(model, check).trouble, Trouble.silent);
+    expect((helpFacts(model, check)['servers']! as Map).keys, ['s1']);
+  });
+
   test('exactly what is sent, and the same in words', () async {
     final (model, check) = await look(person(answers: {'s2/xray'}, frozen: {'s1/outline'}, chosen: {'server': 's1'}));
     final facts = helpFacts(model, check);

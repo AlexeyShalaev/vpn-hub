@@ -132,10 +132,10 @@ Finding findTrouble(AppModel model, ConnectionCheck check) {
   Finding found(Trouble trouble, String title, String text, Repair repair, String button) =>
       (trouble: trouble, title: title, text: text, repair: repair, button: button, server: '');
 
-  if (check.worked == 0) {
+  if (check.worked(model) == 0) {
     final newer = model.update != null;
     final (repair, button) = newer ? (Repair.update, _update) : (Repair.again, _again);
-    if (check.frozen) {
+    if (check.frozen(model)) {
       return found(
         Trouble.frozen,
         tr('Эта сеть останавливает VPN', 'This network stops the VPN'),

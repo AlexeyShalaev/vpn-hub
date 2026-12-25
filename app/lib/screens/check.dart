@@ -58,9 +58,9 @@ class _CheckScreenState extends State<CheckScreen> {
   @override
   Widget build(BuildContext context) {
     final model = context.model;
-    final servers = ConnectionCheck.servers(model), worked = _look.worked, hub = model.active;
-    final usable = _look.usable(model);
-    final trouble = _look.done && _look.results.isNotEmpty && !usable;
+    final servers = ConnectionCheck.servers(model), worked = _look.worked(model), hub = model.active;
+    final usable = _look.usable(model), results = _look.present(model);
+    final trouble = _look.done && results.isNotEmpty && !usable;
     return Page2(
       title: tr('Проверка связи', 'Connection check'),
       intro: _look.running
@@ -68,9 +68,9 @@ class _CheckScreenState extends State<CheckScreen> {
               'Пробуем каждый способ подключения. Это занимает до минуты.',
               'Trying every way of connecting. This takes up to a minute.',
             )
-          : _look.results.isEmpty
+          : results.isEmpty
           ? tr('Готовых серверов пока нет, проверять нечего.', 'No server is ready yet, there is nothing to check.')
-          : worked == _look.results.length
+          : worked == results.length
           ? tr('Всё работает.', 'Everything works.')
           : worked > 0 && !usable
           ? tr(
@@ -86,7 +86,7 @@ class _CheckScreenState extends State<CheckScreen> {
               'Оператор сейчас пропускает только разрешённые сайты, и VPN через него не подключится. Подключитесь к Wi-Fi.',
               'Your operator lets through only permitted sites now, so the VPN cannot connect. Use Wi-Fi.',
             )
-          : _look.frozen
+          : _look.frozen(model)
           ? tr(
               'Сеть пропускает подключение, но останавливает данные. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
               'This network lets connections start but stops the data. Try another one: mobile data instead of Wi-Fi, or the other way round.',

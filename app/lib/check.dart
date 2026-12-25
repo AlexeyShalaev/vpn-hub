@@ -22,8 +22,14 @@ class ConnectionCheck extends ChangeNotifier {
 
   bool works(Server s, Connection c) => results['${s.id}/${c.proto}']?.containsKey('ms') == true;
   bool answers(Server s) => s.connections.any((c) => works(s, c));
-  bool get frozen => results.values.any((r) => r['error'] == 'frozen');
-  int get worked => results.values.where((r) => r['ms'] != null).length;
+
+  /// The results of what the hub still offers: the profile may have become newer since the check.
+  List<Map<String, dynamic>> present(AppModel model) => [
+    for (final s in servers(model))
+      for (final c in s.connections) ?results['${s.id}/${c.proto}'],
+  ];
+  bool frozen(AppModel model) => present(model).any((r) => r['error'] == 'frozen');
+  int worked(AppModel model) => present(model).where((r) => r.containsKey('ms')).length;
 
   /// Whether the VPN may use something of what answers, with the server and the protocols that the person has chosen.
   bool usable(AppModel model) {
