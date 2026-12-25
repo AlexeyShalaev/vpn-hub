@@ -95,7 +95,8 @@ class _Network:
         return bool(self.dead) and any(at > min(self.dead.values()) for at in self.heard.values())
 
 
-def _network(seen: Collection[Sighting], now: float) -> _Network:
+def _network(seen: Collection[Sighting]) -> _Network:
+    """A phone that lay still after one failed try has seen no long silence: it must have tried at both ends of it."""
     devices: dict[str, list[Sighting]] = defaultdict(list)
     for s in seen:
         devices[s.device].append(s)
@@ -106,12 +107,12 @@ def _network(seen: Collection[Sighting], now: float) -> _Network:
         answered = [s for s in words if s.ok]
         if not answered:
             since = max(s.since for s in words)
-            if now - since >= REACH_SETTLED:
+            if max(s.at for s in words) - since >= REACH_SETTLED:
                 dead[device] = since
             continue
         heard[device] = max(s.at for s in answered)
         for s in words:
-            if not s.ok and now - s.since >= REACH_SETTLED:
+            if not s.ok and s.at - s.since >= REACH_SETTLED:
                 closed[s.protocol][device] = s.since
     for protocol, silent in list(closed.items()):
         if any(s.ok and s.protocol == protocol and s.at > min(silent.values()) for s in seen):
@@ -136,7 +137,7 @@ def conclude(server: m.Server, seen: Collection[Sighting], now: float | None = N
     updating = (server.system_update or {}).get("phase") in ("updating", "restarting", "checking")
     if not seen or updating or server.archived_at is not None:
         return None
-    nets = {name: _network([s for s in seen if s.network == name], now) for name in NETWORKS}
+    nets = {name: _network([s for s in seen if s.network == name]) for name in NETWORKS}
     dead = {device for net in nets.values() for device in net.dead}
     denied = any(net.denied for net in nets.values())
 

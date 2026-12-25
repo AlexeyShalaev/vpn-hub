@@ -68,6 +68,11 @@ def heard(device: str, *protos: str, on: str = "other", ago: float = 60) -> list
         pytest.param(
             [*silent("a", since=300), *silent("b", since=300)], None, id="silent for five minutes: maybe a restart"
         ),
+        pytest.param(
+            [*silent("a", since=8 * HOUR, ago=7.9 * HOUR), *silent("b", since=8 * HOUR, ago=7.9 * HOUR)],
+            None,
+            id="a restart at night, and nobody has looked since",
+        ),
         pytest.param([*silent("a", ago=25 * HOUR), *silent("b", ago=25 * HOUR)], None, id="old words"),
         pytest.param([*silent("a", "hysteria2"), *silent("b", "hysteria2")], None, id="the protocol was removed"),
     ],
