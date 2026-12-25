@@ -50,10 +50,11 @@ func asksForHelp(t *testing.T, w *window, first *vpnServer, address string, hub 
 	var x, y int
 	_, _ = fmt.Sscanf(back, "%d,%d", &x, &y)
 	at := func(right, down int) string { return fmt.Sprintf("%d,%d", right+x-28, down+y-26) }
-	helpMe, write, nothing, send := at(131, 466), at(170, 520), at(119, 152), at(170, 520)
-	offer, thanks := at(170, 410), at(170, 468)
+	helpMe, write, nothing, send := at(131, 484), at(170, 525), at(119, 145), at(170, 525)
+	offer, thanks := at(170, 441), at(170, 489)
 
 	first.close()
+	go curl("https://example.com") // so that the VPN notices it
 	w.until("silent", func(s status) bool { return s.State == "on" && s.Core.Health == "down" })
 	startWindow(t)
 	shot(t, "6-trouble")

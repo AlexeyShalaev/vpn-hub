@@ -38,8 +38,15 @@ func asksForHelp(t *testing.T, way *wire, hub *fakeHub, openApp func(*testing.T)
 	defer func() {
 		way.cut.Store(false)
 		hub.help.Store("")
-		choose("Automatic")
 		hub.more.Store("")
+		if t.Failed() { // some screen of the app is open
+			for range 4 {
+				adb(t, "shell", "input", "keyevent", "BACK")
+				time.Sleep(time.Second)
+			}
+			openApp(t)
+		}
+		choose("Automatic")
 		home()
 		openApp(t)
 	}()
