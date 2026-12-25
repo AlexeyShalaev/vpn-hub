@@ -354,7 +354,6 @@ class _WriteScreenState extends State<WriteScreen> {
       children: [
         Wrap(
           spacing: 8,
-          runSpacing: onComputer ? 8 : 0,
           children: [
             for (final MapEntry(key: kind, value: text) in helpKinds.entries)
               ChoiceChip(

@@ -243,8 +243,7 @@ class Native {
   static Future<bool> share(String text) async {
     if (!onComputer) {
       try {
-        await _call<Object>('share', text);
-        return true;
+        if (await _call<bool>('share', text) == true) return true;
       } on MissingPluginException {
         // below
       }

@@ -89,6 +89,7 @@ class MainActivity : FlutterActivity() {
         CITIES -> "cities"
         DIRECT -> "direct"
         CLOSED -> "closed"
+        HELP -> "help"
         else -> null
     }
 
@@ -173,6 +174,9 @@ class MainActivity : FlutterActivity() {
             "icon" -> inBackground(result) { icon(text) }
             "alwaysOn" -> result.success(open(Intent(Settings.ACTION_VPN_SETTINGS)))
             "url" -> result.success(open(Intent(Intent.ACTION_VIEW, Uri.parse(text))))
+            "share" -> result.success(
+                open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)),
+            )
             // The empty session makes it a Custom Tab: the browser of the person, with their passkeys, over this app.
             // It closes by itself when the link of the answer opens this activity.
             "signIn" -> {
@@ -329,6 +333,7 @@ class MainActivity : FlutterActivity() {
         const val CITIES = "io.github.alexeyshalaev.vpnhub.CITIES"
         const val DIRECT = "io.github.alexeyshalaev.vpnhub.DIRECT"
         const val CLOSED = "io.github.alexeyshalaev.vpnhub.CLOSED"
+        const val HELP = "io.github.alexeyshalaev.vpnhub.HELP"
         private const val CONSENT = 1
         private const val IMPORT = 2
         private const val EXPORT = 3
