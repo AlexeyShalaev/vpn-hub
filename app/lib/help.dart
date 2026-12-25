@@ -140,8 +140,8 @@ Finding findTrouble(AppModel model, ConnectionCheck check) {
         Trouble.frozen,
         tr('Эта сеть останавливает VPN', 'This network stops the VPN'),
         tr(
-          'Подключение начинается, а данные не идут. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
-          'Connections start, but no data comes. Try another network: mobile data instead of Wi-Fi, or the other way round.',
+          'Подключение начинается, а данные не идут. ${otherNetwork()}',
+          'Connections start, but no data comes. ${otherNetwork()}',
         ),
         repair,
         button,
@@ -152,8 +152,8 @@ Finding findTrouble(AppModel model, ConnectionCheck check) {
         Trouble.offline,
         tr('Похоже, нет интернета', 'There seems to be no internet'),
         tr(
-          'Не отвечает ничего: ни серверы, ни сам хаб. Проверьте Wi-Fi или включите мобильный интернет.',
-          'Nothing answers, neither the servers nor the hub. Check the Wi-Fi or turn on mobile data.',
+          'Не отвечает ничего: ни серверы, ни сам хаб. ${onTv ? 'Проверьте Wi-Fi или кабель' : 'Проверьте Wi-Fi или включите мобильный интернет'}.',
+          'Nothing answers, neither the servers nor the hub. Check the Wi-Fi or ${onTv ? 'the cable' : 'turn on mobile data'}.',
         ),
         Repair.again,
         _again,
@@ -163,8 +163,8 @@ Finding findTrouble(AppModel model, ConnectionCheck check) {
       Trouble.silent,
       tr('Ни один город не отвечает', 'No city answers'),
       tr(
-        'Интернет есть, но до серверов отсюда не достучаться. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
-        'There is internet, but the servers cannot be reached from here. Try another network: mobile data instead of Wi-Fi, or the other way round.',
+        'Интернет есть, но до серверов отсюда не достучаться. ${otherNetwork()}',
+        'There is internet, but the servers cannot be reached from here. ${otherNetwork()}',
       ),
       repair,
       button,

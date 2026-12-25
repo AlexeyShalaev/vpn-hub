@@ -88,13 +88,10 @@ class _CheckScreenState extends State<CheckScreen> {
             )
           : _look.frozen(model)
           ? tr(
-              'Сеть пропускает подключение, но останавливает данные. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
-              'This network lets connections start but stops the data. Try another one: mobile data instead of Wi-Fi, or the other way round.',
+              'Сеть пропускает подключение, но останавливает данные. ${otherNetwork()}',
+              'This network lets connections start but stops the data. ${otherNetwork()}',
             )
-          : tr(
-              'Ни один способ не сработал. Попробуйте другую сеть: мобильный интернет вместо Wi-Fi или наоборот.',
-              'Nothing worked. Try another network: mobile data instead of Wi-Fi, or the other way round.',
-            ),
+          : tr('Ни один способ не сработал. ${otherNetwork()}', 'Nothing worked. ${otherNetwork()}'),
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
