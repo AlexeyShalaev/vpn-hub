@@ -5,12 +5,11 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.26.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.25.0...v0.26.0) (2026-12-25)
+## [0.26.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.25.0...v0.26.0) - 2026-12-25
 
-
-### Features
-
-* "Help me" in the app and requests for help in the hub, app 0.17.0 ([b85319b](https://github.com/AlexeyShalaev/vpn-hub/commit/b85319bd2991c8ac8c7bb90a74a3ea4c390cc539))
+- The Overview shows who asks for help: from which device, what they wrote and what the reason seems to be, with a button to where it is repaired. People send it with "Help me" in the app 0.17.0 and newer
+- You can answer right in the panel, and the answer appears in the app. You may add a button to it: another city, another way of connecting, an update. Nothing changes until the person presses it
+- A request is seen by the owners of the groups of that person, with their own servers only. It has no sites, addresses or keys, and the hub deletes it 30 days after it is closed
 
 ## [0.25.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.24.0...v0.25.0) - 2026-12-25
 

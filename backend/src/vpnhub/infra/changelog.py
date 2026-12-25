@@ -27,6 +27,24 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.26.0",
+        "date": "2026-12-25",
+        "notes": [
+            {
+                "ru": "На «Обзоре» видно, кто просит помощи: с какого устройства, что человек написал и в чём, похоже, дело. Рядом кнопка туда, где это исправить. Просьбу отправляют кнопкой «Помогите мне» в приложении 0.17.0 и новее",  # noqa: E501
+                "en": 'The Overview shows who asks for help: from which device, what they wrote and what the reason seems to be, with a button to where it is repaired. People send it with "Help me" in the app 0.17.0 and newer',  # noqa: E501
+            },
+            {
+                "ru": "Ответить можно прямо из панели, и ответ появится в приложении. К нему можно добавить кнопку: взять другой город, подключаться иначе, обновить приложение. Пока человек её не нажмёт, ничего не изменится",  # noqa: E501
+                "en": "You can answer right in the panel, and the answer appears in the app. You may add a button to it: another city, another way of connecting, an update. Nothing changes until the person presses it",  # noqa: E501
+            },
+            {
+                "ru": "Просьбу видят владельцы групп этого человека, и только о своих серверах. В ней нет сайтов, адресов и ключей, а через 30 дней после закрытия хаб её удаляет",  # noqa: E501
+                "en": "A request is seen by the owners of the groups of that person, with their own servers only. It has no sites, addresses or keys, and the hub deletes it 30 days after it is closed",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.25.0",
         "date": "2026-12-25",
         "notes": [
