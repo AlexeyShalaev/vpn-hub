@@ -99,6 +99,8 @@ node tools/demo/screenshots/diagnostics.mjs
 
 В документации лежат три снимка: `wide-demo2-map` → `diagnostics-map`, `wide-demo3-transfer` →
 `diagnostics-transfer`, `wide-demo3-fallback` → `diagnostics-fallback` (`.png`, в `assets/screenshots/`).
+Кнопку «Выберите файл» рисует сам браузер: в headless shell она всегда английская. Для русского снимка
+на macOS укажите в `DEMO_CHROME` скрипт, который запускает полный Chromium с `-AppleLanguages "(ru)"`.
 
 Снимки `wide-*` — ширина 1440 пикселей, `narrow-*` — 390. Скрипт также проверяет отсутствие
 горизонтального переполнения и падает при ошибках страницы.

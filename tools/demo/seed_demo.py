@@ -204,7 +204,8 @@ async def main() -> None:
             for v in vendors:
                 vport = PORTS[next(p for p in protos if VENDOR[p] == v)]
                 db.add(m.ServerVpn(server_id=srv.id, type=v, installed=True,
-                                   running=(status == "online"), port=vport))
+                                   running=(status == "online" and any(VENDOR[p] == v and p != err_proto for p in protos)),
+                                   port=vport))
             for p in protos:
                 is_err = (p == err_proto)
                 sp = m.ServerProtocol(
