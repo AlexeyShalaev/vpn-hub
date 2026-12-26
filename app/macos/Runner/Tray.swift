@@ -19,6 +19,7 @@ class Tray: NSObject, UNUserNotificationCenterDelegate {
 
   func connect(window: MainFlutterWindow, messenger: FlutterBinaryMessenger) {
     self.window = window
+    Copy.watch()
     channel = FlutterMethodChannel(name: "vpnhub", binaryMessenger: messenger)
     channel?.setMethodCallHandler { [weak self] call, result in
       let args = call.arguments as? [String: Any] ?? [:]

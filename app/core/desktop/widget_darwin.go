@@ -54,9 +54,11 @@ func (v *VPN) OpenWidget() {
 }
 
 func (v *VPN) handleWidget(method string, args json.RawMessage) (any, error) {
-	switch method {
-	case "look":
+	if method == "look" {
 		return v.widget()
+	}
+	log.Printf("the widget: %q", method)
+	switch method {
 	case "on": // the widget may be a moment late, so it says what it wants and not "switch"
 		if state, _ := v.now(); state == off {
 			v.start()

@@ -87,6 +87,11 @@ func TestWidget(t *testing.T) {
 		t.Run(name, func(sub *testing.T) {
 			w.t = sub
 			defer func() { w.t = t }()
+			defer func() {
+				if sub.Failed() {
+					_ = output("bash", "widget_why.sh", "w-why-"+strings.ReplaceAll(name, " ", "-"))
+				}
+			}()
 			run(sub)
 		})
 	}
@@ -116,6 +121,33 @@ func TestWidget(t *testing.T) {
 		desk(t, "see", "VPN включён")
 		desk(t, "see", "Выключить")
 		picture(t, "w-2-on")
+	})
+	part("an old copy goes to the trash", func(t *testing.T) { // see macos/Runner/Copy.swift
+		copied := os.Getenv("HOME") + "/Desktop/VPN Hub.app"
+		trash := func() {
+			finder := `tell application "Finder" to `
+			run(t, "osascript", "-e", finder+`delete (POSIX file "`+copied+`" as alias)`)
+			time.Sleep(4 * time.Second)
+			run(t, "osascript", "-e", finder+"empty trash")
+			time.Sleep(12 * time.Second)
+		}
+		for _, runs := range []bool{true, false} {
+			run(t, "ditto", "/Applications/VPN Hub.app", copied)
+			run(t, "open", copied)
+			time.Sleep(8 * time.Second)
+			if runs {
+				trash()
+			} else {
+				killProgram(t)
+				trash()
+				startWindow(t)
+			}
+			closeWindow(t)
+			desk(t, "press", "Выключить")
+			w.until("off", off)
+			desk(t, "press", "Включить")
+			w.until("on", working)
+		}
 	})
 	part("the medium one", func(t *testing.T) {
 		desk(t, "add", "w-3-gallery", "2")
