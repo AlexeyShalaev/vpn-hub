@@ -65,6 +65,19 @@ class MeService:
             out.sort(key=lambda x: x["serverName"])
             return out
 
+    async def here(self, user_id: str, ip: str | None) -> dict:
+        """The server of mine this very request came through, if any: its address is what the hub sees.
+
+        No answer is not "without the VPN": the app may be leading the hub past it.
+        """
+        async with self.uow.query() as tx:
+            access, _ = await effective_access(tx, user_id)
+            for sid in access:
+                s = await tx.servers.get(sid)
+                if s and ip and s.ip == ip and s.archived_at is None:
+                    return {"via": {"id": s.id, "name": s.name}}
+        return {"via": None}
+
     async def available(self, user_id: str) -> list[dict]:
         async with self.uow.query() as tx:
             access, from_group = await effective_access(tx, user_id)

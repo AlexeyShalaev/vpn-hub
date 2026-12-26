@@ -268,3 +268,21 @@ async def test__me_available__no_access__returns_empty_list(uow, settings, sessi
 
     # Assert
     assert out == []
+
+
+async def test__me_here__names_my_server_the_request_came_through(uow, settings, session_maker):
+    """A request from the address of a server open to me names it; any other address names nothing."""
+    async with seed(session_maker) as s:
+        user = await make_user(s)
+        group = await make_group(s, owner_id=user.id)
+        await add_member(s, group_id=group.id, user_id=user.id, status="active")
+        mine = await make_server(s, owner_id=user.id, name="Alpha", ip="203.0.113.11", installed_vpns=("amnezia",))
+        await make_server(s, owner_id=user.id, name="Bravo", ip="203.0.113.12", installed_vpns=("amnezia",))
+        pool = await make_pool(s, owner_id=user.id, server_ids=(mine.id,))
+        await grant_group_pool(s, group_id=group.id, pool_id=pool.id)
+        uid, sid = user.id, mine.id
+    svc = MeService(uow, settings)
+
+    assert await svc.here(uid, "203.0.113.11") == {"via": {"id": sid, "name": "Alpha"}}
+    for ip in ("203.0.113.12", "198.51.100.7", None):
+        assert await svc.here(uid, ip) == {"via": None}
