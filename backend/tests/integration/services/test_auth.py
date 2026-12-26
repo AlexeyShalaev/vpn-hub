@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from pytest_lazy_fixtures import lf
 
@@ -437,6 +439,19 @@ async def test__logout__none_token__is_noop(uow, settings, session_maker):
 # ---- list_sessions -------------------------------------------------------
 
 
+async def test__list_sessions__this_one_first_then_the_recent(uow, settings, session_maker):
+    """Старые входы оказываются внизу списка, а текущий — всегда первый."""
+    async with seed(session_maker) as s:
+        uid = (await make_user(s, phone="+79001112233")).id
+        tokens = {name: new_session_token() for name in ("here", "old", "fresh")}
+        ages = {"here": 9, "old": 5, "fresh": 1}
+        for name, token in tokens.items():
+            row = await make_session_row(s, token=token, subject_kind="user", subject_id=uid)
+            row.updated_at = datetime.now(UTC) - timedelta(days=ages[name])
+    rows = await AuthService(uow, settings).list_sessions(tokens["here"], uid)
+    assert [r["id"] for r in rows] == [hash_token(tokens[name]) for name in ("here", "fresh", "old")]
+
+
 async def test__list_sessions__marks_current_and_skips_expired(uow, settings, session_maker):
     """Список сессий субъекта: текущая помечена current=True, истёкшие отфильтрованы."""
     # Arrange
@@ -597,3 +612,30 @@ async def test__change_password__wrong_current__raises_bad_request(uow, settings
         user = await tx.users.get(uid)
         assert user.password_hash == original_hash
         assert len(await tx.sessions.for_subject(uid)) == 1
+
+
+# ---- настройки панели ----------------------------------------------------
+
+
+@pytest.mark.parametrize("admin", [False, True])
+async def test__menu_switch__is_the_same_in_every_session(uow, settings, session_maker, admin):
+    """Настройка хранится у человека: её видит и другой вход, а у остальных она не меняется."""
+    async with seed(session_maker) as s:
+        user = await make_user(s, phone="+79001112233", password=PASSWORD, admin=admin)
+        other = await make_user(s, phone="+79001112244", password=PASSWORD)
+    svc = AuthService(uow, settings)
+    laptop = await svc.login("+79001112233", PASSWORD)
+    phone = await svc.login("+79001112233", PASSWORD)
+    stranger = await svc.login("+79001112244", PASSWORD)
+
+    async def seen(token: str) -> bool | None:
+        ident = await svc.resolve(token)
+        assert ident is not None
+        return ident.menu_role_switch
+
+    assert await seen(laptop) is None
+    for shown in (True, False):
+        await svc.show_switch_in_menu(user.id, shown)
+        assert (await seen(laptop), await seen(phone)) == (shown, shown)
+    assert other.id != user.id
+    assert await seen(stranger) is None

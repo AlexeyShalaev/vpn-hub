@@ -44,6 +44,10 @@ class ChangePasswordIn(BaseModel):
     new: str = ""
 
 
+class PanelSettingsIn(BaseModel):
+    menuRoleSwitch: bool  # noqa: N815 — JSON-ключ фронтенда
+
+
 class PasskeyVerifyIn(BaseModel):
     challengeId: str = ""  # noqa: N815 — JSON-ключ фронтенда
     credential: dict[str, Any] = Field(default_factory=dict)
@@ -75,6 +79,7 @@ async def build_me(request: Request, ident: Identity) -> dict:
         "phone": ident.phone,
         "isAdmin": ident.kind == "admin",
         "role": role,
+        "menuRoleSwitch": ident.menu_role_switch,
     }
 
 
@@ -273,3 +278,13 @@ async def me(request: Request) -> dict | None:
     if not ident:
         return None
     return await build_me(request, ident)
+
+
+@router.patch("/auth/me")
+async def change_panel_settings(
+    body: PanelSettingsIn,
+    ident: Identity = Depends(require_user),
+    auth: AuthService = Depends(service(AuthService)),
+) -> dict:
+    await auth.show_switch_in_menu(ident.id, body.menuRoleSwitch)
+    return {"ok": True}

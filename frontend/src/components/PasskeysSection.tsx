@@ -9,7 +9,7 @@ import { isUserCancel, originMatches, passkeysSupported } from "../lib/webauthn"
 import { useStore } from "../store";
 import { Btn, Field, Icon, Modal, Spinner } from "./ui";
 
-/** Блок «Ключи доступа» в профиле: список своих passkeys, добавление, переименование, удаление. */
+/** Строка «Ключи доступа» в профиле: раскрывается в список своих passkeys, добавление, переименование, удаление. */
 export function PasskeysSection() {
   const t = useT();
   const qc = useQueryClient();
@@ -67,58 +67,33 @@ export function PasskeysSection() {
   const passkeys = listQ.data ?? [];
 
   return (
-    <div className="card stack" style={{ gap: 12 }}>
-      <div className="rowflex" style={{ justifyContent: "space-between" }}>
-        <div
-          className="muted-3"
-          style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase" }}
-        >
-          {t("profile.passkeys")}
-        </div>
-        <Btn sm disabled={!canAdd || addM.isPending} onClick={() => addM.mutate()}>
-          <Icon name="plus" size={15} />
-          {t("profile.passkeyAdd")}
-        </Btn>
-      </div>
-      <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-        {t("profile.passkeysHint")}
-      </p>
-      {notice && (
-        <div className="muted-3" style={{ fontSize: 12.5 }}>
-          {notice}
-        </div>
-      )}
-
-      {listQ.isLoading ? (
-        <div style={{ display: "flex", justifyContent: "center", padding: 12 }}>
-          <Spinner />
-        </div>
-      ) : passkeys.length === 0 ? (
-        <div className="muted-3" style={{ fontSize: 13 }}>
-          {t("profile.passkeysEmpty")}
-        </div>
-      ) : (
-        <div className="stack" style={{ gap: 8 }}>
+    <>
+      <details className="setting-fold">
+        <summary className="setting">
+          <span className="setting-text">
+            <b>{t("profile.passkeys")}</b>
+            <span>{passkeys.length ? passkeys.map((pk) => pk.name).join(", ") : t("profile.passkeysHint")}</span>
+          </span>
+        </summary>
+        <div className="setting-more">
+          {passkeys.length > 0 && <p>{t("profile.passkeysHint")}</p>}
+          {notice && <p>{notice}</p>}
+          {listQ.isLoading && <Spinner />}
           {passkeys.map((pk) => (
-            <div
-              key={pk.id}
-              className="card-row"
-              style={{ gap: 12, border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px" }}
-            >
-              <Icon name="key" size={18} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="rowflex" style={{ gap: 8 }}>
-                  <span style={{ fontWeight: 600, fontSize: 14, overflowWrap: "anywhere" }}>{pk.name}</span>
-                  {pk.synced && <span className="badge">{t("profile.passkeySynced")}</span>}
-                </div>
-                <div className="muted-3" style={{ fontSize: 12 }}>
-                  {t("profile.passkeyCreated", { at: pk.createdAt })}
-                  {pk.lastUsed ? ` · ${t("profile.passkeyUsed", { at: pk.lastUsed })}` : ""}
-                </div>
+            <div key={pk.id} className="setting-item">
+              <div className="setting-text">
+                <b>{pk.name}</b>
+                <span>
+                  {pk.lastUsed
+                    ? t("profile.passkeyUsed", { at: pk.lastUsed })
+                    : t("profile.passkeyCreated", { at: pk.createdAt })}
+                  {pk.synced ? ` · ${t("profile.passkeySynced")}` : ""}
+                </span>
               </div>
               <Btn
                 variant="ghost"
                 sm
+                icon
                 title={t("profile.passkeyRename")}
                 onClick={() => {
                   setNewName(pk.name);
@@ -127,13 +102,19 @@ export function PasskeysSection() {
               >
                 <Icon name="edit" size={16} />
               </Btn>
-              <Btn variant="ghost" sm title={t("common.delete")} onClick={() => setDeleting(pk)}>
+              <Btn variant="ghost" sm icon title={t("common.delete")} onClick={() => setDeleting(pk)}>
                 <Icon name="trash" size={16} />
               </Btn>
             </div>
           ))}
+          <div className="rowflex">
+            <Btn sm disabled={!canAdd || addM.isPending} onClick={() => addM.mutate()}>
+              <Icon name="plus" size={15} />
+              {t("profile.passkeyAdd")}
+            </Btn>
+          </div>
         </div>
-      )}
+      </details>
 
       {renaming && (
         <Modal
@@ -189,6 +170,6 @@ export function PasskeysSection() {
           </p>
         </Modal>
       )}
-    </div>
+    </>
   );
 }

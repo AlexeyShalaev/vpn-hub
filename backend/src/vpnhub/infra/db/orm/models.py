@@ -38,6 +38,8 @@ class User(BaseTable, DatetimeColumnsMixin):
     name: Mapped[str] = mapped_column(String(120))
     password_hash: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|active|blocked
+    # Переключатель «Владелец / Участник» в меню панели. NULL — человек ещё не выбирал.
+    menu_role_switch: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
 
 class Admin(BaseTable, DatetimeColumnsMixin):

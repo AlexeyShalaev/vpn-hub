@@ -63,7 +63,7 @@ You cannot reset the password yourself. Ask an administrator to set a new one fo
 [Users](../admin/users.md#edit).
 
 **How to see the panel the way a member does.**
-An owner switches in **Profile → View mode**. If you need the switch often, you can also put it in the menu
+An owner switches in **Profile → Mode**. If you need the switch often, you can also put it in the menu
 there. See [Profile](profile.md#mode).
 
 ## Maintenance

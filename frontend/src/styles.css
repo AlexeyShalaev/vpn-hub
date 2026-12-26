@@ -1036,6 +1036,104 @@ tr.link:hover .text-link {
   border-top: 1px solid var(--border);
 }
 
+/* профиль: настройка — одна строка, подробности раскрываются под ней */
+.profile {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+}
+.profile h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.profile-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.profile-who .avatar {
+  width: 48px;
+  height: 48px;
+  font-size: 18px;
+}
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 11px 18px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+summary.setting:hover,
+button.setting:hover {
+  background: var(--surface-2);
+}
+button.setting {
+  cursor: pointer;
+}
+.setting-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.setting-text b {
+  font-size: 14.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.setting-text span {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.profile-who h1 {
+  margin: 0;
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+/* шеврон справа: открывается вниз */
+summary.setting::before {
+  order: 1;
+  transform: rotate(45deg) translate(-2px, -2px);
+}
+details[open] > summary.setting::before {
+  transform: rotate(225deg) translate(-2px, -2px);
+}
+.setting-more {
+  padding: 0 18px 16px;
+}
+.setting-more p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.setting-more .rowflex {
+  margin-top: 12px;
+}
+.setting-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 6px 0;
+}
+.setting-item + .setting-item {
+  border-top: 1px solid var(--border);
+}
+
 /* список строк внутри одной карточки */
 .rows {
   padding: 0;

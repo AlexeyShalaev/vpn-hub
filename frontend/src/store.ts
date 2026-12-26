@@ -24,8 +24,6 @@ interface State {
   setFinanceCurrency: (cur: string) => void;
   viewRole: ViewRole;
   setViewRole: (r: ViewRole) => void;
-  roleSwitchInMenu: boolean; // переключатель режима ещё и в меню, а не только в профиле
-  setRoleSwitchInMenu: (shown: boolean) => void;
   searchOpen: boolean; // окно поиска по хабу (⌘K)
   setSearchOpen: (open: boolean) => void;
   toastMsg: string | null;
@@ -94,12 +92,6 @@ export const useStore = create<State>((set) => ({
     }),
   viewRole: "member",
   setViewRole: (viewRole) => set({ viewRole }),
-  roleSwitchInMenu: HAS_LS && localStorage.getItem("vpnhub.menuRoleSwitch") === "1",
-  setRoleSwitchInMenu: (roleSwitchInMenu) =>
-    set(() => {
-      if (HAS_LS) localStorage.setItem("vpnhub.menuRoleSwitch", roleSwitchInMenu ? "1" : "0");
-      return { roleSwitchInMenu };
-    }),
   searchOpen: false,
   setSearchOpen: (searchOpen) => set({ searchOpen }),
   toastMsg: null,

@@ -60,6 +60,8 @@ import type { CreationOptionsJSON, RequestOptionsJSON } from "./webauthn";
 
 // auth
 export const getMe = () => http.get<Me | null>("/auth/me");
+export const showSwitchInMenu = (menuRoleSwitch: boolean) =>
+  http.patch<{ ok: boolean }>("/auth/me", { menuRoleSwitch });
 export const setupStatus = () => http.get<{ needed: boolean; keyFromEnv: boolean }>("/setup/status");
 export const setupAdmin = (b: {
   name: string;
