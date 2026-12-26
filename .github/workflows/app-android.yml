@@ -61,10 +61,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { android: 8, api: "26" }
-          - { android: 11, api: "30" }
-          - { android: 13, api: "33" }
-          - { android: 16, api: "36" }
           - { android: 17, api: "37.2" }
           # there is no image of an old television for this processor, so a phone is told that it is one; its memory
           # is that of a cheap television

@@ -217,11 +217,6 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		photo(t, "home-add-"+map[string]string{"Большой": "large", "Маленький": "small", "Широкий": "wide"}[kind])
 		tap(t, "Add automatically", "Add to home screen", "Add")
 	}
-	if android >= 37 { // its launcher sometimes draws a new widget twice, and one of the two never changes again
-		home(t, "Сменить город", "Ещё")
-		time.Sleep(10 * time.Second) // it saves them a little later, and one stopped too early forgets all three
-		newLauncher()
-	}
 	pages(t, "on")
 
 	t.Run("the button switches", func(t *testing.T) {
