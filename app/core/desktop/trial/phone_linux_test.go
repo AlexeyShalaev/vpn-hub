@@ -180,7 +180,7 @@ func addSite(t *testing.T, android int, site string) {
 
 func photo(t *testing.T, name string) {
 	t.Helper()
-	picture, err := exec.Command("adb", "exec-out", "screencap", "-p").Output()
+	picture, err := prepared("adb", "exec-out", "screencap", "-p").Output()
 	if err != nil {
 		t.Error(name, err)
 	}
