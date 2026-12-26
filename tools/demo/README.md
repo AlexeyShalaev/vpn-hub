@@ -35,11 +35,22 @@ make demo-up          # = ./tools/demo/run-demo-backend.sh
 
 **Терминал 2 — материалы:**
 ```sh
-make screenshots      # 22 скрина RU/светлая тема → docs/assets/screenshots/
+make screenshots      # 22 скрина RU/светлая тема → docs/assets/screenshots/, 2 тёмных → docs/assets/site/
 make reel             # промо-ролик → docs/assets/reel/reel.mp4 + reel.gif
 ```
 
 Логин на демо-инстансе: `+7 999 000 01 01` / `DemoPass123!`.
+
+**На английском** (интерфейс, имена, города; логин `+1 202 555 0101`) — та же пара команд с `DEMO_LANG=en`,
+снимки попадут в `docs-en/assets/screenshots/`:
+```sh
+make demo-up DEMO_LANG=en
+make screenshots DEMO_LANG=en
+```
+
+Интерфейс берётся из статики backend: сначала `make front-build`. Другой Postgres — `PG_CONTAINER` и `PG_PORT`,
+другой порт — `PORT` у `demo-up` и `BASE=http://127.0.0.1:<порт>` у `screenshots`. `app.png` (приложение)
+и `diagnostics-*.png` эти команды не снимают, про вторые — [ниже](#diagnostics).
 
 ## Как переделать анимацию ролика
 
@@ -83,7 +94,11 @@ node tools/demo/screenshots/diagnostics.mjs
 
 Переменные: `DEMO_CHROME` — путь к установленному Chromium-браузеру вместо скачанного,
 `DEMO_OUT` — каталог снимков (по умолчанию `tools/demo/.build/diagnostics/`),
-`PLAYWRIGHT_LIB` — путь к пакету `playwright`, если он установлен не в `tools/demo`.
+`PLAYWRIGHT_LIB` — путь к пакету `playwright`, если он установлен не в `tools/demo`,
+`DEMO_LANG=en` — всё на английском.
+
+В документации лежат три снимка: `wide-demo2-map` → `diagnostics-map`, `wide-demo3-transfer` →
+`diagnostics-transfer`, `wide-demo3-fallback` → `diagnostics-fallback` (`.png`, в `assets/screenshots/`).
 
 Снимки `wide-*` — ширина 1440 пикселей, `narrow-*` — 390. Скрипт также проверяет отсутствие
 горизонтального переполнения и падает при ошибках страницы.

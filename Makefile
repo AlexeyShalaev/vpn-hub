@@ -72,7 +72,7 @@ docs-build: ##@ Собрать сайт документации на двух �
 demo-up: ##@ Изолированный demo-инстанс (БД vpnhub_demo) для скринов/ролика
 	./tools/demo/run-demo-backend.sh
 
-screenshots: ##@ Снять скриншоты доков (нужен запущенный demo-up)
+screenshots: ##@ Снять скриншоты доков (нужен запущенный demo-up; DEMO_LANG=en у обоих — английские)
 	cd tools/demo && node screenshots/capture.mjs
 
 reel: ##@ Собрать промо-ролик в docs/assets/reel (нужен запущенный demo-up)
