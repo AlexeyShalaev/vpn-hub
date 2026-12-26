@@ -15,6 +15,7 @@ import 'screens/blocked.dart';
 import 'screens/connect.dart';
 import 'screens/help.dart';
 import 'screens/home.dart';
+import 'screens/others.dart';
 import 'screens/servers.dart';
 import 'screens/sites.dart';
 import 'screens/tv.dart';
@@ -252,7 +253,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       case 'cities':
         await Native.show();
         _openScreen('cities');
-      case 'closed' || 'help':
+      case 'closed' || 'help' || 'others':
         await Native.show();
         _openScreen(command);
       case 'city':
@@ -340,6 +341,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       'direct' => const SitesScreen(),
       'closed' => const BlockedScreen(),
       'help' => const HelpScreen(),
+      'others' => const OthersScreen(),
       _ => null,
     };
     if (screen == null) return;

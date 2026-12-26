@@ -21,8 +21,12 @@ type status struct {
 	Lock   string // the internet past the VPN is "closed", or could not be: "failed"; see desktop/lock.go
 	Update *int   // percent of a new version
 	Core   struct {
-		Health             string // ok, down, checking
-		Proxy, Beside      string
+		Health        string // ok, down, checking
+		Proxy, Beside string
+		Others        []struct { // the other VPNs, see core.OtherVPN
+			Name, Tunnel string
+			Clashes      bool
+		}
 		Entry              string // the server that stands before the city, and its protocol
 		EntryDown          bool
 		Chain              []string
@@ -338,7 +342,7 @@ func (c *cli) look(a *app) view {
 	case a.Error == "no_hub" && !(healthy && a.status.Hub != a.Active):
 		return trouble("no_hub", noHub)
 	case a.Core.Beside == "names" || a.Core.Beside == "theirs":
-		return trouble("other_vpn", c.tr("Интернет забрал другой VPN, выключите один из двух", "Another VPN has your internet, turn one of the two off"))
+		return trouble("other_vpn", c.tr("Интернет забрал "+c.rival(a)+", выключите один из двух", "Your internet goes through "+c.rival(a)+", turn one of the two off"))
 	case healthy:
 		s, _ := a.inUse()
 		if s == nil {
@@ -358,7 +362,7 @@ func (c *cli) look(a *app) view {
 	case a.Error == "no_server":
 		return trouble("no_server", noServer)
 	case a.Core.Health == "down" && a.Core.Beside == "both":
-		return trouble("other_vpn", c.tr("Мешает другой VPN, выключите один из двух", "Another VPN is in the way, turn one of the two off"))
+		return trouble("other_vpn", c.tr("Мешает "+c.rival(a)+", выключите один из двух", "The reason is "+c.rival(a)+", turn one of the two off"))
 	case a.Core.Health == "down" && a.Core.Listed:
 		return trouble("only_permitted_sites", c.tr(
 			"Оператор сейчас пропускает только разрешённые сайты, VPN здесь не подключится. Поможет Wi-Fi. Когда это закончится, VPN заработает сам",
@@ -371,6 +375,16 @@ func (c *cli) look(a *app) view {
 		return trouble("no_answer", c.tr("Серверы не отвечают, пробуем снова. Проверить: vpnhub check", "No answer from the servers, still trying. To check: vpnhub check"))
 	}
 	return view{state: "connecting", text: c.tr("VPN подключается", "The VPN is connecting")}
+}
+
+// rival names the other VPN that is in the way.
+func (c *cli) rival(a *app) string {
+	for _, other := range a.Core.Others {
+		if name := strings.TrimSpace(plain(other.Name + " " + other.Tunnel)); other.Clashes && name != "" {
+			return name
+		}
+	}
+	return c.tr("другой VPN", "another VPN")
 }
 
 // waitWorking returns when the internet really goes through the VPN.

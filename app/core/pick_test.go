@@ -165,6 +165,37 @@ func TestAnotherLookIsFound(t *testing.T) {
 	}
 }
 
+// The hub has heard from another device of the family what works in such a network.
+func TestWhatHasHelpedOthersIsTriedFirst(t *testing.T) {
+	site := benchSite(t)
+	n := &operator{delay: 5 * time.Millisecond, drops: anyOf("firefox safari")}
+	h := newHome(t, n, 1, "xray", "xray_xhttp")
+	h.person.home = []*country{openCountry(t)}
+	quickly(t, n)
+	defer sights.runs(`{}`)
+	const profile = `{"revision": "r1", "servers": [
+		{"id": "s1"},
+		{"id": "s2", "helped": {"other": [{"proto": "xray_xhttp", "variant": "chrome", "devices": 1}], "mobile": [{"proto": "xray", "variant": "safari", "devices": 5}]}}
+	]}`
+	sights.runs(profile)
+	h.start(t, h.list, checkEvery)
+	h.programs(t, site, 1)
+	eventually(t, "the search does not begin", 20*time.Second, Picking)
+	begin := time.Now()
+	eventually(t, "nothing is found", 20*time.Second, func() bool { return h.wears() == "chrome" })
+	if many := n.tries(t, "firefox", "chrome", begin, tryPause); many != 1 {
+		t.Errorf("%d tries\n%s", many, Journal())
+	}
+	if words := sights.words(profile, firstOf(h.proxies)); !strings.Contains(words, `"with":{"s1/xray_xhttp":"chrome"}`) {
+		t.Error("the hub does not hear about it: ", words)
+	}
+	n.change(func() { n.drops = nil })
+	variedOf(firstOf(h.proxies)["s1/xray_xhttp"]).usual()
+	if words := sights.words(profile, firstOf(h.proxies)); strings.Contains(words, "with") || !strings.Contains(words, "s1") {
+		t.Error("the usual settings: ", words)
+	}
+}
+
 func TestWhatWorkedIsKeptForItsNetwork(t *testing.T) {
 	site := benchSite(t)
 	n := &operator{delay: 5 * time.Millisecond, drops: anyOf("firefox")}
@@ -472,6 +503,7 @@ func TestVariantsOfAConnection(t *testing.T) {
 		"the usual look":       {fmt.Sprintf(xray, "firefox"), `{}`, "safari chrome"},
 		"an older hub":         {fmt.Sprintf(xray, "chrome"), `{}`, "firefox safari"},
 		"the person's look":    {fmt.Sprintf(xray, "firefox"), `{"browser": "chrome"}`, ""},
+		"a look of the past":   {fmt.Sprintf(xray, "firefox"), `{"browser": "edge"}`, "safari chrome"},
 		"the switch is off":    {fmt.Sprintf(xray, "firefox"), `{"pick": false}`, ""},
 		"the switch is on":     {fmt.Sprintf(xray, "firefox"), `{"pick": true, "mtu": 1200}`, "safari chrome"},
 		"AmneziaWG":            {awg, `{}`, "small quic noise plain"},
@@ -524,4 +556,49 @@ func TestVariantsOfAConnection(t *testing.T) {
 		t.Error("also tried: ", one.name, one.ID)
 	}
 	forgetPicks()
+}
+
+func TestTheOrderOfTheTries(t *testing.T) {
+	connection := func(proto, address string) map[string]any {
+		return map[string]any{"proto": proto, "state": "ready", "core": map[string]any{
+			"type": "vless", "server": address, "port": 2, "tls": true, "client-fingerprint": "firefox", "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811",
+			"reality-opts": map[string]any{"public-key": "6O5PJyCRzxH2AW2YJfVUDdJfTYYVcGbYQRIKNkjW00c", "short-id": "10f897e2", "support-x25519mlkem768": true},
+		}}
+	}
+	helped := map[string]any{"mobile": []any{
+		map[string]any{"proto": "xray", "variant": "nobody knows it", "devices": 9},
+		map[string]any{"proto": "xray", "variant": "chrome", "devices": 2},
+	}}
+	profile, _ := json.Marshal(map[string]any{"revision": "r1", "servers": []any{
+		map[string]any{"id": "s1", "connections": []any{connection("xray", "192.0.2.1")}},
+		map[string]any{"id": "s2", "connections": []any{connection("xray", "192.0.2.2")}, "helped": helped},
+		map[string]any{"id": "s3", "connections": []any{connection("xray", "192.0.2.3")}},
+	}})
+	cfg, err := prepare(t.TempDir(), string(profile), `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeProxies(cfg.Proxies)
+	defer forgetPicks()
+	defer OnMobile(false)
+	defer sights.runs(`{}`)
+	sights.runs(string(profile))
+	for _, one := range []struct {
+		mobile bool
+		want   string
+	}{
+		{false, "s1/xray safari, s1/xray chrome, s2/xray safari, s2/xray chrome, s3/xray safari, s3/xray chrome"},
+		{true, "s2/xray chrome, s1/xray safari, s2/xray safari, s1/xray chrome, s3/xray safari, s3/xray chrome"},
+	} {
+		forgetPicks()
+		OnMobile(one.mobile)
+		h, tried := &hunt{k: newKeeper(cfg.Proxies)}, []string{}
+		for next, _, left := h.next(false); left; next, _, left = h.next(false) {
+			tried = append(tried, next.name+" "+next.ID)
+			picks.failed(h.place, next.name, next.ID)
+		}
+		if got := strings.Join(tried, ", "); got != one.want {
+			t.Errorf("mobile %v:\n%s, want\n%s", one.mobile, got, one.want)
+		}
+	}
 }

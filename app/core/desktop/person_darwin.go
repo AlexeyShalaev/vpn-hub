@@ -25,6 +25,8 @@ func asPerson(method string, args json.RawMessage) (any, bool, error) {
 		return nil, true, asAdministrator("open")
 	case "url":
 		return nil, true, client.OpenURL(text)
+	case "program":
+		return nil, true, client.OpenProgram(text)
 	}
 	return nil, false, nil
 }

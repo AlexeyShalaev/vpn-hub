@@ -85,6 +85,10 @@ type status struct {
 		Health, Beside string
 		Entry          string
 		Chain          []string
+		Others         []struct {
+			Card, Name, Tunnel, Open string
+			Clashes, Stops           bool
+		}
 	}
 }
 
@@ -597,6 +601,41 @@ func TestInstalledApp(t *testing.T) {
 		w.until("on", working)
 		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
 			t.Error(code, ip, network(), serviceLog())
+		}
+	})
+
+	part("another network has the address of the VPN", func(t *testing.T) {
+		address := func() string { // of new connections, nothing is sent
+			conn, err := net.Dial("udp4", "1.1.1.1:443")
+			must(t, err)
+			defer conn.Close()
+			return conn.LocalAddr().(*net.UDPAddr).IP.String()
+		}
+		after := func(change func()) string {
+			t.Helper()
+			w.ask("stop", nil)
+			w.until("off", func(s status) bool { return s.State == "off" })
+			change()
+			w.ask("start", nil)
+			w.until("on", working)
+			if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+				t.Error(code, ip, network(), serviceLog())
+			}
+			return address()
+		}
+		const usual, second = "172.19.0.1", "10.219.0.1"
+		if got := address(); got == second {
+			t.Skip("another network of this machine has it already")
+		} else if got != usual {
+			t.Fatal(got, network())
+		}
+		free := func() {}
+		defer func() { free() }()
+		if got := after(func() { free = takeAddress(t) }); got != second {
+			t.Error("the address is taken:", got, network())
+		}
+		if got := after(free); got != usual {
+			t.Error("the address is free again:", got, network())
 		}
 	})
 

@@ -37,12 +37,15 @@ async def _phone(svc, session_maker, user, server) -> AppIdentity:
     return ident
 
 
-async def _say(svc, ident, server, *, net="mobile", rev=None, again=True, **words) -> dict:
+async def _say(svc, ident, server, *, net="mobile", rev=None, again=True, variants=None, **words) -> dict:
     if again:
         svc.diagnostics._reached.clear()  # a minute has passed
     if rev is None:
         rev = (await svc.profile(ident))[0]["revision"]
-    raw = json.dumps({"v": 1, "net": net, "rev": rev, "seen": {server.id: words}})
+    raw = {"v": 1, "net": net, "rev": rev, "seen": {server.id: words}}
+    if variants:
+        raw["with"] = {f"{server.id}/{proto}": variant for proto, variant in variants.items()}
+    raw = json.dumps(raw)
     return (await svc.profile(ident, raw))[0]
 
 
@@ -95,6 +98,27 @@ async def test_two_phones_lose_the_server_and_see_it_again(svc, uow, settings, s
     assert (await history.active_incidents(uow, owner.id))["incidents"] == []
 
 
+async def test_what_worked_for_one_is_offered_to_others(svc, session_maker, settings) -> None:
+    _, member, server = await _world(session_maker, settings)
+    phone, hers = await _phone(svc, session_maker, member, server), await _phone(svc, session_maker, member, server)
+    before = await svc.profile(hers)
+    assert before[0]["servers"][0]["helped"] == {}
+
+    await _say(svc, phone, server, variants={"xray": "safari"}, xray=ANSWERS, awg=ANSWERS)
+    after = await svc.profile(hers)
+    assert after[0]["servers"][0]["helped"] == {"mobile": [{"proto": "xray", "variant": "safari", "devices": 1}]}
+    assert after[1] != before[1]
+    assert after[0]["revision"] == before[0]["revision"]  # nobody reconnects because of it
+    profile = await _say(svc, hers, server, variants={"xray": "safari", "outline": "plain"}, xray=ANSWERS)
+    assert profile["servers"][0]["helped"]["mobile"][0]["devices"] == 2
+    await _say(svc, hers, server, net="other", variants={"awg": "quic"}, awg=ANSWERS)
+
+    # it is silent again, or the usual settings work
+    await _say(svc, phone, server, xray=[0, 1800, 1])
+    profile = await _say(svc, hers, server, xray=ANSWERS)
+    assert profile["servers"][0]["helped"] == {"other": [{"proto": "awg", "variant": "quic", "devices": 1}]}
+
+
 async def test_a_word_about_other_settings_does_not_count(svc, session_maker, settings) -> None:
     _, member, server = await _world(session_maker, settings)
     phone = await _phone(svc, session_maker, member, server)
@@ -121,7 +145,9 @@ async def test_not_more_often_than_once_a_minute(svc, session_maker, settings) -
     assert await _rows(session_maker, RAW) == 1
 
 
-@pytest.mark.parametrize("raw", ["", "nonsense", '{"v":9}'])
+@pytest.mark.parametrize(
+    "raw", ["", "nonsense", '{"v":9}', '{"v":1,"net":"other","rev":"r","seen":{},"with":{"s/awg":"<b>"}}']
+)
 async def test_an_older_or_broken_app_gets_its_profile(svc, session_maker, settings, raw) -> None:
     _, member, server = await _world(session_maker, settings)
     phone = await _phone(svc, session_maker, member, server)

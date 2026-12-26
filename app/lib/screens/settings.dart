@@ -16,6 +16,7 @@ import 'check.dart';
 import 'help.dart';
 import 'connect.dart';
 import 'hotkey.dart';
+import 'others.dart';
 import 'own.dart';
 import 'sites.dart';
 import 'traffic.dart';
@@ -59,6 +60,12 @@ class SettingsScreen extends StatelessWidget {
               subtitle: ownSettingsText(model),
               onTap: () => open(const OwnScreen()),
             ),
+          if (model.status.others.isNotEmpty)
+            RowTile(
+              tr('Другие VPN', 'Other VPNs'),
+              subtitle: model.status.others.map((o) => o.title).join(', '),
+              onTap: () => open(const OthersScreen()),
+            ),
         ]),
         Rows(title: tr('Подключение', 'Connection'), [
           if (onComputer) ...[
@@ -85,8 +92,16 @@ class SettingsScreen extends StatelessWidget {
                 'И после перезагрузки. Выключайте его здесь: из настроек iPhone он включится снова',
                 'Also after a restart. Turn it off here: from the iPhone settings it turns on again',
               ),
-            )
-          else ...[
+            ),
+          if (onIPhone)
+            RowTile(
+              tr('Другой VPN', 'Another VPN'),
+              subtitle: tr(
+                'iPhone держит один VPN: когда включится этот, другой выключится. Если другой включается сам, выключите автоматическое подключение в его приложении',
+                'An iPhone keeps one VPN: when this one turns on, the other one goes off. If the other one comes back by itself, turn off the automatic connection in its app',
+              ),
+            ),
+          if (!onComputer && !onIPhone) ...[
             if (onTv)
               SwitchTile(
                 tr('Включать вместе с телевизором', 'Turn on with the television'),
@@ -160,8 +175,8 @@ class SettingsScreen extends StatelessWidget {
           SwitchTile(
             tr('Сообщать хабу, какие серверы не отвечают', 'Tell the hub which servers do not answer'),
             subtitle: tr(
-              'Владелец увидит, что сервер заблокирован. Хаб узнает о своих серверах: какой и каким способом отвечает, как быстро, и мобильный ли интернет. Сайты, оператор и место не сообщаются',
-              'The owner sees that a server is blocked. The hub learns about its own servers: which one answers and which way, how fast, and whether the internet is mobile. Never sites, the operator or the place',
+              'Владелец увидит, что сервер заблокирован, а другие устройства первыми попробуют настройки, которые помогли у вас. Хаб узнает о своих серверах: какой отвечает, каким способом и с какими настройками, как быстро, и мобильный ли интернет. Сайты, оператор и место не сообщаются',
+              'The owner sees that a server is blocked, and other devices first try the settings that have helped here. The hub learns about its own servers: which one answers, which way and with which settings, how fast, and whether the internet is mobile. Never sites, the operator or the place',
             ),
             on: model.reports,
             onChanged: (on) => model.change(() => model.reports = on, reconnect: false),

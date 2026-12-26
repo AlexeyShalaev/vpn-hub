@@ -259,6 +259,22 @@ func TestBesideAnotherVPN(t *testing.T) {
 		throughUs(t)
 		opens(t, secretName)
 	})
+	t.Run("it has a name and stays on", func(t *testing.T) {
+		soon(t, "named", func() (bool, string) {
+			others := w.status().Core.Others
+			return len(others) == 1 && others[0].Name == "WireGuard" && others[0].Tunnel == companyCard && !others[0].Clashes, fmt.Sprintf("%+v", others)
+		})
+		// it is not in the way, and the rest are no VPNs at all
+		for _, what := range []string{w.status().Core.Others[0].Card, companyCard, "WireGuardTunnel$" + companyCard, "Dnscache", "VPNHub", "vpn-hub.service", "../x", ""} {
+			if _, err := w.try("otherOff", what); err == "" {
+				t.Errorf("the service turned %q off", what)
+			} else {
+				t.Logf("%q: %s", what, err)
+			}
+		}
+		opens(t, companySite)
+		throughUs(t)
+	})
 	t.Run("its own connection goes past ours", func(t *testing.T) {
 		soon(t, "seen", func() (bool, string) {
 			var list []struct{ Site, Way string }
@@ -372,6 +388,66 @@ func TestBesideAnotherVPN(t *testing.T) {
 		w.until("on", func(s status) bool { return s.State == "on" })
 		t.Run("ours was second", honest)
 		companyOff(t)
+		sees(t, "")
+		throughUs(t)
+	})
+	t.Run("the person turns the other one off", func(t *testing.T) {
+		for how, on := range map[string]func(*testing.T){
+			"made by hand": func(t *testing.T) { companyOn(t, other, allTraffic, "") },
+			"as usual":     func(t *testing.T) { companyAsUsual(t, other) },
+		} {
+			t.Run(how, func(t *testing.T) {
+				defer companyOff(t)
+				on(t)
+				soon(t, "in the way", func() (bool, string) {
+					others := w.status().Core.Others
+					return len(others) == 1 && others[0].Clashes && others[0].Stops && others[0].Tunnel == companyCard, fmt.Sprintf("%+v", others)
+				})
+				t.Logf("beside: %q, health: %q", w.status().Core.Beside, w.status().Core.Health)
+				if others := w.status().Core.Others; len(others) == 1 {
+					w.ask("otherOff", others[0].Card)
+				}
+				sees(t, "")
+				throughUs(t)
+				if !companyStays(t) {
+					t.Error("the settings of the other VPN are gone or changed")
+				}
+				w.ask("stop", nil)
+				w.until("off", func(s status) bool { return s.State == "off" })
+				if how == "as usual" { // nothing of the other one is left, also without ours
+					asBefore(t)
+				}
+				w.ask("start", nil)
+				w.until("on", working)
+			})
+		}
+	})
+	t.Run("AmneziaVPN is named and left to its own program", func(t *testing.T) {
+		if os.Getenv("AMNEZIA") == "" {
+			t.Skip("it is not installed, see the workflow")
+		}
+		defer amneziaOff(t)
+		amneziaOn(t, other)
+		seen := func() (bool, string) {
+			others := w.status().Core.Others
+			return len(others) == 1 && others[0].Name == "AmneziaVPN" && others[0].Clashes && !others[0].Stops, fmt.Sprintf("%+v", others)
+		}
+		soon(t, "named", seen)
+		others := w.status().Core.Others
+		if len(others) != 1 {
+			return
+		}
+		if _, err := os.Stat(others[0].Open); err != nil {
+			t.Error("the program to open: ", err)
+		}
+		if _, err := w.try("otherOff", others[0].Card); err == "" {
+			t.Error("the service turned it off")
+		}
+		time.Sleep(3 * time.Second)
+		if still, what := seen(); !still {
+			t.Error("it is not as it was: ", what)
+		}
+		amneziaOff(t)
 		sees(t, "")
 		throughUs(t)
 	})

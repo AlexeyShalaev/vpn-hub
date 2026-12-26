@@ -138,6 +138,7 @@ Only the networks from its `AllowedIPs` go through the file, and with `0.0.0.0/0
 `vpnhub city`. What this gives you and what to do if something does not open is told
 [in the description of the app](app.md#own).
 
+- Instead of a `.conf` file, a text file with a `vpn://` key from AmneziaVPN will do.
 - `vpnhub import -` reads the file from the standard input, then `--name` is needed.
 - `vpnhub own names <name>` shows the names that the app looks up on the DNS server from the file. With names at the end,
   it replaces the whole list.

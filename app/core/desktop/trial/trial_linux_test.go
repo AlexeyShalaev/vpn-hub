@@ -243,6 +243,16 @@ func TestIcon(t *testing.T) {
 	}
 }
 
+// takeAddress makes what Docker makes for a network of its own.
+func takeAddress(t *testing.T) (free func()) {
+	t.Helper()
+	const card = "br-other"
+	run(t, "sudo", "ip", "link", "add", card, "type", "dummy")
+	run(t, "sudo", "ip", "address", "add", "172.19.0.1/16", "dev", card)
+	run(t, "sudo", "ip", "link", "set", card, "up")
+	return func() { _ = output("sudo", "ip", "link", "delete", card) }
+}
+
 func leaveCard(*testing.T) func() { return nil }
 
 func inPath(*testing.T) bool {
@@ -302,14 +312,41 @@ const companyFile = "/etc/wireguard/" + companyCard + ".conf"
 
 var usualNames []byte // what /etc/resolv.conf was
 
+// companyAsUsual turns it on the way people do, without the DNS server, which needs one more program.
+func companyAsUsual(t *testing.T, c *company) {
+	t.Helper()
+	file := c.settings(t, true, allTraffic, "")
+	wg(t, "sed", "-i", "/^DNS/d", file)
+	wg(t, "install", "-D", "-m", "600", file, companyFile)
+	wg(t, "systemctl", "start", "wg-quick@"+companyCard)
+}
+
+func companyStays(*testing.T) bool {
+	return exec.Command("sudo", "test", "-s", companyFile).Run() == nil
+}
+
 func companyOff(*testing.T) {
 	if usualNames != nil {
 		_ = os.WriteFile("/etc/resolv.conf", usualNames, 0o644)
 	}
+	_ = output("sudo", "systemctl", "stop", "wg-quick@"+companyCard)
 	_ = output("sudo", "ip", "link", "del", companyCard)
 	_ = output("sudo", "rm", "-f", companyFile)
 	_ = output("sudo", "ip", "rule", "del", "not", "fwmark", "51820", "table", "51820")
 }
+
+// amneziaOn starts the part of AmneziaVPN that holds its card, as its service does. The window cannot be asked for it.
+func amneziaOn(t *testing.T, _ *company) {
+	t.Helper()
+	wg(t, "/opt/AmneziaVPN/bin/amneziawg-go", "amn0")
+	wg(t, "ip", "address", "add", "10.79.0.2/32", "dev", "amn0")
+	wg(t, "ip", "link", "set", "amn0", "mtu", "1280", "up")
+	for _, network := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
+		wg(t, "ip", "route", "add", network, "dev", "amn0")
+	}
+}
+
+func amneziaOff(*testing.T) { _ = output("sudo", "pkill", "-f", "amneziawg-go amn0") }
 
 func nameRule(*testing.T, string, bool) bool { return false }
 

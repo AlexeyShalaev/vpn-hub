@@ -35,10 +35,19 @@ import core.Core
 import core.Host
 import java.net.Inet6Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
+
+/** Whether the VPN of another app is on, while ours is off. Android does not tell whose it is. */
+fun otherVpn(context: Context): Boolean {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    return connectivity.allNetworks.any {
+        connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }
+}
 
 /** What the interface, the tile and the notification know about the VPN. */
 object Vpn {
@@ -262,10 +271,7 @@ class HubVpnService : VpnService(), Host {
     }
 
     private fun endPause() {
-        val other = connectivity.allNetworks.any {
-            connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-        }
-        if (other) {
+        if (otherVpn(this)) {
             Log.i(TAG, "another VPN is on after the pause")
             forgetPause()
             Pause.sayNotBack(this, R.string.not_back_other)
@@ -378,15 +384,22 @@ class HubVpnService : VpnService(), Host {
         showNotification(now.text, now.about ?: now.city, since = if (now.look == Now.Look.ON) Vpn.since else 0)
     }
 
+    /** The networks of all interfaces, also of a hotspot, which Android itself does not list. */
+    private fun networks(): String = runCatching {
+        NetworkInterface.getNetworkInterfaces().asSequence().flatMap { it.interfaceAddresses }
+            .joinToString(" ") { "${it.address.hostAddress}/${it.networkPrefixLength}" }
+    }.getOrDefault("")
+
     private fun open(plan: Plan): ParcelFileDescriptor? {
+        Core.chooseAddress(networks())
         // No IPv6 address and no route for it: Android then refuses IPv6 connections instead of letting
         // them pass by the VPN.
         val builder = Builder()
             .setSession(getString(R.string.app_name))
             .setMtu(Core.TunMTU.toInt())
-            .addAddress(Core.TunAddress, Core.TunAddressPrefix.toInt())
+            .addAddress(Core.tunAddress(), Core.TunAddressPrefix.toInt())
             .addRoute("0.0.0.0", 0)
-            .addDnsServer(Core.TunDNS)
+            .addDnsServer(Core.tunDNS())
             .setConfigureIntent(openApp(this))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
         val apps = packageManager.getInstalledApplications(0).map { it.packageName }
@@ -623,8 +636,8 @@ class HubVpnService : VpnService(), Host {
                     .build(),
             )
             .apply {
-                // the phone itself would allow no internet meanwhile
-                if (!Vpn.lockdown) {
+                // The phone itself would allow no internet meanwhile. Whether it does so is known only when the VPN is on.
+                if (Vpn.state == Vpn.State.ON && !Vpn.lockdown) {
                     addAction(Notification.Action.Builder(null, words.getString(R.string.pause), order(PAUSE)).build())
                 }
             }

@@ -6,10 +6,12 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../others.dart';
 import '../own.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'connect.dart';
+import 'others.dart';
 import 'servers.dart';
 
 String ownSettingsText(AppModel model) => model.own.isEmpty
@@ -38,10 +40,10 @@ class OwnScreen extends StatelessWidget {
     return Page2(
       title: tr('Свои подключения', 'Your own connections'),
       intro: tr(
-        'Файл WireGuard от рабочей сети, учебного проекта или домашнего роутера. Через него идут только его сети, остальное как обычно.',
-        'A WireGuard file for a network at work, a study project or a router at home. Only its networks go through it, the rest as usual.',
+        'Файл WireGuard от рабочей сети, учебного проекта или домашнего роутера, или ключ AmneziaVPN. Через них идут только их сети, остальное как обычно.',
+        'A WireGuard file for a network at work, a study project or a router at home, or a key of AmneziaVPN. Only their networks go through them, the rest as usual.',
       ),
-      bottom: BigButton(tr('Добавить', 'Add'), onPressed: () => _add(context)),
+      bottom: BigButton(tr('Добавить', 'Add'), onPressed: () => addOwn(context)),
       children: [
         if (model.own.isNotEmpty)
           Rows(
@@ -76,93 +78,134 @@ class OwnScreen extends StatelessWidget {
       : o.whole
       ? tr('Весь интернет: есть в списке городов', 'The whole internet: it is among the cities')
       : [...o.networks, ...o.names].take(3).join(', ');
+}
 
-  static Future<void> _add(BuildContext context) async {
-    final model = context.model;
-    final how = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(tr('Откуда взять файл', 'Where the file is'), style: Styles.sheet),
-            const SizedBox(height: 14),
-            Rows(
-              note: tr(
-                'Подойдёт файл .conf от WireGuard и AmneziaWG. Ключи из него останутся только на этом устройстве.',
-                'A .conf file of WireGuard or AmneziaWG. Its keys stay on this device only.',
-              ),
-              [
-                for (final (id, icon, text) in [
-                  ('file', Icons.insert_drive_file_outlined, tr('Выбрать файл', 'Choose a file')),
-                  ('text', Icons.content_paste_rounded, tr('Вставить текст', 'Paste the text')),
-                  if (!onComputer) ('code', Icons.qr_code_scanner_rounded, tr('Сканировать QR-код', 'Scan a QR code')),
-                ])
-                  RowTile(text, leading: Icon(icon), onTap: () => Navigator.pop(context, id)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-    if (how == null || !context.mounted) return;
-    var name = '';
-    String? text;
-    switch (how) {
-      case 'file':
-        try {
-          final file = await Native.openFile();
-          text = file?.text;
-          name = (file?.name ?? '').replaceFirst(RegExp(r'\.[^.]{1,5}$'), '');
-        } on Exception {
-          if (context.mounted) {
-            say(context, tr('Файл не прочитан, попробуйте ещё раз', 'The file was not read, try again'));
-          }
-          return;
-        }
-      case 'text':
-        text = await askText(
-          context,
-          title: tr('Текст файла', 'Text of the file'),
-          action: tr('Дальше', 'Next'),
-          hint: '[Interface]\nPrivateKey = …',
-          lines: 8,
-          check: (text) async => (await Native.own(text)).error(language),
-        );
-      default:
-        text = await Navigator.push<String>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ScanScreen(
-              read: (text) => text.toLowerCase().contains('[interface]') ? text : null,
-              hint: tr('Наведите камеру на QR-код WireGuard', 'Point the camera at the QR code of WireGuard'),
-              wrong: tr('Это другой код, в нём нет файла WireGuard', 'This is another code, it has no WireGuard file'),
-              instead: tr('Выберите файл или вставьте его текст.', 'Choose the file or paste its text.'),
-            ),
+/// Asks for a file or a key and shows what is in it. [instead] is the VPN of another program that it comes from.
+Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
+  final model = context.model;
+  final how = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            instead == null
+                ? tr('Откуда взять файл', 'Where the file is')
+                : tr('Перенести ${instead.title}', 'Move ${instead.title}'),
+            style: Styles.sheet,
           ),
-        );
-    }
-    if (text == null || !context.mounted) return;
-    final answer = await Native.own(text);
-    if (!context.mounted) return;
-    if (answer.error(language) case final error?) {
-      return showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(tr('Файл не подходит', 'This file does not fit'), style: Styles.sheet),
-          content: Text(error, style: Styles.body(context)),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Понятно', 'Got it')))],
+          if (instead != null) ...[const SizedBox(height: 6), Text(_whereFrom(instead), style: Styles.body(context))],
+          const SizedBox(height: 14),
+          Rows(
+            note: tr(
+              'Подойдёт файл .conf от WireGuard и AmneziaWG или ключ vpn:// от AmneziaVPN. Ключи останутся только на этом устройстве.',
+              'A .conf file of WireGuard or AmneziaWG, or a vpn:// key of AmneziaVPN. The keys stay on this device only.',
+            ),
+            [
+              for (final (id, icon, text) in [
+                ('file', Icons.insert_drive_file_outlined, tr('Выбрать файл', 'Choose a file')),
+                ('text', Icons.content_paste_rounded, tr('Вставить текст', 'Paste the text')),
+                if (!onComputer) ('code', Icons.qr_code_scanner_rounded, tr('Сканировать QR-код', 'Scan a QR code')),
+              ])
+                RowTile(text, leading: Icon(icon), onTap: () => Navigator.pop(context, id)),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+  if (how == null || !context.mounted) return;
+  var name = '';
+  String? text;
+  switch (how) {
+    case 'file':
+      try {
+        final file = await Native.openFile();
+        text = file?.text;
+        name = (file?.name ?? '').replaceFirst(RegExp(r'\.[^.]{1,5}$'), '');
+      } on Exception {
+        if (context.mounted) {
+          say(context, tr('Файл не прочитан, попробуйте ещё раз', 'The file was not read, try again'));
+        }
+        return;
+      }
+    case 'text':
+      text = await askText(
+        context,
+        title: tr('Текст файла или ключ', 'Text of the file, or the key'),
+        action: tr('Дальше', 'Next'),
+        hint: '[Interface]\nPrivateKey = …\n\n${tr('или', 'or')} vpn://…',
+        lines: 8,
+        check: (text) async => (await Native.own(text)).error(language),
+      );
+    default:
+      text = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ScanScreen(
+            read: (text) => text.toLowerCase().contains('[interface]') || text.startsWith('vpn://') ? text : null,
+            hint: tr('Наведите камеру на QR-код WireGuard', 'Point the camera at the QR code of WireGuard'),
+            wrong: tr('Это другой код, в нём нет файла WireGuard', 'This is another code, it has no WireGuard file'),
+            instead: tr('Выберите файл или вставьте его текст.', 'Choose the file or paste its text.'),
+          ),
         ),
       );
-    }
-    if (name.isEmpty || name.length > _longest) name = tr('Работа', 'Work');
-    final own = answer.own(model.freeName(name));
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => NewOwnScreen(own, answer)));
   }
+  if (text == null || !context.mounted) return;
+  final answer = await Native.own(text);
+  if (!context.mounted) return;
+  if (answer.error(language) case final error?) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Файл не подходит', 'This file does not fit'), style: Styles.sheet),
+        content: Text(error, style: Styles.body(context)),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Понятно', 'Got it')))],
+      ),
+    );
+  }
+  name = [
+    name,
+    answer.name,
+    instead?.tunnel ?? '',
+  ].firstWhere((n) => n.isNotEmpty && n.length <= _longest, orElse: () => tr('Работа', 'Work'));
+  final own = answer.own(model.freeName(name));
+  if (model.twin(own) case (:final hub, :final server)?) {
+    final choose = await confirm(
+      context,
+      title: tr('Этот сервер у вас уже есть', 'You have this server already'),
+      text: tr(
+        'Это ${server.name} из «${hub.name}». Второй раз добавлять его не нужно, выберите его в списке городов.',
+        'It is ${server.name} of ${hub.name}. There is no need to add it once more, choose it among the cities.',
+      ),
+      action: tr('Выбрать: ${server.name}', 'Choose ${server.name}'),
+      danger: false,
+    );
+    if (choose) await model.choose(hub, server.id);
+    return;
+  }
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => NewOwnScreen(own, answer, instead: instead)));
 }
+
+/// Where the person finds the keys of another VPN. The app does not look into the stores of other programs.
+String _whereFrom(OtherVpn o) => switch (o.program) {
+  'AmneziaVPN' => tr(
+    'Подойдёт ключ vpn:// или файл .conf, с которым вы настраивали AmneziaVPN. Если сервер ваш, новый ключ для AmneziaWG даст «Поделиться» в самой программе.',
+    'The vpn:// key or the .conf file that you set AmneziaVPN up with. If the server is yours, "Share" in the program gives a new key for AmneziaWG.',
+  ),
+  'WireGuard' || 'AmneziaWG' => tr(
+    'Подойдёт файл .conf, с которым вы его настраивали. Или нажмите в ${o.program} «Изменить» у туннеля, скопируйте весь текст и вставьте здесь.',
+    'The .conf file that you set it up with. Or press Edit at the tunnel in ${o.program}, copy the whole text and paste it here.',
+  ),
+  _ => tr(
+    'Подойдёт файл .conf или ключ vpn://, с которым вы его настраивали. Перенести можно WireGuard и AmneziaWG.',
+    'The .conf file or the vpn:// key that you set it up with. WireGuard and AmneziaWG can be moved.',
+  ),
+};
 
 const _longest = 40;
 
@@ -205,9 +248,10 @@ Future<bool> _instead(BuildContext context, Own o, List<({Own file, List<String>
 
 /// What the person sees before a file is added.
 class NewOwnScreen extends StatefulWidget {
-  const NewOwnScreen(this.own, this.answer, {super.key});
+  const NewOwnScreen(this.own, this.answer, {super.key, this.instead});
   final Own own;
   final OwnAnswer answer;
+  final OtherVpn? instead;
 
   @override
   State<NewOwnScreen> createState() => _NewOwnScreenState();
@@ -248,7 +292,12 @@ class _NewOwnScreenState extends State<NewOwnScreen> {
     await model.addOwn(own, instead: own.on ? rivals.map((r) => r.file) : const []);
     if (mounted) {
       unawaited(
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => OwnFileScreen(own.id, check: own.on))),
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => OwnFileScreen(own.id, check: own.on, instead: widget.instead),
+          ),
+        ),
       );
     }
   }
@@ -346,9 +395,12 @@ class _HomeNote extends StatelessWidget {
 
 /// One file: the switch, what goes through it, and the names inside.
 class OwnFileScreen extends StatefulWidget {
-  const OwnFileScreen(this.id, {super.key, this.check = false});
+  const OwnFileScreen(this.id, {super.key, this.check = false, this.instead});
   final String id;
   final bool check; // at once
+
+  /// The VPN of another program that this one replaces. It is no longer needed when this one works.
+  final OtherVpn? instead;
 
   @override
   State<OwnFileScreen> createState() => _OwnFileScreenState();
@@ -438,6 +490,7 @@ class _OwnFileScreenState extends State<OwnFileScreen> {
     final model = context.model, own = model.ownFile(widget.id);
     if (own == null) return const Scaffold();
     final silent = _answers == null ? model.ownSilent(own) : !_answers!;
+    final old = model.status.others.where((o) => o.id == widget.instead?.id).firstOrNull;
     return Page2(
       title: own.name,
       children: [
@@ -471,6 +524,19 @@ class _OwnFileScreenState extends State<OwnFileScreen> {
                 : null,
           ),
         ]),
+        if (old != null && _answers == true)
+          Rows(
+            note: tr(
+              'Подключение переехало и отвечает. Старое больше не нужно, а два сразу мешают друг другу.',
+              'The connection has moved and answers. The old one is no longer needed, and two at once disturb each other.',
+            ),
+            [
+              RowTile(
+                tr('Выключить ${old.title}', 'Turn ${old.title} off'),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OthersScreen(turnOff: old))),
+              ),
+            ],
+          ),
         _Networks(own),
         if (_home.isNotEmpty) _HomeNote(_home),
         if (!own.whole || own.names.isNotEmpty || own.dns.isNotEmpty)

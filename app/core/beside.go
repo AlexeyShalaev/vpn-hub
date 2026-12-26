@@ -34,6 +34,7 @@ type neighbour struct {
 	DNS      []netip.Addr
 	Zones    []string // names that the system leaves to these DNS servers: corp.example
 	Dialled  bool     // a PPP card: a VPN of the system, but also a modem or the line of an internet provider
+	Who      identity
 }
 
 // whole tells that the other VPN wants all the traffic. Some do it with two or more routes instead of one.
@@ -74,8 +75,8 @@ var (
 	lookInterval = 2 * time.Second
 )
 
-// lookAround finds the other VPNs and tells whether their cards are other ones than before. Their DNS and their servers
-// cost more to find, so without deep those found before stay.
+// lookAround finds the other VPNs and tells whether their cards are other ones than before. Their DNS, their servers and
+// their programs cost more to find, so without deep those found before stay.
 func lookAround(deep bool) (moved bool) {
 	looking.Lock()
 	defer looking.Unlock()
@@ -93,9 +94,10 @@ func lookAround(deep bool) (moved bool) {
 	if len(next.cards) > 0 && (deep || moved) {
 		next.ruled, next.nameless = otherDNS(next.cards)
 		next.peers = systemPeers()
+		nameCards(next.cards)
 	} else if len(next.cards) > 0 {
 		for i := range next.cards {
-			next.cards[i].DNS, next.cards[i].Zones = before.cards[i].DNS, before.cards[i].Zones
+			next.cards[i].DNS, next.cards[i].Zones, next.cards[i].Who = before.cards[i].DNS, before.cards[i].Zones, before.cards[i].Who
 		}
 		next.ruled, next.nameless, next.peers = before.ruled, before.nameless, before.peers
 	}
@@ -125,7 +127,7 @@ func neighbours(cards []neighbour, ordinary bool) []neighbour {
 func (s *surroundings) same(other *surroundings) bool {
 	return s.theirs == other.theirs && s.nameless == other.nameless && slices.Equal(s.peers, other.peers) && slices.Equal(s.ruled, other.ruled) &&
 		slices.EqualFunc(s.cards, other.cards, func(a, b neighbour) bool {
-			return a.Card == b.Card && slices.Equal(a.Networks, b.Networks) && slices.Equal(a.DNS, b.DNS) && slices.Equal(a.Zones, b.Zones)
+			return a.Card == b.Card && a.Who == b.Who && slices.Equal(a.Networks, b.Networks) && slices.Equal(a.DNS, b.DNS) && slices.Equal(a.Zones, b.Zones)
 		})
 }
 
@@ -200,7 +202,7 @@ func weHaveTheInternet() bool {
 		return true // no network at all is not the fault of the other VPN
 	}
 	defer conn.Close()
-	return conn.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap().String() == TunAddress
+	return conn.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap().String() == TunAddress()
 }
 
 func namesAreTheirs() bool {
@@ -262,19 +264,20 @@ func toPeer(m *C.Metadata) bool {
 	})
 }
 
-// Programs that hold the connection of a VPN, without .exe and in small letters. The name of a program can be
-// checked with the list of the system while such a VPN is on.
-var vpnPrograms = map[string]bool{
-	"tracsrvwrapper": true, "trac": true, // Check Point
-	"vpnagent": true, "vpnagentd": true, "csc_vpnagent": true, "vpnui": true, "acvpnagent": true, // Cisco
-	"openvpn": true, "openvpnserv": true, "ovpnagent": true, "ovpnconnector": true, "ovpncli": true, "openvpn3-service-client": true,
-	"openconnect": true, "pangps": true, "pangpa": true, // GlobalProtect
-	"fortisslvpndaemon": true, "fortisslvpnclient": true, "fortivpn": true, "openfortivpn": true, "sslvpnd": true,
-	"dsaccessservice": true, "pulsesecure": true, "neservice": true, // Ivanti, SonicWall
-	"wireguard": true, "wireguard-go": true, "wireguardnetworkextension": true, "boringtun-cli": true,
-	"amneziawg": true, "amneziawg-go": true, "awg-go": true, "amneziavpn-service": true, "amneziawgnetworkextension": true,
-	"tailscaled": true, "netbird": true, "zerotier-one": true, "zerotier-one_x64": true,
-	"charon": true, "charon-systemd": true, "charon-nm": true, "racoon": true, "neikev2provider": true, "xl2tpd": true, "pptp": true, "sstpc": true,
+// Programs that hold the connection of a VPN, without .exe and in small letters, and the names that people know them by.
+// The name of a program can be checked with the list of the system while such a VPN is on.
+var vpnPrograms = map[string]string{
+	"tracsrvwrapper": "Check Point", "trac": "Check Point",
+	"vpnagent": "Cisco", "vpnagentd": "Cisco", "csc_vpnagent": "Cisco", "vpnui": "Cisco", "acvpnagent": "Cisco",
+	"openvpn": "OpenVPN", "openvpnserv": "OpenVPN", "ovpnagent": "OpenVPN", "ovpnconnector": "OpenVPN", "ovpncli": "OpenVPN", "openvpn3-service-client": "OpenVPN",
+	"openconnect": "OpenConnect", "pangps": "GlobalProtect", "pangpa": "GlobalProtect",
+	"fortisslvpndaemon": "FortiClient", "fortisslvpnclient": "FortiClient", "fortivpn": "FortiClient", "openfortivpn": "openfortivpn", "sslvpnd": "FortiClient",
+	"dsaccessservice": "Ivanti", "pulsesecure": "Ivanti", "neservice": "SonicWall",
+	"wireguard": "WireGuard", "wireguard-go": "WireGuard", "wireguardnetworkextension": "WireGuard", "boringtun-cli": "WireGuard",
+	"amneziawg": "AmneziaWG", "amneziawg-go": "AmneziaWG", "awg-go": "AmneziaWG", "amneziavpn-service": amneziaVPN, "amneziawgnetworkextension": "AmneziaWG",
+	"tailscaled": "Tailscale", "netbird": "NetBird", "zerotier-one": "ZeroTier", "zerotier-one_x64": "ZeroTier",
+	"charon": "strongSwan", "charon-systemd": "strongSwan", "charon-nm": "strongSwan",
+	"racoon": "", "neikev2provider": "", "xl2tpd": "", "pptp": "", "sstpc": "", // parts of the system
 }
 
 func isVPN(program string, m *C.Metadata) bool {
@@ -282,7 +285,8 @@ func isVPN(program string, m *C.Metadata) bool {
 	if runtime.GOOS == "windows" && name == "svchost" { // the VPN of Windows itself, but not everything of Windows
 		return m.NetWork == C.UDP && (m.DstPort == 500 || m.DstPort == 4500 || m.DstPort == 1701)
 	}
-	return vpnPrograms[name]
+	_, known := vpnPrograms[name]
+	return known
 }
 
 // gateways are the names of servers of other VPNs. They get real addresses, so that the other VPN keeps its connection

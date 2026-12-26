@@ -30,13 +30,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TunAddress and TunDNS are what the VPN interface must be created with. Its packets never leave the device, so they
-// may be larger than those of a network: with 1500 a computer spends its time on their number, and Windows loads
+// What the VPN interface must be created with besides its address, see address.go. Its packets never leave the device, so
+// they may be larger than those of a network: with 1500 a computer spends its time on their number, and Windows loads
 // at 300 Mbit/s instead of 800.
 const (
-	TunAddress       = "172.19.0.1"
 	TunAddressPrefix = 30
-	TunDNS           = "172.19.0.2"
 	TunMTU           = 9000
 )
 
@@ -72,7 +70,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	tun.Enable = true
 	tun.Stack = C.TunGvisor
 	tun.DNSHijack = []string{"0.0.0.0:53"}
-	tun.Inet4Address = []netip.Prefix{netip.PrefixFrom(netip.MustParseAddr(TunAddress), TunAddressPrefix)}
+	tun.Inet4Address = []netip.Prefix{*tunPlace.Load()}
 	if tun.MTU == 0 {
 		tun.MTU = TunMTU
 	}
@@ -336,7 +334,7 @@ func Status() string {
 	}
 	text, _ := json.Marshal(map[string]any{
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
-		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
+		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(), "others": others(),
 		"listed": health == "down" && Listed(), "entry": entry, "entryDown": dead, "own": ownHealth(proxies),
 		"ways": waysHealth(proxies), "guard": guardStatus(), "picking": Picking(), "picked": wears(firstOf(proxies)[inUse(firstOf(proxies))]),
 	})

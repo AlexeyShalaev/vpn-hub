@@ -3,6 +3,7 @@ package core
 import (
 	"log"
 	"net"
+	"net/netip"
 	"slices"
 	"time"
 )
@@ -24,5 +25,11 @@ func AwaitOldCard() {
 
 func oldCard() bool {
 	cards, _ := net.Interfaces()
-	return slices.ContainsFunc(cards, isOwn4)
+	return slices.ContainsFunc(cards, func(card net.Interface) bool {
+		list, _ := card.Addrs()
+		return slices.ContainsFunc(list, func(one net.Addr) bool {
+			network, err := netip.ParsePrefix(one.String())
+			return err == nil && slices.Contains(tunPlaces, network)
+		})
+	})
 }
