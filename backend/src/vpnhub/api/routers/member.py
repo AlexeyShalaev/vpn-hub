@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, Depends, Request
 
-from vpnhub.api.deps import require_user, service
+from vpnhub.api.deps import client_meta, require_user, service
 from vpnhub.services.auth import Identity
 from vpnhub.services.configs import ConfigService
 from vpnhub.services.devices import DeviceService
@@ -36,6 +36,14 @@ async def available(
     ident: Identity = Depends(require_user), svc: MeService = Depends(service(MeService))
 ) -> list[dict]:
     return await svc.available(ident.id)
+
+
+@router.get("/me/here")
+async def here(
+    request: Request, ident: Identity = Depends(require_user), svc: MeService = Depends(service(MeService))
+) -> dict:
+    ip, _ = client_meta(request)
+    return await svc.here(ident.id, ip)
 
 
 @router.get("/me/usage")

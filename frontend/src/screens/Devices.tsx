@@ -246,6 +246,13 @@ export function DevicesScreen() {
 
   const { data: devices } = useQuery({ queryKey: ["devices"], queryFn: q.listDevices, refetchInterval: 30000 });
   const { data: servers } = useQuery({ queryKey: ["available"], queryFn: q.listAvailable, refetchInterval: 30000 });
+  // VPN часто включают в другом окне и возвращаются сюда: спрашиваем заново при каждом возвращении
+  const { data: here } = useQuery({
+    queryKey: ["here"],
+    queryFn: q.here,
+    refetchInterval: 30000,
+    refetchOnWindowFocus: "always",
+  });
   const { data: limit } = useQuery({ queryKey: ["deviceLimit"], queryFn: q.deviceLimit });
   const { data: usage } = useQuery({ queryKey: ["myUsage"], queryFn: q.myUsage, refetchInterval: 60000 });
 
@@ -312,6 +319,12 @@ export function DevicesScreen() {
 
       {(devices.length > 0 || view.cities.length > 0) && (
         <div>
+          {here?.via && (
+            <div className="small" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
+              <span className="dot online" />
+              {t("myVpn.here", { city: here.via.name })}
+            </div>
+          )}
           <RouteMap view={view} onDevice={(d) => setOpenId(d.id)} />
           {view.hidden > 0 && (
             <div className="muted small" style={{ marginTop: 12, textAlign: "right" }}>

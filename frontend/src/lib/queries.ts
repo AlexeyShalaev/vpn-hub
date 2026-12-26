@@ -312,6 +312,8 @@ export const toggleGroupServerVpn = (gid: string, serverId: string, type: string
 
 // member
 export const listAvailable = () => http.get<AvailableServer[]>("/me/available");
+/** Через какой из моих серверов открыта эта страница. */
+export const here = () => http.get<{ via: { id: string; name: string } | null }>("/me/here");
 export const listDevices = () => http.get<Device[]>("/me/devices");
 export const deviceLimit = () => http.get<DeviceLimit>("/me/devices/limit");
 export const myUsage = () => http.get<MyUsage[]>("/me/usage");
