@@ -279,7 +279,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   void _tick() {
     model.poll();
     _ticks++;
-    if (looksForUpdates && _ticks % 3600 == 0) model.checkUpdate();
+    if (looksForUpdates && _ticks % 5 == 0) model.checkUpdate(); // it knows itself when to ask
     if (model.hotkeyState == 'taken' && _ticks % 60 == 0) model.takeHotkey(); // the other program may be gone
     for (final hub in [...model.hubs]) {
       final profile = model.profile(hub);

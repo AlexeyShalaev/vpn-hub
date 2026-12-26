@@ -33,14 +33,15 @@ class HomeScreen extends StatelessWidget {
     final text = fine ? '' : view.text;
     final two = _firstStop(model) != null, paused = status.pause != null;
     final letters = MediaQuery.textScalerOf(context).scale(1);
-    final now = _protocol(model, view.look);
-    // large letters take more lines on a narrow phone
-    final least =
-        letters *
-        ((onComputer ? 240 : 300) +
-            (two ? 90 : 0) +
-            (now == null ? 0 : 60) +
-            (letters > 1.2 && _narrow(context) ? 70 : 0));
+    // a long name and large letters take more lines, and the label of the line past the VPN must not cover them
+    final city = _Stop.heightOf(context, _Route._city(model, view.look).$1, '', _width(context), large: true);
+    final long = city > 40 * letters;
+    final alone = letters > 1.2 && MediaQuery.sizeOf(context).width < 400
+        ? 370
+        : onComputer
+        ? (long ? 320 : 240)
+        : (long ? 345 : 300);
+    final least = letters * (alone + (two ? (long ? 130 : 90) : 0));
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 
     // everything between the picture and the switch
@@ -49,13 +50,18 @@ class HomeScreen extends StatelessWidget {
         HelpLine(request, onTap: () => open(const HelpScreen())),
         const SizedBox(height: 6),
       ],
-      if (!status.off && model.ownNetworks.isNotEmpty) ...[
-        OwnLine(onTap: () => open(const OwnScreen())),
+      if (bothText(model) case final both when both.isNotEmpty && !status.off) ...[
+        QuietLine(Icons.alt_route_rounded, both, warn: false, onTap: () => _chooseWay(context, model, open)),
         const SizedBox(height: 6),
-      ],
-      if (!status.off && model.ways.isNotEmpty && !onIPhone) ...[
-        WaysLine(onTap: () => open(const WaysScreen())),
-        const SizedBox(height: 6),
+      ] else ...[
+        if (!status.off && model.ownNetworks.isNotEmpty) ...[
+          OwnLine(onTap: () => open(const OwnScreen())),
+          const SizedBox(height: 6),
+        ],
+        if (!status.off && model.ways.isNotEmpty && !onIPhone) ...[
+          WaysLine(onTap: () => open(const WaysScreen())),
+          const SizedBox(height: 6),
+        ],
       ],
       if (!status.off && model.closedNews != null) ...[
         GuardLine(
@@ -66,13 +72,13 @@ class HomeScreen extends StatelessWidget {
         ),
         const SizedBox(height: 6),
       ],
-      if ((trouble && !status.shut) || model.canPause || paused) ...[
+      if ((trouble && !status.shut) || (onTv && model.canPause) || paused) ...[
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 12,
           children: [
             if (trouble && !status.shut) TextButton(onPressed: () => open(const HelpScreen()), child: Text(helpText)),
-            if (model.canPause)
+            if (onTv && model.canPause) // the others have it at the top
               TextButton(onPressed: () => _choosePause(context, model), child: Text(tr('Пауза', 'Pause'))),
             if (paused) TextButton(onPressed: model.keepOff, child: Text(keepOffText)),
           ],
@@ -107,10 +113,9 @@ class HomeScreen extends StatelessWidget {
       onFirst: () => open(const ThroughScreen()),
       onCity: () => open(const ServersScreen()),
       onDirect: () => open(const SitesScreen()),
-      protocol: now?.name,
-      onProtocol: () => chooseProtocol(context, model.active!, now!.server),
     );
     if (onTv) return _television(context, view.title, text, notices, toggle, route);
+    final icon = onComputer ? 21.0 : 24.0;
 
     return Scaffold(
       body: SafeArea(
@@ -124,24 +129,49 @@ class HomeScreen extends StatelessWidget {
                   Logo(size: onComputer ? 24 : 28),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      model.hubs.length > 1 ? model.active?.name ?? 'VPN Hub' : 'VPN Hub',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Styles.row.copyWith(fontWeight: FontWeight.w600),
-                    ),
+                    // the buttons next to it never change their width, so nothing here can run into them
+                    child: model.updating
+                        ? FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              updatingText(model),
+                              maxLines: 1,
+                              style: Styles.row.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          )
+                        : Text(
+                            model.hubs.length > 1 ? model.active?.name ?? 'VPN Hub' : 'VPN Hub',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Styles.row.copyWith(fontWeight: FontWeight.w600),
+                          ),
                   ),
-                  if (model.update case final offer?)
-                    TextButton(
-                      onPressed: model.updating ? null : () => offerUpdate(context, offer),
-                      child: Text(model.updating ? updatingText(model) : tr('Обновить', 'Update'), maxLines: 1),
-                    ),
                   Transform.translate(
                     offset: const Offset(10, 0),
-                    child: IconButton(
-                      tooltip: tr('Настройки', 'Settings'),
-                      onPressed: () => open(const SettingsScreen()),
-                      icon: Icon(Icons.tune_rounded, size: onComputer ? 21 : 24),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (model.updating)
+                          _Loading(model.status.loading)
+                        else if (model.update case final offer?)
+                          IconButton(
+                            tooltip: tr('Обновить', 'Update'),
+                            onPressed: () => offerUpdate(context, offer),
+                            icon: Icon(Icons.download_rounded, size: icon, color: context.c.ok),
+                          ),
+                        if (model.canPause)
+                          IconButton(
+                            tooltip: tr('Пауза', 'Pause'),
+                            onPressed: () => _choosePause(context, model),
+                            icon: Icon(Icons.pause_rounded, size: icon + 2),
+                          ),
+                        IconButton(
+                          tooltip: tr('Настройки', 'Settings'),
+                          onPressed: () => open(const SettingsScreen()),
+                          icon: Icon(Icons.tune_rounded, size: icon),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -307,6 +337,38 @@ class HomeScreen extends StatelessWidget {
     }
   }
 
+  /// The line on the main screen stands for both kinds of own ways.
+  static void _chooseWay(BuildContext context, AppModel model, void Function(Widget) open) =>
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr('Идёт своим путём', 'Goes its own way'), style: Styles.sheet),
+              const SizedBox(height: 14),
+              Rows([
+                for (final (title, text, screen) in [
+                  (tr('Сайты и программы', 'Sites and programs'), waysText(model), const WaysScreen()),
+                  (tr('Свои подключения', 'Your own connections'), ownText(model), const OwnScreen()),
+                ])
+                  RowTile(
+                    title,
+                    subtitle: text,
+                    onTap: () {
+                      Navigator.pop(context);
+                      open(screen);
+                    },
+                  ),
+              ]),
+            ],
+          ),
+        ),
+      );
+
   static void _choosePause(BuildContext context, AppModel model) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -353,6 +415,31 @@ class HomeScreen extends StatelessWidget {
       say(context, trDevice('Без разрешения телефона VPN не включить', 'The VPN needs the permission of the phone'));
     }
   }
+}
+
+/// A new version on its way, in the place of the button that has started it.
+class _Loading extends StatelessWidget {
+  const _Loading(this.percent);
+  final int? percent;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    // the title says it in words
+    child: SizedBox.square(
+      dimension: onComputer ? 40 : 48,
+      child: Center(
+        child: SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator(
+            value: percent == null ? null : percent! / 100,
+            strokeWidth: 2.5,
+            color: context.c.ok,
+            backgroundColor: context.c.track,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Once after the update that led Russian sites and apps past the VPN.
@@ -431,39 +518,16 @@ class _News extends StatelessWidget {
   );
 }
 
-/// The way of connecting to the server in use, or to the chosen one: its name and the server. Null while "Automatic" has
-/// not found a server yet, and where there is nothing to choose.
-({String name, String server})? _protocol(AppModel model, Look look) {
-  final hub = model.active, status = model.status, servers = model.profile(hub)?.servers ?? const [];
-  if (hub == null) return null;
-  final running = look == Look.on && status.hub == hub.id ? status.connection.split('/') : const <String>[];
-  final id = running.firstOrNull ?? (servers.length == 1 ? servers.single.id : hub.server);
-  final server = servers.where((s) => s.id == id).firstOrNull;
-  if (server == null || server.connections.length < 2) return null;
-  return (
-    name: switch (running.elementAtOrNull(1) ?? hub.protocols[id]) {
-      final proto? => protocolName(proto),
-      null => tr('Способ: авто', 'Way: automatic'),
-    },
-    server: id,
-  );
-}
+/// How much room the route has from left to right.
+double _width(BuildContext context) => onTv ? 380 : MediaQuery.sizeOf(context).width - 40;
 
 /// The label of the line past the VPN would cover the last stop of the route.
 bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 350;
 
 class _Route extends StatelessWidget {
-  const _Route(
-    this.look, {
-    required this.onFirst,
-    required this.onCity,
-    required this.onDirect,
-    required this.protocol,
-    required this.onProtocol,
-  });
+  const _Route(this.look, {required this.onFirst, required this.onCity, required this.onDirect});
   final Look look;
-  final VoidCallback onFirst, onCity, onDirect, onProtocol;
-  final String? protocol;
+  final VoidCallback onFirst, onCity, onDirect;
 
   @override
   Widget build(BuildContext context) {
@@ -476,10 +540,28 @@ class _Route extends StatelessWidget {
     final place = _server(model, status.connection);
     final first = _firstStop(model), letters = MediaQuery.textScalerOf(context).scale(1);
 
+    final start = on
+        ? '↓ ${bytes(status.down)}/$speed'
+        : device.isEmpty
+        ? trDevice('Этот телефон', 'This phone')
+        : device;
+    final internet = tr('Интернет', 'Internet');
+    final seen = on && !onlyChosen && place != null
+        ? tr('Сайты видят адрес: ${_where(place)}', 'Sites see an address in ${_where(place)}')
+        : on && onlyChosen
+        ? tr('Через VPN идёт только выбранное', 'Only what you chose uses the VPN')
+        : off
+        ? tr('Сайты видят ваш адрес', 'Sites see your own address')
+        : status.shut
+        ? tr('Закрыт, пока VPN выключен', 'Closed while the VPN is off')
+        : tr('Ждём связи', 'Waiting for the connection');
+
     return Stack(
       children: [
         Positioned.fill(
           child: _Lines(
+            above: _Stop.heightOf(context, tr('Вы', 'You'), start, _width(context)),
+            below: _Stop.heightOf(context, internet, seen, _width(context)),
             through: switch (look) {
               Look.on || Look.wait => c.ok,
               Look.off => c.track,
@@ -499,11 +581,7 @@ class _Route extends StatelessWidget {
                 ? Icons.tv_rounded
                 : Icons.smartphone_rounded,
             title: tr('Вы', 'You'),
-            text: on
-                ? '↓ ${bytes(status.down)}/$speed'
-                : device.isEmpty
-                ? trDevice('Этот телефон', 'This phone')
-                : device,
+            text: start,
             color: c.text,
             silent: on, // or it would be read aloud every second
             align: CrossAxisAlignment.start,
@@ -511,7 +589,7 @@ class _Route extends StatelessWidget {
         ),
         if (first case (final name, final about))
           Align(
-            alignment: Alignment(-1, protocol == null ? -0.28 : -0.4),
+            alignment: const Alignment(-1, -0.28),
             child: Semantics(
               container: true,
               button: true,
@@ -530,49 +608,31 @@ class _Route extends StatelessWidget {
             ),
           ),
         Align(
-          alignment: Alignment(
-            -1,
-            (first == null ? 0 : 0.3) - (protocol == null ? 0 : 0.2),
-          ), // above the line past the VPN
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                container: true,
-                button: true,
-                label: tr('Сменить город', 'Change the city'),
-                child: InkWell(
-                  onTap: onCity,
-                  borderRadius: BorderRadius.circular(26),
-                  child: _Stop(
-                    icon: Icons.location_on_rounded,
-                    title: city,
-                    text: about,
-                    color: off ? c.track : (look == Look.trouble ? c.warn : c.ok),
-                    full: on || look == Look.trouble,
-                    large: true,
-                  ),
-                ),
+          alignment: Alignment(-1, first == null ? 0 : 0.3),
+          child: Semantics(
+            container: true,
+            button: true,
+            label: tr('Сменить город', 'Change the city'),
+            child: InkWell(
+              onTap: onCity,
+              borderRadius: BorderRadius.circular(26),
+              child: _Stop(
+                icon: Icons.location_on_rounded,
+                title: city,
+                text: about,
+                color: off ? c.track : (look == Look.trouble ? c.warn : c.ok),
+                full: on || look == Look.trouble,
+                large: true,
               ),
-              if (protocol case final name?) _Protocol(name, onTap: onProtocol),
-            ],
+            ),
           ),
         ),
         Align(
           alignment: Alignment.bottomLeft,
           child: _Stop(
             icon: Icons.language_rounded,
-            title: tr('Интернет', 'Internet'),
-            text: on && !onlyChosen && place != null
-                ? tr('Сайты видят адрес: ${_where(place)}', 'Sites see an address in ${_where(place)}')
-                : on && onlyChosen
-                ? tr('Через VPN идёт только выбранное', 'Only what you chose uses the VPN')
-                : off
-                ? tr('Сайты видят ваш адрес', 'Sites see your own address')
-                : status.shut
-                ? tr('Закрыт, пока VPN выключен', 'Closed while the VPN is off')
-                : tr('Ждём связи', 'Waiting for the connection'),
+            title: internet,
+            text: seen,
             color: c.text,
             align: CrossAxisAlignment.end,
           ),
@@ -613,7 +673,12 @@ class _Route extends StatelessWidget {
     );
   }
 
-  static String _where(Server s) => s.location.isEmpty ? s.name : s.location;
+  /// A name like "Finland [FirstByte]" says the place first, and who rents the server out does not matter here.
+  static String _where(Server s) {
+    if (s.location.isNotEmpty) return s.location;
+    final place = s.name.split('[').first.trim();
+    return place.isEmpty ? s.name : place;
+  }
 
   /// The server of a connection of the running VPN. It may still use the hub that was chosen before.
   static Server? _server(AppModel model, String connection) =>
@@ -651,51 +716,6 @@ class _Route extends StatelessWidget {
   }
 }
 
-/// The way of connecting, under the name of the city.
-class _Protocol extends StatelessWidget {
-  const _Protocol(this.name, {required this.onTap});
-  final String name;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(left: _Stop.size + 14 - 10, top: 4, right: 44),
-    child: Semantics(
-      container: true,
-      button: true,
-      label: tr('Сменить способ подключения', 'Change the way of connecting'),
-      child: Material(
-        color: context.c.surface2,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 32),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Styles.small(context).copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Icon(Icons.expand_more_rounded, size: 18, color: context.c.text2),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 /// One circle of the route with its texts.
 class _Stop extends StatelessWidget {
   const _Stop({
@@ -716,6 +736,29 @@ class _Stop extends StatelessWidget {
 
   /// Where the lines start and end, see [_LinesPainter].
   static double get size => onComputer ? 42 : 48;
+
+  static TextStyle _title(bool large) =>
+      large ? Styles.title.copyWith(height: 1.1) : Styles.row.copyWith(fontWeight: FontWeight.w600);
+
+  /// How high the texts are in a route of this width.
+  static double heightOf(BuildContext context, String title, String text, double width, {bool large = false}) {
+    final room = width - size - 14 - (large ? 44 : 0);
+    double height(String line, TextStyle style, double room) {
+      final painter = TextPainter(
+        text: TextSpan(text: line, style: DefaultTextStyle.of(context).style.merge(style)),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 2,
+        ellipsis: '…',
+      )..layout(maxWidth: max(0, room));
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    return height(title, _title(large), room - (large ? 24 : 0)) +
+        (text.isEmpty ? 0 : height(text, Styles.small(context), room));
+  }
 
   @override
   Widget build(BuildContext context) => Row(
@@ -749,9 +792,8 @@ class _Stop extends StatelessWidget {
                       title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: large
-                          ? Styles.title.copyWith(height: 1.1)
-                          : Styles.row.copyWith(fontWeight: FontWeight.w600),
+                      textWidthBasis: TextWidthBasis.longestLine, // the arrow stands right behind the name
+                      style: _title(large),
                     ),
                   ),
                   if (large) Icon(Icons.chevron_right_rounded, color: context.c.text2, size: 24),
@@ -777,10 +819,20 @@ class _Stop extends StatelessWidget {
 
 /// The dotted line through the city, which runs while something is loaded, and the line past it.
 class _Lines extends StatefulWidget {
-  const _Lines({required this.through, required this.past, required this.wide, required this.moving});
+  const _Lines({
+    required this.through,
+    required this.past,
+    required this.wide,
+    required this.moving,
+    required this.above,
+    required this.below,
+  });
   final Color through;
   final Color? past;
   final bool wide, moving;
+
+  /// The heights of the texts at the first circle and at the last one.
+  final double above, below;
 
   @override
   State<_Lines> createState() => _LinesState();
@@ -816,23 +868,30 @@ class _LinesState extends State<_Lines> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      RepaintBoundary(child: CustomPaint(painter: _LinesPainter(_step, widget.through, widget.past, widget.wide)));
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      painter: _LinesPainter(_step, widget.through, widget.past, widget.wide, widget.above, widget.below),
+    ),
+  );
 }
 
 class _LinesPainter extends CustomPainter {
-  _LinesPainter(this.step, this.through, this.past, this.wide) : super(repaint: step);
+  _LinesPainter(this.step, this.through, this.past, this.wide, this.above, this.below) : super(repaint: step);
   final Animation<double> step;
   final Color through;
   final Color? past;
   final bool wide;
+  final double above, below;
+
+  /// How far the line keeps from the circle so that it passes texts of this height.
+  static double _room(double texts) => max(_Stop.size, (texts - _Stop.size / 2 + 6) * 2.05);
 
   @override
   void paint(Canvas canvas, Size size) {
     final middle = _Stop.size / 2, bottom = size.height - middle, right = size.width - 20;
     if (past case final color?) {
       // below the texts of the first circle and above those of the last one
-      final low = middle + _Stop.size, high = bottom - _Stop.size;
+      final low = middle + _room(above), high = bottom - _room(below);
       canvas.drawPath(
         Path()
           ..moveTo(middle, middle)
@@ -855,7 +914,8 @@ class _LinesPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LinesPainter old) => old.through != through || old.past != past || old.wide != wide;
+  bool shouldRepaint(_LinesPainter old) =>
+      old.through != through || old.past != past || old.wide != wide || old.above != above || old.below != below;
 }
 
 /// What the main screen and the icon next to the clock say about the VPN.
