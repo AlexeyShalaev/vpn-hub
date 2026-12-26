@@ -24,7 +24,7 @@ const (
 	data        = "/Library/Application Support/VPN Hub"
 	curlID      = "curl"
 	// places in the window
-	direct, settings, mainButton = "250,398", "306,62", "170,553"
+	direct, settings, mainButton = "250,418", "306,62", "170,553"
 	pauseButton, shortPause      = "258,62", "170,504"
 	hotkeyRow                    = "170,534"
 	confirm, proceed, back       = "170,497", "170,553", "28,58"
