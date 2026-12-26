@@ -4930,4 +4930,6 @@ export function useT(): TFunc {
 export function currentLang(): Lang {
   return useStore.getState().lang;
 }
+/** Локаль чисел и дат для toLocaleString. */
+export const locale = (): string => (currentLang() === "en" ? "en-GB" : "ru-RU");
 export const tg: TFunc = (key, vars) => tFor(currentLang())(key, vars);

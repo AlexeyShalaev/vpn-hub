@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { http } from "../lib/api";
-import { useT } from "../lib/i18n";
+import { locale, useT } from "../lib/i18n";
 import type { Server } from "../lib/types";
 import { Btn } from "./ui";
 
@@ -39,7 +39,7 @@ export function ReportDetails({ report }: { report: Report }) {
       <summary>
         <span>
           {t("transfer.client")} · {t(`diag.${report.network}`)} · {t(`transfer.${report.mode}`)} · {report.protocol} ·{" "}
-          {new Date(report.at * 1000).toLocaleString()}
+          {new Date(report.at * 1000).toLocaleString(locale())}
           <br />
           {t("diag.transfer")} · {t(valid ? "diag.success" : "diag.failure")} · {last.receivedBytes} /{" "}
           {last.expectedBytes} {t("transfer.bytes")} · {t(`transfer.${route}`)}{" "}

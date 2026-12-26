@@ -15,6 +15,7 @@ from sqlalchemy import select
 from vpnhub.api.config import Settings
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, NotFound
+from vpnhub.core.i18n import say
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import awg_profile
 from vpnhub.infra.provisioning import constants as pc
@@ -76,7 +77,7 @@ class ServerAccessService:
                 direct = sid in srv_access
                 if not via_pools and not direct:
                     continue
-                via = "пул " + ", ".join(via_pools) if via_pools else "напрямую"
+                via = say("say.via_pool", names=", ".join(via_pools)) if via_pools else say("say.via_direct")
                 groups_out.append(
                     {
                         "id": g.id,

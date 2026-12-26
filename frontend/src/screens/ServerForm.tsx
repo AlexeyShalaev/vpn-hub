@@ -5,7 +5,7 @@ import { ApiError } from "../lib/api";
 import type { ParsedServerInfo } from "../lib/credentialParse";
 import { parseServerInfo } from "../lib/credentialParse";
 import { type TKey, useT } from "../lib/i18n";
-import { EMPTY_CATALOG_FILTER, filterProviders, providerBlurb } from "../lib/providerCatalog";
+import { EMPTY_CATALOG_FILTER, filterProviders, providerBlurb, providerName } from "../lib/providerCatalog";
 import {
   dynamicPlanProviderId,
   dynamicPlanProviderIdByName,
@@ -619,7 +619,7 @@ export function ServerFormScreen() {
                     setProviderQuery("");
                   }}
                 >
-                  {p.name}
+                  {providerName(p, lang)}
                 </button>
               );
             })}
@@ -684,10 +684,10 @@ export function ServerFormScreen() {
                     border: "1px solid var(--border)",
                   }}
                 >
-                  {selProvider.name.slice(0, 2).toUpperCase()}
+                  {providerName(selProvider, lang).slice(0, 2).toUpperCase()}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 15.5 }}>{selProvider.name}</div>
+                  <div style={{ fontWeight: 700, fontSize: 15.5 }}>{providerName(selProvider, lang)}</div>
                 </div>
               </div>
               <p style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.45, margin: 0 }}>

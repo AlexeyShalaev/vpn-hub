@@ -20,7 +20,7 @@ from vpnhub.api.config import get_settings
 from vpnhub.api.routers import api_router
 from vpnhub.api.static import add_static
 from vpnhub.core.errors import DomainError
-from vpnhub.core.i18n import resolve_lang, translate
+from vpnhub.core.i18n import request_lang, resolve_lang, translate
 from vpnhub.infra import keyring
 from vpnhub.infra import metrics as mx
 from vpnhub.infra.db.migrate import run_migrations
@@ -285,6 +285,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def _security_headers(request: Request, call_next: Any) -> Response:
+        request_lang.set(resolve_lang(request.headers.get("accept-language")))
         # CSRF: cookie-сессия + требуем кастомный заголовок, который кросс-сайт не выставит
         # (браузер не даст задать X-Requested-With на cross-origin запрос без CORS-preflight).
         if (

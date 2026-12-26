@@ -1,7 +1,7 @@
 // Лёгкий SVG-график линий без внешних зависимостей (recharts/chart.js не подключаем).
 // Корректно деградирует при 0/1 точке (без деления на ноль в масштабировании).
 import { useEffect, useRef, useState } from "react";
-import { useT } from "../lib/i18n";
+import { locale, useT } from "../lib/i18n";
 import type { MetricPoint } from "../lib/types";
 
 export interface ChartLine {
@@ -56,7 +56,7 @@ export function LineChart({
   const [hoverAt, setHoverAt] = useState<number | null>(null);
 
   const fmtTime =
-    fmtX ?? ((at: number) => new Date(at * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }));
+    fmtX ?? ((at: number) => new Date(at * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }));
   const fmtYLabel = fmtY ?? ((v: number) => String(Math.round(v)));
   const ticks = [0, yMax / 2, yMax];
   const left = Math.max(...ticks.map((v) => fmtYLabel(v).length)) * FONT * 0.6 + 12;

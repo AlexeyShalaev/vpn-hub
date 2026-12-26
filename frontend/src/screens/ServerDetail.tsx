@@ -9,7 +9,7 @@ import { ServerSystemCard } from "../components/ServerSystemCard";
 import { TelegramProxyCard } from "../components/TelegramProxyCard";
 import { Btn, Field, Icon, Modal, ScreenHeader, Segmented, Spinner, StatusBadge } from "../components/ui";
 import { ask } from "../lib/dialog";
-import { type TFunc, useT } from "../lib/i18n";
+import { locale, type TFunc, useT } from "../lib/i18n";
 import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
 import { archivedDate, isArchived } from "../lib/serverArchive";
@@ -525,7 +525,7 @@ const pricePeriodLabel = (t: TFunc, period: string): string =>
       : t("srvDetail.periodMonthShort");
 const CURRENCIES = ["RUB", "USD", "EUR", "KZT", "UAH", "GBP"];
 const fmtMoney = (a: number, cur: string): string =>
-  `${a.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ${cur}`;
+  `${a.toLocaleString(locale(), { maximumFractionDigits: 2 })} ${cur}`;
 
 // Карточка «Стоимость»: цена сервера (валюта/период/день обновления) + accrual-расход за 30 дней.
 // Цена меняется во времени — история хранится сегментами, расход считается по фактически

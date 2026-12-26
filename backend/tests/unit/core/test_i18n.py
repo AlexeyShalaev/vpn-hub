@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from vpnhub.core.i18n import LANGS, MESSAGES, resolve_lang, translate
+from vpnhub.core.i18n import LANGS, MESSAGES, request_lang, resolve_lang, say, translate
 
 pytestmark = pytest.mark.unit
 
@@ -67,6 +67,18 @@ def test__resolve_lang__from_accept_language(header: str | None, expected: str) 
 def test__resolve_lang__explicit_pref_wins() -> None:
     assert resolve_lang("ru", pref="en") == "en"
     assert resolve_lang("en", pref="bogus") == "en"  # мусорный pref игнорируется
+
+
+def test__say__follows_the_language_of_the_request() -> None:
+    from vpnhub.core import audit_types
+
+    assert (say("say.ms", n=5), audit_types.label(audit_types.AUTH_LOGIN)) == ("5 мс", "Вход в систему")
+    token = request_lang.set("en")
+    try:
+        assert (say("say.ms", n=5), audit_types.label(audit_types.AUTH_LOGIN)) == ("5 ms", "Sign in")
+    finally:
+        request_lang.reset(token)
+    assert all(set(names) == set(LANGS) for names in audit_types.LABELS.values())
 
 
 def test__changelog__every_note_is_bilingual() -> None:

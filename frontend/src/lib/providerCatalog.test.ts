@@ -6,6 +6,7 @@ import {
   filterProviders,
   providerBlurb,
   providerCapabilities,
+  providerName,
   providerNoDataReason,
   sourceMatchesCard,
 } from "./providerCatalog";
@@ -111,6 +112,17 @@ describe("card tags", () => {
       "35 countries",
       "30+ locations",
     ]);
+  });
+});
+
+describe("providerName", () => {
+  it("keeps the Latin half of a name for the English UI", () => {
+    const shown = (name: string, lang: "ru" | "en" = "en") => providerName({ ...provider("n"), name }, lang);
+    expect(shown("Beget (Бегет)")).toBe("Beget");
+    expect(shown("Домишко (Domishko)")).toBe("Domishko");
+    expect(shown("Vultr (Constant)")).toBe("Vultr (Constant)");
+    expect(shown("ВОблачке.ru")).toBe("ВОблачке.ru");
+    expect(shown("Beget (Бегет)", "ru")).toBe("Beget (Бегет)");
   });
 });
 

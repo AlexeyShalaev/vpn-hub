@@ -6,6 +6,7 @@ import json
 import time
 
 from vpnhub.core import audit_types
+from vpnhub.core.i18n import say
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import component_versions, hostsystem, remediation
 from vpnhub.services.sync_logic import parse_pending
@@ -16,21 +17,22 @@ def rel_time(epoch: float | None) -> str | None:
         return None
     diff = max(0, int(time.time() - epoch))
     if diff < 45:
-        return "только что"
+        return say("say.just_now")
     if diff < 3600:
-        return f"{max(1, diff // 60)} мин назад"
+        return say("say.minutes_ago", n=max(1, diff // 60))
     if diff < 86400:
-        return f"{diff // 3600} ч назад"
-    return f"{diff // 86400} дн назад"
+        return say("say.hours_ago", n=diff // 3600)
+    days = diff // 86400
+    return say("say.day_ago") if days == 1 else say("say.days_ago", n=days)
 
 
 def latency_str(ms: int | None) -> str | None:
-    return f"{ms} мс" if ms is not None else None
+    return say("say.ms", n=ms) if ms is not None else None
 
 
 def ua_label(ua: str | None) -> str:
     if not ua:
-        return "Неизвестное устройство"
+        return say("say.unknown_device")
     u = ua.lower()
     # iPhone/iPad раньше macOS: их UA содержит «like Mac OS X»
     if "iphone" in u or "ipad" in u:
