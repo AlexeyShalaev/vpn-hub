@@ -30,7 +30,7 @@ How Amnezia, OpenVPN and Outline differ and which one to choose:
 
 ## Step 3. Create a group
 
-1. Open **Groups → "Create group"**.
+1. Open **People → Groups → "Create group"**.
 2. Give it a clear name, such as "Family".
 
 A group is the people you share access with. More about it: [Groups and members](../owner/groups.md).

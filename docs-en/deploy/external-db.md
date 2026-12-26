@@ -128,13 +128,14 @@ Below are the ways to install. In all of them the database is external, so there
 === "docker run"
 
     The same as the usual start in [Docker without Compose](docker.md), but **without** the Postgres container:
-    `DATABASE_URL` points to the external host. Put in your own DSN and master key:
+    `DATABASE_URL` points to the external host. Put in your own DSN and master key.
+    Make the key with `openssl rand -hex 32` and save it right away:
 
     ```sh
     docker run -d --name vpn-hub --restart unless-stopped \
       -p 127.0.0.1:8000:8000 \
       -e DATABASE_URL='postgresql+asyncpg://vpnhub:PASSWORD@db.example.com:5432/vpnhub?ssl=require' \
-      -e VPNHUB_MASTER_KEY="$(openssl rand -hex 32)" \
+      -e VPNHUB_MASTER_KEY='YOUR_MASTER_KEY' \
       -e VPNHUB_BASE_URL='http://localhost:8000' \
       -v vpnhub-backups:/var/lib/vpnhub/backups \
       -v vpnhub-data:/var/lib/vpnhub/data \
@@ -149,10 +150,10 @@ Below are the ways to install. In all of them the database is external, so there
     Check the status:
 
     ```sh
-    docker ps --filter name=vpnhub
+    docker ps --filter name=vpn-hub
     ```
 
-    There should be one container, `vpnhub`, with the status `Up … (healthy)`.
+    There should be one container, `vpn-hub`, with the status `Up … (healthy)`.
 
 === "Kubernetes"
 

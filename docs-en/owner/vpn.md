@@ -11,11 +11,12 @@ on the server's page, in the **"VPN software on the server"** block.
 
 ## Which VPN to choose
 
-There are three options. You can install several of them on one server.
+There are four options. You can install several of them on one server.
 
 | VPN | When to choose it | What is special |
 |---|---|---|
-| **Amnezia** | VPNs are being blocked and you need the most resistant one | Disguises itself as ordinary traffic. Sets up three protocols at once: AmneziaWG, AmneziaWG Legacy, Xray |
+| **Amnezia** | VPNs are being blocked and you need the most resistant one | Disguises itself as ordinary traffic. Protocols to choose from: AmneziaWG, AmneziaWG Legacy, Xray Reality and Xray XHTTP |
+| **Hysteria2** | The connection is unstable, often mobile | A fast protocol on top of QUIC |
 | **OpenVPN** | You need wide compatibility with devices and routers | A classic, proven protocol |
 | **Outline** | You need the simplest option, "for Grandma" | One short key, a simple app |
 
@@ -28,8 +29,8 @@ There are three options. You can install several of them on one server.
 
 ## How to install
 
-1. In the "VPN software on the server" block press **"Install"** next to the option you need.
-2. The installation runs **in the background** and takes a couple of minutes (longer for Amnezia, which installs three containers).
+1. In the "VPN software on the server" block press **"Install"** next to the option you need. For Amnezia, tick the protocols you want.
+2. The installation runs **in the background** and takes a couple of minutes (longer for Amnezia, where every protocol has its own container).
 3. The status changes: "installing…" → "running". The page refreshes by itself.
 
 !!! note "Why it is not instant"

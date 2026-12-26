@@ -88,5 +88,5 @@ to a section of the other mode, for example to the page of a server, turns on th
 
 ## Settings
 
-- **Theme**: switches between the light and the dark theme. The choice is remembered in the browser.
-- **Language**: the language of the interface.
+- **Theme**: light, dark or the same as the system. The choice is remembered in the browser.
+- **Language**: Russian or English.

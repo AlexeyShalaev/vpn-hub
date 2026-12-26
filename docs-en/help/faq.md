@@ -16,7 +16,7 @@ enough rights (you need `root`/`sudo`) or the port is taken. Fix the cause and s
 [Installing a VPN on a server](../owner/vpn.md).
 
 **The installation has been "installing…" for a long time.**
-This is normal: the panel builds containers right on the server (three of them for Amnezia). It usually takes minutes.
+This is normal: the panel builds containers right on the server (for Amnezia, one per protocol). It usually takes minutes.
 If the status is stuck for long, press **"Synchronize"** on the server's page, and the panel will compare
 it with the real state.
 

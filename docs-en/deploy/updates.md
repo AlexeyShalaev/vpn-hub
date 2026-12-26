@@ -233,9 +233,9 @@ The data in PostgreSQL is kept, and migrations run at startup.
     (it updates **on request**, without periodic polling) and turns the button on:
 
     ```bash
-    # in .env (tie the overlay to the stack so that it survives updates):
-    COMPOSE_FILE=compose.yaml:selfupdate.compose.yaml   # +:caddy.compose.yaml if you need HTTPS
-    VPNHUB_UPDATE_TOKEN=$(openssl rand -hex 32)
+    # in the directory with .env. If it already has a COMPOSE_FILE line, skip the first command and add :selfupdate.compose.yaml to the end of that line
+    echo 'COMPOSE_FILE=compose.yaml:selfupdate.compose.yaml' >> .env
+    echo "VPNHUB_UPDATE_TOKEN=$(openssl rand -hex 32)" >> .env
     docker compose up -d
     ```
 

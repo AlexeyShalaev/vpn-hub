@@ -16,7 +16,7 @@ The full list of platforms and resources is in [Requirements](requirements.md).
 
 ## 1. Get the files
 
-You need three files from `deploy/compose/`: `compose.yaml`, `.env.example` and (for HTTPS)
+You need these files from `deploy/compose/`: `compose.yaml`, `.env.example` and (for HTTPS)
 `caddy.compose.yaml` with `Caddyfile`. Get them either way.
 
 === "Clone the repository"

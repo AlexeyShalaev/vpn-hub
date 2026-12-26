@@ -51,10 +51,10 @@ provider, plan, location, price and traffic quota already filled in.
 For providers with the **"price refresh"** capability the panel itself loads the current plans: specs,
 price, location, availability. This is what the **"Plans"** button on the card, **"Find a plan"** and
 the automatic filling of price and quota in the server form work from. In the **"Plans"** window the **"Select"** button in a row opens
-the server form with that plan, and the button at the bottom of the window opens it with the provider only. There are 81 such providers now:
+the server form with that plan, and the button at the bottom of the window opens it with the provider only. There are 83 such providers now:
 
 - **Public cloud APIs:** Vultr, Akamai (Linode), Hetzner, Cherry Servers.
-- **Provider sites:** MVPS.net (the Netherlands only), FirstByte, UFO Hosting, ISHOSTING, AHost, Serverspace, UltaHost, 62YUN, Timeweb Cloud, Beget, 4VPS.
+- **Provider sites:** MVPS.net (the Netherlands only), FirstByte, UFO Hosting, ISHOSTING, AHost, Serverspace, UltaHost, 62YUN, Timeweb Cloud, Beget, 4VPS, netcup, Aeza.
 - **Public APIs of hosting providers:** BinaryLane, Mammoth Cloud.
 - **Public price list of the BILLmanager billing system:** FirstVDS, ProfitServer, SmartApe, Cloud4box, KVMka, DataCheap, AskoHost, Skystark, VDS.SH, LNTech, 1BX.host, Coopertino, General iT, ITSOFT, MultiHOST, PlanetaHost, Simple-server, Appletec, ArtPlanet, Contell, ISPserver, IHOR Hosting, SpaceCore, XorekCloud, U1 HOST, Retzor, MEGAHOST, ITLDC, Rusonyx, Senko Digital, Optibit.
 - **Storefronts of the WHMCS billing system:** EDIS Global, FlokiNET, Zappie Host, iDHost (Kazakhtelecom), Hosteroid, Virtono, VM6 Networks, Casbay, HypeHost, Lyra Hosting, LetsHost, WebSouls, HostPro.by, Servarica, iHost.al, Baboon Hosting, WebTuga, GreenCloud, SmokyHosts, AdminVPS, Domishko, George Datacenter, WORLDBUS, Cloudfanatic, INIZ, iON Cloud by Krypt, Mynymbox, Napoleon, Noble VPS, Royal Server, Binary Racks, HostSlim, Datacom.

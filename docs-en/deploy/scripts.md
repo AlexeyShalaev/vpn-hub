@@ -167,7 +167,7 @@ curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy
 
 | Flag | Behavior |
 |---|---|
-| _(no flags)_ | Remove the containers, keep the volumes; asks `Удалить также ВСЕ данные? [y/N]` ("Also delete ALL the data?"). |
+| _(no flags)_ | Remove the containers, keep the volumes; asks `Удалить также ВСЕ данные (БД, бэкапы)? Необратимо. [y/N]` ("Also delete ALL the data (database, backups)? Cannot be undone."). |
 | `--keep-data` | The same as the default, without the question about the volumes. |
 | `--purge` | Also remove the **data volumes**, **irreversibly** and without a question. Then asks about the directory with `.env`. |
 | `--dir PATH` | Installation directory (`$HOME/vpn-hub` by default). |

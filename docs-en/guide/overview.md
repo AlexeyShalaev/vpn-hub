@@ -47,16 +47,18 @@ Member
 A **server** is the VPS you rent. The panel keeps its address and SSH access (encrypted) and uses this access to install
 and look after the VPN. VPN Hub itself does not live on this server, only the VPN containers do.
 
-**VPN software (vendor)** is what exactly is installed on the server. There are three options:
+**VPN software (vendor)** is what exactly is installed on the server. There are four options:
 
 | VPN | What it is good at | What is inside |
 |---|---|---|
-| **Amnezia** | Disguises itself as ordinary traffic, the best one against blocking | AmneziaWG, AmneziaWG Legacy, Xray |
+| **Amnezia** | Disguises itself as ordinary traffic, the best one against blocking | AmneziaWG, AmneziaWG Legacy, Xray Reality, Xray XHTTP |
+| **Hysteria2** | Fast, good on unstable and mobile connections | Hysteria2 on top of QUIC |
 | **OpenVPN** | A classic that works with the widest range of devices | OpenVPN |
 | **Outline** | One key, the simplest option for beginners | Shadowsocks (shadowbox) |
 
-**Protocol.** One vendor can run several protocols. Amnezia installs three at once (AmneziaWG, AmneziaWG Legacy, Xray),
-each in its own container with its own port. OpenVPN and Outline have one protocol each. When members get a config, they
+**Protocol.** One vendor can run several protocols. Amnezia has four (AmneziaWG, AmneziaWG Legacy, Xray Reality,
+Xray XHTTP), and you tick the ones you want; each runs in its own container with its own port. OpenVPN, Outline and
+Hysteria2 have one protocol each. When members get a config, they
 can choose the protocol if there are several. More about it: [Installing a VPN on a server](../owner/vpn.md).
 
 A **device** is a phone, tablet, computer or router of a member. Configs are issued for one particular device, so that

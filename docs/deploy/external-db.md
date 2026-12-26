@@ -128,13 +128,14 @@ CREATE DATABASE vpnhub OWNER vpnhub;
 === "docker run"
 
     То же, что обычный запуск в [Docker без Compose](docker.md), но **без** контейнера Postgres —
-    `DATABASE_URL` указывает на внешний хост. Подставьте свой DSN и мастер-ключ:
+    `DATABASE_URL` указывает на внешний хост. Подставьте свой DSN и мастер-ключ.
+    Ключ создайте командой `openssl rand -hex 32` и сразу сохраните:
 
     ```sh
     docker run -d --name vpn-hub --restart unless-stopped \
       -p 127.0.0.1:8000:8000 \
       -e DATABASE_URL='postgresql+asyncpg://vpnhub:PASSWORD@db.example.com:5432/vpnhub?ssl=require' \
-      -e VPNHUB_MASTER_KEY="$(openssl rand -hex 32)" \
+      -e VPNHUB_MASTER_KEY='ВАШ_МАСТЕР_КЛЮЧ' \
       -e VPNHUB_BASE_URL='http://localhost:8000' \
       -v vpnhub-backups:/var/lib/vpnhub/backups \
       -v vpnhub-data:/var/lib/vpnhub/data \
@@ -149,10 +150,10 @@ CREATE DATABASE vpnhub OWNER vpnhub;
     Проверьте статус:
 
     ```sh
-    docker ps --filter name=vpnhub
+    docker ps --filter name=vpn-hub
     ```
 
-    Должен быть один контейнер `vpnhub` в статусе `Up … (healthy)`.
+    Должен быть один контейнер `vpn-hub` в статусе `Up … (healthy)`.
 
 === "Kubernetes"
 

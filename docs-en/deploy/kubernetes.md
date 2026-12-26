@@ -155,7 +155,7 @@ vpnhub-postgres-0         1/1     Running   0          2m
 ```
 
 Open `https://<your-domain>`. You will see the sign-in form (or the **setup screen**, if you did not set
-`VPNHUB_ADMIN_*`), where you need to enter the master key and create an administrator.
+`VPNHUB_ADMIN_*`), where you create an administrator. The master key is already taken from the Secret.
 
 !!! danger "Keep the panel at `replicas: 1`"
     The background **scheduler** (backups, monitoring, sync) starts **in every pod**;
@@ -217,10 +217,10 @@ kubectl -n vpnhub rollout undo deploy/vpnhub
     make sure you have saved the master key: without it a backup cannot be restored. More about the update
     steps and pre-flight checks in [Updating](updates.md).
 
-## Ingress: look ahead
+## Ingress controller
 
-!!! warning "ingress-nginx: end of life in March 2026"
-    The **ingress-nginx** project has been declared EOL (around March 2026). The **Ingress API** itself remains stable and
+!!! warning "ingress-nginx is no longer developed"
+    The **ingress-nginx** project reached its end of life in March 2026. The **Ingress API** itself remains stable and
     working, so the manifests will still apply. But on **new** clusters prefer the **Gateway API**
     or another supported Ingress controller (Traefik, Envoy Gateway and so on). To move
     existing Ingresses to the Gateway API there is a tool called **`ingress2gateway`**. If you already have
