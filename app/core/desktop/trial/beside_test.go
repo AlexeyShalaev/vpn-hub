@@ -402,13 +402,13 @@ func TestBesideAnotherVPN(t *testing.T) {
 		throughUs(t)
 	})
 	t.Run("the person turns the other one off", func(t *testing.T) {
-		for how, on := range map[string]func(){
-			"made by hand": func() { companyOn(t, other, allTraffic, "") },
-			"as usual":     func() { companyAsUsual(t, other) },
+		for how, on := range map[string]func(*testing.T){
+			"made by hand": func(t *testing.T) { companyOn(t, other, allTraffic, "") },
+			"as usual":     func(t *testing.T) { companyAsUsual(t, other) },
 		} {
 			t.Run(how, func(t *testing.T) {
 				defer companyOff(t)
-				on()
+				on(t)
 				soon(t, "in the way", func() (bool, string) {
 					others := w.status().Core.Others
 					return len(others) == 1 && others[0].Clashes && others[0].Stops && others[0].Tunnel == companyCard, fmt.Sprintf("%+v", others)
