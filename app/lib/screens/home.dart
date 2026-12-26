@@ -30,8 +30,10 @@ class HomeScreen extends StatelessWidget {
     final model = context.model, status = context.model.status;
     final view = SwitchView.of(model);
     final trouble = view.look == Look.trouble || (status.off && status.error.isNotEmpty);
+    final left = status.beside == 'both' && status.others.isNotEmpty && model.rival == null; // nothing to decide
     // the picture tells the rest when everything is fine
-    final fine = view.look == Look.on && status.error.isEmpty && status.beside.isEmpty && status.lock != 'failed';
+    final fine =
+        view.look == Look.on && status.error.isEmpty && (status.beside.isEmpty || left) && status.lock != 'failed';
     final text = fine ? '' : view.text;
     final two = _firstStop(model) != null, paused = status.pause != null;
     final letters = MediaQuery.textScalerOf(context).scale(1);
@@ -48,6 +50,10 @@ class HomeScreen extends StatelessWidget {
 
     // everything between the picture and the switch
     final notices = [
+      if (model.rival case final other?) ...[
+        QuietLine(Icons.call_split_rounded, rivalText(other), warn: true, onTap: () => open(const OthersScreen())),
+        const SizedBox(height: 6),
+      ],
       if (model.profile(model.asked)?.request case final request?) ...[
         HelpLine(request, onTap: () => open(const HelpScreen())),
         const SizedBox(height: 6),
@@ -201,10 +207,6 @@ class HomeScreen extends StatelessWidget {
                               ],
                             ),
                           ),
-                          if (model.rival case final other?) ...[
-                            const SizedBox(height: 12),
-                            BigButton(rivalText(other), quiet: true, onPressed: () => open(const OthersScreen())),
-                          ],
                           if (model.news) ...[
                             const SizedBox(height: 12),
                             _News(onOpen: () => open(const SitesScreen())),
@@ -1089,8 +1091,8 @@ class SwitchView {
           Look.on,
           on,
           tr(
-            '${other ?? 'Другой VPN'} тоже забирает весь трафик, его сети могут не открываться. Выключите один из двух',
-            '${other ?? 'Another VPN'} wants all the traffic too, its networks may not open. Turn one of the two off',
+            '${other ?? 'Другой VPN'} тоже забирает весь трафик, его сети могут не открываться',
+            '${other ?? 'Another VPN'} wants all the traffic too, its networks may not open',
           ),
         );
       }

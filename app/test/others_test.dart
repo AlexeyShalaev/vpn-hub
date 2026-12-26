@@ -221,7 +221,7 @@ void main() {
     expect(phone.calls, isNot(contains('restart')));
     await back(tester);
     expect(find.textContaining('Что сделать'), findsNothing);
-    expect(find.textContaining('вы решили его оставить'), findsOneWidget);
+    expect(find.textContaining('забирает весь трафик'), findsNothing);
     expect((jsonDecode(settingsFile(model)) as Map)['settings'], isNot(contains('leftVpns')));
 
     final again = AppModel();
