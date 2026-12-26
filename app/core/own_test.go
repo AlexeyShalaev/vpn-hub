@@ -206,7 +206,7 @@ func (r ran) open(host string, more ...func(*C.Metadata)) string {
 	client := http.Client{Timeout: 7 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(_ context.Context, _, address string) (net.Conn, error) {
 		near, far := net.Pipe()
 		where, port, _ := net.SplitHostPort(address)
-		to := &C.Metadata{NetWork: C.TCP, Type: C.TUN, SrcIP: netip.MustParseAddr(TunAddress), SrcPort: 40000}
+		to := &C.Metadata{NetWork: C.TCP, Type: C.TUN, SrcIP: netip.MustParseAddr(TunAddress()), SrcPort: 40000}
 		_, _ = fmt.Sscan(port, &to.DstPort)
 		if ip, err := netip.ParseAddr(where); err == nil {
 			to.DstIP = ip

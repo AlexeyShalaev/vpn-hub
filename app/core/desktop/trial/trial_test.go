@@ -600,6 +600,44 @@ func TestInstalledApp(t *testing.T) {
 		}
 	})
 
+	part("another network has the address of the VPN", func(t *testing.T) {
+		address := func() string { // of new connections, nothing is sent
+			conn, err := net.Dial("udp4", "1.1.1.1:443")
+			must(t, err)
+			defer conn.Close()
+			return conn.LocalAddr().(*net.UDPAddr).IP.String()
+		}
+		again := func() string {
+			t.Helper()
+			w.ask("stop", nil)
+			w.until("off", func(s status) bool { return s.State == "off" })
+			w.ask("start", nil)
+			w.until("on", working)
+			if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
+				t.Error(code, ip, network(), serviceLog())
+			}
+			return address()
+		}
+		const usual, second = "172.19.0.1", "10.219.0.1"
+		if got := address(); got == second {
+			t.Skip("another network of this machine has it already")
+		} else if got != usual {
+			t.Fatal(got, network())
+		}
+		free := takeAddress(t)
+		t.Cleanup(free)
+		if got := address(); got != usual {
+			t.Error("a running VPN keeps its address:", got)
+		}
+		if got := again(); got != second {
+			t.Error("the address is taken:", got, network())
+		}
+		free()
+		if got := again(); got != usual {
+			t.Error("the address is free again:", got, network())
+		}
+	})
+
 	part("an update with the VPN on", func(t *testing.T) {
 		setup(t)
 		*w = *openWindow(whole) // the setup has closed the helper together with the window

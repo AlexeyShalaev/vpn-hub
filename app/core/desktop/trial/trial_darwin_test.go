@@ -198,6 +198,13 @@ func asOrdinaryPerson(t *testing.T) string {
 	return string(out)
 }
 
+// takeAddress gives another interface the address of ours.
+func takeAddress(t *testing.T) (free func()) {
+	t.Helper()
+	run(t, "sudo", "ifconfig", "lo0", "alias", "172.19.0.1", "netmask", "255.255.0.0")
+	return func() { _ = output("sudo", "ifconfig", "lo0", "-alias", "172.19.0.1") }
+}
+
 // leaveCard makes what a service leaves when another program still holds its interface: the address and the routes.
 func leaveCard(t *testing.T) (goes func()) {
 	t.Helper()

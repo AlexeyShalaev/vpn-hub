@@ -63,7 +63,7 @@ func writeNameRule(rules registry.Key) error {
 	const useTheseServers = 8
 	for _, err := range []error{
 		rule.SetDWordValue("Version", 2), rule.SetStringsValue("Name", []string{"."}),
-		rule.SetStringValue("GenericDNSServers", TunDNS), rule.SetDWordValue("ConfigOptions", useTheseServers),
+		rule.SetStringValue("GenericDNSServers", TunDNS()), rule.SetDWordValue("ConfigOptions", useTheseServers),
 	} {
 		if err != nil {
 			return err

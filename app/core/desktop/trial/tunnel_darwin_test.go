@@ -75,8 +75,8 @@ func TestTunnelOfAnIPhone(t *testing.T) {
 	found, err := net.InterfaceByIndex(defaultCard(t))
 	must(t, err)
 	must(t, phone.Prepare(found.Name))
-	run(t, "ifconfig", name, iphone.Address, iphone.DNS, "mtu", strconv.Itoa(iphone.MTU), "up")
-	run(t, "ifconfig", name, "inet6", iphone.Address6, "prefixlen", strconv.Itoa(iphone.Shift6))
+	run(t, "ifconfig", name, iphone.Address(), iphone.DNS(), "mtu", strconv.Itoa(iphone.MTU), "up")
+	run(t, "ifconfig", name, "inet6", iphone.Address6(), "prefixlen", strconv.Itoa(iphone.Shift6))
 	run(t, "route", "-n", "add", "-net", "198.18.0.0/16", "-interface", name)
 	run(t, "route", "-n", "add", "-inet6", "2001:db8::/32", "-interface", name)
 	must(t, phone.Start())
@@ -84,7 +84,7 @@ func TestTunnelOfAnIPhone(t *testing.T) {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, Resolver: &net.Resolver{PreferGo: true,
 		Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var any net.Dialer
-			return any.DialContext(ctx, "udp4", net.JoinHostPort(iphone.DNS, "53"))
+			return any.DialContext(ctx, "udp4", net.JoinHostPort(iphone.DNS(), "53"))
 		}}}
 	client := http.Client{Timeout: 40 * time.Second, Transport: &http.Transport{DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {

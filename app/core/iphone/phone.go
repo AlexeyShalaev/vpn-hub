@@ -23,12 +23,16 @@ import (
 
 // For the settings of the VPN interface.
 const (
-	Address  = core.TunAddress
-	DNS      = core.TunDNS
-	Address6 = core.TunnelAddress6
-	Shift6   = core.TunnelAddress6Shift
-	MTU      = core.TunnelMTU
+	Shift6 = core.TunnelAddress6Shift
+	MTU    = core.TunnelMTU
 )
+
+// Address, DNS and Address6 are chosen in Prepare.
+func Address() string { return core.TunAddress() }
+
+func DNS() string { return core.TunDNS() }
+
+func Address6() string { return core.TunAddress6() }
 
 const (
 	tick         = 5 * time.Second
@@ -81,6 +85,7 @@ func (p *Phone) home() string { return filepath.Join(p.dir, "core") }
 // to cut the internet off.
 func (p *Phone) Prepare(card string) error {
 	core.SaveMemory()
+	core.ChooseTunnelAddress()
 	p.mu.Lock()
 	p.card, p.servers, p.round = card, networkDNS(card), 0
 	p.mu.Unlock()

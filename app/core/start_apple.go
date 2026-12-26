@@ -11,11 +11,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// What the VPN interface of an iPhone is made with, besides the constants in core.go. An iPhone becomes slow with
-// packets longer than a page of its memory minus the place for a header.
+// What the VPN interface of an iPhone is made with, besides its address and the constants in core.go. An iPhone becomes
+// slow with packets longer than a page of its memory minus the place for a header.
 const (
 	TunnelMTU           = 4064
-	TunnelAddress6      = "fdfe:dcba:9876::1"
 	TunnelAddress6Shift = 126
 )
 
@@ -23,6 +22,13 @@ const (
 func SaveMemory() {
 	debug.SetGCPercent(50)
 	debug.SetMemoryLimit(25 << 20)
+}
+
+// ChooseTunnelAddress is called before the system makes the interface.
+func ChooseTunnelAddress() {
+	mu.Lock()
+	defer mu.Unlock()
+	chooseAddress()
 }
 
 // StartTunnel runs the profile on an interface that the system has made for this process. The system itself keeps the
@@ -47,7 +53,7 @@ func StartTunnel(home, profileJSON, settingsJSON string, tunFd int, servers []st
 	}
 	return run(cfg, LC.Tun{
 		FileDescriptor: own, MTU: TunnelMTU,
-		Inet6Address: []netip.Prefix{netip.PrefixFrom(netip.MustParseAddr(TunnelAddress6), TunnelAddress6Shift)},
+		Inet6Address: []netip.Prefix{*tunPlace6.Load()},
 	})
 }
 
