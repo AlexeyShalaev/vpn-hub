@@ -27,6 +27,32 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.29.0",
+        "date": "2026-12-27",
+        "notes": [
+            {
+                "ru": "Режим участника: в меню снова всё нужное. «Мой VPN», «Серверы» с кнопкой «Получить ключ», «Приложения» для каждой системы и «Помощь» с ответами по шагам",  # noqa: E501
+                "en": "Member mode: everything you need is back in the menu. My VPN, Servers with a Get a key button, Apps for each system, and Help with step-by-step answers",  # noqa: E501
+            },
+            {
+                "ru": "Кнопка «Telegram без VPN» переехала с «Моего VPN» в «Приложения»",
+                "en": "The Telegram without the VPN button has moved from My VPN to Apps",
+            },
+            {
+                "ru": "Профиль стал короче: главное сразу на виду, входы и ключи доступа раскрываются по нажатию",
+                "en": "The profile is shorter: the main things are in sight, sign-ins and passkeys open with a click",
+            },
+            {
+                "ru": "Переключатель режима в меню теперь настройка аккаунта: включили один раз, и он есть на всех ваших устройствах",  # noqa: E501
+                "en": "The mode switch in the menu is now a setting of the account: turn it on once and it is there on all your devices",  # noqa: E501
+            },
+            {
+                "ru": "Сервер, до которого связь доходит через раз, реже считается выключенным: хаб пробует соединиться несколько раз",  # noqa: E501
+                "en": "A server that answers only now and then is less often taken for a dead one: the hub tries to connect several times",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.28.0",
         "date": "2026-12-26",
         "notes": [

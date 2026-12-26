@@ -24,7 +24,7 @@ the panel, sign in with the same phone and password, and turn the VPN on.
 If you prefer another app:
 
 1. Add the **device** you want the VPN on: see [My VPN and devices](devices.md).
-2. Get a **config** and connect: see [Set it up by hand](get-config.md).
+2. Get a **key** and connect: see [Servers and keys](get-config.md).
 
 ## What can go wrong
 

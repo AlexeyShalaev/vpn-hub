@@ -63,10 +63,10 @@ function useItems(me: Me): Found[] {
       );
     } else {
       out.push({
-        id: "action:manual",
+        id: "action:key",
         kind: "action",
-        icon: "file",
-        title: t("myVpn.manual"),
+        icon: "key",
+        title: t("available.getKey"),
         run: () => go("available"),
       });
     }

@@ -19,6 +19,7 @@ import { conditionalMediationAvailable, isUserCancel, originMatches, passkeysSup
 import { canSwitchRole, NAV_META, openedScreen, roleForScreen, type Screen, sectionOf, sections, useNav } from "../nav";
 import { AccessScreen } from "../screens/Access";
 import { AppDownloadScreen } from "../screens/AppDownload";
+import { AppsScreen } from "../screens/Apps";
 import { AvailableScreen } from "../screens/Available";
 import { CatalogScreen } from "../screens/Catalog";
 import { ConnectAppScreen } from "../screens/ConnectApp";
@@ -543,10 +544,11 @@ function Shell({ me }: { me: Me }) {
 
   // Нижнее меню телефона: главные разделы и профиль. Остальные разделы владельца открываются с «Обзора»,
   // поэтому из них подсвечен «Обзор». Переключатель режима, если он вынесен в меню, занимает место «Расходов».
+  // У участника все пять мест заняты разделами, поэтому вернуться в режим владельца можно в профиле.
   const bottomItems: Screen[] =
     viewRole === "owner"
       ? ["home", "servers", "groups", ...(showSwitch ? [] : (["finance"] as const)), "profile"]
-      : ["devices", "setup", "profile"];
+      : [...main, "profile"];
   const bottomActive = (id: Screen): boolean => id === activeTop || (id === "home" && !bottomItems.includes(activeTop));
 
   const renderScreen = () => {
@@ -575,6 +577,8 @@ function Shell({ me }: { me: Me }) {
         return <AvailableScreen />;
       case "devices":
         return <DevicesScreen />;
+      case "apps":
+        return <AppsScreen />;
       case "setup":
         return <DeviceSetupScreen />;
       case "events":
@@ -640,10 +644,10 @@ function Shell({ me }: { me: Me }) {
             aria-current={bottomActive(id) ? "page" : undefined}
           >
             <Icon name={NAV_META[id].icon} size={22} />
-            {t(NAV_META[id].labelKey)}
+            {t(NAV_META[id].shortKey ?? NAV_META[id].labelKey)}
           </NavLink>
         ))}
-        {showSwitch && <RoleToggle viewRole={viewRole} onSwitch={switchRole} />}
+        {showSwitch && viewRole === "owner" && <RoleToggle viewRole={viewRole} onSwitch={switchRole} />}
       </nav>
     </div>
   );

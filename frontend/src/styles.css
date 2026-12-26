@@ -1088,7 +1088,7 @@ button.setting {
   gap: 2px;
   min-width: 0;
 }
-.setting-text b {
+.setting-text > b {
   font-size: 14.5px;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -1122,6 +1122,49 @@ details[open] > summary.setting::before {
 }
 .setting-more .rowflex {
   margin-top: 12px;
+}
+.setting-more .steps {
+  gap: 8px;
+  max-width: 62ch;
+  padding-block: 2px 4px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+a.setting {
+  text-decoration: none;
+}
+a.setting:hover {
+  background: var(--surface-2);
+}
+/* серверы участника: состояние словом и цветом */
+.server-rows {
+  margin: 0;
+  list-style: none;
+}
+.server-rows .ok-text {
+  font-weight: 600;
+  color: var(--ok);
+}
+.server-rows .danger-text {
+  font-weight: 600;
+  color: var(--danger);
+}
+.vpn-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vpn-choice:hover {
+  background: var(--surface-2);
 }
 .setting-item {
   display: flex;
@@ -1946,16 +1989,6 @@ a.overview-row:hover {
 .search-list > p {
   padding: 14px 12px;
 }
-.help-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 13.5px;
-}
-.help-text b {
-  font-size: 14.5px;
-}
-
 /* Система сервера: ход обновления и его итог */
 .sys-steps {
   list-style: none;
