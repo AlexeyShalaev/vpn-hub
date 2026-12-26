@@ -127,8 +127,18 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	if lists := fmt.Sprint(got["lists"]); lists != "[ru]" || fmt.Sprint(got["sites"]) != "["+site+"]" {
 		t.Error("the window and the terminal together:", got)
 	}
-	if now := terminalJSON(t, 0, "status"); cityIn(now, "city") != "s2" || cityIn(now, "chosen") != "s2" {
-		t.Error("the window has lost the city of the terminal:", now)
+	// the VPN connects again some seconds after the click
+	for started := time.Now(); ; time.Sleep(500 * time.Millisecond) {
+		out, err := exec.Command(commandPath, "status", "--json").Output()
+		var now map[string]any
+		_ = json.Unmarshal(out, &now)
+		if err == nil && cityIn(now, "city") == "s2" && cityIn(now, "chosen") == "s2" {
+			break
+		}
+		if time.Since(started) > 20*time.Second {
+			t.Errorf("the window has lost the city of the terminal: %v %s", err, out)
+			break
+		}
 	}
 	terminal(t, 0, "direct", "remove", site)
 	goes("in the VPN again", plain, false, true)
