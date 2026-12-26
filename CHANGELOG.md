@@ -5,6 +5,14 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.29.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.28.0...v0.29.0) - 2026-12-27
+
+- Member mode: everything you need is back in the menu. My VPN, Servers with a Get a key button, Apps for each system, and Help with step-by-step answers
+- The Telegram without the VPN button has moved from My VPN to Apps
+- The profile is shorter: the main things are in sight, sign-ins and passkeys open with a click
+- The mode switch in the menu is now a setting of the account: turn it on once and it is there on all your devices
+- A server that answers only now and then is less often taken for a dead one: the hub tries to connect several times
+
 ## [0.28.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.27.0...v0.28.0) - 2026-12-26
 
 - Your own page tells which of your servers it is open through, so you see at once that the VPN on this device works
