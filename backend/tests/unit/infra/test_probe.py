@@ -145,12 +145,11 @@ async def test__probe_tcp__connection_times_out__returns_not_ok_with_timeout_det
 ) -> None:
     """Коннект не укладывается в timeout → ok=False, detail «таймаут» (ветка TimeoutError)."""
 
-    # Arrange — open_connection «зависает» дольше таймаута
-    async def _hang(_host: str, _port: int) -> tuple[object, object]:
-        await asyncio.sleep(10)
-        raise AssertionError("unreachable")
+    # Arrange — никто не ответил
+    async def _silence(_host: str, _port: int, _timeout: float) -> object:
+        raise TimeoutError
 
-    monkeypatch.setattr(probe_mod.asyncio, "open_connection", _hang)
+    monkeypatch.setattr(probe_mod, "dial", _silence)
 
     # Act
     result = await probe_tcp("127.0.0.1", 22, 0.01)
