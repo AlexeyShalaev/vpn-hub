@@ -4,14 +4,17 @@ import type { Me } from "./lib/types";
 
 // метаданные пунктов навигации (иконка + i18n-ключ). Общий источник для сайдбара, нижней навигации
 // и лаунчера на «Главной» — чтобы не дублировать иконки/подписи по разным файлам.
-export const NAV_META: Record<string, { labelKey: TKey; icon: string }> = {
+// shortKey — подпись для нижнего меню телефона, если обычная туда не помещается.
+export const NAV_META: Record<string, { labelKey: TKey; shortKey?: TKey; icon: string }> = {
   home: { labelKey: "nav.overview", icon: "home" },
   servers: { labelKey: "nav.servers", icon: "servers" },
   monitoring: { labelKey: "nav.monitoring", icon: "monitoring" },
   finance: { labelKey: "nav.finance", icon: "finance" },
   groups: { labelKey: "nav.people", icon: "groups" },
   devices: { labelKey: "nav.myVpn", icon: "devices" },
-  setup: { labelKey: "nav.help", icon: "file" },
+  available: { labelKey: "nav.servers", icon: "servers" },
+  apps: { labelKey: "nav.apps", shortKey: "nav.appsShort", icon: "download" },
+  setup: { labelKey: "nav.help", icon: "help" },
   events: { labelKey: "nav.events", icon: "events" },
   system: { labelKey: "nav.system", icon: "system" },
   profile: { labelKey: "nav.profile", icon: "profile" },
@@ -31,6 +34,7 @@ export type Screen =
   | "access"
   | "available"
   | "devices"
+  | "apps"
   | "setup"
   | "events"
   | "users"
@@ -58,7 +62,7 @@ export function openedScreen(screen: Screen, me: Pick<Me, "role" | "isAdmin">): 
 
 // Разделы режима в том порядке, в каком они стоят в меню.
 export function sections(me: Pick<Me, "isAdmin">, role: ViewRole): Screen[] {
-  if (role === "member") return ["devices", "setup"];
+  if (role === "member") return ["devices", "available", "apps", "setup"];
   const owner: Screen[] = ["home", "servers", "groups", "finance", "monitoring", "events"];
   return me.isAdmin ? [...owner, "system"] : owner;
 }
@@ -71,7 +75,6 @@ const SECTION: Partial<Record<Screen, Screen>> = {
   group: "groups",
   access: "groups",
   users: "groups",
-  available: "devices",
 };
 export const sectionOf = (screen: Screen): Screen => SECTION[screen] ?? screen;
 
@@ -104,6 +107,7 @@ const SCREEN_ROLE: Partial<Record<Screen, ViewRole>> = {
   events: "owner",
   available: "member",
   devices: "member",
+  apps: "member",
   setup: "member",
 };
 
@@ -159,6 +163,8 @@ export function screenToPath(screen: Screen, params: Params): string {
       return "/available";
     case "devices":
       return "/devices";
+    case "apps":
+      return "/apps";
     case "setup":
       return "/setup";
     case "events":
@@ -212,6 +218,8 @@ function pathToState(pathname: string, search: string): { screen: Screen; params
       return { screen: "available", params: {} };
     case "devices":
       return { screen: "devices", params: {} };
+    case "apps":
+      return { screen: "apps", params: {} };
     case "setup":
       return { screen: "setup", params: {} };
     case "events":

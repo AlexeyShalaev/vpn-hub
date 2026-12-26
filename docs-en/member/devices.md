@@ -2,7 +2,15 @@
 
 ![My VPN: which device is online now and through which city](../assets/screenshots/devices.png)
 
-**My VPN** is the main screen of a member. The first line tells you whether everything is fine, and the picture below it
+**My VPN** is the main screen of a member. There are three more sections in the menu:
+
+| Section | What is in it |
+|---|---|
+| [Servers](get-config.md) | Which servers are open to you, whether they work, and a key for a router and other programs |
+| **Apps** | [VPN Hub](app.md) for each system, iPhone and router, other programs and [Telegram without the VPN](telegram.md) |
+| **Help** | What to do when sites do not open, everything is slow, or you have changed or lost a phone |
+
+The first line tells you whether everything is fine, and the picture below it
 shows the way your internet goes: your devices are on the left, the servers open to you are on the right. A line connects
 a device with the server it is using now.
 
@@ -16,8 +24,8 @@ It means that the VPN on this device works. No line does not mean that the VPN i
 
 Click a device to see what is installed on it, connect it again or remove it.
 
-A device is a phone, tablet, computer or router of yours that you put the VPN on. In VPN Hub every config is issued
-**for one particular device**. This makes configs easy to tell apart and, when needed, to revoke one by one.
+A device is a phone, tablet, computer or router of yours that you put the VPN on. In VPN Hub every key is issued
+**for one particular device**. This makes keys easy to tell apart and, when needed, to revoke one by one.
 
 ## The panel on the screen of a phone {#home-screen}
 
@@ -31,8 +39,8 @@ app does that.
 
 ## Why add a device
 
-Before you get a config, you have to say **where** you are going to install it. So the order is this: first add a device,
-then connect the app or take a config from the section [Set it up by hand](get-config.md).
+Before you get a key, you have to say **where** you are going to install it. So the order is this: first add a device,
+then connect the app or take a key from the section [Servers](get-config.md).
 
 ## Add a device
 
@@ -55,16 +63,16 @@ then connect the app or take a config from the section [Set it up by hand](get-c
     |---|---|
     | [VPN Hub app](app.md) | An Android phone or a computer. The easiest way: a code, one button, and the rest happens by itself |
     | One link for all servers | You want to set it up once. New servers and keys appear by themselves |
-    | Separate configs | You use AmneziaVPN, Outline or OpenVPN and install configs yourself. This is the only way for a router |
+    | Separate keys | You use AmneziaVPN, Outline or OpenVPN and install the keys yourself. This is the only way for a router |
 
 5. Press **"Get the code"**, **"Get the link"** or **"Add"**.
 
-With separate configs, the platform decides which apps the panel suggests.
+With separate keys, the platform decides which apps the panel suggests.
 
 ## The VPN Hub app
 
 This is the easiest way for Android, Windows, macOS and Linux: servers and keys in the app are always up to date, and you
-do not need separate configs. The page [The VPN Hub app](app.md) tells how to download and connect it.
+do not need separate keys. The page [The VPN Hub app](app.md) tells how to download and connect it.
 
 ## One link for all servers {#link}
 
@@ -100,11 +108,11 @@ connection no longer gets updates.
 
 ## The device card
 
-The card shows the **issued configs**: from which server and with which protocol. While there are none, it tells you to
-get them in "Set it up by hand".
+The card shows the **issued keys**: from which server and with which protocol. While there are none, it tells you to
+get them in "Servers".
 
 The mark **"Server archived"** next to a server means that the owner has turned it off and moved it to the archive. Such
-configs do not work, but they are not deleted either. If the owner brings the server back, they work again.
+keys do not work, but they are not deleted either. If the owner brings the server back, they work again.
 
 A device with the VPN Hub app or with a link says **"Updates itself"** and when the app last fetched its settings. You
 cannot delete a single key on it: the hub would create the key again. Delete the whole device, or ask the owner of the
@@ -112,17 +120,17 @@ server to pause the key.
 
 ## Telegram without the VPN
 
-If the owner has installed a proxy for Telegram on a server, there is a block **"Telegram without the VPN"** below the
-picture: one button, and messages go without the VPN. The page [Telegram without the VPN](telegram.md) tells how to turn
-it on and off.
+If the owner has installed a proxy for Telegram on a server, there is a block **"Telegram without the VPN"** in the
+section **Apps**: one button, and messages go without the VPN. The page [Telegram without the VPN](telegram.md) tells
+how to turn it on and off.
 
 ## Removing a device
 
 Click the device, then **"Delete"**. Confirm:
 
-> "…" will be removed. Configs installed on it will no longer be tracked.
+> "…" will be removed, and its keys will stop working.
 
 !!! note "Is this the right thing to delete?"
-    Removing a device takes it out of the panel together with its configs. If you want to end the access of one particular
-    device, such as a lost phone, this is the right thing to do: its configs are removed as well. Delete the VPN app
+    Removing a device takes it out of the panel together with its keys. If you want to end the access of one particular
+    device, such as a lost phone, this is the right thing to do: its keys are removed as well. Delete the VPN app
     itself on the device separately.

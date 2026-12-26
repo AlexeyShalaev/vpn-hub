@@ -10,7 +10,7 @@ The app is available for Android, Windows, macOS and Linux, and also for [TVs wi
 ## Download {#download}
 
 The easiest way is in the panel itself: open the address of the hub with `/app` at the end, for example
-`https://vpn.example.com/app`. The button **"Download the app"** on the sign-in screen and a line in "Help" lead there too.
+`https://vpn.example.com/app`. The button **"Download the app"** on the sign-in screen leads there too. Inside the panel the same files and steps are in the section **"Apps"**.
 The page recognizes your system by itself, you do not have to sign in to see it, and you can send the link to family and
 friends.
 

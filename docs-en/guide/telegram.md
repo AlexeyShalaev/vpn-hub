@@ -37,7 +37,7 @@ The site does not belong to your server, and the address can give that away. A p
 
 ## How people connect
 
-A person opens **"My VPN"** and presses the button in the block **"Telegram without the VPN"**. The details are on the page
+A person opens **"Apps"** and presses the button in the block **"Telegram without the VPN"**. The details are on the page
 [Telegram without the VPN](../member/telegram.md).
 
 The owner and the members of groups that have access to this server see the block. Access works the same way as for the

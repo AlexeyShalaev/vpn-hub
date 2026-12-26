@@ -19,11 +19,9 @@ const CHOICES = [...APP_SYSTEMS, "ios", "tv"] as const;
 /** Страница `/app`: выбрать систему и скачать приложение. Вход в панель не нужен. */
 export function AppDownloadScreen() {
   const t = useT();
-  const toast = useStore((s) => s.toast);
   const [platform, setPlatform] = useState<(typeof CHOICES)[number] | null>(() =>
     visitorPlatform(navigator.userAgent, navigator.maxTouchPoints),
   );
-  const { host, protocol } = window.location;
 
   return (
     <div className="auth-wrap">
@@ -55,34 +53,43 @@ export function AppDownloadScreen() {
               {t("app.openPanel")}
             </a>
           </>
-        ) : protocol !== "https:" ? (
-          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{t("newDevice.codeNeedsHttps")}</p>
-        ) : platform === "tv" ? (
-          <Television host={host} />
         ) : (
-          <>
-            <Step n={1} title={t("app.stepInstall")} sub={t(`pair.${platform}Sub`)}>
-              <Download platform={platform} primary />
-            </Step>
-            <Step n={2} title={t("app.stepAddress")} sub={t("app.stepAddressSub")}>
-              <div className="card-row" style={{ justifyContent: "space-between", gap: 10 }}>
-                <span className="mono" style={{ fontSize: 16, fontWeight: 600, overflowWrap: "anywhere" }}>
-                  {host}
-                </span>
-                <Btn sm onClick={() => copyText(host, toast)}>
-                  <Icon name="copy" size={15} />
-                  {t("common.copy")}
-                </Btn>
-              </div>
-            </Step>
-            <Step n={3} title={t("app.stepSignIn")} sub={t("app.stepSignInSub")} />
-          </>
+          <AppSteps platform={platform} />
         )}
         <a href="/" className="muted" style={{ fontSize: 13, fontWeight: 600, textAlign: "center" }}>
           {t("app.back")}
         </a>
       </main>
     </div>
+  );
+}
+
+/** Скачать и подключить приложение на этой системе. Те же шаги стоят в разделе «Приложения». */
+export function AppSteps({ platform }: { platform: AppSystem | "tv" }) {
+  const t = useT();
+  const toast = useStore((s) => s.toast);
+  const { host, protocol } = window.location;
+  if (protocol !== "https:")
+    return <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{t("newDevice.codeNeedsHttps")}</p>;
+  if (platform === "tv") return <Television host={host} />;
+  return (
+    <>
+      <Step n={1} title={t("app.stepInstall")} sub={t(`pair.${platform}Sub`)}>
+        <Download platform={platform} primary />
+      </Step>
+      <Step n={2} title={t("app.stepAddress")} sub={t("app.stepAddressSub")}>
+        <div className="card-row" style={{ justifyContent: "space-between", gap: 10 }}>
+          <span className="mono" style={{ fontSize: 16, fontWeight: 600, overflowWrap: "anywhere" }}>
+            {host}
+          </span>
+          <Btn sm onClick={() => copyText(host, toast)}>
+            <Icon name="copy" size={15} />
+            {t("common.copy")}
+          </Btn>
+        </div>
+      </Step>
+      <Step n={3} title={t("app.stepSignIn")} sub={t("app.stepSignInSub")} />
+    </>
   );
 }
 
