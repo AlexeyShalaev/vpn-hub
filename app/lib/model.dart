@@ -359,7 +359,8 @@ class Tuning {
     );
   }
 
-  static const browsers = ['chrome', 'firefox', 'safari', 'edge', 'random'];
+  /// Edge was here too: the core plays an old one, and newer servers refuse it. A saved one becomes the usual look.
+  static const browsers = ['chrome', 'firefox', 'safari', 'random'];
 
   int mtu, up, down;
   String browser;
