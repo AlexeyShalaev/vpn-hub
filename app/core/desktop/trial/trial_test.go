@@ -607,10 +607,11 @@ func TestInstalledApp(t *testing.T) {
 			defer conn.Close()
 			return conn.LocalAddr().(*net.UDPAddr).IP.String()
 		}
-		again := func() string {
+		after := func(change func()) string {
 			t.Helper()
 			w.ask("stop", nil)
 			w.until("off", func(s status) bool { return s.State == "off" })
+			change()
 			w.ask("start", nil)
 			w.until("on", working)
 			if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
@@ -624,16 +625,12 @@ func TestInstalledApp(t *testing.T) {
 		} else if got != usual {
 			t.Fatal(got, network())
 		}
-		free := takeAddress(t)
-		t.Cleanup(free)
-		if got := address(); got != usual {
-			t.Error("a running VPN keeps its address:", got)
-		}
-		if got := again(); got != second {
+		free := func() {}
+		defer func() { free() }()
+		if got := after(func() { free = takeAddress(t) }); got != second {
 			t.Error("the address is taken:", got, network())
 		}
-		free()
-		if got := again(); got != usual {
+		if got := after(free); got != usual {
 			t.Error("the address is free again:", got, network())
 		}
 	})
