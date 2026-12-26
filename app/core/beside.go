@@ -200,7 +200,7 @@ func weHaveTheInternet() bool {
 		return true // no network at all is not the fault of the other VPN
 	}
 	defer conn.Close()
-	return conn.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap().String() == TunAddress
+	return conn.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap().String() == TunAddress()
 }
 
 func namesAreTheirs() bool {

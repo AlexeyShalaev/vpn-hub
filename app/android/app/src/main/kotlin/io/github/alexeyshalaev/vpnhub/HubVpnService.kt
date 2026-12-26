@@ -35,6 +35,7 @@ import core.Core
 import core.Host
 import java.net.Inet6Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -378,15 +379,22 @@ class HubVpnService : VpnService(), Host {
         showNotification(now.text, now.about ?: now.city, since = if (now.look == Now.Look.ON) Vpn.since else 0)
     }
 
+    /** The networks of all interfaces, also of a hotspot, which Android itself does not list. */
+    private fun networks(): String = runCatching {
+        NetworkInterface.getNetworkInterfaces().asSequence().flatMap { it.interfaceAddresses }
+            .joinToString(" ") { "${it.address.hostAddress}/${it.networkPrefixLength}" }
+    }.getOrDefault("")
+
     private fun open(plan: Plan): ParcelFileDescriptor? {
+        Core.chooseAddress(networks())
         // No IPv6 address and no route for it: Android then refuses IPv6 connections instead of letting
         // them pass by the VPN.
         val builder = Builder()
             .setSession(getString(R.string.app_name))
             .setMtu(Core.TunMTU.toInt())
-            .addAddress(Core.TunAddress, Core.TunAddressPrefix.toInt())
+            .addAddress(Core.tunAddress(), Core.TunAddressPrefix.toInt())
             .addRoute("0.0.0.0", 0)
-            .addDnsServer(Core.TunDNS)
+            .addDnsServer(Core.tunDNS())
             .setConfigureIntent(openApp(this))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
         val apps = packageManager.getInstalledApplications(0).map { it.packageName }

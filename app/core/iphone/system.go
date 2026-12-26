@@ -93,7 +93,7 @@ func networkDNS(card string) []string {
 	C.network_dns(name, &out[0], C.size_t(len(out)))
 	servers := []string{}
 	for _, server := range strings.Fields(C.GoString(&out[0])) {
-		if server != core.TunDNS && !slices.Contains(servers, server) {
+		if server != core.TunDNS() && !slices.Contains(servers, server) {
 			servers = append(servers, server)
 		}
 	}

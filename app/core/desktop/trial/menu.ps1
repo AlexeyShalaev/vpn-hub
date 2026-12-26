@@ -109,11 +109,21 @@ switch ($What) {
   }
   { $_ -in 'loud', 'quiet' } {
     if ([Environment]::OSVersion.Version.Build -lt 22000) { exit }
+    $wanted = if ($What -eq 'loud') { 'Off' } else { 'On' }
+    $state = 'no button'
     Key 0x5B, 0x4E # Win+N
-    Start-Sleep 3
-    Key 0x20 # the button "do not disturb" is the first one
-    Start-Sleep 1
+    for ($i = 0; $i -lt 30 -and $state -ne $wanted; $i++) { # the list may be slow to come and deaf at first
+      Start-Sleep -Milliseconds 500
+      try {
+        $switch = Buttons | Where-Object { $_.Current.AutomationId -eq 'DoNotDisturbButton' } | Select-Object -First 1
+        if (!$switch) { continue }
+        $switch = $switch.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+        if ($switch.Current.ToggleState -ne $wanted) { $switch.Toggle(); Start-Sleep 1 }
+        $state = "$($switch.Current.ToggleState)"
+      } catch { "$_" } # it may be busy
+    }
     Screen "m-0-$What"
+    if ($state -ne $wanted) { throw "do not disturb: $state" }
     Key 0x5B, 0x4E
     Start-Sleep 1
   }

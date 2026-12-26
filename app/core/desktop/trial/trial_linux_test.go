@@ -243,6 +243,16 @@ func TestIcon(t *testing.T) {
 	}
 }
 
+// takeAddress makes what Docker makes for a network of its own.
+func takeAddress(t *testing.T) (free func()) {
+	t.Helper()
+	const card = "br-other"
+	run(t, "sudo", "ip", "link", "add", card, "type", "dummy")
+	run(t, "sudo", "ip", "address", "add", "172.19.0.1/16", "dev", card)
+	run(t, "sudo", "ip", "link", "set", card, "up")
+	return func() { _ = output("sudo", "ip", "link", "delete", card) }
+}
+
 func leaveCard(*testing.T) func() { return nil }
 
 func inPath(*testing.T) bool {
