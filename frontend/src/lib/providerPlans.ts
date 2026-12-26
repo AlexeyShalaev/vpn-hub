@@ -1,4 +1,4 @@
-import { tg } from "./i18n";
+import { locale, tg } from "./i18n";
 import { fmtMicros, MICROS, toMicros } from "./planCosts";
 import { PLAN_SOURCES } from "./planSources";
 import type { CostByCurrency, FxRates, Provider, ProviderPlan } from "./types";
@@ -42,7 +42,7 @@ export function datedRates(fx: FxRates | undefined, now = Date.now()): Record<st
 
 export function snapshotLabel(plan: ProviderPlan): string {
   if (!plan.fetchedAt) return "";
-  const time = new Date(plan.fetchedAt * 1000).toLocaleString();
+  const time = new Date(plan.fetchedAt * 1000).toLocaleString(locale());
   const reason = plan.staleReason;
   if (reason === "missing_plans") return tg("catalog.massDrop", { time });
   if (reason === "partial") return tg("catalog.partial", { time });
@@ -63,7 +63,7 @@ function fmtAmount(value: string, currency: string): string {
 
 export function fmtPrice(p: ProviderPlan): string {
   const micros = planPriceMicros(p);
-  const amount = micros == null ? p.price.toLocaleString("ru-RU") : fmtMicros(micros);
+  const amount = micros == null ? p.price.toLocaleString(locale()) : fmtMicros(micros);
   return `${amount} ${p.currency}/${pricePeriodLabel(p.period)}`;
 }
 
@@ -146,7 +146,7 @@ export function currencySymbol(code: string): string {
 // сумма с разделителями разрядов и символом валюты; дробные знаки — только для мелких сумм
 export function fmtMoney(amount: number, currency: string): string {
   const digits = amount >= 100 ? 0 : amount >= 10 ? 1 : 2;
-  const num = amount.toLocaleString("ru-RU", { maximumFractionDigits: digits });
+  const num = amount.toLocaleString(locale(), { maximumFractionDigits: digits });
   return `${num} ${currencySymbol(currency)}`;
 }
 

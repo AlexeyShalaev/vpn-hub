@@ -17,6 +17,7 @@ from vpnhub.api.config import Settings
 from vpnhub.common.catalog import PROTOS, clients_for
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, Forbidden, NotFound
+from vpnhub.core.i18n import say
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning import vpn_uri
@@ -52,7 +53,7 @@ def _amnezia_formats(artifact: Any, server_name: str, proto_id: str) -> list[dic
             {
                 "id": "amnezia",
                 "label": "AmneziaVPN",
-                "sub": "для приложения AmneziaVPN",
+                "sub": say("say.format_amnezia"),
                 "text": artifact.vpn_url,
                 "filename": f"{base}-{proto_id}.vpn",
                 "qr": artifact.vpn_url,
@@ -63,7 +64,7 @@ def _amnezia_formats(artifact: Any, server_name: str, proto_id: str) -> list[dic
             {
                 "id": "native",
                 "label": "WireGuard",
-                "sub": "нативный .conf — WG-приложение или роутер",
+                "sub": say("say.format_wireguard"),
                 "text": artifact.conf_text,
                 "filename": f"{base}-{proto_id}.conf",
                 "qr": artifact.conf_text,
@@ -93,7 +94,7 @@ def _openvpn_formats(artifact: Any, server_name: str) -> list[dict]:
         {
             "id": "openvpn",
             "label": "OpenVPN",
-            "sub": "файл .ovpn — OpenVPN Connect / роутер",
+            "sub": say("say.format_openvpn"),
             "text": artifact.conf_text,
             "filename": artifact.filename or f"{base}-openvpn.ovpn",
             "qr": artifact.conf_text,
@@ -109,7 +110,7 @@ def _outline_formats(artifact: Any, server_name: str) -> list[dict]:
         {
             "id": "outline",
             "label": "Outline",
-            "sub": "ключ ss:// — приложение Outline",
+            "sub": say("say.format_outline"),
             "text": ss,
             "filename": artifact.filename or f"{base}-outline.txt",
             "qr": ss,
@@ -125,7 +126,7 @@ def _hysteria2_formats(artifact: Any, server_name: str) -> list[dict]:
         {
             "id": "hysteria2",
             "label": "Hysteria2",
-            "sub": "ссылка hysteria2:// — Hiddify / Karing / sing-box",
+            "sub": say("say.format_hysteria2"),
             "text": url,
             "filename": artifact.filename or f"{base}-hysteria2.txt",
             "qr": url,
@@ -371,7 +372,7 @@ class ConfigService:
                 {
                     "id": "amnezia",
                     "label": "AmneziaVPN",
-                    "sub": "все протоколы в одном сервере",
+                    "sub": say("say.format_bundle"),
                     "text": bundle,
                     "filename": f"{base}.vpn",
                     "qr": bundle,

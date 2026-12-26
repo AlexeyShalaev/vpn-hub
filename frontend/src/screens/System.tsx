@@ -4,7 +4,7 @@ import { AppListsCard } from "../components/AppListsCard";
 import { type ChartLine, LineChart } from "../components/chart";
 import { DirectSitesCard } from "../components/DirectSitesCard";
 import { Btn, FilePicker, Icon, KeyInput, Modal, ScreenHeader, Segmented, Spinner } from "../components/ui";
-import { type TFunc, useT } from "../lib/i18n";
+import { locale, type TFunc, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import { downloadRecoveryKey } from "../lib/recoveryKey";
 import {
@@ -37,7 +37,7 @@ function metricsUsageLine(t: TFunc, m: MetricsRetention): string {
   const rows = Object.values(m.usage.rows).reduce((a, b) => a + b, 0);
   const size =
     m.usage.totalBytes != null ? t("system.metricsUsageDisk", { size: fmtBytes(t, m.usage.totalBytes) }) : "";
-  return t("system.metricsUsageNow", { rows: rows.toLocaleString("ru-RU"), size });
+  return t("system.metricsUsageNow", { rows: rows.toLocaleString(locale()), size });
 }
 
 // как именно применится обновление — зависит от драйвера на бэкенде (updateMode)
@@ -173,7 +173,7 @@ function MonitoringSection() {
             }}
           >
             <div style={{ fontSize: 12, color: "var(--text-3)" }}>{t("system.httpRequestsTotal")}</div>
-            <div style={{ fontSize: 22, fontWeight: 700 }}>{Math.round(data.httpTotal).toLocaleString("ru-RU")}</div>
+            <div style={{ fontSize: 22, fontWeight: 700 }}>{Math.round(data.httpTotal).toLocaleString(locale())}</div>
           </div>
         </div>
       )}
@@ -379,7 +379,7 @@ function StorageSection() {
                     <span style={{ color: "var(--text-3)", flex: "none" }}>
                       {t("system.tableSizeRows", {
                         size: fmtBytes(t, tbl.sizeBytes),
-                        rows: tbl.rows.toLocaleString("ru-RU"),
+                        rows: tbl.rows.toLocaleString(locale()),
                       })}
                     </span>
                   </div>

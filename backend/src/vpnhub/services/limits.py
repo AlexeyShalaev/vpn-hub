@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 
+from vpnhub.core.i18n import say
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
 
@@ -100,11 +101,11 @@ SETTING_DEFAULT_USER_BYTES = "default_user_bytes"
 def fmt_bytes(n: int | float) -> str:
     """Человекочитаемый размер (для сообщений об ошибке лимита)."""
     f = float(n)
-    for unit in ("Б", "КБ", "МБ", "ГБ", "ТБ"):
-        if f < 1024 or unit == "ТБ":
-            return f"{f:.0f} {unit}" if unit == "Б" else f"{f:.1f} {unit}"
+    for unit in ("b", "kb", "mb", "gb"):
+        if f < 1024:
+            return say(f"say.size_{unit}", n=f"{f:.0f}" if unit == "b" else f"{f:.1f}")
         f /= 1024
-    return f"{f:.1f} ТБ"
+    return say("say.size_tb", n=f"{f:.1f}")
 
 
 def period_start(now: float, billing_day: int | None) -> float:

@@ -6,9 +6,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+
 import pytest
 
-from vpnhub.core.i18n import LANGS, MESSAGES, resolve_lang, translate
+from vpnhub.core.i18n import LANGS, MESSAGES, request_lang, resolve_lang, say, translate
 
 pytestmark = pytest.mark.unit
 
@@ -67,6 +70,64 @@ def test__resolve_lang__from_accept_language(header: str | None, expected: str) 
 def test__resolve_lang__explicit_pref_wins() -> None:
     assert resolve_lang("ru", pref="en") == "en"
     assert resolve_lang("en", pref="bogus") == "en"  # мусорный pref игнорируется
+
+
+def test__say__follows_the_language_of_the_request() -> None:
+    from vpnhub.core import audit_types
+
+    assert (say("say.ms", n=5), audit_types.label(audit_types.AUTH_LOGIN)) == ("5 мс", "Вход в систему")
+    token = request_lang.set("en")
+    try:
+        assert (say("say.ms", n=5), audit_types.label(audit_types.AUTH_LOGIN)) == ("5 ms", "Sign in")
+    finally:
+        request_lang.reset(token)
+    assert all(set(names) == set(LANGS) for names in audit_types.LABELS.values())
+
+
+def test__lists_and_errors__speak_english_when_asked() -> None:
+    """Размеры, вид бэкапа и пометка владельца в списках; текст с сервера внутри ошибки запроса."""
+    from fastapi import Request
+
+    from vpnhub.api.entrypoint import create_app
+    from vpnhub.common.serializers import member_to_dict, protocol_to_dict
+    from vpnhub.core.errors import BadRequest, DomainError
+    from vpnhub.infra.db.orm import models as m
+    from vpnhub.services.backups import _human_size
+    from vpnhub.services.limits import fmt_bytes
+
+    owner = m.GroupMember(id="mb1", display_name="Anna (вы)", role="admin", status="active")
+    broken = m.ServerProtocol(
+        vendor="amnezia", proto="awg", state="error", error="port_in_use: Порт уже занят на сервере"
+    )
+
+    def shown() -> list[str]:
+        return [
+            _human_size(2048),
+            fmt_bytes(3 * 1024**3),
+            say("say.backup_auto"),
+            member_to_dict(owner)["name"],
+            protocol_to_dict(broken)["error"],
+        ]
+
+    assert shown() == ["2.0 КБ", "3.0 ГБ", "авто", "Anna (вы)", "port_in_use: Порт уже занят на сервере"]
+    token = request_lang.set("en")
+    try:
+        english = [
+            "2.0 KB",
+            "3.0 GB",
+            "automatic",
+            "Anna (you)",
+            "port_in_use: The port is already in use on the server",
+        ]
+        assert shown() == english
+    finally:
+        request_lang.reset(token)
+
+    request = Request({"type": "http", "headers": [(b"accept-language", b"en")]})
+    failed = BadRequest(key="server.fix_failed", params={"error": "Не удалось подключиться к 192.0.2.1: refused"})
+    answer = asyncio.run(create_app().exception_handlers[DomainError](request, failed))  # type: ignore[arg-type]
+    message = "Failed to apply the fix: Could not connect to 192.0.2.1: refused"
+    assert json.loads(answer.body)["message"] == message
 
 
 def test__changelog__every_note_is_bilingual() -> None:

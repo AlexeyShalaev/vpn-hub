@@ -6,8 +6,9 @@ import json
 import time
 
 from vpnhub.core import audit_types
+from vpnhub.core.i18n import request_lang, say
 from vpnhub.infra.db.orm import models as m
-from vpnhub.infra.provisioning import component_versions, hostsystem, remediation
+from vpnhub.infra.provisioning import component_versions, errors, hostsystem, remediation
 from vpnhub.services.sync_logic import parse_pending
 
 
@@ -16,21 +17,22 @@ def rel_time(epoch: float | None) -> str | None:
         return None
     diff = max(0, int(time.time() - epoch))
     if diff < 45:
-        return "только что"
+        return say("say.just_now")
     if diff < 3600:
-        return f"{max(1, diff // 60)} мин назад"
+        return say("say.minutes_ago", n=max(1, diff // 60))
     if diff < 86400:
-        return f"{diff // 3600} ч назад"
-    return f"{diff // 86400} дн назад"
+        return say("say.hours_ago", n=diff // 3600)
+    days = diff // 86400
+    return say("say.day_ago") if days == 1 else say("say.days_ago", n=days)
 
 
 def latency_str(ms: int | None) -> str | None:
-    return f"{ms} мс" if ms is not None else None
+    return say("say.ms", n=ms) if ms is not None else None
 
 
 def ua_label(ua: str | None) -> str:
     if not ua:
-        return "Неизвестное устройство"
+        return say("say.unknown_device")
     u = ua.lower()
     # iPhone/iPad раньше macOS: их UA содержит «like Mac OS X»
     if "iphone" in u or "ipad" in u:
@@ -104,7 +106,7 @@ def protocol_to_dict(p: m.ServerProtocol) -> dict:
         "state": p.state,
         "installed": p.installed,
         "running": p.running,
-        "error": p.error,
+        "error": errors.localize(p.error, request_lang.get()),
         "errorCode": p.error_code,
         "remediation": _remediation_dict(p),
         "externalClients": p.external_clients,
@@ -148,11 +150,18 @@ def pool_to_dict(p: m.Pool, server_ids: list[str]) -> dict:
     return {"id": p.id, "name": p.name, "serverIds": server_ids}
 
 
+# так помечен владелец группы в БД; на выходе пометка переводится
+OWNER_MARK = " (вы)"
+
+
 def member_to_dict(mb: m.GroupMember) -> dict:
+    name = mb.display_name
+    if name.endswith(OWNER_MARK):
+        name = say("say.you", name=name.removesuffix(OWNER_MARK))
     return {
         "id": mb.id,
         "userId": mb.user_id,
-        "name": mb.display_name,
+        "name": name,
         "role": mb.role,
         "status": mb.status,
         "phone": mb.phone or "",

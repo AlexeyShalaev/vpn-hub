@@ -18,6 +18,7 @@ gettext/babel сознательно избегаем — панель self-host
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from typing import Literal
 
 Lang = Literal["ru", "en"]
@@ -590,6 +591,47 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     },
     "traffic.server_not_found": {"ru": "Сервер не найден", "en": "Server not found"},
     # AUTO-KEYS-END
+    # подписи в обычных ответах (см. say)
+    "say.just_now": {"ru": "только что", "en": "just now"},
+    "say.minutes_ago": {"ru": "{n} мин назад", "en": "{n} min ago"},
+    "say.hours_ago": {"ru": "{n} ч назад", "en": "{n} hr ago"},
+    "say.day_ago": {"ru": "1 дн назад", "en": "1 day ago"},
+    "say.days_ago": {"ru": "{n} дн назад", "en": "{n} days ago"},
+    "say.ms": {"ru": "{n} мс", "en": "{n} ms"},
+    "say.minutes": {"ru": "{n} мин", "en": "{n} min"},
+    "say.hours_minutes": {"ru": "{h} ч {m} мин", "en": "{h} hr {m} min"},
+    "say.days_hours": {"ru": "{d} дн {h} ч", "en": "{d} d {h} hr"},
+    "say.unknown_device": {"ru": "Неизвестное устройство", "en": "Unknown device"},
+    "say.via_pool": {"ru": "пул {names}", "en": "pool {names}"},
+    "say.via_direct": {"ru": "напрямую", "en": "directly"},
+    "say.dir_backups": {"ru": "Резервные копии", "en": "Backups"},
+    "say.dir_data": {"ru": "Данные (провайдеры и пр.)", "en": "Data (providers and so on)"},
+    "say.dir_static": {"ru": "Статика фронтенда", "en": "Files of the panel"},
+    "say.you": {"ru": "{name} (вы)", "en": "{name} (you)"},
+    "say.backup_auto": {"ru": "авто", "en": "automatic"},
+    "say.backup_manual": {"ru": "ручной", "en": "manual"},
+    "say.size_b": {"ru": "{n} Б", "en": "{n} B"},
+    "say.size_kb": {"ru": "{n} КБ", "en": "{n} KB"},
+    "say.size_mb": {"ru": "{n} МБ", "en": "{n} MB"},
+    "say.size_gb": {"ru": "{n} ГБ", "en": "{n} GB"},
+    "say.size_tb": {"ru": "{n} ТБ", "en": "{n} TB"},
+    "say.format_amnezia": {"ru": "для приложения AmneziaVPN", "en": "for the AmneziaVPN app"},
+    "say.format_wireguard": {
+        "ru": "нативный .conf — WG-приложение или роутер",
+        "en": "native .conf: a WG app or a router",
+    },
+    "say.format_openvpn": {
+        "ru": "файл .ovpn — OpenVPN Connect / роутер",
+        "en": ".ovpn file: OpenVPN Connect / router",
+    },
+    "say.format_outline": {"ru": "ключ ss:// — приложение Outline", "en": "ss:// key: the Outline app"},
+    "say.format_hysteria2": {
+        "ru": "ссылка hysteria2:// — Hiddify / Karing / sing-box",
+        "en": "hysteria2:// link: Hiddify / Karing / sing-box",
+    },
+    "say.format_bundle": {"ru": "все протоколы в одном сервере", "en": "all protocols in one server"},
+    "say.deploy_docker": {"ru": "Docker / контейнер", "en": "Docker / container"},
+    "say.deploy_host": {"ru": "Хост-процесс (без контейнера)", "en": "Host process (no container)"},
 }
 
 
@@ -608,6 +650,15 @@ def translate(key: str, lang: Lang = DEFAULT_LANG, /, **params: object) -> str:
         return key
     text = entry.get(lang) or entry.get(DEFAULT_LANG) or key
     return _interpolate(text, params)
+
+
+# Язык текущего запроса: ставит middleware в api/entrypoint.py, вне запроса язык по умолчанию.
+request_lang: ContextVar[Lang] = ContextVar("request_lang", default=DEFAULT_LANG)
+
+
+def say(key: str, /, **params: object) -> str:
+    """Текст ключа на языке текущего запроса. Только для ответов: в БД такой текст не сохранять."""
+    return translate(key, request_lang.get(), **params)
 
 
 def resolve_lang(accept_language: str | None, pref: str | None = None) -> Lang:

@@ -35,8 +35,10 @@ from sqlalchemy.exc import IntegrityError
 
 from vpnhub.api.config import Settings
 from vpnhub.core.errors import NotFound
+from vpnhub.core.i18n import request_lang
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
+from vpnhub.infra.provisioning.errors import localize
 from vpnhub.infra.provisioning.provisioners import base as pbase
 from vpnhub.infra.provisioning.provisioners.hysteria2 import _STATS_LISTEN, HysteriaProvisioner
 from vpnhub.infra.provisioning.provisioners.outline import OutlineProvisioner
@@ -753,7 +755,7 @@ class TrafficService:
                     "proto": sp.proto,
                     "status": sp.traffic_status,
                     "lastCollectedAt": sp.traffic_collected_at,
-                    "error": sp.traffic_error,
+                    "error": localize(sp.traffic_error, request_lang.get()),
                 }
             )
             if sp.traffic_collected_at is not None and (

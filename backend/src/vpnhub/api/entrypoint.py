@@ -20,13 +20,14 @@ from vpnhub.api.config import get_settings
 from vpnhub.api.routers import api_router
 from vpnhub.api.static import add_static
 from vpnhub.core.errors import DomainError
-from vpnhub.core.i18n import resolve_lang, translate
+from vpnhub.core.i18n import request_lang, resolve_lang, translate
 from vpnhub.infra import keyring
 from vpnhub.infra import metrics as mx
 from vpnhub.infra.db.migrate import run_migrations
 from vpnhub.infra.di import build_container
 from vpnhub.infra.keyring import resolve_keys
 from vpnhub.infra.providers_store import ProviderStore
+from vpnhub.infra.provisioning.errors import localize
 from vpnhub.infra.security import gen_master_key
 from vpnhub.infra.uow import Uow
 from vpnhub.services.app_lists import AppListService
@@ -266,7 +267,9 @@ def create_app() -> FastAPI:
             headers["Retry-After"] = str(retry_after)
         lang = resolve_lang(request.headers.get("accept-language"))
         return JSONResponse(
-            {"code": exc.code, "message": exc.localized(lang)}, status_code=exc.http_status, headers=headers or None
+            {"code": exc.code, "message": localize(exc.localized(lang), lang)},
+            status_code=exc.http_status,
+            headers=headers or None,
         )
 
     # Шрифты самохостятся (@fontsource) — внешние CDN в CSP не нужны, политика строже.
@@ -285,6 +288,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def _security_headers(request: Request, call_next: Any) -> Response:
+        request_lang.set(resolve_lang(request.headers.get("accept-language")))
         # CSRF: cookie-сессия + требуем кастомный заголовок, который кросс-сайт не выставит
         # (браузер не даст задать X-Requested-With на cross-origin запрос без CORS-preflight).
         if (

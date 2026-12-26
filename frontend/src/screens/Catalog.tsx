@@ -2,7 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { type CSSProperties, useMemo, useState } from "react";
 import { Btn, Empty, Field, Icon, Modal, MultiSelect, ScreenHeader, Spinner } from "../components/ui";
 import { ApiError } from "../lib/api";
-import { type TKey, useT } from "../lib/i18n";
+import { locale, type TKey, useT } from "../lib/i18n";
 import { countryLabel, flagEmoji } from "../lib/locations";
 import { type Quote, quoteTotals } from "../lib/planCosts";
 import {
@@ -25,6 +25,7 @@ import {
   PAYMENT_METHODS,
   providerBlurb,
   providerCapabilities,
+  providerName,
   providerNoDataReason,
   sourceMatchesCard,
 } from "../lib/providerCatalog";
@@ -271,7 +272,7 @@ function PlanFinderModal({
   // спиннер — только пока данных совсем нет; дальше показываем результаты по мере подгрузки провайдеров
   const loading = all.length === 0 && results.some((r) => r.isLoading);
   const fxNoteKey = FX_SOURCE_NOTE_KEY[Object.keys(rates).length ? (fx.data?.source ?? "") : "fallback"];
-  const fxDate = fx.data ? new Date(fx.data.at * 1000).toLocaleDateString() : "";
+  const fxDate = fx.data ? new Date(fx.data.at * 1000).toLocaleDateString(locale()) : "";
   const fxNote = fxNoteKey && !fx.isLoading ? t(fxNoteKey, { date: fxDate }) : "";
   const rangeInput: CSSProperties = { width: "100%", minWidth: 0 };
   const groupLabel: CSSProperties = { fontSize: 12, marginBottom: 5 };
@@ -871,10 +872,12 @@ export function CatalogScreen() {
                         flex: "none",
                       }}
                     >
-                      {(p.name || "?").trim().slice(0, 2).toUpperCase()}
+                      {(providerName(p, lang) || "?").trim().slice(0, 2).toUpperCase()}
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 16, letterSpacing: "-.01em" }}>{p.name}</div>
+                      <div style={{ fontWeight: 700, fontSize: 16, letterSpacing: "-.01em" }}>
+                        {providerName(p, lang)}
+                      </div>
                     </div>
                     {isAdmin && (
                       <div style={{ display: "flex", gap: 4 }}>
@@ -992,7 +995,7 @@ export function CatalogScreen() {
       {plansFor && (
         <PlansModal
           planPid={plansFor.pid}
-          title={plansFor.provider.name}
+          title={providerName(plansFor.provider, lang)}
           buyUrl={plansFor.provider.url}
           onPick={(plan) => {
             const name = plansFor.provider.name;
