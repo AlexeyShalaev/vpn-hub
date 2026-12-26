@@ -238,11 +238,13 @@ type choice struct {
 	variant
 }
 
-// next chooses what to try: first what has worked here before, then every variant at another server, those of XHTTP
-// before Vision, because all programs share one connection there. Left tells whether there is anything.
+// next chooses what to try: first what has worked here before, then what has worked for others of the hub in such a
+// network, at this server or another. After that every variant at another server, those of XHTTP before Vision, because all
+// programs share one connection there. Left tells whether there is anything.
 func (h *hunt) next(stuck bool) (best choice, wait time.Duration, left bool) {
 	first, now := h.first(), time.Now()
 	last, _ := picks.find(h.place)
+	offered := sights.offered()
 	picks.mu.Lock()
 	defer picks.mu.Unlock()
 	same := map[string]int{}
@@ -253,7 +255,7 @@ func (h *hunt) next(stuck bool) (best choice, wait time.Duration, left bool) {
 			same[kindOf(name, id)]++
 		}
 	}
-	type order [5]int
+	type order [7]int
 	var bestOrder order
 	for i, name := range ranking(first.proxies, inUse(first.proxies)) {
 		way := variedOf(first.proxies[name])
@@ -266,13 +268,19 @@ func (h *hunt) next(stuck bool) (best choice, wait time.Duration, left bool) {
 				continue
 			}
 			ready := max(0, picks.turns[hostOf(way)].Sub(now))
-			place := order{int(ready.Milliseconds()), 1, tries, 2 * j, i}
+			before := 1
 			if last.Name == name && last.Variant == one.ID {
-				place[1] = 0
+				before = 0
 			}
+			later := 2 * j
 			if loud(first.proxies[name]) {
-				place[3]++
+				later++
 			}
+			here, elsewhere := offered[name+" "+one.ID], offered[kindOf(name, one.ID)]
+			if tries > 0 { // it is of no use in this network
+				here, elsewhere = 0, 0
+			}
+			place := order{int(ready.Milliseconds()), before, -here, -elsewhere, tries, later, i}
 			if !left || slices.Compare(place[:], bestOrder[:]) < 0 {
 				best, wait, left, bestOrder = choice{name, way, one}, ready, true, place
 			}

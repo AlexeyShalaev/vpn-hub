@@ -108,13 +108,16 @@ Word = tuple[
 
 class ReachReport(BaseModel):
     """What the app of the family says about the servers of this Hub, and nothing else: no sites, no addresses,
-    no names of networks. Ages instead of clock times: clocks of phones are wrong."""
+    no names of networks. Ages instead of clock times: clocks of phones are wrong.
+
+    with: "server/protocol" → id of the settings it answers with, when the usual ones do not work there."""
 
     model_config = ConfigDict(strict=True)
     v: Literal[1]
     net: Literal["mobile", "other"]
     rev: str = Field(max_length=64)  # revision of the profile the app works with
     seen: dict[str, dict[str, Word]] = Field(max_length=64)
+    variants: dict[str, Annotated[str, Field(pattern="^[a-z0-9]{1,16}$")]] = Field({}, alias="with", max_length=64)
 
     @classmethod
     def read(cls, raw: str) -> ReachReport | None:
@@ -291,17 +294,20 @@ class DiagnosticService:
         self._reached = {k: at for k, at in self._reached.items() if moment - at < _REACH_EVERY} | {device: moment}
         for sid, words in report.seen.items():
             known = {pid: word for pid, word in words.items() if pid in allowed.get(sid, ())}
+            variants = {pid: report.variants.get(f"{sid}/{pid}") for pid in known}
             if not known:
                 continue
             try:
-                changed = await self._reach(device, sid, report.net, known)
+                changed = await self._reach(device, sid, report.net, known, variants)
             except SQLAlchemyError:
                 log.warning("reach report failed", server=sid, exc_info=True)
                 continue
             if changed:
                 self.bus.publish(TOPIC_SERVER, sid)
 
-    async def _reach(self, device: str, sid: str, network: str, words: dict[str, Word]) -> bool:
+    async def _reach(
+        self, device: str, sid: str, network: str, words: dict[str, Word], variants: dict[str, str | None]
+    ) -> bool:
         now = time.time()
         o = m.ServerObservation
         async with self.uow.transaction() as tx:
@@ -335,7 +341,7 @@ class DiagnosticService:
                         latency_ms=ms or None,
                         run_id=key,
                         owner_id=server.owner_user_id,
-                        client_report={"since": since},
+                        client_report={"since": since, "variant": variants[pid]},
                     )
                 elif at > row.at:
                     if row.result == result:
@@ -344,7 +350,7 @@ class DiagnosticService:
                         changed = True
                     row.at, row.result, row.latency_ms = at, result, ms or None
                     row.reason = "answers" if ms else "silent"
-                    row.client_report = {"since": since}
+                    row.client_report = {"since": since, "variant": variants[pid]}
             await tx.session.flush()
             return await self._note(tx, server, now) or changed
 

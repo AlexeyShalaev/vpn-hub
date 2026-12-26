@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -49,6 +49,7 @@ class Sighting:
     ok: bool
     since: float
     at: float
+    variant: str | None = None  # the other settings it answers with, see app/core/variants.go
 
 
 def reach_key(device: str, network: str, protocol: str) -> str:
@@ -76,8 +77,10 @@ async def sightings(session: AsyncSession, sids: Collection[str]) -> dict[str, l
     for row in rows:
         _, device, network, protocol = row.run_id.split("/")
         if device in known:
-            since = (row.client_report or {}).get("since", row.at)
-            out[row.server_id].append(Sighting(device, network, protocol, row.result == "success", since, row.at))
+            report = row.client_report or {}
+            since, variant = report.get("since", row.at), report.get("variant")
+            sighting = Sighting(device, network, protocol, row.result == "success", since, row.at, variant)
+            out[row.server_id].append(sighting)
     return out
 
 
@@ -198,6 +201,15 @@ def blocked_on(server: m.Server, seen: Collection[Sighting]) -> list[str]:
     """Kinds of network where the apps should try this server last."""
     found = conclude(server, seen)
     return found["networks"] if found and found["code"] == "blocked" else []
+
+
+def helped(seen: Collection[Sighting]) -> dict[str, list[dict[str, Any]]]:
+    """Settings that work where the usual ones do not, per kind of network: other devices try them first there."""
+    count = Counter((s.network, s.protocol, s.variant) for s in seen if s.ok and s.variant)
+    out: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for (network, protocol, variant), devices in sorted(count.items()):
+        out[network].append({"proto": protocol, "variant": variant, "devices": devices})
+    return out
 
 
 def _snapshot(previous: dict, at: float, success: bool, reason: str) -> dict:
