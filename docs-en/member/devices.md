@@ -11,10 +11,23 @@ a device with the server it is using now.
   The hub sees OpenVPN and Outline connections only if the owner has turned on statistics on the server.
 - **"not connected yet"**: the device has been added, but it has no settings on it yet.
 
+When you have opened the panel through one of your servers, a line above the picture says **"This page is open through …"**.
+It means that the VPN on this device works. No line does not mean that the VPN is off: the app may open the hub past it.
+
 Click a device to see what is installed on it, connect it again or remove it.
 
 A device is a phone, tablet, computer or router of yours that you put the VPN on. In VPN Hub every config is issued
 **for one particular device**. This makes configs easy to tell apart and, when needed, to revoke one by one.
+
+## The panel on the screen of a phone {#home-screen}
+
+You can open the panel from the Home Screen like an app, without the address bar:
+
+- **iPhone and iPad:** open the panel in Safari, tap Share, then "Add to Home Screen".
+- **Android:** open the panel in Chrome and choose "Add to Home screen" in the "⋮" menu.
+
+The first time you open the panel from this icon, it may ask you to sign in again. The icon does not turn the VPN on: the
+app does that.
 
 ## Why add a device
 
