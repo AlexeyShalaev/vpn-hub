@@ -18,7 +18,7 @@ const AMS = "demo-ams"; // Амстердам-1 (awg+xray+openvpn, здоров)
 const MSK = "demo-msk"; // Москва-1 (xray + hysteria2-ошибка + мультихоп)
 const FAMILY = "demo-family";
 
-// [файл, url, ждать-селектор?]
+// [файл, url, до какого текста прокрутить?]
 const SCREENS = [
   ["home", "/home"],
   ["servers", "/servers"],
@@ -26,7 +26,7 @@ const SCREENS = [
   ["server-protocols", `/servers/${AMS}/protocols`],
   ["server-monitoring", `/servers/${AMS}/monitoring`],
   ["server-access", `/servers/${AMS}/access`],
-  ["server-protocols-error", `/servers/${MSK}/protocols`],
+  ["server-protocols-error", `/servers/${MSK}/protocols`, "Hysteria2"],
   ["monitoring", "/monitoring"],
   ["finance", "/finance"],
   ["access", "/access"],
@@ -79,10 +79,15 @@ async function open(theme, storageState) {
 }
 
 async function shoot(page, screens, out) {
-  for (const [name, url] of screens) {
+  for (const [name, url, text] of screens) {
     try {
       await page.goto(BASE + url, { waitUntil: "load" });
       await page.waitForTimeout(1500); // дать графикам/анимациям устаканиться
+      if (text)
+        await page
+          .getByText(text, { exact: true })
+          .last()
+          .evaluate((el) => el.scrollIntoView({ block: "center" }));
       await page.screenshot({ path: `${out}/${name}.png` });
       console.log("shot", name);
     } catch (e) {
