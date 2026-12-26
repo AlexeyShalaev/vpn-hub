@@ -1,15 +1,19 @@
 package core
 
 import (
+	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -597,6 +601,72 @@ func TestReadOwn(t *testing.T) {
 		if got := OwnFile(text); !strings.Contains(got, `"error":{"en":`) || strings.Contains(got, key) {
 			t.Error(text, got)
 		}
+	}
+}
+
+func TestKeyOfAmneziaVPN(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	file := "[Interface]\nAddress = 10.8.1.2/32\nDNS = $PRIMARY_DNS, $SECONDARY_DNS\nPrivateKey = " + key + "\nJc = 4\nS1 = 30\nH1 = 5\n\n[Peer]\nPublicKey = " + key +
+		"\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 203.0.113.7:4500\nPersistentKeepalive = 25\n"
+	settings := func(last map[string]any) map[string]any {
+		text, _ := json.Marshal(last)
+		return map[string]any{"port": "4500", "last_config": string(text)}
+	}
+	awg := map[string]any{"container": "amnezia-awg2", "awg": settings(map[string]any{"config": file})}
+	plain := map[string]any{"container": "amnezia-wireguard", "wireguard": settings(map[string]any{"config": strings.Replace(file, "4500", "51820", 1)})}
+	xray := map[string]any{"container": "amnezia-xray", "xray": settings(map[string]any{"outbounds": []any{}})}
+	about := func(more map[string]any) map[string]any {
+		all := map[string]any{"description": "Дом", "hostName": "203.0.113.7", "dns1": "1.1.1.1", "dns2": "1.0.0.1"}
+		maps.Copy(all, more)
+		return all
+	}
+	pack := func(value any) string {
+		text, _ := json.Marshal(value)
+		out := bytes.NewBuffer(binary.BigEndian.AppendUint32(nil, uint32(len(text))))
+		writer := zlib.NewWriter(out)
+		_, _ = writer.Write(text)
+		_ = writer.Close()
+		return "vpn://" + base64.RawURLEncoding.EncodeToString(out.Bytes())
+	}
+	for _, one := range []struct {
+		main string
+		port float64
+	}{{"amnezia-awg2", 4500}, {"amnezia-wireguard", 51820}, {"amnezia-xray", 51820}} {
+		text := pack(about(map[string]any{"containers": []any{xray, plain, awg}, "defaultContainer": one.main, "password": "the password"}))
+		own, ignored, err := ReadOwn("\n" + text[:40] + "\n" + text[40:] + " ")
+		if err != nil {
+			t.Fatal(one.main, err)
+		}
+		if own.Name != "Дом" || !own.Whole() || own.Core["server"] != "203.0.113.7" || own.Core["port"] != one.port ||
+			!reflect.DeepEqual(own.DNS, []string{"1.1.1.1", "1.0.0.1"}) || !reflect.DeepEqual(ignored, []string{"IPv6"}) {
+			t.Errorf("%s: %+v, ignored %v", one.main, own, ignored)
+		}
+		if _, ok := own.connection(); !ok {
+			t.Error("this connection cannot be used:", own.Core)
+		}
+		if strings.Contains(OwnFile(text), "the password") {
+			t.Error("the password of the server is kept")
+		}
+	}
+	if own, _, err := ReadOwn("vpn://" + base64.URLEncoding.EncodeToString([]byte(`{"containers":[{"awg":{"last_config":"{\"config\":\"[Interface]\"}"}}]}`))); err == nil || own.Core != nil {
+		t.Error("a key without packing was not read as a file:", err)
+	}
+	for word, text := range map[string]string{
+		"протоколы":       pack(about(map[string]any{"containers": []any{xray}})),
+		"доступом":        pack(about(map[string]any{"containers": []any{map[string]any{"container": "amnezia-awg2", "awg": map[string]any{"port": "1"}}}, "userName": "root", "password": "x"})),
+		"подписки":        pack(map[string]any{"api_config": map[string]any{"user_country_code": "nl"}, "auth_data": map[string]any{}}),
+		"нет подключения": pack(about(nil)),
+		"испорчен":        pack(about(nil))[:60],
+		"vless":           "vless://00000000-0000-0000-0000-000000000000@203.0.113.7:443",
+	} {
+		_, _, err := ReadOwn(text)
+		var texts wrongFile
+		if !errors.As(err, &texts) || !strings.Contains(texts[0], word) {
+			t.Error(word, err)
+		}
+	}
+	if _, _, err := ReadOwn(pack(strings.Repeat("a", longestKey))); err == nil {
+		t.Error("a key that unpacks into too much was taken")
 	}
 }
 

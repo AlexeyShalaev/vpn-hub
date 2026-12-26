@@ -2,6 +2,7 @@ import 'check.dart';
 import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
+import 'others.dart';
 import 'own.dart';
 import 'words.dart';
 
@@ -34,7 +35,7 @@ enum Trouble {
 }
 
 /// What the one button does.
-enum Repair { none, again, turnOn, reconnect, auto, city, way, straight, update, cities, hubs }
+enum Repair { none, again, turnOn, reconnect, auto, city, way, straight, update, cities, hubs, others }
 
 /// With [server] when the button leads to a city.
 typedef Finding = ({Trouble trouble, String title, String text, Repair repair, String button, String server});
@@ -64,13 +65,32 @@ Finding? knownTrouble(AppModel model) {
     );
   }
   if (const ['both', 'theirs', 'names'].contains(status.beside) || (status.off && status.error == 'permission')) {
+    final title = tr('Мешает другой VPN', 'Another VPN gets in the way');
+    // what the person sees may have a name, what goes to the hub never has, see [helpFacts]
+    if (status.others.where((o) => o.clashes).firstOrNull case final other?) {
+      return found(
+        Trouble.otherVpn,
+        title,
+        tr(
+          'На этом компьютере включён ${other.name ?? 'ещё один VPN'}. Вместе с VPN Hub он работать не может.',
+          '${other.name ?? 'One more VPN'} is on on this computer. It cannot work together with VPN Hub.',
+        ),
+        Repair.others,
+        rivalText(other),
+      );
+    }
     return found(
       Trouble.otherVpn,
-      tr('Мешает другой VPN', 'Another VPN gets in the way'),
-      trDevice(
-        'На телефоне включён ещё один VPN. Выключите его и попробуйте снова.',
-        'One more VPN is on on this phone. Turn it off and try again.',
-      ),
+      title,
+      onAndroid
+          ? trDevice(
+              'На телефоне включён ещё один VPN. Выключите его и «Постоянную VPN» в его настройках, потом попробуйте снова.',
+              'One more VPN is on on this phone. Turn it off, and "Always-on VPN" in its settings too, then try again.',
+            )
+          : trDevice(
+              'На телефоне включён ещё один VPN. Выключите его и попробуйте снова.',
+              'One more VPN is on on this phone. Turn it off and try again.',
+            ),
       status.off ? Repair.turnOn : Repair.again,
       status.off ? _turnOn : _again,
     );
@@ -279,7 +299,7 @@ Future<void> repair(AppModel model, Finding finding, ConnectionCheck check) asyn
       await model.change(() => _unpin(model, hub, check));
     case Repair.straight:
       await model.goStraight();
-    case Repair.none || Repair.again || Repair.update || Repair.cities || Repair.hubs:
+    case Repair.none || Repair.again || Repair.update || Repair.cities || Repair.hubs || Repair.others:
       break;
   }
 }

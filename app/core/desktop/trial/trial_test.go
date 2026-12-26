@@ -85,6 +85,10 @@ type status struct {
 		Health, Beside string
 		Entry          string
 		Chain          []string
+		Others         []struct {
+			Card, Name, Tunnel, Open string
+			Clashes, Stops           bool
+		}
 	}
 }
 

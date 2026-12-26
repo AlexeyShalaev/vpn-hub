@@ -12,6 +12,7 @@ import 'help.dart';
 import 'hotkey.dart';
 import 'i18n.dart';
 import 'native.dart';
+import 'others.dart';
 import 'own.dart';
 import 'update.dart';
 import 'ways.dart';
@@ -217,7 +218,12 @@ class Profile {
       },
       takesHelp = (j['profile'] as Map?)?['help'] is Map,
       request = HelpRequest.read(((j['profile'] as Map?)?['help'] as Map?)?['request']),
-      servers = [for (final s in ((j['profile'] as Map?)?['servers'] as List?) ?? const []) ?_server(s)];
+      servers = [for (final s in ((j['profile'] as Map?)?['servers'] as List?) ?? const []) ?_server(s)],
+      hosts = {
+        for (final s in (((j['profile'] as Map?)?['servers'] as List?) ?? const []).whereType<Map<String, dynamic>>())
+          for (final c in ((s['connections'] as List?) ?? const []).whereType<Map<String, dynamic>>())
+            if ((c['core'] as Map?)?['server'] case final String host) host.toLowerCase(): '${s['id']}',
+      };
 
   // a newer hub may describe a server in a way that this version does not know
   static Server? _server(Object? j) {
@@ -234,6 +240,7 @@ class Profile {
   final List<String> sites;
   final Map<String, HubList> lists; // 'ads' and 'fraud'
   final List<Server> servers;
+  final Map<String, String> hosts; // the addresses of the servers, and which server it is
 
   /// The hub is new enough to take a request for help, see lib/help.dart.
   final bool takesHelp;
@@ -328,6 +335,11 @@ class Status {
   /// Another VPN on this computer: "split" has its own networks only, "both" wants everything but the internet goes
   /// through us, "theirs" has it, "names" no site opens. Empty without one, see core/beside.go.
   String get beside => _core['beside'] as String? ?? '';
+
+  /// Those VPNs themselves.
+  late final others = [
+    for (final o in (_core['others'] as List?) ?? const []) OtherVpn.fromJson(o as Map<String, dynamic>),
+  ];
 
   /// "server id/protocol id" of the connection in use.
   String get connection => ((_core['chain'] as List?)?.lastOrNull as String?) ?? '';
@@ -432,6 +444,7 @@ class AppModel extends ChangeNotifier {
   bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
   bool reports = true; // the hub hears which of its servers do not answer, see core/reach.go
   String hotkey = usualHotkey; // only on a computer
+  final leftVpns = <String>[]; // other VPNs that the person wants to stay as they are, by [OtherVpn.id]
   final sites = <String>[], vpnSites = <String>[]; // past the VPN; the only ones in the VPN
   Set<String> _led = const {}; // of [sites], because an own way comes first
   final inside = <String>[]; // in the VPN although a list says otherwise
@@ -666,6 +679,7 @@ class AppModel extends ChangeNotifier {
     noAds = j['noAds'] == true;
     fraud = j['fraud'] != false;
     fill(allowed, 'allowed');
+    fill(leftVpns, 'leftVpns');
     autoStart = j['autoStart'] != false;
     lock = j['lock'] == true;
     autoUpdate = j['autoUpdate'] != false;
@@ -697,6 +711,7 @@ class AppModel extends ChangeNotifier {
     if (news) 'news': true,
     if (own.isNotEmpty) 'own': [for (final o in own) o.toJson()],
     if (ways.isNotEmpty) 'ways': [for (final w in ways) w.toJson()],
+    if (leftVpns.isNotEmpty) 'leftVpns': leftVpns,
     'lan': lan,
     'noAds': noAds,
     'fraud': fraud,

@@ -172,6 +172,9 @@ class OwnAnswer {
   List<String> get commands => [...ignored.where(_commands.contains)];
   List<String> get rest => [...ignored.where((i) => !_commands.contains(i))];
 
+  /// What the key calls it, or empty.
+  String get name => _own['name'] as String? ?? '';
+
   String? error(String language) => _error?[language];
   Own own(String name) => Own.fromJson({..._own, 'id': Own.newId(), 'name': name, 'on': true});
 }
