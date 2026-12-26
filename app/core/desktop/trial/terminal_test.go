@@ -112,6 +112,7 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	terminal(t, 0, "on")
 
 	// the window has read the choices before, and changes them after the terminal
+	time.Sleep(3 * time.Second) // it still shows the pause, where the label stands higher
 	shot(t, "none", direct)
 	terminal(t, 0, "city", "varsh")
 	goes("another city", plain, false, true)
