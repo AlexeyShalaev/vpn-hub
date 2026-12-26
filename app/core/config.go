@@ -105,6 +105,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			if set.wants(server.ID) {
 				askInside(proxy, set.nameservers(true))
 			}
+			set.vary(proxy)
 			name := server.ID + "/" + conn.Proto
 			proxy["name"] = name
 			proxies = append(proxies, proxy)

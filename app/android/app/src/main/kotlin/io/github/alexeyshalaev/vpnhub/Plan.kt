@@ -77,4 +77,4 @@ fun JSONObject.objects(key: String): List<JSONObject> =
 /** Adds what the person has set for difficult networks, see core/tuning.go. */
 fun JSONObject.tuned(state: JSONObject): JSONObject =
     put("mtu", state.optInt("mtu")).put("browser", state.optString("browser"))
-        .put("up", state.optInt("up")).put("down", state.optInt("down"))
+        .put("up", state.optInt("up")).put("down", state.optInt("down")).put("pick", state.optBoolean("pick", true))

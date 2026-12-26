@@ -85,6 +85,7 @@ func (p *Phone) Prepare(card string) error {
 	p.card, p.servers, p.round = card, networkDNS(card), 0
 	p.mu.Unlock()
 	core.OnMobile(isMobile(card))
+	p.tellPlace()
 	plan, err := p.plan()
 	if err == nil {
 		err = core.Check(p.home(), plan.Profile, plan.Settings)
@@ -215,10 +216,19 @@ func (p *Phone) NetworkChanged(card string) {
 		return
 	}
 	core.OnMobile(isMobile(card))
+	p.tellPlace()
 	if moved {
 		p.again() // the DNS servers are a part of the config
 	}
 	core.NetworkChanged("")
+}
+
+// tellPlace lets the core tell this network from others: iOS gives the name of a Wi-Fi network only to an app that knows
+// where the phone is, and the operator to nobody.
+func (p *Phone) tellPlace() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	core.NetworkIs(strings.Join(p.servers, " "))
 }
 
 // isMobile knows the cards of mobile internet on an iPhone: pdp_ip0 and so on.
@@ -252,7 +262,8 @@ func (p *Phone) keep(leave chan struct{}) {
 		if tried >= sets {
 			patience = allSetsAgain
 		}
-		if health != "down" || card == "" || core.Listed() { // other connections would not help
+		core.PickLater(sets > 1 && tried < sets)                               // the usual settings of every set come first
+		if health != "down" || card == "" || core.Listed() || core.Picking() { // other connections would not help
 			works = now
 		} else if sets > 1 && now.Sub(works) > patience {
 			works = now

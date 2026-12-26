@@ -419,7 +419,7 @@ func (l *lane) rest() {
 		if way := singleOf(proxy); way != nil {
 			way.drop()
 		} else if proxy.Type() == C.Hysteria2 {
-			_ = proxy.Close()
+			renew(proxy)
 		}
 	}
 }
