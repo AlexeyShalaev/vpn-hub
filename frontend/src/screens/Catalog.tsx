@@ -875,7 +875,9 @@ export function CatalogScreen() {
                       {(providerName(p, lang) || "?").trim().slice(0, 2).toUpperCase()}
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 16, letterSpacing: "-.01em" }}>{providerName(p, lang)}</div>
+                      <div style={{ fontWeight: 700, fontSize: 16, letterSpacing: "-.01em" }}>
+                        {providerName(p, lang)}
+                      </div>
                     </div>
                     {isAdmin && (
                       <div style={{ display: "flex", gap: 4 }}>

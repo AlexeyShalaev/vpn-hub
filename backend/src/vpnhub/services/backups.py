@@ -42,6 +42,7 @@ from sqlalchemy_foundation_kit import Base
 
 from vpnhub.api.config import Settings
 from vpnhub.core.errors import BadRequest, NotFound
+from vpnhub.core.i18n import say
 from vpnhub.infra import keyring
 from vpnhub.infra.db.orm import models as _models  # noqa: F401  (регистрирует таблицы в Base.metadata)
 from vpnhub.infra.db.orm.models import Server
@@ -284,7 +285,7 @@ class BackupService:
                 "id": name,
                 "at": time.strftime("%d.%m.%Y %H:%M", time.localtime(mtime)),
                 "size": _human_size(size),
-                "kind": "авто" if kind == "auto" else "ручной",
+                "kind": say(f"say.backup_{kind}"),
             }
             for name, mtime, size, kind in self._files()
         ]
@@ -362,7 +363,7 @@ class BackupService:
 
 def _human_size(size: int) -> str:
     if size < 1024:
-        return f"{size} Б"
+        return say("say.size_b", n=size)
     if size < 1024 * 1024:
-        return f"{size / 1024:.1f} КБ"
-    return f"{size / 1024 / 1024:.1f} МБ"
+        return say("say.size_kb", n=f"{size / 1024:.1f}")
+    return say("say.size_mb", n=f"{size / 1024 / 1024:.1f}")

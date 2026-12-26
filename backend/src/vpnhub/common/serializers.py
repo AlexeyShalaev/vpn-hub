@@ -6,9 +6,9 @@ import json
 import time
 
 from vpnhub.core import audit_types
-from vpnhub.core.i18n import say
+from vpnhub.core.i18n import request_lang, say
 from vpnhub.infra.db.orm import models as m
-from vpnhub.infra.provisioning import component_versions, hostsystem, remediation
+from vpnhub.infra.provisioning import component_versions, errors, hostsystem, remediation
 from vpnhub.services.sync_logic import parse_pending
 
 
@@ -106,7 +106,7 @@ def protocol_to_dict(p: m.ServerProtocol) -> dict:
         "state": p.state,
         "installed": p.installed,
         "running": p.running,
-        "error": p.error,
+        "error": errors.localize(p.error, request_lang.get()),
         "errorCode": p.error_code,
         "remediation": _remediation_dict(p),
         "externalClients": p.external_clients,
@@ -150,11 +150,18 @@ def pool_to_dict(p: m.Pool, server_ids: list[str]) -> dict:
     return {"id": p.id, "name": p.name, "serverIds": server_ids}
 
 
+# так помечен владелец группы в БД; на выходе пометка переводится
+OWNER_MARK = " (вы)"
+
+
 def member_to_dict(mb: m.GroupMember) -> dict:
+    name = mb.display_name
+    if name.endswith(OWNER_MARK):
+        name = say("say.you", name=name.removesuffix(OWNER_MARK))
     return {
         "id": mb.id,
         "userId": mb.user_id,
-        "name": mb.display_name,
+        "name": name,
         "role": mb.role,
         "status": mb.status,
         "phone": mb.phone or "",

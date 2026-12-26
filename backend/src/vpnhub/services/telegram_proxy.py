@@ -23,12 +23,13 @@ from vpnhub.api.config import Settings
 from vpnhub.common.net import is_valid_host
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, DomainError, NotFound
+from vpnhub.core.i18n import request_lang
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_SERVER, EventBus, get_event_bus
 from vpnhub.infra.probe import probe_tcp
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning import telegram_proxy as node
-from vpnhub.infra.provisioning.errors import MESSAGES, ProvisioningError
+from vpnhub.infra.provisioning.errors import MESSAGES, ProvisioningError, localize
 from vpnhub.infra.provisioning.ssh import ServerCreds, SshClient, SshError
 from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow, UowTransaction
@@ -129,7 +130,7 @@ class TelegramProxyService:
             return {
                 **out,
                 "step": proxy.step,
-                "error": proxy.error,
+                "error": localize(proxy.error, request_lang.get()),
                 "errorCode": proxy.error_code,
                 "port": proxy.port,
                 "site": proxy.site,

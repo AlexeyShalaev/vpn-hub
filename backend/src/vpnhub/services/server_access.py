@@ -15,12 +15,12 @@ from sqlalchemy import select
 from vpnhub.api.config import Settings
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, NotFound
-from vpnhub.core.i18n import say
+from vpnhub.core.i18n import request_lang, say
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import awg_profile
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning.awg_profile import compatibility
-from vpnhub.infra.provisioning.errors import ProvisioningError
+from vpnhub.infra.provisioning.errors import ProvisioningError, localize
 from vpnhub.infra.provisioning.provisioners.awg import AwgProvisioner
 from vpnhub.infra.provisioning.provisioners.base import read_clients_table
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
@@ -174,7 +174,7 @@ class ServerAccessService:
                         "state": p.state,
                         "installed": p.installed,
                         "running": p.running,
-                        "error": p.error,
+                        "error": localize(p.error, request_lang.get()),
                         "externalClients": p.external_clients,
                         "params": params,
                         "awgCompatibility": awg,

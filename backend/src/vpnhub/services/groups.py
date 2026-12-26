@@ -12,7 +12,7 @@ from typing import Literal
 from sqlalchemy import select
 
 from vpnhub.api.config import Settings
-from vpnhub.common.serializers import group_to_dict
+from vpnhub.common.serializers import OWNER_MARK, group_to_dict
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
@@ -121,7 +121,7 @@ class GroupService:
                 m.GroupMember(
                     group_id=g.id,
                     user_id=owner_id,
-                    display_name=f"{owner_name} (вы)",
+                    display_name=f"{owner_name}{OWNER_MARK}",
                     role="admin",
                     status="active",
                 )

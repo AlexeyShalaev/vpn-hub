@@ -10,8 +10,10 @@ import re
 from pathlib import Path
 from typing import Any, Literal
 
+from vpnhub.core.i18n import request_lang
 from vpnhub.infra.hostmetrics import to_kv
 from vpnhub.infra.provisioning import templates
+from vpnhub.infra.provisioning.errors import localize
 from vpnhub.infra.provisioning.ssh import SshClient
 
 KernelState = Literal["fixed", "vulnerable", "unknown"]
@@ -152,7 +154,8 @@ def system_to_dict(info: dict[str, Any] | None, job: dict[str, Any] | None) -> d
         "checkedAt": info.get("checkedAt"),
         "packagesAt": info.get("packagesAt"),
         "updateBlocker": update_blocker(info),
-        "update": {key: job.get(key) for key in ("phase", "code", "detail", "startedAt", "finishedAt")}
+        "update": {key: job.get(key) for key in ("phase", "code", "startedAt", "finishedAt")}
+        | {"detail": localize(job.get("detail"), request_lang.get())}
         if job
         else None,
     }

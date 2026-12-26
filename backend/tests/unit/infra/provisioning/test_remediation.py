@@ -7,8 +7,11 @@ error_code), приоритет специфичной записи над об�
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
+from vpnhub.core.i18n import request_lang
 from vpnhub.infra.provisioning import remediation as rem
 from vpnhub.infra.provisioning import templates
 from vpnhub.infra.provisioning.errors import MESSAGES
@@ -125,3 +128,17 @@ def test__fixes__scripts_load_and_echo_their_ok_marker() -> None:
         body = templates.load_shared(fix.script)
         assert body.strip()
         assert fix.ok_marker in body
+
+
+def test__to_dict__every_hint_is_bilingual() -> None:
+    token = request_lang.set("en")
+    try:
+        english = [rem.to_dict(entry) for entry in rem.REMEDIATIONS]
+    finally:
+        request_lang.reset(token)
+    for entry, en in zip(rem.REMEDIATIONS, english, strict=True):
+        ru = rem.to_dict(entry)
+        assert not re.search("[а-яё]", str(en), re.IGNORECASE), entry.code
+        assert len(en["manualSteps"]) == len(ru["manualSteps"]), entry.code
+        assert (en["fixLabel"] is None) == (ru["fixLabel"] is None), entry.code
+    assert len(rem._EN) == len(rem.REMEDIATIONS)

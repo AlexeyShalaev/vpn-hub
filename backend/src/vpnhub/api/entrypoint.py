@@ -27,6 +27,7 @@ from vpnhub.infra.db.migrate import run_migrations
 from vpnhub.infra.di import build_container
 from vpnhub.infra.keyring import resolve_keys
 from vpnhub.infra.providers_store import ProviderStore
+from vpnhub.infra.provisioning.errors import localize
 from vpnhub.infra.security import gen_master_key
 from vpnhub.infra.uow import Uow
 from vpnhub.services.app_lists import AppListService
@@ -266,7 +267,9 @@ def create_app() -> FastAPI:
             headers["Retry-After"] = str(retry_after)
         lang = resolve_lang(request.headers.get("accept-language"))
         return JSONResponse(
-            {"code": exc.code, "message": exc.localized(lang)}, status_code=exc.http_status, headers=headers or None
+            {"code": exc.code, "message": localize(exc.localized(lang), lang)},
+            status_code=exc.http_status,
+            headers=headers or None,
         )
 
     # Шрифты самохостятся (@fontsource) — внешние CDN в CSP не нужны, политика строже.
