@@ -392,8 +392,13 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		restart(t)
 		through(t, amsterdam) // Android has turned it on
 		told(t, "VPN включён")
-		if strings.Contains(output("adb", "shell", "dumpsys", "notification", "--noredact"), "Пауза 15 минут") {
+		if strings.Contains(messages(), "Пауза 15 минут") {
 			t.Error("the notification offers a pause")
+		}
+		// nor for the seconds when it connects: every one since the start of the phone had two buttons
+		all := output("adb", "shell", "logcat -d -b events | grep notification_enqueue | grep "+appID+",1,")
+		if !strings.Contains(all, "actions=2") || strings.Contains(all, "actions=3") {
+			t.Error("a notification has offered a pause:\n", all)
 		}
 		openApp(t)
 		look(t, "Выключить")

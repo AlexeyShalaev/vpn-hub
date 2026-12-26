@@ -105,11 +105,16 @@ func find(limit time.Duration, texts ...string) (found *node, nodes []node) {
 	return nil, nodes
 }
 
+// messages gives the notifications of the phone without the names of their kinds: one of them is the same as a title.
+func messages() string {
+	return output("adb", "shell", "dumpsys notification --noredact | grep -v NotificationChannel{")
+}
+
 // told waits for a notification. The screen cannot be read while the time in one of them runs.
 func told(t *testing.T, texts ...string) {
 	t.Helper()
 	for started := time.Now(); ; time.Sleep(time.Second) {
-		all, missing := output("adb", "shell", "dumpsys", "notification", "--noredact"), ""
+		all, missing := messages(), ""
 		for _, text := range texts {
 			if !strings.Contains(all, text) {
 				missing = text
