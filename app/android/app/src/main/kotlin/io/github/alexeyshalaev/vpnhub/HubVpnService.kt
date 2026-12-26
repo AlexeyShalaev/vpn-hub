@@ -28,6 +28,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.system.OsConstants
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.util.Log
 import core.Core
 import core.Host
@@ -143,9 +145,10 @@ class HubVpnService : VpnService(), Host {
 
     override fun onCreate() {
         super.onCreate()
-        watcher = NetworkWatcher(this) { network, dns, mobile ->
+        watcher = NetworkWatcher(this) { network, dns, mobile, place ->
             setUnderlyingNetworks(network?.let { arrayOf(it) })
             Core.onMobile(mobile) // a start that waits for the network must know it too
+            Core.networkIs(place)
             worker.submitSafely { Core.networkChanged(dns) }
         }
         registerReceiver(installed, IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") })
@@ -674,7 +677,9 @@ class HubVpnService : VpnService(), Host {
 }
 
 /** Follows the network under the VPN: Wi-Fi, mobile data, and the DNS servers that come with them. */
-private class NetworkWatcher(context: Context, private val changed: (Network?, String, Boolean) -> Unit) {
+private class NetworkWatcher(
+    private val context: Context, private val changed: (Network?, String, Boolean, String) -> Unit,
+) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
     private val ready = CountDownLatch(1)
     private var callback: ConnectivityManager.NetworkCallback? = null
@@ -726,15 +731,29 @@ private class NetworkWatcher(context: Context, private val changed: (Network?, S
         if (last != network to dns) {
             last = network to dns
             val mobile = manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
-            changed(network, dns, mobile)
+            changed(network, dns, mobile, place(link, mobile))
         }
         ready.countDown()
+    }
+
+    /**
+     * Tells this network from others without a permission for the location, which the name of a Wi-Fi network needs:
+     * the operator, or the router and the DNS servers. The core remembers for it which settings have worked there.
+     */
+    private fun place(link: LinkProperties, mobile: Boolean): String {
+        if (mobile) {
+            val operator = context.getSystemService(TelephonyManager::class.java)
+                ?.createForSubscriptionId(SubscriptionManager.getDefaultDataSubscriptionId())?.networkOperator
+            if (!operator.isNullOrEmpty()) return operator
+        }
+        val routers = link.routes.filter { it.isDefaultRoute }.mapNotNull { it.gateway?.hostAddress }
+        return (routers + link.dnsServers.map { it.hostAddress.orEmpty() }).sorted().joinToString(" ") + " " + link.domains.orEmpty()
     }
 
     private fun lost(network: Network) {
         if (last?.first == network) {
             last = null
-            changed(null, "", false)
+            changed(null, "", false, "")
         }
     }
 

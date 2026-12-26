@@ -115,6 +115,7 @@ func watch(ctx context.Context) {
 	last, own := "", map[string]string{}
 	proxies := tunnel.Proxies()
 	keeper := newKeeper(proxies)
+	keeper.startHunt()
 	for _, lane := range lanesOf(proxies) {
 		go lane.watch(ctx)
 	}
@@ -125,6 +126,9 @@ func watch(ctx context.Context) {
 		now := chain[len(chain)-1] + ": " + health
 		if health == "down" && Listed() {
 			now += ", only permitted sites open in this network"
+		}
+		if id := wears(firstOf(proxies)[inUse(firstOf(proxies))]); id != "" {
+			now += ", " + id
 		}
 		if now != last {
 			note("%s", now)
@@ -332,7 +336,7 @@ func Status() string {
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
 		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(),
 		"listed": health == "down" && Listed(), "entry": entry, "entryDown": dead, "own": ownHealth(proxies),
-		"ways": waysHealth(proxies), "guard": guardStatus(),
+		"ways": waysHealth(proxies), "guard": guardStatus(), "picking": Picking(), "picked": wears(firstOf(proxies)[inUse(firstOf(proxies))]),
 	})
 	return string(text)
 }

@@ -193,13 +193,18 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       Native.tray(look: look, tip: 'VPN Hub: ${view.title}', home: home, menu: menu);
     }
 
-    final trouble = look == 'trouble' || model.status.error.isNotEmpty ? view.title : '';
+    final picking = model.status.picking; // the same trouble under another title
+    final trouble = picking && _trouble.isNotEmpty
+        ? _trouble
+        : look == 'trouble' || model.status.error.isNotEmpty
+        ? view.title
+        : '';
     if (trouble.isNotEmpty) {
       if (trouble != _trouble) {
         _asked = null;
         Native.notify(view.title, view.text, buttons: troubleButtons(model));
       }
-    } else if (_asked == !off && view.look != Look.wait) {
+    } else if (_asked == !off && view.look != Look.wait && !picking) {
       _asked = null;
       final text = off ? tr('Интернет идёт напрямую', 'Your internet goes direct') : model.serverInUse?.name;
       Native.notify(view.title, text ?? '', brief: true);

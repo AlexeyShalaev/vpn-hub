@@ -17,6 +17,7 @@ import (
 	"time"
 
 	amnezia "github.com/metacubex/amneziawg-go/device"
+	amneziaV1 "github.com/metacubex/amneziawg-go/device_v1"
 	"github.com/metacubex/gvisor/pkg/buffer"
 	"github.com/metacubex/gvisor/pkg/tcpip"
 	"github.com/metacubex/gvisor/pkg/tcpip/adapters/gonet"
@@ -79,6 +80,39 @@ func (p *Port) BatchSize() int                                { return 1 }
 // Open starts an AmneziaWG server without a network interface: what arrives in it is answered by a network stack of
 // its own, which takes connections to any address. It gives the connection for a profile, with the port on 127.0.0.1.
 func Open(t *testing.T, talk func(conn net.Conn, target string), send func(flow, target string, data []byte, answer func([]byte, net.Addr))) map[string]any {
+	t.Helper()
+	return open(t, talk, send, func(tun wgTun.Device, port wgConn.Bind) device {
+		return amnezia.NewDevice(tun, port, logger(), 0)
+	})
+}
+
+// OpenOld is the same with the code of older servers.
+func OpenOld(t *testing.T, talk func(conn net.Conn, target string), send func(flow, target string, data []byte, answer func([]byte, net.Addr))) map[string]any {
+	t.Helper()
+	return open(t, talk, send, func(tun wgTun.Device, port wgConn.Bind) device {
+		return amneziaV1.NewDevice(tun, port, logger(), 0)
+	})
+}
+
+// logger tells about errors, and why the server has not answered a greeting.
+func logger() *wgDevice.Logger {
+	out := wgDevice.NewLogger(wgDevice.LogLevelError, "awg ")
+	out.Verbosef = func(format string, args ...any) {
+		if strings.Contains(format, "ConsumeMessageInitiation") {
+			out.Errorf(format, args...)
+		}
+	}
+	return out
+}
+
+type device interface {
+	IpcSet(settings string) error
+	IpcGet() (string, error)
+	Up() error
+	Close()
+}
+
+func open(t *testing.T, talk func(net.Conn, string), send func(string, string, []byte, func([]byte, net.Addr)), start func(wgTun.Device, wgConn.Bind) device) map[string]any {
 	t.Helper()
 	const mtu, nic = 1280, 1
 	network := stack.New(stack.Options{
@@ -146,7 +180,7 @@ func Open(t *testing.T, talk func(conn net.Conn, target string), send func(flow,
 		fmt.Fprintf(&settings, "%s=%v\n", name, value)
 	}
 	fmt.Fprintf(&settings, "public_key=%s\npreshared_key=%s\nallowed_ip=10.8.1.2/32\n", hex.EncodeToString(clientPublic), hex.EncodeToString(shared))
-	device := amnezia.NewDevice(inside, &Port{}, wgDevice.NewLogger(wgDevice.LogLevelError, "awg "), 0)
+	device := start(inside, &Port{})
 	t.Cleanup(device.Close)
 	must(t, device.IpcSet(settings.String()))
 	must(t, device.Up())

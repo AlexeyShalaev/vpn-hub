@@ -86,7 +86,7 @@ func TestAFrozenConnectionIsLeft(t *testing.T) {
 		tunnel.UpdateProxies(cfg.Proxies, cfg.Providers)
 		defer tunnel.UpdateProxies(nil, nil)
 		chain, _, _ := state(cfg.Proxies)
-		leaveFrozen(context.Background(), cfg.Proxies, chain[len(chain)-1], func(string, string) {})
+		leaveFrozen(context.Background(), cfg.Proxies, chain[len(chain)-1], false, func(string, string) {})
 		chain, _, _ = state(cfg.Proxies)
 		return chain[1:]
 	}

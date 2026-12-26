@@ -245,6 +245,59 @@ void main() {
     expect(find.textContaining('Подключитесь к Wi-Fi'), findsOneWidget);
   });
 
+  testWidgets('settings for a difficult network: the search, what it has found, and the switch', (tester) async {
+    Map<String, dynamic> status(Map<String, dynamic> core) => {
+      'state': 'on', 'hub': 'a', //
+      'core': {
+        'health': 'down',
+        'chain': ['VPN', 'auto', 's1', 's1/xray'],
+        ...core,
+      },
+    };
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    )..status = status({'picking': true});
+    final model = await open(tester, phone);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Подбираем настройки для этой сети'), findsOneWidget);
+    expect(find.textContaining('Обычные здесь не проходят'), findsOneWidget);
+    phone.status = status({'picking': true, 'health': 'ok'}); // it connects, and the data stops
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.textContaining('данные по нему останавливаются'), findsOneWidget);
+
+    phone.status = status({'health': 'ok', 'picked': 'safari'});
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Подбираем настройки для этой сети'), findsNothing);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Проверить соединение'));
+    expect(find.text('Подобраны настройки для этой сети'), findsOneWidget);
+    expect(find.text('Амстердам, Xray Reality: похож на Safari'), findsOneWidget);
+    await tap(tester, find.text('Сохранить отчёт'));
+    await tap(tester, find.text('Сохранить'));
+    expect(phone.saved, contains('settings found for this network: safari'));
+    expect(phone.saved, contains('finds others by itself: true'));
+
+    navigator.currentState!.popUntil((r) => r.isFirst);
+    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Тонкая настройка'));
+    await tap(tester, find.text('Подбирать настройки'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(phone.state!['pick'], false);
+    expect(Tuning.fromJson(phone.state!).pick, isFalse);
+    expect(Tuning.fromJson({}).pick, isTrue);
+    expect(model.tuning.pick, isFalse);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('a pause: two lengths, its end, and both ways out of it', (tester) async {
     final phone = Phone(
       {
@@ -1460,6 +1513,11 @@ void main() {
         chosenLanguage = lang;
         model.theme = theme;
       });
+      phone.status = {
+        ...phone.status,
+        'core': {'health': 'down', 'picking': lang == 'en'},
+      };
+      await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
       for (final screen in [find.byIcon(Icons.tune_rounded), find.textContaining(tr('напрямую', 'irect')).last]) {
         await tap(tester, screen);

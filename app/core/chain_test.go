@@ -150,11 +150,17 @@ func (n *operator) leadPackets(t *testing.T, listener *net.UDPConn, port int, cu
 			size, client, err := listener.ReadFromUDPAddrPort(data)
 			if err != nil {
 				for _, packets := range clients {
-					close(packets)
+					if packets != nil {
+						close(packets)
+					}
 				}
 				return
 			}
 			packets, ok := clients[client]
+			if !ok && n.dropsFlow != nil && n.dropsFlow(data[:size]) {
+				packets, ok = nil, true
+				clients[client] = nil
+			}
 			if !ok {
 				server, err := net.Dial("udp4", fmt.Sprintf("127.0.0.1:%d", port))
 				if err != nil {

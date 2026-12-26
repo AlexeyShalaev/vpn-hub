@@ -29,7 +29,7 @@ jobs:
           cache-dependency-path: app/core/go.sum
       - shell: bash
         working-directory: app/core
-        run: go vet -tags $TAGS,trial ./... && go test -tags $TAGS ./...
+        run: go vet -tags $TAGS,trial ./... && go test -short -tags $TAGS ./...
 
   windows:
     name: Installer

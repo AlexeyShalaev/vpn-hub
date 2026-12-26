@@ -32,6 +32,8 @@ type status struct {
 		Own                map[string]string // the health of the files that are on
 		Ways               map[string]string // the state of the servers of the own ways: ok, away or nothing
 		Listed             bool              // the network lets through only the sites that it permits
+		Picking            bool              // the app looks for settings that work in this network
+		Picked             string            // what it has found
 	}
 }
 
@@ -372,6 +374,9 @@ func (c *cli) look(a *app) view {
 		if first := a.first(); first != nil {
 			text += c.tr(", через другой сервер: ", ", through another server: ") + first.Name
 		}
+		if a.Core.Picked != "" {
+			text += c.tr(", настройки подобраны для этой сети", ", with settings found for this network")
+		}
 		return view{state: "on", working: true, text: text}
 	case a.Error == "no_server":
 		return trouble("no_server", noServer)
@@ -381,6 +386,8 @@ func (c *cli) look(a *app) view {
 		return trouble("only_permitted_sites", c.tr(
 			"Оператор сейчас пропускает только разрешённые сайты, VPN здесь не подключится. Поможет Wi-Fi. Когда это закончится, VPN заработает сам",
 			"Your operator lets through only permitted sites now, the VPN cannot connect here. Wi-Fi helps. The VPN works again by itself when this ends"))
+	case a.Core.Health == "down" && a.Core.Picking:
+		return trouble("no_answer", c.tr("Подбираем настройки для этой сети: обычные здесь не проходят. Это может занять несколько минут", "Finding settings for this network: the usual ones do not get through here. This can take a few minutes"))
 	case a.Core.Health == "down" && a.Core.EntryDown:
 		return trouble("no_answer", c.tr("Другой сервер, через который он идёт, не отвечает. Пробуем снова, выключить этот путь можно в приложении VPN Hub", "The other server that it goes through does not answer. Still trying, this way can be turned off in the VPN Hub app"))
 	case a.Core.Health == "down":

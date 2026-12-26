@@ -70,6 +70,14 @@ another server or an ordinary site answers. It is told before the usual hour whe
 server is back. The hub is asked for a new address as soon as no server answers, then at growing intervals up to five minutes; if it does not
 answer either, `core/fetch.go` asks it through a server that is not in use.
 
+Where the internet works and no connection does, `core/pick.go` tries the values of `core/variants.go`: another browser
+with ML-KEM for Xray, other first packets for AmneziaWG. Nothing on the server has to know them. A filter counts what it
+stops, so there is one try at a time, 30 seconds apart for an address and 130 after a freeze, and what has failed rests for
+hours. Only 64 KB loaded is a success, and the usual settings always win. `core/picked.go` keeps what has worked for each
+network, known by its router, DNS servers or operator: a phone gives the name of a Wi-Fi network only with a permission for
+the location. A closed address and a list of permitted sites stay closed. `BENCH=pick` in `quiet_test.go` shows how long it
+takes with the real pauses.
+
 A pause turns the VPN off until a moment and brings it back without the window: `core/desktop/pause.go` in the service,
 `Pause.kt` on Android, where the service stays in the foreground meanwhile. `--dart-define=PAUSE=45` makes every pause of
 an Android build last 45 seconds, for the trial.

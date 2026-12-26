@@ -105,10 +105,10 @@ jobs:
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
             ${{ matrix.tv && format('-writable-system -memory {0}', matrix.memory) }} > /tmp/emulator.log 2>&1 &
           timeout 420 bash -c "$WAIT" || { cat /tmp/emulator.log; exit 1; }
-          adb shell settings put global hide_error_dialogs 1
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
+          # the image of a television drops adb once, some 20 seconds after it has come up
+          timeout 90 bash -c 'until timeout 20 adb shell "settings put global hide_error_dialogs 1 &&
+            settings put global window_animation_scale 0 && settings put global transition_animation_scale 0 &&
+            settings put global animator_duration_scale 0"; do sleep 2; done'
       - name: Make a television of it
         if: matrix.tv == 'made'
         run: |

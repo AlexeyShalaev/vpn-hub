@@ -12,6 +12,7 @@ type Tuning struct {
 	Browser string `json:"browser"` // the browser that Xray looks like
 	Up      int64  `json:"up"`      // the speed of the internet here in Mbit/s, for Hysteria2
 	Down    int64  `json:"down"`
+	Pick    *bool  `json:"pick"` // the app may try other values by itself, see variants.go; yes when absent
 }
 
 const (
