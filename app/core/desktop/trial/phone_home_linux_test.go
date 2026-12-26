@@ -373,6 +373,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 
 	restart := func(t *testing.T) {
 		t.Helper()
+		time.Sleep(5 * time.Second) // Android writes changed settings to the disk a moment later, and this restart does not wait
 		adb(t, "reboot")
 		time.Sleep(10 * time.Second)
 		adb(t, "wait-for-device", "shell", `while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done`)
