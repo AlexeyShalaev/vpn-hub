@@ -5,6 +5,22 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.29.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.28.0...v0.29.0) (2026-12-26)
+
+
+### Features
+
+* **panel:** a shorter profile, and the mode switch belongs to the account ([1cc7892](https://github.com/AlexeyShalaev/vpn-hub/commit/1cc78929f89aa507230dc2997f9f1a508db33f8d))
+* **panel:** a shorter profile, and the mode switch belongs to the account ([cf1bd85](https://github.com/AlexeyShalaev/vpn-hub/commit/cf1bd85cffb66fcf9199bc2c325c96e230629c21))
+* **panel:** members get their servers, apps and help in the menu ([7ec64f4](https://github.com/AlexeyShalaev/vpn-hub/commit/7ec64f4391c66c6c259cd90420266fa984aa3aff))
+* **panel:** members get their servers, apps and help in the menu ([2fecf69](https://github.com/AlexeyShalaev/vpn-hub/commit/2fecf696f7b77a221f63cef77fa2c7ec3d44e061))
+
+
+### Bug Fixes
+
+* **servers:** reach a server whose connections get lost on the way ([69c25b8](https://github.com/AlexeyShalaev/vpn-hub/commit/69c25b8ed7692668491aee80228e403187c25e61))
+* **servers:** reach a server whose connections get lost on the way ([44091f2](https://github.com/AlexeyShalaev/vpn-hub/commit/44091f2dfd4f3627aef552452f9d64e0c6e06ffe))
+
 ## [0.28.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.27.0...v0.28.0) - 2026-12-26
 
 - Your own page tells which of your servers it is open through, so you see at once that the VPN on this device works
