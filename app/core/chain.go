@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -131,26 +132,47 @@ func finish(proxies map[string]C.Proxy, list any, pair bool, through C.Dialer) e
 		if through != nil && slices.Contains(alone, whole.Type()) {
 			fitInside(connection)
 		}
-		open := func() (C.ProxyAdapter, error) {
-			next, err := adapter.ParseProxy(connection, options...)
-			if err != nil {
-				return nil, err
+		opener := func(over map[string]any) func() (C.ProxyAdapter, error) {
+			settings := maps.Clone(connection)
+			maps.Copy(settings, over)
+			return func() (C.ProxyAdapter, error) {
+				next, err := adapter.ParseProxy(settings, options...)
+				if err != nil {
+					return nil, err
+				}
+				return next.Adapter(), nil
 			}
-			return next.Adapter(), nil
+		}
+		wrap := func(way C.ProxyAdapter, open func() (C.ProxyAdapter, error)) C.ProxyAdapter {
+			switch {
+			case connection["network"] == "xhttp":
+				return share(way, open)
+			case pair && slices.Contains(alone, whole.Type()):
+				return &single{ProxyAdapter: way, now: way, open: open}
+			}
+			return way
 		}
 		if through != nil {
-			next, err := open()
+			next, err := opener(nil)()
 			if err != nil {
 				return err
 			}
 			_ = whole.Close()
 			whole.ProxyAdapter = next
 		}
-		switch {
-		case connection["network"] == "xhttp":
-			share(whole, open)
-		case pair && slices.Contains(alone, whole.Type()):
-			whole.ProxyAdapter = &single{ProxyAdapter: whole.ProxyAdapter, now: whole.ProxyAdapter, open: open}
+		whole.ProxyAdapter = wrap(whole.ProxyAdapter, opener(nil))
+		if variants := variantsOf(connection); len(variants) > 0 && through == nil { // the network here does not see an exit
+			whole.ProxyAdapter = &varied{
+				ProxyAdapter: whole.ProxyAdapter, now: whole.ProxyAdapter, variants: variants,
+				build: func(over map[string]any) (C.ProxyAdapter, error) {
+					open := opener(over)
+					way, err := open()
+					if err != nil {
+						return nil, err
+					}
+					return wrap(way, open), nil
+				},
+			}
 		}
 	}
 	return nil
@@ -219,10 +241,7 @@ func (s *single) Close() error {
 func keepsOne(proxy C.Proxy) bool { return proxy != nil && slices.Contains(alone, proxy.Type()) }
 
 func singleOf(proxy C.Proxy) *single {
-	if proxy == nil {
-		return nil
-	}
-	found, _ := proxy.Adapter().(*single)
+	found, _ := adapterOf(proxy).(*single)
 	return found
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	C "github.com/metacubex/mihomo/constant"
@@ -27,6 +28,7 @@ type entrance struct {
 	decided chan struct{} // closed when it is clear whether to move
 	slowly  bool          // every program that moves makes a TLS connection of its own
 	turns   turnstile     // for them
+	holds   atomic.Bool   // nobody comes in while the app looks for settings that work, see pick.go
 
 	way   map[string]C.Proxy // of the entry, see chain.go: its connections
 	exits map[string]C.Proxy // of the entry: what goes through it
@@ -64,6 +66,15 @@ func (e *entrance) ListenPacketContext(ctx context.Context, target *C.Metadata) 
 // opened opens a connection. When the server does not answer, the program waits a little longer and gets a connection
 // through the next server instead of an error.
 func opened[T any](e *entrance, ctx context.Context, open func(context.Context) (T, error)) (T, error) {
+	if e.holds.Load() {
+		if !e.released(ctx) {
+			var none T
+			return none, errLooking
+		}
+		later, cancel := context.WithTimeout(context.WithoutCancel(ctx), C.DefaultTCPTimeout)
+		defer cancel()
+		ctx = later
+	}
 	e.mu.Lock()
 	e.opening++
 	e.used = true

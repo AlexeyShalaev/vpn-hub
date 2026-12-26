@@ -46,6 +46,7 @@ var atWork struct{ home, profile, settings string }
 func runs(home, profileJSON, settingsJSON string) {
 	atWork.home, atWork.profile, atWork.settings = home, profileJSON, settingsJSON
 	sights.runs(profileJSON)
+	picks.runs(home, settingsJSON)
 }
 
 // fetchByOthers loads a page through servers that the VPN may not use now: the person has chosen one, it is dead, and only

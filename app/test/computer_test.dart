@@ -197,6 +197,21 @@ void main() {
     expect(phone.messages, hasLength(2), reason: 'only the hotkey has nothing else to show');
   });
 
+  testWidgets('a search that begins at once is a trouble too', (tester) async {
+    final phone = computer(2);
+    await open(tester, phone);
+    phone.status = {
+      ...on('s2/xray', health: 'down'),
+      'core': {...on('s2/xray', health: 'down')['core']! as Map, 'picking': true},
+    };
+    await wait(tester, 2);
+    expect(phone.messages.single['title'], 'Подбираем настройки для этой сети');
+    expect([for (final b in phone.messages.single['buttons']! as List) (b as Map)['do']], ['cities', 'off']);
+    phone.status = on('s2/xray');
+    await wait(tester, 2);
+    expect(phone.messages, hasLength(1));
+  });
+
   testWidgets('a trouble comes with buttons that help', (tester) async {
     final phone = computer(2);
     final model = await open(tester, phone);
@@ -206,6 +221,15 @@ void main() {
     expect(phone.messages.single['title'], 'Серверы не отвечают');
     expect(phone.messages.single['brief'], '');
     expect(buttons(), ['cities', 'off']);
+    phone.status = {
+      ...phone.status,
+      'core': {...phone.status['core']! as Map, 'picking': true},
+    };
+    await wait(tester, 2);
+    expect(titles(phone).first, 'Подбираем настройки для этой сети');
+    phone.status = on('s2/xray', health: 'down');
+    await wait(tester, 2);
+    expect(phone.messages, hasLength(1), reason: 'the search is no other trouble');
     model.active!.through = 's1';
     phone.status = {'state': 'off', 'error': 'no_server'};
     await wait(tester, 2);

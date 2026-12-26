@@ -417,6 +417,9 @@ func TestUnusedWaysAreQuiet(t *testing.T) {
 	count("used once")
 	time.Sleep(12 * time.Second) // WireGuard says goodbye ten seconds after the last program
 	hellos, packets, _ := count("after them")
+	if packets > 75 { // the test by loading is for connections that have an alternative or a search
+		t.Error("the app itself loads through the ways")
+	}
 	time.Sleep(27 * time.Second) // a tunnel of a hub speaks every 25
 	if h, p, _ := count("later"); h > hellos || p > packets {
 		t.Error("a way that nobody uses any more still talks to its server")

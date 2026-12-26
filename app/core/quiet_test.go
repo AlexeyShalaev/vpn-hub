@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
@@ -43,9 +44,15 @@ type operator struct {
 	delay   time.Duration // one way
 	rate    float64       // bytes in a second, for each server
 	filters bool
-	loses   float64      // this share of the packets of UDP
-	unseen  string       // the servers that are asked by another server only
-	network atomic.Int32 // what was opened in the one before is dead
+	loses   float64       // this share of the packets of UDP
+	unseen  string        // the servers that are asked by another server only
+	holds   time.Duration // how long a frozen server stays so, frozenFor when zero
+	// other filters: a TLS connection whose greeting looks like that gets no answer, or stops after 16 KB, and so does
+	// everything of a flow of UDP that begins with such a packet
+	drops, stops func(look string) bool
+	dropsFlow    func(first []byte) bool
+	network      atomic.Int32 // what was opened in the one before is dead
+	bytes        atomic.Int64 // over TCP
 
 	mu     sync.Mutex
 	hellos []hello
@@ -58,6 +65,18 @@ type hello struct {
 	done   time.Time // the server has answered and the device goes on
 	size   int
 	mlkem  bool
+	look   string
+}
+
+// lookOf knows the three browsers by what only one of them has in its greeting.
+func lookOf(greeting []byte) string {
+	switch {
+	case bytes.Contains(greeting, []byte{0x00, 0x1c, 0x00, 0x02}): // the limit of a record
+		return "firefox"
+	case bytes.Contains(greeting, []byte{0x44, 0xcd, 0x00, 0x05}): // the settings of the application
+		return "chrome"
+	}
+	return "safari"
 }
 
 // greeted writes one greeting down and tells whether the filter stops it.
@@ -73,9 +92,9 @@ func (n *operator) greeted(server string, data []byte) int {
 			near++
 		}
 	}
-	n.hellos = append(n.hellos, hello{server: server, at: now, size: len(data), mlkem: bytes.Contains(data, []byte{0x11, 0xec, 0x04, 0xc0})})
+	n.hellos = append(n.hellos, hello{server: server, at: now, size: len(data), mlkem: bytes.Contains(data, []byte{0x11, 0xec, 0x04, 0xc0}), look: lookOf(data)})
 	if n.filters && near > burstSize && now.After(n.frozen[server]) {
-		n.frozen[server] = now.Add(frozenFor)
+		n.frozen[server] = now.Add(cmp.Or(n.holds, frozenFor))
 	}
 	return len(n.hellos) - 1
 }
@@ -158,7 +177,7 @@ func (n *operator) lead(t *testing.T, server string, port int, cut func() bool, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { listener.Close() })
-	carry := func(to, from net.Conn, way *line, first time.Duration, look func([]byte)) {
+	carry := func(to, from net.Conn, way *line, first time.Duration, look func([]byte), left *atomic.Int64) {
 		cut := n.opened(cut)
 		parcels := make(chan parcel, 4096)
 		go func() {
@@ -167,6 +186,7 @@ func (n *operator) lead(t *testing.T, server string, port int, cut func() bool, 
 				data := make([]byte, 16<<10)
 				size, err := from.Read(data)
 				if size > 0 {
+					n.bytes.Add(int64(size))
 					if look != nil {
 						look(data[:size])
 					}
@@ -183,9 +203,15 @@ func (n *operator) lead(t *testing.T, server string, port int, cut func() bool, 
 			for cut() || n.stopped(server) {
 				time.Sleep(50 * time.Millisecond)
 			}
+			if over := -left.Add(-int64(len(p.data))); over > 0 { // the filter does not say so
+				p.data = p.data[:max(0, int64(len(p.data))-over)]
+			}
 			if _, err := to.Write(p.data); err != nil {
 				break
 			}
+		}
+		for left.Load() <= 0 && !cut() && t.Context().Err() == nil { // and the end does not come through either
+			time.Sleep(50 * time.Millisecond)
 		}
 		to.Close()
 		from.Close()
@@ -204,9 +230,19 @@ func (n *operator) lead(t *testing.T, server string, port int, cut func() bool, 
 				continue
 			}
 			number, answered := -1, make(chan struct{})
+			var there, back atomic.Int64
+			there.Store(1 << 60)
+			back.Store(1 << 60)
 			var once sync.Once
 			go carry(far, near, up, 2*n.delay, func(data []byte) { // the first word also waits for the greeting of TCP
 				if number < 0 && len(data) > 5 && data[0] == 22 && data[5] == 1 {
+					n.mu.Lock()
+					if n.drops != nil && n.drops(lookOf(data)) {
+						there.Store(0)
+					} else if n.stops != nil && n.stops(lookOf(data)) {
+						back.Store(16 << 10)
+					}
+					n.mu.Unlock()
 					number = n.greeted(server, data)
 					return
 				}
@@ -219,8 +255,8 @@ func (n *operator) lead(t *testing.T, server string, port int, cut func() bool, 
 					n.mu.Unlock()
 				default:
 				}
-			})
-			go carry(near, far, down, 0, func([]byte) { once.Do(func() { close(answered) }) })
+			}, &there)
+			go carry(near, far, down, 0, func([]byte) { once.Do(func() { close(answered) }) }, &back)
 		}
 	}()
 	return listener.Addr().(*net.TCPAddr).Port
@@ -617,7 +653,7 @@ func TestAFailedConnectionRestsLonger(t *testing.T) {
 	}
 }
 
-// TestBench prints the numbers. It takes minutes, so it runs only when it is asked: BENCH=page,on,failover,idle
+// TestBench prints the numbers. It takes minutes, so it runs only when it is asked: BENCH=page,on,failover,idle,pick,speed
 func TestBench(t *testing.T) {
 	asked := os.Getenv("BENCH")
 	if asked == "" {
@@ -694,6 +730,73 @@ func TestBench(t *testing.T) {
 				}
 				h.op.mu.Unlock()
 				t.Logf("%-10s ML-KEM %-5v greeting %4d bytes, has it %-5v:%s", name, whole, first.size, first.mlkem, line)
+			}
+		}
+	})
+	for name, one := range map[string]struct {
+		drops, stops string
+		protos       []string
+	}{
+		"one look":     {"firefox safari", "", []string{"xray", "xray_xhttp"}},
+		"all of it":    {"firefox", "", []string{"xray", "xray_xhttp", "hysteria2", "awg", "outline"}},
+		"two servers":  {"firefox safari", "", []string{"xray", "xray_xhttp"}},
+		"16 KB":        {"", "firefox", []string{"xray", "xray_xhttp"}},
+		"nothing":      {"firefox safari chrome", "", []string{"xray", "xray_xhttp"}},
+		"nothing at 5": {"firefox safari chrome", "", []string{"xray", "xray_xhttp", "hysteria2", "awg", "outline"}},
+	} {
+		part("pick "+name, func(t *testing.T) { // the search with its real pauses
+			site := abroadSite(t)
+			n := &operator{delay: delay, rate: rate, filters: true, drops: anyOf(one.drops), stops: anyOf(one.stops), dropsFlow: func([]byte) bool { return true }}
+			h := &home{op: n}
+			h.person.home = []*country{openCountry(t)}
+			forgetPicks()
+			NetworkIs(t.Name())
+			c := newCity(t, n, "s1")
+			c.ways["outline"]["port"] = 9 // nobody is there
+			list := []any{c.with(one.protos...)}
+			if name == "two servers" {
+				other := newCity(t, n, "s2")
+				for _, way := range other.ways {
+					way["server"] = "localhost" // another address
+				}
+				list = append(list, other.with(one.protos...))
+			}
+			h.start(t, list, checkEvery)
+			h.programs(t, site+map[bool]string{true: "/204"}[one.stops != ""], 1)
+			begins := eventually(t, "the search does not begin", 10*time.Minute, Picking)
+			before, bytes := time.Now(), n.bytes.Load()
+			took := eventually(t, "the search does not end", 30*time.Minute, func() bool { return !Picking() })
+			t.Logf("begins after %.0f s, ends after %.0f s more with %q, %v, %d KB", begins.Seconds(), took.Seconds(), h.wears(), n.since(before), (n.bytes.Load()-bytes)>>10)
+			from := time.Now()
+			time.Sleep(3 * time.Minute)
+			t.Logf("and in the next three minutes: %v\n%s", n.since(from), Journal())
+		})
+	}
+	part("speed", func(t *testing.T) { // whether a speed of its own helps Hysteria2 where packets get lost
+		abroadSite(t)
+		for _, loses := range []float64{0, 0.1, 0.3, 0.5} {
+			for _, speed := range []int{0, 5, 20, 100} {
+				n := &operator{delay: delay, rate: 20e6 / 8, loses: loses}
+				c := newCity(t, n, "s1")
+				profile, _ := json.Marshal(map[string]any{"servers": []any{c.with("hysteria2")}})
+				proxy, done, err := probed(t.TempDir(), string(profile), fmt.Sprintf(`{"up": %d, "down": %d}`, speed, speed), "s1/hysteria2")
+				if err != nil {
+					t.Fatal(err)
+				}
+				worked, times := 0, []time.Duration{}
+				for range 10 {
+					started := time.Now()
+					if _, err := load(t.Context(), proxy.DialContext); err == nil {
+						worked++
+						times = append(times, time.Since(started))
+					}
+					_ = proxy.Close() // everyone begins anew
+				}
+				done()
+				if len(times) == 0 {
+					times = append(times, 0)
+				}
+				t.Logf("%2.0f%% lost, speed %3d Mbit/s: %2d of 10 loads, %v", loses*100, speed, worked, median(times).Round(time.Millisecond))
 			}
 		}
 	})

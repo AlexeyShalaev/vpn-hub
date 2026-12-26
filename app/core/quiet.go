@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/metacubex/mihomo/adapter"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
@@ -150,19 +149,13 @@ type pool struct {
 
 func newPool(way C.ProxyAdapter) *pool { return &pool{ProxyAdapter: way, turn: make(chan struct{}, 1)} }
 
-// share makes the connection out of its settings a shared one.
-func share(proxy C.Proxy, open func() (C.ProxyAdapter, error)) {
-	if whole, ok := proxy.(*adapter.Proxy); ok {
-		way := whole.ProxyAdapter
-		whole.ProxyAdapter = &shared{ProxyAdapter: way, now: newPool(way), open: open}
-	}
+// share makes a shared connection out of it. Open makes another one with the same settings.
+func share(way C.ProxyAdapter, open func() (C.ProxyAdapter, error)) *shared {
+	return &shared{ProxyAdapter: way, now: newPool(way), open: open}
 }
 
 func sharedOf(proxy C.Proxy) *shared {
-	if proxy == nil {
-		return nil
-	}
-	found, _ := proxy.Adapter().(*shared)
+	found, _ := adapterOf(proxy).(*shared)
 	return found
 }
 
