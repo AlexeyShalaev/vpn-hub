@@ -345,7 +345,8 @@ func (r *reach) wereTold() {
 // Reach is the header for the hub whose saved profile this is. Empty when there is nothing to say: the core runs something
 // else, or the network lets only permitted sites through, and then the silence of the servers says nothing about them.
 // The numbers of a connection: milliseconds of its answer, 0 for silence; for how many seconds that is so; how many
-// seconds ago it was seen last. Clocks of phones are wrong, so there is no time in it.
+// seconds ago it was seen last. Clocks of phones are wrong, so there is no time in it. After them the ids of the settings
+// for the connections that answer only with other ones.
 func Reach(profileJSON string) string { return sights.words(profileJSON, firstOf(tunnel.Proxies())) }
 
 func (r *reach) words(profileJSON string, proxies map[string]C.Proxy) string {
