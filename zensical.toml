@@ -71,6 +71,9 @@ nav = [
     { "Что нового" = "changelog.md" },
 ]
 
+[project.extra]
+alternate = true # the language button, overrides/partials/alternate.html
+
 [project.theme]
 language = "ru"
 custom_dir = "overrides"

@@ -46,7 +46,7 @@
   --md-code-bg-color: var(--card);
   --md-code-fg-color: var(--text);
 }
-[data-md-color-scheme] {
+[data-md-color-scheme][data-md-color-primary] {
   --md-primary-fg-color: var(--ok);
   --md-accent-fg-color: var(--ok);
   --md-accent-fg-color--transparent: var(--card);
@@ -61,6 +61,14 @@
 /* ---------- every page ---------- */
 .md-logo img {
   border-radius: 7px;
+}
+.md-header__button.lang {
+  cursor: pointer;
+  font: 700 0.7rem/1.2rem var(--md-text-font);
+}
+.md-select__link[aria-current] {
+  color: var(--ok);
+  font-weight: 600;
 }
 .md-tabs__item:first-child {
   display: none; /* the logo leads home */

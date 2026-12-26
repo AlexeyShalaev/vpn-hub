@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+{% if config.theme.language == "en" %}
+{# Both languages remember one theme: the theme keeps it under the address of the site. #}
+<script>__md_scope=new URL("..",__md_scope)</script>
+{% endif %}
+{% endblock %}

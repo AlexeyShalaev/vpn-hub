@@ -1,20 +1,24 @@
 // Playwright-скрипт снятия скриншотов всех экранов VPN Hub для документации.
-// Логинится реальной формой (CSRF через фронт), форсит RU + светлую тему, снимает видимую часть окна (имена файлов — те, что в docs/assets/screenshots).
+// Логинится реальной формой (CSRF через фронт), форсит язык (RU, с DEMO_LANG=en — EN) и тему, снимает видимую часть окна (имена файлов — те, что в docs/assets/screenshots).
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8000";
-const OUT = process.env.OUT || resolve(dirname(fileURLToPath(import.meta.url)), "../../../docs/assets/screenshots");
-const PHONE = "+79990000101";
+const LANG = process.env.DEMO_LANG === "en" ? "en" : "ru"; // тот же, с которым запущен demo-up
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const OUT = process.env.OUT || resolve(ROOT, LANG === "en" ? "docs-en" : "docs", "assets/screenshots");
+// тёмные снимки главной сайта: у русской они лежат рядом с её стилями
+const DARK_OUT = process.env.OUT || (LANG === "en" ? OUT : resolve(ROOT, "docs/assets/site"));
+const PHONE = LANG === "en" ? "+12025550101" : "+79990000101";
 const PASS = "DemoPass123!";
 
 const AMS = "demo-ams"; // Амстердам-1 (awg+xray+openvpn, здоров)
 const MSK = "demo-msk"; // Москва-1 (xray + hysteria2-ошибка + мультихоп)
 const FAMILY = "demo-family";
 
-// [файл, url, ждать-селектор?]
+// [файл, url, до какого текста прокрутить?]
 const SCREENS = [
   ["home", "/home"],
   ["servers", "/servers"],
@@ -22,7 +26,7 @@ const SCREENS = [
   ["server-protocols", `/servers/${AMS}/protocols`],
   ["server-monitoring", `/servers/${AMS}/monitoring`],
   ["server-access", `/servers/${AMS}/access`],
-  ["server-protocols-error", `/servers/${MSK}/protocols`],
+  ["server-protocols-error", `/servers/${MSK}/protocols`, "Hysteria2"],
   ["monitoring", "/monitoring"],
   ["finance", "/finance"],
   ["access", "/access"],
@@ -38,27 +42,61 @@ const SCREENS = [
   ["devices", "/devices"],
   ["setup", "/setup"],
 ];
+const DARK = [
+  ["home-dark", "/home"],
+  ["devices-dark", "/devices"],
+];
 
 mkdirSync(OUT, { recursive: true });
+mkdirSync(DARK_OUT, { recursive: true });
 
-const browser = await chromium.launch({ executablePath: process.env.DEMO_CHROME || undefined });
-const ctx = await browser.newContext({
-  viewport: { width: 1440, height: 900 },
-  deviceScaleFactor: 2,
-  colorScheme: "light",
-  reducedMotion: "reduce",
-  locale: "ru-RU",
-});
-// форсим язык RU и светлую тему до загрузки приложения
-await ctx.addInitScript(() => {
-  try {
-    localStorage.setItem("vpnhub.lang", "ru");
-    localStorage.setItem("vpnhub.theme", "light");
-    localStorage.setItem("theme", "light");
-  } catch {}
+const browser = await chromium.launch({
+  executablePath: process.env.DEMO_CHROME || undefined,
+  args: [`--lang=${LANG === "en" ? "en-US" : "ru"}`],
 });
 
-const page = await ctx.newPage();
+// форсим язык и тему до загрузки приложения
+async function open(theme, storageState) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 2,
+    colorScheme: theme,
+    reducedMotion: "reduce",
+    locale: LANG === "en" ? "en-US" : "ru-RU",
+    storageState,
+  });
+  await ctx.addInitScript(
+    ([lang, theme]) => {
+      try {
+        localStorage.setItem("vpnhub.lang", lang);
+        localStorage.setItem("vpnhub.theme", theme);
+        localStorage.setItem("theme", theme);
+      } catch {}
+    },
+    [LANG, theme],
+  );
+  return ctx.newPage();
+}
+
+async function shoot(page, screens, out) {
+  for (const [name, url, text] of screens) {
+    try {
+      await page.goto(BASE + url, { waitUntil: "load" });
+      await page.waitForTimeout(1500); // дать графикам/анимациям устаканиться
+      if (text)
+        await page
+          .getByText(text, { exact: true })
+          .last()
+          .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await page.screenshot({ path: `${out}/${name}.png` });
+      console.log("shot", name);
+    } catch (e) {
+      console.log("FAIL", name, String(e).slice(0, 120));
+    }
+  }
+}
+
+const page = await open("light");
 
 // --- login ---
 await page.goto(BASE + "/", { waitUntil: "load" });
@@ -74,17 +112,10 @@ await page.locator('input[type="password"]').press("Enter");
 await page.waitForSelector(".nav-btn", { timeout: 20000 });
 console.log("logged in");
 
-// --- screens ---
-for (const [name, url] of SCREENS) {
-  try {
-    await page.goto(BASE + url, { waitUntil: "load" });
-    await page.waitForTimeout(1500); // дать графикам/анимациям устаканиться
-    await page.screenshot({ path: `${OUT}/${name}.png` });
-    console.log("shot", name);
-  } catch (e) {
-    console.log("FAIL", name, String(e).slice(0, 120));
-  }
-}
+await page.mouse.move(0, 0); // иначе строка под курсором снимется подсвеченной
+
+await shoot(page, SCREENS, OUT);
+await shoot(await open("dark", await page.context().storageState()), DARK, DARK_OUT);
 
 await browser.close();
 console.log("DONE");

@@ -15,7 +15,9 @@ import (
 var errUnexpected = errors.New("unexpected error")
 
 // Serve answers requests, one JSON object per line, until the listener is closed.
-func (v *VPN) Serve(listener net.Listener) error {
+func (v *VPN) Serve(listener net.Listener) error { return serve(listener, v.Handle) }
+
+func serve(listener net.Listener, handle func(string, json.RawMessage) (any, error)) error {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -23,7 +25,7 @@ func (v *VPN) Serve(listener net.Listener) error {
 		}
 		go func() {
 			defer conn.Close()
-			answer(conn, conn, v.Handle)
+			answer(conn, conn, handle)
 		}()
 	}
 }

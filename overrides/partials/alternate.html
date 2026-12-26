@@ -1,0 +1,15 @@
+{# The same page in the other language. site.js keeps the links right when pages change without a reload. #}
+{% set en = config.theme.language == "en" %}
+{% set root = "../" if en else "" %}
+{% set path = page.url if page else "" %}
+<div class="md-header__option">
+  <div class="md-select">
+    <button class="md-header__button lang" type="button" aria-label="{{ 'Language: English' if en else 'Язык: русский' }}">{{ "EN" if en else "RU" }}</button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        <li class="md-select__item"><a class="md-select__link" href="{{ (root ~ path) | url }}" hreflang="ru" lang="ru"{% if not en %} aria-current="true"{% endif %}>Русский</a></li>
+        <li class="md-select__item"><a class="md-select__link" href="{{ (root ~ 'en/' ~ path) | url }}" hreflang="en" lang="en"{% if en %} aria-current="true"{% endif %}>English</a></li>
+      </ul>
+    </div>
+  </div>
+</div>

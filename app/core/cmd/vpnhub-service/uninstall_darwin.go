@@ -35,7 +35,7 @@ func uninstall() error {
 	for _, path := range []string{
 		"/Library/LaunchDaemons/" + id + ".service.plist", "/Library/LaunchAgents/" + id + ".tray.plist",
 		"/Library/PrivilegedHelperTools/vpn-hub-service", "/Library/Application Support/VPN Hub",
-		"/Applications/VPN Hub.app", "/var/run/vpnhub.sock",
+		"/Applications/VPN Hub.app", "/var/run/vpnhub.sock", "/var/run/vpnhub-widget.sock",
 	} {
 		errs = append(errs, os.RemoveAll(path))
 	}

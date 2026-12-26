@@ -12,6 +12,13 @@ flutter build macos --release
 app="$root/Applications/VPN Hub.app"
 ditto "build/macos/Build/Products/Release/VPN Hub.app" "$app"
 
+# the widget, for macOS 14 and newer
+xcodebuild -quiet -project macos/Widget/Widget.xcodeproj -target VPNHubWidget -configuration Release \
+  SYMROOT="$PWD/build/macos-setup/widget" OBJROOT="$PWD/build/macos-setup/widget/parts" \
+  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$(sed -n 's/^version: .*+//p' pubspec.yaml)" build
+mkdir -p "$app/Contents/PlugIns"
+ditto build/macos-setup/widget/Release/VPNHubWidget.appex "$app/Contents/PlugIns/VPNHubWidget.appex"
+
 # macOS 27.2 kills every program whose file name ends with .service before it starts
 service="$root/Library/PrivilegedHelperTools/vpn-hub-service"
 for arch in arm64 amd64; do

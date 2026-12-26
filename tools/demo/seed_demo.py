@@ -9,6 +9,7 @@
 из backend/.env — тем же, что использует запущенный бэкенд, чтобы экраны конфигов не падали.
 
 Запуск:  cd backend && DATABASE_URL=<demo> uv run python /path/seed_demo.py
+DEMO_LANG=en — те же данные с английскими именами и названиями.
 """
 
 from __future__ import annotations
@@ -33,6 +34,13 @@ NOW = time.time()
 DAY = 86400.0
 HOUR = 3600.0
 RND = random.Random(20260712)
+
+EN = os.environ.get("DEMO_LANG") == "en"
+
+
+def tr(ru: str, en: str) -> str:
+    return en if EN else ru
+
 
 S = get_settings()
 # эффективный ключ шифрования секретов = тот же, что выведет бэкенд из мастер-ключа .env
@@ -115,33 +123,41 @@ GB = 1024 ** 3
 TB = 1024 ** 4
 # id-слаги детерминированы (не uuid4) — чтобы URL в capture.mjs были стабильны между ре-сидами
 SERVERS = [
-    ("demo-ams", "Амстердам-1", "FirstByte", "203.0.113.11", "Нидерланды (Амстердам)", "online", 32, 2 * TB, 1,
+    ("demo-ams", tr("Амстердам-1", "Amsterdam-1"), "FirstByte", "203.0.113.11",
+     tr("Нидерланды (Амстердам)", "Netherlands (Amsterdam)"), "online", 32, 2 * TB, 1,
      ["awg", "xray", "openvpn"], None),
-    ("demo-fra", "Франкфурт-1", "UltaHost", "203.0.113.12", "Германия (Франкфурт)", "online", 41, 5 * TB, 5,
+    ("demo-fra", tr("Франкфурт-1", "Frankfurt-1"), "UltaHost", "203.0.113.12",
+     tr("Германия (Франкфурт)", "Germany (Frankfurt)"), "online", 41, 5 * TB, 5,
      ["awg", "xray_xhttp", "hysteria2"], None),
-    ("demo-hel", "Хельсинки-1", "62YUN", "203.0.113.13", "Финляндия (Хельсинки)", "online", 27, None, 10,
+    ("demo-hel", tr("Хельсинки-1", "Helsinki-1"), "62YUN", "203.0.113.13",
+     tr("Финляндия (Хельсинки)", "Finland (Helsinki)"), "online", 27, None, 10,
      ["awg", "xray"], None),
-    ("demo-nyc", "Нью-Йорк-1", "ISHOSTING", "203.0.113.14", "США (Нью-Йорк)", "online", 96, 3 * TB, 15,
+    ("demo-nyc", tr("Нью-Йорк-1", "New York-1"), "ISHOSTING", "203.0.113.14",
+     tr("США (Нью-Йорк)", "USA (New York)"), "online", 96, 3 * TB, 15,
      ["outline", "awg"], None),
-    ("demo-sgp", "Сингапур-1", "Serverspace", "203.0.113.15", "Сингапур", "offline", None, 1 * TB, 20,
+    ("demo-sgp", tr("Сингапур-1", "Singapore-1"), "Serverspace", "203.0.113.15",
+     tr("Сингапур", "Singapore"), "offline", None, 1 * TB, 20,
      ["awg"], None),
-    ("demo-msk", "Москва-1", "FirstByte", "203.0.113.16", "Россия (Москва)", "online", 12, 10 * TB, 1,
+    ("demo-msk", tr("Москва-1", "Moscow-1"), "FirstByte", "203.0.113.16",
+     tr("Россия (Москва)", "Russia (Moscow)"), "online", 12, 10 * TB, 1,
      ["xray", "hysteria2"], "hysteria2"),
 ]
 
+# английские номера — из диапазона 555-01xx, выделенного для вымышленных
+PHONE = tr("+799900001", "+120255501")
 # (name, phone, status, admin)
 USERS = [
-    ("Алексей Смирнов", "+79990000101", "active", True),   # владелец+админ, основной вход
-    ("Мария Иванова", "+79990000102", "active", False),
-    ("Дмитрий Козлов", "+79990000103", "active", False),
-    ("Ольга Петрова", "+79990000104", "active", False),
-    ("Иван Соколов", "+79990000105", "pending", False),
-    ("Пётр Морозов", "+79990000106", "blocked", False),
+    (tr("Алексей Смирнов", "Oliver Smith"), PHONE + "01", "active", True),   # владелец+админ, основной вход
+    (tr("Мария Иванова", "Mary Evans"), PHONE + "02", "active", False),
+    (tr("Дмитрий Козлов", "Daniel Cooper"), PHONE + "03", "active", False),
+    (tr("Ольга Петрова", "Emma Parker"), PHONE + "04", "active", False),
+    (tr("Иван Соколов", "Jack Walker"), PHONE + "05", "pending", False),
+    (tr("Пётр Морозов", "Peter Moore"), PHONE + "06", "blocked", False),
 ]
 
 PLATFORMS = ["ios", "android", "mac", "windows", "linux", "router"]
-DEVICE_NAMES = {"ios": "iPhone", "android": "Pixel 9", "mac": "MacBook", "windows": "Рабочий ноутбук",
-                "linux": "Компьютер дома", "router": "Роутер"}
+DEVICE_NAMES = {"ios": "iPhone", "android": "Pixel 9", "mac": "MacBook", "windows": tr("Рабочий ноутбук", "Work laptop"),
+                "linux": tr("Компьютер дома", "Home computer"), "router": tr("Роутер", "Router")}
 CURRENCY_BY_PROVIDER = {"FirstByte": "RUB", "62YUN": "RUB", "UltaHost": "USD",
                         "ISHOSTING": "USD", "Serverspace": "EUR"}
 PRICE_BY_PROVIDER = {"FirstByte": 490, "62YUN": 350, "UltaHost": 9, "ISHOSTING": 12, "Serverspace": 8}
@@ -188,14 +204,16 @@ async def main() -> None:
             for v in vendors:
                 vport = PORTS[next(p for p in protos if VENDOR[p] == v)]
                 db.add(m.ServerVpn(server_id=srv.id, type=v, installed=True,
-                                   running=(status == "online"), port=vport))
+                                   running=(status == "online" and any(VENDOR[p] == v and p != err_proto for p in protos)),
+                                   port=vport))
             for p in protos:
                 is_err = (p == err_proto)
                 sp = m.ServerProtocol(
                     server_id=srv.id, vendor=VENDOR[p], proto=p, container=CONTAINERS[p], port=PORTS[p],
                     state="error" if is_err else ("installed" if status != "offline" else "installed"),
                     installed=True, running=(status == "online" and not is_err),
-                    error="Контейнер hysteria2 не запустился: порт занят" if is_err else None,
+                    error=tr("Контейнер hysteria2 не запустился: порт занят",
+                             "The hysteria2 container did not start: the port is taken") if is_err else None,
                     error_code="docker_service_not_running" if is_err else None,
                     external_clients=RND.randint(0, 2) if p in IS_WG else 0,
                     max_clients=(50 if p in IS_WG else None),
@@ -212,7 +230,7 @@ async def main() -> None:
             # price history: закрытый старый сегмент + текущий (для одного сервера — рост цены)
             cur = CURRENCY_BY_PROVIDER[prov]
             price = PRICE_BY_PROVIDER[prov]
-            if name == "Амстердам-1":
+            if sid_slug == "demo-ams":
                 db.add(m.ServerPrice(server_id=srv.id, amount_micros=int((price - 50) * 1e6), currency=cur,
                                      period="month", anchor_day=bday,
                                      effective_from=NOW - 120 * DAY, effective_to=NOW - 40 * DAY))
@@ -222,8 +240,8 @@ async def main() -> None:
         await db.flush()
 
         # --- pools ---
-        pool_eu = m.Pool(owner_user_id=owner.id, name="Европа")
-        pool_world = m.Pool(owner_user_id=owner.id, name="Весь мир")
+        pool_eu = m.Pool(owner_user_id=owner.id, name=tr("Европа", "Europe"))
+        pool_world = m.Pool(owner_user_id=owner.id, name=tr("Весь мир", "Worldwide"))
         db.add_all([pool_eu, pool_world])
         await db.flush()
         for sid in [servers[0].id, servers[1].id, servers[2].id]:
@@ -232,9 +250,9 @@ async def main() -> None:
             db.add(m.PoolServer(pool_id=pool_world.id, server_id=sid))
 
         # --- groups + members ---
-        g_family = m.Group(id="demo-family", owner_user_id=owner.id, name="Семья",
+        g_family = m.Group(id="demo-family", owner_user_id=owner.id, name=tr("Семья", "Family"),
                            token="demo-family-" + _hex(4), max_devices=5)
-        g_friends = m.Group(id="demo-friends", owner_user_id=owner.id, name="Друзья",
+        g_friends = m.Group(id="demo-friends", owner_user_id=owner.id, name=tr("Друзья", "Friends"),
                             token="demo-friends-" + _hex(4), max_devices=3)
         db.add_all([g_family, g_friends])
         await db.flush()
@@ -245,8 +263,8 @@ async def main() -> None:
                              phone=users[1].phone, role="member", status="active"))
         db.add(m.GroupMember(group_id=g_family.id, user_id=users[2].id, display_name=users[2].name,
                              phone=users[2].phone, role="member", status="active", max_devices=2))
-        db.add(m.GroupMember(group_id=g_family.id, user_id=None, display_name="Бабушка",
-                             phone="+79990000110", role="member", status="invited"))
+        db.add(m.GroupMember(group_id=g_family.id, user_id=None, display_name=tr("Бабушка", "Grandma"),
+                             phone=PHONE + "10", role="member", status="invited"))
         db.add(m.GroupMember(group_id=g_friends.id, user_id=users[3].id, display_name=users[3].name,
                              phone=users[3].phone, role="member", status="active"))
         db.add(m.GroupMember(group_id=g_friends.id, user_id=users[5].id, display_name=users[5].name,

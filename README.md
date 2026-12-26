@@ -2,7 +2,7 @@
 
 **Свой VPN для семьи и друзей.** Вы арендуете сервер, панель сама ставит на него VPN, а близкие включают его одной кнопкой в приложении.
 
-[Сайт и документация](https://alexeyshalaev.github.io/vpn-hub/) · [Поставить панель](#поставить-панель) · [Скачать приложение](#приложение) · [Что нового](https://alexeyshalaev.github.io/vpn-hub/changelog/)
+[Сайт и документация](https://alexeyshalaev.github.io/vpn-hub/) · [Поставить панель](#поставить-панель) · [Скачать приложение](#приложение) · [Что нового](https://alexeyshalaev.github.io/vpn-hub/changelog/) · [In English](https://alexeyshalaev.github.io/vpn-hub/en/)
 
 [![CI](https://github.com/AlexeyShalaev/vpn-hub/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/AlexeyShalaev/vpn-hub/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/AlexeyShalaev/vpn-hub?label=%D0%BF%D0%B0%D0%BD%D0%B5%D0%BB%D1%8C)](https://github.com/AlexeyShalaev/vpn-hub/releases/latest)
