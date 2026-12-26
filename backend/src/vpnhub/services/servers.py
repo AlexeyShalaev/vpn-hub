@@ -102,6 +102,7 @@ def _apply_probe(s: m.Server, r: ProbeResult, at: float | None = None) -> None:
 # поэтому держим его ограниченным по времени, даже если сессия зависнет после подключения
 # (keepalive в ssh.py — общая страховка; здесь — жёсткий потолок именно на путь создания).
 POST_CREATE_SYNC_TIMEOUT = 30.0
+SECOND_LOOK_AFTER = 5.0  # пауза перед повторной проверкой сервера, который до этого отвечал, сек
 
 
 class ServerService:
@@ -664,11 +665,9 @@ class ServerService:
         соединение к БД открытым на время сетевых таймаутов.
         """
         async with self.uow.query() as tx:
-            targets = [
-                (s.id, s.ip, _parse_port(s.ssh_port), s.protection_revision)
-                for s in await tx.servers.active()
-                if s.protection_mode in ("normal", "locked")
-            ]
+            watched = [s for s in await tx.servers.active() if s.protection_mode in ("normal", "locked")]
+            targets = [(s.id, s.ip, _parse_port(s.ssh_port), s.protection_revision) for s in watched]
+            seen_online = {s.id for s in watched if s.status == "online"}
         if not targets:
             return 0
 
@@ -682,6 +681,13 @@ class ServerService:
                 if not await still_allowed(self.uow, sid, rev, tcp=True):
                     return None
                 try:
+                    result = await probe_tcp(host, port, timeout)
+                    if result.ok or result.reason != "timeout" or sid not in seen_online:
+                        return sid, result
+                    # только что отвечал: прежде чем пугать владельца, спросим ещё раз чуть позже
+                    await asyncio.sleep(SECOND_LOOK_AFTER)
+                    if not await still_allowed(self.uow, sid, rev, tcp=True):
+                        return None
                     return sid, await probe_tcp(host, port, timeout)
                 except Exception as e:  # одна сбойная проверка не должна ронять весь тик
                     log.warning("server_probe_failed", server_id=sid, error=str(e))

@@ -22,6 +22,8 @@ from typing import Any
 
 import asyncssh
 
+from vpnhub.infra.dial import dial
+
 
 class SshError(Exception):
     """Ошибка SSH-транспорта (подключение/канал), не бизнес-ошибка provisioning."""
@@ -81,7 +83,8 @@ async def read_host_key(host: str, port: int, *, like: str | None = None, timeou
         options["server_host_key_algs"] = _algorithms(asyncssh.import_public_key(like))
     try:
         async with asyncio.timeout(timeout):
-            key = await asyncssh.get_server_host_key(host, port, **options)
+            sock = (await dial(host, port, timeout)).sock
+            key = await asyncssh.get_server_host_key(host, port, sock=sock, **options)
     except asyncssh.KeyExchangeFailed:
         return None
     except asyncssh.Error as e:
@@ -136,6 +139,11 @@ class SshClient:
                 raise SshError(f"Некорректный SSH-ключ: {e}") from e
             opts["client_keys"] = [key]
         try:
+            started = asyncio.get_running_loop().time()
+            opts["sock"] = (await dial(opts["host"], opts["port"], self._connect_timeout)).sock
+            # на вход остаётся не всё время, но и не крохи: соединение могло открыться в последний момент
+            spent = asyncio.get_running_loop().time() - started
+            opts["connect_timeout"] = max(5.0, self._connect_timeout - spent)
             self._conn = await asyncssh.connect(**opts)
         except (OSError, asyncssh.Error) as e:
             raise SshError(f"Не удалось подключиться к {self.creds.host}: {e}") from e

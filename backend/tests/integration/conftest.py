@@ -15,6 +15,7 @@ VPNHUB_TEST_PG_URL=postgresql+asyncpg://… переключает те же т�
 from __future__ import annotations
 
 import os
+import socket
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -31,6 +32,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import StaticPool
 from sqlalchemy_foundation_kit import BaseTable
 
+from vpnhub.infra.dial import Dialed, dial
 from vpnhub.infra.uow import Uow, build_uow
 
 _PG_URL = os.environ.get("VPNHUB_TEST_PG_URL", "")
@@ -61,6 +63,16 @@ async def _pg_engine() -> AsyncIterator[AsyncEngine]:
         async with admin.begin() as conn:
             await conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         await admin.dispose()
+
+
+@pytest.fixture(autouse=True)
+def no_dialing_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Серверы в тестах выдуманы: соединение открывается только с этой машиной, вход подменяют сами тесты."""
+
+    async def dial_here(host: str, port: int, timeout: float) -> Dialed:
+        return await dial(host, port, timeout) if host == "127.0.0.1" else Dialed(socket.socket(), 1)
+
+    monkeypatch.setattr("vpnhub.infra.provisioning.ssh.dial", dial_here)
 
 
 @pytest_asyncio.fixture

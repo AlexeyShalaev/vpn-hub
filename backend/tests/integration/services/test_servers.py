@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 from pytest_lazy_fixtures import lf
 
@@ -13,6 +15,7 @@ import vpnhub.services.servers as srv_mod
 from tests.factories.orm import make_server, make_user, seed
 from vpnhub.common.catalog import DEFAULT_PORTS
 from vpnhub.core.errors import BadRequest, NotFound
+from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.probe import ProbeResult
 from vpnhub.services.servers import ServerService, _parse_port
 
@@ -405,6 +408,29 @@ async def test__run_tick__multiple_servers__marks_all_and_returns_count(
     assert count == 3
     servers = await svc.list(owner.id)
     assert all(srv["status"] == "online" for srv in servers)
+
+
+@pytest.mark.parametrize(
+    ("was", "answers", "status", "looks"),
+    [
+        ("online", [False, True], "online", 2),  # молчал один раз: это ещё не беда
+        ("online", [False, False], "offline", 2),
+        ("offline", [False], "offline", 1),  # давно молчит: второй раз не ждём
+    ],
+)
+async def test__run_tick__asks_a_silent_server_again(
+    uow, settings, session_maker, monkeypatch, was, answers, status, looks
+) -> None:
+    replies = [ProbeResult(True, 5, "SSH") if ok else ProbeResult(False, None, "таймаут") for ok in answers]
+    probe = AsyncMock(side_effect=replies)
+    monkeypatch.setattr("vpnhub.services.servers.probe_tcp", probe)
+    monkeypatch.setattr("vpnhub.services.servers.SECOND_LOOK_AFTER", 0)
+    async with seed(session_maker) as s:
+        server = await make_server(s, owner_id="owner", status=was)
+    await ServerService(uow, settings).run_tick()
+    assert probe.await_count == looks
+    async with session_maker() as s:
+        assert (await s.get(m.Server, server.id)).status == status
 
 
 async def test__run_tick__no_servers__returns_zero(uow, settings, session_maker, probe_online) -> None:

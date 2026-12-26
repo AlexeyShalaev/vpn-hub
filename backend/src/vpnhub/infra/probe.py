@@ -13,6 +13,8 @@ import asyncio
 import errno
 from dataclasses import dataclass
 
+from vpnhub.infra.dial import dial
+
 _BANNER_BYTES = 64  # SSH-баннер вида «SSH-2.0-OpenSSH_9.6» заметно короче
 _BANNER_TIMEOUT = 2.0  # сколько ждём баннер (необязательная деталь, не статус)
 
@@ -43,21 +45,19 @@ async def probe_tcp(host: str, port: int, timeout: float) -> ProbeResult:
     """Открыть TCP-соединение к host:port и измерить латентность.
 
     ok=True — соединение установилось за timeout секунд; latency_ms — время
-    TCP-хендшейка в миллисекундах (минимум 1).
+    TCP-хендшейка в миллисекундах (минимум 1). Не ответило одно соединение — пробуются ещё (см. infra/dial).
     """
     host = (host or "").strip()
     if not host:
         return ProbeResult(False, None, "адрес не задан")
 
-    loop = asyncio.get_running_loop()
-    start = loop.time()
     writer: asyncio.StreamWriter | None = None
     try:
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
-        latency_ms = max(1, round((loop.time() - start) * 1000))
+        dialed = await dial(host, port, timeout)
+        reader, writer = await asyncio.open_connection(sock=dialed.sock)
         banner = await _read_banner(reader, timeout)
         detail = "SSH" if banner.startswith("SSH-") else "порт открыт"
-        return ProbeResult(True, latency_ms, detail)
+        return ProbeResult(True, dialed.latency_ms, detail)
     except TimeoutError:
         return ProbeResult(False, None, "таймаут")
     except OSError as e:
