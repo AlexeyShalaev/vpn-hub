@@ -23,6 +23,33 @@ class Copy: NSObject, NSApplicationDelegate {
     #endif
   }
 
+  /// When a copy is deleted, macOS forgets the buttons of the widget for every app with this identifier, the installed
+  /// one too, and only a forced registration brings them back. The copy may also have gone while this one did not run.
+  static func watch() {
+    #if !DEBUG
+      guard Bundle.main.bundleURL.resolvingSymlinksInPath().path == installed.path else { return }
+      DistributedNotificationCenter.default().addObserver(
+        forName: Notification.Name("com.apple.LaunchServices.applicationUnregistered"), object: nil, queue: .main
+      ) {
+        let gone = $0.userInfo?["bundleIDs"] as? [String] ?? []
+        if gone.contains(Bundle.main.bundleIdentifier ?? "") { register(after: 3) }
+      }
+      register(after: 0)
+    #endif
+  }
+
+  private static var last = 0
+
+  /// Several messages come for one copy, and the system needs a moment to forget: the last of them counts.
+  private static func register(after seconds: Double) {
+    last += 1
+    let this = last
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+      guard this == last else { return }
+      DispatchQueue.global().async { LSRegisterURL(installed as CFURL, true) }
+    }
+  }
+
   func application(_ application: NSApplication, open urls: [URL]) {
     links += urls
     if ready { pass() }
