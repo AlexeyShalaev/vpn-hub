@@ -1,0 +1,115 @@
+# My VPN and devices
+
+![My VPN: which device is online now and through which city](../assets/screenshots/devices.png)
+
+**My VPN** is the main screen of a member. The first line tells you whether everything is fine, and the picture below it
+shows the way your internet goes: your devices are on the left, the servers open to you are on the right. A line connects
+a device with the server it is using now.
+
+- **"via …"**: the device is online, and this is its server.
+- **"offline"**: the VPN on the device is off, or the hub does not see it. The data is refreshed every few minutes.
+  The hub sees OpenVPN and Outline connections only if the owner has turned on statistics on the server.
+- **"not connected yet"**: the device has been added, but it has no settings on it yet.
+
+Click a device to see what is installed on it, connect it again or remove it.
+
+A device is a phone, tablet, computer or router of yours that you put the VPN on. In VPN Hub every config is issued
+**for one particular device**. This makes configs easy to tell apart and, when needed, to revoke one by one.
+
+## Why add a device
+
+Before you get a config, you have to say **where** you are going to install it. So the order is this: first add a device,
+then connect the app or take a config from the section [Set it up by hand](get-config.md).
+
+## Add a device
+
+1. Press **"Add device"**.
+2. Enter a **name** that makes sense to you, such as "Work laptop" or "iPhone".
+3. Choose the **platform**:
+
+    | Platform | What it is for |
+    |---|---|
+    | iPhone / iPad | Apple phones and tablets |
+    | Android | Android phones and tablets |
+    | macOS | Mac computers |
+    | Windows | Windows computers |
+    | Linux | Linux computers |
+    | Router | Home routers that support a VPN |
+
+4. Choose **how to set up** the device:
+
+    | Way | When to choose it |
+    |---|---|
+    | [VPN Hub app](app.md) | An Android phone or a computer. The easiest way: a code, one button, and the rest happens by itself |
+    | One link for all servers | You want to set it up once. New servers and keys appear by themselves |
+    | Separate configs | You use AmneziaVPN, Outline or OpenVPN and install configs yourself. This is the only way for a router |
+
+5. Press **"Get the code"**, **"Get the link"** or **"Add"**.
+
+With separate configs, the platform decides which apps the panel suggests.
+
+## The VPN Hub app
+
+This is the easiest way for Android, Windows, macOS and Linux: servers and keys in the app are always up to date, and you
+do not need separate configs. The page [The VPN Hub app](app.md) tells how to download and connect it.
+
+## One link for all servers {#link}
+
+Apps built on the mihomo core understand the link:
+
+| Platform | App |
+|---|---|
+| iPhone / iPad | Clash Mi |
+| Android | Clash Mi, FlClash |
+| macOS, Windows, Linux | Clash Verge Rev, FlClash |
+
+1. Install the app.
+2. Scan the QR code in it, or open the link on the device itself.
+3. Wait about a minute while the hub creates the keys. If there are no servers yet, refresh the subscription in the app.
+
+All your servers appear in the app, and with them the item **"Авто"**, which is Russian for "Automatic". It stays on one
+server and moves to the next one only when that server stops responding.
+
+!!! warning "The link is your access"
+    The panel shows it once. Anyone who has it uses the VPN in your name. If the link gets lost or into the wrong hands,
+    delete the device and create a new one.
+
+An administrator can create a code or a link for another person: choose that person in the field **"For whom"**.
+
+## The device is already added {#existing}
+
+There is no need to delete it. Click the device, then **"Connect the app"**, and get a code or a link: the name, the keys
+and the place in the limit stay the same. When the VPN works in the new app, turn it off in the old one: two apps with the
+same key get in each other's way.
+
+If the app was installed again or you have a new phone, there is also **"Connect again"**. After that the previous
+connection no longer gets updates.
+
+## The device card
+
+The card shows the **issued configs**: from which server and with which protocol. While there are none, it tells you to
+get them in "Set it up by hand".
+
+The mark **"Server archived"** next to a server means that the owner has turned it off and moved it to the archive. Such
+configs do not work, but they are not deleted either. If the owner brings the server back, they work again.
+
+A device with the VPN Hub app or with a link says **"Updates itself"** and when the app last fetched its settings. You
+cannot delete a single key on it: the hub would create the key again. Delete the whole device, or ask the owner of the
+server to pause the key.
+
+## Telegram without the VPN
+
+If the owner has installed a proxy for Telegram on a server, there is a block **"Telegram without the VPN"** below the
+picture: one button, and messages go without the VPN. The page [Telegram without the VPN](telegram.md) tells how to turn
+it on and off.
+
+## Removing a device
+
+Click the device, then **"Delete"**. Confirm:
+
+> "…" will be removed. Configs installed on it will no longer be tracked.
+
+!!! note "Is this the right thing to delete?"
+    Removing a device takes it out of the panel together with its configs. If you want to end the access of one particular
+    device, such as a lost phone, this is the right thing to do: its configs are removed as well. Delete the VPN app
+    itself on the device separately.
