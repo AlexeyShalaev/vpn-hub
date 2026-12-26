@@ -11,6 +11,9 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 - **A blocked server**: the app tells its hub which servers of that hub answer, a few numbers in a header of the usual
   refresh (`core/reach.go`, header `X-Reach`), and only if the person has not switched it off. The hub decides by several
   devices, the automatic choice takes such a server last, and a new address of a server arrives with the profile.
+- **Settings that work here**: when no connection works with its usual settings, the app tries a few others, slowly and one
+  at a time (`core/variants.go`, `core/pick.go`), and remembers for this network what has helped (`core/picked.go`). The
+  hub hears the id of it with the same header, and the other devices try it first in the same kind of network.
 - **Direct**, past the VPN: Russian sites and (on Android) Russian apps from the first start, own sites and apps, and the
   list of the hub. See `core/lists/README.md`.
 - **Ads and fraud**: names from two lists are refused on the device itself, and the person can let a name through. The hub

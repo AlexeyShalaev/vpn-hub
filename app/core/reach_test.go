@@ -39,7 +39,7 @@ type reachWords struct {
 
 func said(t *testing.T, r *reach) (out reachWords) {
 	t.Helper()
-	text := r.words(reachText)
+	text := r.words(reachText, nil)
 	if text == "" {
 		return out
 	}
@@ -52,7 +52,7 @@ func said(t *testing.T, r *reach) (out reachWords) {
 func TestTheHubHearsWhichServersAreSilent(t *testing.T) {
 	later := at(t)
 	r, here := newReach(reachText), networks.Load()
-	if r.words(reachText) != "" || r.news() {
+	if r.words(reachText, nil) != "" || r.news() {
 		t.Error("there is something to say about nothing")
 	}
 	r.heard("s2/awg", here, 80*time.Millisecond, false)
@@ -119,12 +119,12 @@ func TestWhatIsKnownBelongsToOneNetworkAndOneProfile(t *testing.T) {
 	if words := said(t, r); words.Net != "mobile" || words.Seen["s1"]["xray"][0] != 1 {
 		t.Error(words)
 	}
-	if other := r.words(`{"revision": "r2", "servers": [{"id": "s1"}]}`); other != "" {
+	if other := r.words(`{"revision": "r2", "servers": [{"id": "s1"}]}`, nil); other != "" {
 		t.Error("another hub hears about this one:", other)
 	}
 	listedIn.Store(networks.Load() + 1)
 	defer listedIn.Store(0)
-	if r.words(reachText) != "" {
+	if r.words(reachText, nil) != "" {
 		t.Error("only permitted sites open, that is no sign against a server")
 	}
 	listedIn.Store(0)
@@ -160,7 +160,7 @@ func TestTheHeaderStaysSmall(t *testing.T) {
 		r.heard(fmt.Sprintf("server%02d/hysteria2", i), networks.Load(), time.Second, false)
 	}
 	r.quiet("server89/hysteria2", networks.Load(), true)
-	words := r.words(profile)
+	words := r.words(profile, nil)
 	if len(words) > reachHeader || !strings.Contains(words, "server89") {
 		t.Error(len(words), words)
 	}

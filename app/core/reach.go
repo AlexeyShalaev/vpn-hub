@@ -8,11 +8,17 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/tunnel"
 )
 
 // The owner of a hub cannot see that a server is blocked: it works, and only the network of somebody in the family does
 // not let them there. So the app tells its hub which of the servers of that hub answer it, and nothing else: no sites, no
 // names of networks, no places. It is a header of the usual question for the profile, see hub/client.go and HubApi.kt.
+//
+// When a server answers only with other settings, see pick.go, the hub hears their id too, and the other devices of the
+// family try them first.
 //
 // Nothing is checked only for that. What counts is what the keeper has found out anyway, see failover.go, and a silence
 // counts only while this network works: when another server or an ordinary site has just answered.
@@ -48,6 +54,7 @@ type reach struct {
 	revision string              // of the profile that the core runs
 	servers  map[string]bool     // of that profile
 	blocked  map[string][]string // server → kinds of networks where the hub takes it for blocked
+	helped   map[string]offers   // kind of network → what has worked for others there
 	sent     []string            // the silent ones of the header on its way
 	talks    bool                // there is one
 	told     map[string][]string // kind of network → the silent ones that the hub knows about
@@ -166,7 +173,16 @@ type reachProfile struct {
 type reachServer struct {
 	ID        string   `json:"id"`
 	BlockedOn []string `json:"blockedOn"`
+	Helped    map[string][]struct {
+		Proto   string `json:"proto"`
+		Variant string `json:"variant"`
+		Devices int    `json:"devices"`
+	} `json:"helped"`
 }
+
+// offers holds for how many devices a variant has worked: under the name of the connection and its id, as in
+// "s1/awg quic", and under the protocol alone, for the other servers.
+type offers map[string]int
 
 // runs is for the profile that the core starts with. Another revision may have other addresses, so what is known about
 // the old ones means nothing.
@@ -199,12 +215,29 @@ func (r *reach) hint(profileJSON string) {
 	if profile.Revision != r.revision { // of another hub, or not in use yet
 		return
 	}
-	r.blocked = map[string][]string{}
+	r.blocked, r.helped = map[string][]string{}, map[string]offers{}
 	for _, server := range profile.Servers {
+		for kind, all := range server.Helped {
+			if r.helped[kind] == nil {
+				r.helped[kind] = offers{}
+			}
+			for _, one := range all {
+				what := one.Proto + " " + one.Variant
+				r.helped[kind][server.ID+"/"+what] += one.Devices
+				r.helped[kind][what] += one.Devices
+			}
+		}
 		if len(server.BlockedOn) > 0 {
 			r.blocked[server.ID] = server.BlockedOn
 		}
 	}
+}
+
+// offered gives what has worked for others in this kind of network.
+func (r *reach) offered() offers {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.helped[kindNow()] // hint never changes an old one
 }
 
 // avoids tells whether to try a server last: the hub takes it for blocked in this kind of network, and it has not answered
@@ -313,9 +346,9 @@ func (r *reach) wereTold() {
 // else, or the network lets only permitted sites through, and then the silence of the servers says nothing about them.
 // The numbers of a connection: milliseconds of its answer, 0 for silence; for how many seconds that is so; how many
 // seconds ago it was seen last. Clocks of phones are wrong, so there is no time in it.
-func Reach(profileJSON string) string { return sights.words(profileJSON) }
+func Reach(profileJSON string) string { return sights.words(profileJSON, firstOf(tunnel.Proxies())) }
 
-func (r *reach) words(profileJSON string) string {
+func (r *reach) words(profileJSON string, proxies map[string]C.Proxy) string {
 	var profile reachProfile
 	if json.Unmarshal([]byte(profileJSON), &profile) != nil {
 		return ""
@@ -334,6 +367,7 @@ func (r *reach) words(profileJSON string) string {
 		}
 	}
 	now, seen, size := clock(), map[string]map[string][3]int64{}, 100+len(r.revision)
+	with := map[string]string{}
 	for _, name := range names {
 		if size += len(name) + 40; size > reachHeader {
 			break
@@ -342,6 +376,10 @@ func (r *reach) words(profileJSON string) string {
 		word := [3]int64{0, seconds(now.Sub(s.since)), seconds(now.Sub(s.at))}
 		if !s.silent {
 			word[0] = min(max(s.took.Milliseconds(), 1), 60_000)
+			if id := wears(proxies[name]); id != "" {
+				with[name] = id
+				size += len(name) + len(id) + 6
+			}
 		}
 		server, proto, _ := strings.Cut(name, "/")
 		if seen[server] == nil {
@@ -354,7 +392,11 @@ func (r *reach) words(profileJSON string) string {
 	}
 	r.sent = r.settled()
 	r.talks = true
-	text, _ := json.Marshal(map[string]any{"v": 1, "net": r.kind, "rev": r.revision, "seen": seen})
+	words := map[string]any{"v": 1, "net": r.kind, "rev": r.revision, "seen": seen}
+	if len(with) > 0 {
+		words["with"] = with
+	}
+	text, _ := json.Marshal(words)
 	return string(text)
 }
 

@@ -160,8 +160,8 @@ class SettingsScreen extends StatelessWidget {
           SwitchTile(
             tr('Сообщать хабу, какие серверы не отвечают', 'Tell the hub which servers do not answer'),
             subtitle: tr(
-              'Владелец увидит, что сервер заблокирован. Хаб узнает о своих серверах: какой и каким способом отвечает, как быстро, и мобильный ли интернет. Сайты, оператор и место не сообщаются',
-              'The owner sees that a server is blocked. The hub learns about its own servers: which one answers and which way, how fast, and whether the internet is mobile. Never sites, the operator or the place',
+              'Владелец увидит, что сервер заблокирован, а другие устройства первыми попробуют настройки, которые помогли у вас. Хаб узнает о своих серверах: какой отвечает, каким способом и с какими настройками, как быстро, и мобильный ли интернет. Сайты, оператор и место не сообщаются',
+              'The owner sees that a server is blocked, and other devices first try the settings that have helped here. The hub learns about its own servers: which one answers, which way and with which settings, how fast, and whether the internet is mobile. Never sites, the operator or the place',
             ),
             on: model.reports,
             onChanged: (on) => model.change(() => model.reports = on, reconnect: false),
