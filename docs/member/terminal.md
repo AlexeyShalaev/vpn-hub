@@ -178,6 +178,8 @@ $ ssh node1.cluster.local
   "downloadedBytes": 1048576,
   "uploadedBytes": 65536,
   "internetClosed": false,
+  "lookingForSettings": false,
+  "foundSettings": null,
   "own": [],
   "ways": []
 }
@@ -193,6 +195,8 @@ $ ssh node1.cluster.local
 | `through` | [Другой сервер](app.md#through), через который VPN идёт к городу. `null`, если этот путь выключен |
 | `pausedUntil` | Когда закончится [пауза](app.md#pause) и VPN включится сам. `null`, если паузы нет |
 | `internetClosed` | `true`, если интернета сейчас нет совсем: VPN не работает, а [без него он закрыт](#closed) |
+| `lookingForSettings` | `true`, пока приложение подбирает настройки для этой сети |
+| `foundSettings` | Что подобрано: вид Xray `firefox`, `safari` или `chrome`, начало AmneziaWG `quic`, `noise` или `plain`, маленькие пакеты `small`. `null`, если работают обычные |
 | `own` | [Свои файлы WireGuard](#own): `id`, `name`, `on`, `city` (`true`, если файл для всего интернета), `networks`, `names`, `health` (`ok`, `down` или `null`, если туда давно никто не обращался) |
 | `ways` | [Свой путь](app.md#ways) сайтов и программ: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `city`, `protocol` (`null`, если выбирается сам), `state` (`ok`; `usual`, если город молчит и сайты идут обычным путём; `closed`, если молчит свой файл; `null`, если туда давно никто не обращался) |
 

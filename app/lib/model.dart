@@ -304,6 +304,12 @@ class Status {
   /// No server answers because the network lets through only the sites of a list, see core/listed.go.
   bool get listed => _core['listed'] == true;
 
+  /// The app tries other settings because the usual ones do not get through here, see core/pick.go.
+  bool get picking => state == 'on' && _core['picking'] == true;
+
+  /// What it has found for this network, see [pickedText]. Empty for the usual settings.
+  String get picked => state == 'on' ? _core['picked'] as String? ?? '' : '';
+
   /// Whether the server of a WireGuard file answers: "ok", "down", or empty when nobody has asked it lately.
   String own(String id) => (_core['own'] as Map?)?[id] as String? ?? '';
 
@@ -348,7 +354,7 @@ class Status {
 /// Changes to the connections for difficult networks; zero and empty mean "as the hub gave it", see
 /// core/tuning.go.
 class Tuning {
-  Tuning({this.mtu = 0, this.browser = '', this.up = 0, this.down = 0});
+  Tuning({this.mtu = 0, this.browser = '', this.up = 0, this.down = 0, this.pick = true});
 
   /// Values that make no sense are left out, because a file with settings may have any.
   factory Tuning.fromJson(Map<String, dynamic> j) {
@@ -361,6 +367,7 @@ class Tuning {
       browser: browsers.contains(j['browser']) ? j['browser'] as String : '',
       up: within('up', 1, 10000),
       down: within('down', 1, 10000),
+      pick: j['pick'] != false,
     );
   }
 
@@ -369,14 +376,18 @@ class Tuning {
   int mtu, up, down;
   String browser;
 
+  /// The app may try other values by itself where the usual ones do not get through.
+  bool pick;
+
   void _become(Tuning saved) {
     mtu = saved.mtu;
     browser = saved.browser;
     up = saved.up;
     down = saved.down;
+    pick = saved.pick;
   }
 
-  Map<String, dynamic> toJson() => {'mtu': mtu, 'browser': browser, 'up': up, 'down': down};
+  Map<String, dynamic> toJson() => {'mtu': mtu, 'browser': browser, 'up': up, 'down': down, 'pick': pick};
 }
 
 /// A proxy on this computer that leads into the VPN, see core/door.go.
@@ -491,14 +502,22 @@ class AppModel extends ChangeNotifier {
 
   /// A newer version of the app, null when there is none.
   Offer? update;
-  DateTime _askedForUpdate = DateTime(0);
+  DateTime _askForUpdate = DateTime(0); // not before this moment
+  int _updateMisses = 0;
 
-  Future<void> checkUpdate({Future<Offer?> Function(String? hub) ask = latestVersion, bool again = false}) async {
-    if (!again && DateTime.now().difference(_askedForUpdate).inHours < 12) return;
-    _askedForUpdate = DateTime.now();
+  Future<void> checkUpdate({
+    Future<Offer?> Function(String? hub) ask = latestVersion,
+    bool again = false,
+    DateTime? at,
+  }) async {
+    final now = at ?? DateTime.now();
+    if (!again && now.isBefore(_askForUpdate)) return;
+    _askForUpdate = now.add(const Duration(hours: 12));
     final offered = await ask(active?.url);
+    _updateMisses = offered == null ? _updateMisses + 1 : 0;
     if (offered == null) {
-      _askedForUpdate = _askedForUpdate.subtract(const Duration(hours: 11)); // try again in an hour
+      // the network often stumbles while the VPN is being turned on, and nobody should wait an hour for that
+      _askForUpdate = now.add(_updateMisses > 3 ? const Duration(hours: 1) : const Duration(seconds: 15));
     } else if (isNewer(offered.version, device['version'] ?? '')) {
       update = offered;
       notifyListeners();

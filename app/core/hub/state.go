@@ -151,7 +151,7 @@ func (s *Store) Plan() (Plan, error) {
 		"hubSites": h.HubSites, "onlySites": st.OnlySites, "sites": sites, "inside": st.Inside, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
 		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door, "own": st.Own, "ways": st.Ways,
 		"fraud": st.Fraud == nil || *st.Fraud, "allowed": st.Allowed, "hub": h.ID, "hubs": hubs,
-		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down,
+		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down, "pick": st.Pick,
 	})
 	return Plan{h.ID, last.Revision(), string(last.Profile), string(settings)}, err
 }

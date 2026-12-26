@@ -176,6 +176,7 @@ func (p *person) start(t *testing.T, servers []any, every time.Duration) {
 	if p.entry != nil {
 		p.entry.every, p.entry.own = every, p.own
 	}
+	p.startHunt()
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan bool)
 	go func() {
@@ -293,6 +294,21 @@ func TestTheConnectionInUseDies(t *testing.T) {
 			}
 			within(t, 7*time.Second, p.visits(8*time.Second))
 			want(t, p, "s1/p")
+		}
+	})
+
+	part("the network stumbles when the server dies", func(t *testing.T) {
+		p := newPerson(t, 3, checkEvery)
+		p.wires[0].set(t, refuses)
+		p.wires[1].set(t, silent)
+		p.wires[2].set(t, silent)
+		p.visits(checkTimeout + 2*time.Second)
+		want(t, p, "s1/p")
+		p.wires[1].set(t, works)
+		p.wires[2].set(t, works)
+		within(t, 25*time.Second, p.visits(26*time.Second))
+		if now := p.uses(); now == "s1/p" {
+			t.Errorf("still on the dead server\n%s", Journal())
 		}
 	})
 

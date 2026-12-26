@@ -194,13 +194,18 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       Native.tray(look: look, tip: 'VPN Hub: ${view.title}', home: home, menu: menu);
     }
 
-    final trouble = look == 'trouble' || model.status.error.isNotEmpty ? view.title : '';
+    final picking = model.status.picking; // the same trouble under another title
+    final trouble = picking && _trouble.isNotEmpty
+        ? _trouble
+        : look == 'trouble' || model.status.error.isNotEmpty
+        ? view.title
+        : '';
     if (trouble.isNotEmpty) {
       if (trouble != _trouble) {
         _asked = null;
         Native.notify(view.title, view.text, buttons: troubleButtons(model));
       }
-    } else if (_asked == !off && view.look != Look.wait) {
+    } else if (_asked == !off && view.look != Look.wait && !picking) {
       _asked = null;
       final text = off ? tr('Интернет идёт напрямую', 'Your internet goes direct') : model.serverInUse?.name;
       Native.notify(view.title, text ?? '', brief: true);
@@ -275,7 +280,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   void _tick() {
     model.poll();
     _ticks++;
-    if (looksForUpdates && _ticks % 3600 == 0) model.checkUpdate();
+    if (looksForUpdates && _ticks % 5 == 0) model.checkUpdate(); // it knows itself when to ask
     if (model.hotkeyState == 'taken' && _ticks % 60 == 0) model.takeHotkey(); // the other program may be gone
     for (final hub in [...model.hubs]) {
       final profile = model.profile(hub);

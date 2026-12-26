@@ -136,7 +136,7 @@ func ownWays(t *testing.T, android int, first *vpnServer, address string, hub *f
 		count++
 	}
 	back(2)
-	look(t, "YouTube: through Лондон")
+	look(t, "Own way: YouTube, cluster and ") // one line, as everything works
 	photo(t, "5-ways-home")
 
 	open("YouTube", "", "https://www.youtube.com/generate_204", tunnel)

@@ -65,6 +65,18 @@ String namesOf(List<Server> servers) {
   return more == 0 ? names : tr('$names и ещё\u00a0$more', '$names and $more more');
 }
 
+String get pickingText => tr('Подбираем настройки для этой сети', 'Finding settings for this network');
+
+/// What the app has found by itself for a network, see core/variants.go.
+String pickedText(String id) => switch (id) {
+  'firefox' || 'safari' || 'chrome' => tr('похож на ${_capital(id)}', 'looks like ${_capital(id)}'),
+  'small' => tr('маленькие пакеты', 'small packets'),
+  'quic' => tr('первый пакет похож на QUIC', 'the first packet looks like QUIC'),
+  'noise' => tr('больше случайных пакетов в начале', 'more random packets at the start'),
+  'plain' => tr('без особого первого пакета', 'without the special first packet'),
+  _ => id,
+};
+
 String get throughText => tr('Через другой сервер', 'Through another server');
 String get withoutSecondText => tr('Без второго сервера', 'Without the second server');
 
@@ -106,6 +118,18 @@ String waysText(AppModel model) {
     WayState.closed => tr('${way.what}: $place не отвечает, закрыто', '${way.what}: $place does not answer, closed'),
   };
   return more == 0 ? text : tr('$text, и ещё\u00a0$more', '$text, and $more more');
+}
+
+/// "Своим путём: YouTube, Кластер", when there are ways of both kinds and all of them work. Empty otherwise: then each
+/// kind has a line of its own.
+String bothText(AppModel model) {
+  final ways = model.ways, files = [...model.ownNetworks];
+  if (onIPhone || ways.isEmpty || files.isEmpty) return '';
+  if (files.any(model.ownSilent) || ways.any((w) => model.wayState(w) != WayState.fine)) return '';
+  final more = ways.length + files.length - 2, names = '${ways.first.what}, ${files.first.name}';
+  return more == 0
+      ? tr('Своим путём: $names', 'Own way: $names')
+      : tr('Своим путём: $names и ещё\u00a0$more', 'Own way: $names and $more more');
 }
 
 /// The lengths that a person can choose for a pause.

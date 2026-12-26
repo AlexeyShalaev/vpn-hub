@@ -10,6 +10,7 @@ import 'package:vpnhub/own.dart';
 import 'package:vpnhub/report.dart';
 import 'package:vpnhub/screens/settings.dart';
 import 'package:vpnhub/screens/sites.dart';
+import 'package:vpnhub/screens/own.dart';
 import 'package:vpnhub/screens/ways.dart';
 import 'package:vpnhub/transfer.dart';
 import 'package:vpnhub/ways.dart';
@@ -165,7 +166,9 @@ void main() {
   testWidgets('one line on the main screen, and it warns', (tester) async {
     final p = phone([way('one', 's2', set: 'youtube'), way('two', 's1', set: 'telegram', proto: 'outline')]);
     await open(tester);
-    expect(find.text('YouTube: через Хельсинки, и ещё\u00a01'), findsOneWidget);
+    // together with the own file, as nothing needs attention
+    expect(find.text('Своим путём: YouTube, Кластер и ещё\u00a01'), findsOneWidget);
+    expect(find.textContaining('Хельсинки'), findsNothing);
     Future<void> hear(Map<String, dynamic> ways) async {
       p.status = {
         ...p.status,
@@ -177,8 +180,16 @@ void main() {
     await hear({'s1/outline': 'away', 's2': 'ok'});
     expect(find.text('Telegram: Амстердам не отвечает, идёт обычным путём, и ещё\u00a01'), findsOneWidget);
     expect(find.text('VPN включён'), findsOneWidget, reason: 'the rest works');
+    expect(find.textContaining('Кластер'), findsOneWidget, reason: 'each kind says its own then');
     await hear({'s1/outline': 'ok', 's2': 'ok'});
+    await tester.tap(find.textContaining('Своим путём'));
+    await settle(tester);
     expect(find.text('YouTube: через Хельсинки, и ещё\u00a01'), findsOneWidget);
+    await tester.tap(find.text('Свои подключения'));
+    await settle(tester);
+    expect(find.byType(OwnScreen), findsOneWidget);
+    navigator.currentState!.pop();
+    await settle(tester);
     p.status = {'state': 'off'};
     await settle(tester);
     expect(find.textContaining('YouTube'), findsNothing);

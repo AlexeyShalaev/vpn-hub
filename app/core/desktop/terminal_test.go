@@ -40,6 +40,8 @@ type fakeCore struct {
 	ways     map[string]string
 	first    string // the server before the city
 	listed   bool
+	picking  bool
+	picked   string
 	proxy    string
 	visits   []map[string]string
 }
@@ -74,7 +76,7 @@ func (f *fakeCore) status() string {
 	}
 	name := f.city() + "/outline"
 	text, _ := json.Marshal(map[string]any{
-		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed, "ways": f.ways,
+		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed, "picking": f.picking, "picked": f.picked, "ways": f.ways,
 		"entry": f.first, "entryDown": f.first != "" && f.silent,
 		"upTotal": 10, "downTotal": 20,
 	})
@@ -345,6 +347,13 @@ func TestTheClosedInternetFromATerminal(t *testing.T) {
 		t.Error(text)
 	}
 
+	pc.core.picking = true
+	pc.expect(pc.run(3), "Finding settings for this network", "The internet is closed")
+	if got := pc.json(3); got["problem"] != "no_answer" || got["lookingForSettings"] != true || got["foundSettings"] != nil {
+		t.Error(got)
+	}
+	pc.core.picking = false
+
 	pc.core.listed = true
 	started := time.Now()
 	pc.expect(pc.run(1, "on"), "only permitted sites", "Wi-Fi", "The internet is closed", "vpnhub off")
@@ -379,12 +388,12 @@ func TestTheClosedInternetFromATerminal(t *testing.T) {
 	if err := pc.v.store.Write("profile-h1", `{"profile": `+twoCities+`}`); err != nil {
 		t.Fatal(err)
 	}
-	pc.core.silent, pc.core.listed = false, false
+	pc.core.silent, pc.core.listed, pc.core.picked = false, false, "safari"
 	usual := lockError
 	lockError = func() error { return errors.New("no nftables") }
 	t.Cleanup(func() { lockError = usual })
-	pc.expect(pc.run(0, "on"), "The VPN is on: ", "could not be closed")
-	if got := pc.json(0); got["working"] != true || got["problem"] != "not_closed" || got["internetClosed"] != false {
+	pc.expect(pc.run(0, "on"), "The VPN is on: ", "with settings found for this network", "could not be closed")
+	if got := pc.json(0); got["working"] != true || got["problem"] != "not_closed" || got["internetClosed"] != false || got["foundSettings"] != "safari" {
 		t.Error(got)
 	}
 }

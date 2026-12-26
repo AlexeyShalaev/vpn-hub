@@ -199,6 +199,8 @@ type statusJSON struct {
 	Downloaded int64     `json:"downloadedBytes"`
 	Uploaded   int64     `json:"uploadedBytes"`
 	Closed     bool      `json:"internetClosed"`
+	Picking    bool      `json:"lookingForSettings"`
+	Picked     *string   `json:"foundSettings"`
 	Own        []ownJSON `json:"own"`
 	Ways       []wayJSON `json:"ways"`
 }
@@ -222,6 +224,10 @@ func (c *cli) tell(a *app) error {
 		out.Paused = &until
 	}
 	if a.State == "on" {
+		out.Picking = a.Core.Picking
+		if a.Core.Picked != "" {
+			out.Picked = &a.Core.Picked
+		}
 		since := time.UnixMilli(a.Since).UTC().Format(time.RFC3339)
 		out.Since, out.Hub = &since, hubOf(a.hub(a.status.Hub))
 		if s, protocol := a.inUse(); s != nil {
