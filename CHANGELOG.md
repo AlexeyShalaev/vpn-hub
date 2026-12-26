@@ -5,6 +5,27 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.28.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.27.0...v0.28.0) (2026-12-26)
+
+
+### Features
+
+* **app:** a widget for the desktop of a Mac ([400261c](https://github.com/AlexeyShalaev/vpn-hub/commit/400261c6871b2204c9c970ca796f50758ca897e2))
+* **app:** a widget for the desktop of a Mac, and a copy of the app opens the installed one ([4ba8702](https://github.com/AlexeyShalaev/vpn-hub/commit/4ba87020d43fb15484cb82feedc5a9bce20108c4))
+* **app:** calmer main screen ([44cac03](https://github.com/AlexeyShalaev/vpn-hub/commit/44cac0364c7ee548b642e2bcae0720e3fa3744ef))
+* **app:** calmer main screen ([24e0c0d](https://github.com/AlexeyShalaev/vpn-hub/commit/24e0c0d2075fe4784f733f5dfea66f9ed8f6872c))
+* **app:** the app finds settings by itself where the usual ones do not get through ([b5de553](https://github.com/AlexeyShalaev/vpn-hub/commit/b5de55399796d7f543fb0a831831f635789b9227))
+* **panel:** the page says which server it is open through, icon for the Home Screen ([eef6708](https://github.com/AlexeyShalaev/vpn-hub/commit/eef6708ebfead3bc15b58472845211bb385d6431))
+* **panel:** the page says which server it is open through, icon for the Home Screen ([6407424](https://github.com/AlexeyShalaev/vpn-hub/commit/6407424d614d4ab60f949268d70a9e793471fab4))
+
+
+### Bug Fixes
+
+* **app:** a copy of the Mac app outside Applications opens the installed one ([54acf3c](https://github.com/AlexeyShalaev/vpn-hub/commit/54acf3c50282abc6da2ee35408472ad12715033f))
+* **panel:** errors of the servers, hints and sizes in English ([1e37787](https://github.com/AlexeyShalaev/vpn-hub/commit/1e37787f2b8a8cd543711411dd23fbf8b2b75d2a))
+* **panel:** server texts, numbers and host names follow the chosen language ([388f49e](https://github.com/AlexeyShalaev/vpn-hub/commit/388f49edbd292febc79036606419b0ed768e50ca))
+* **panel:** texts from the server follow the chosen language ([61c3229](https://github.com/AlexeyShalaev/vpn-hub/commit/61c3229bec68d75e3c6c26d78c624abcaada290d))
+
 ## [0.27.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.26.0...v0.27.0) - 2026-12-26
 
 - The VPN Hub app now runs on Android TV. The television shows a code and you sign in with your phone: scan it, compare the number and allow it. It needs the app 0.18.0, the App page tells how to install it
