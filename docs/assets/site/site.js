@@ -1,9 +1,25 @@
 // Custom elements start by themselves on every page, also when the theme changes pages without a reload.
 {
+  const english = document.documentElement.lang === "en";
+  const tr = (ru, en) => (english ? en : ru);
+
+  // The language button leads to the same page and place, and the choice is remembered like the theme.
+  document.addEventListener(
+    "click",
+    (e) => {
+      const link = e.target.closest?.(".md-select__link[hreflang]");
+      if (!link) return;
+      const page = location.pathname.slice(__md_scope.pathname.length).replace(/^en\//, "");
+      link.href = new URL((link.hreflang === "en" ? "en/" : "") + page + location.hash, __md_scope);
+      __md_set("lang", link.hreflang);
+    },
+    true,
+  );
+
   const cities = [
-    { name: "Амстердам", land: "Нидерланды", ms: 48 },
-    { name: "Хельсинки", land: "Финляндия", ms: 61 },
-    { name: "Франкфурт", land: "Германия", ms: 74 },
+    { name: tr("Амстердам", "Amsterdam"), land: tr("Нидерланды", "Netherlands"), ms: 48 },
+    { name: tr("Хельсинки", "Helsinki"), land: tr("Финляндия", "Finland"), ms: 61 },
+    { name: tr("Франкфурт", "Frankfurt"), land: tr("Германия", "Germany"), ms: 74 },
   ];
 
   /** The main screen of the app with made-up servers. */
@@ -18,7 +34,7 @@
       this.broken.checked = false; // a browser remembers it after a reload
       this.bank.checked = true;
       this.on = true;
-      this.chosen = null; // null is "Авто"
+      this.chosen = null; // null is "Automatic"
       this.now = cities[0];
       this.parts.power.onclick = () => {
         this.on = !this.on;
@@ -66,24 +82,37 @@
       const moves = state === "bad" && now !== chosen;
       this.win.dataset.state = state;
       this.win.dataset.bank = this.bank.checked ? "yes" : "no";
-      part.title.textContent = { on: "VPN включён", off: "VPN выключен", wait: "Подключаемся", bad: "Нет связи" }[state];
+      part.title.textContent = {
+        on: tr("VPN включён", "VPN is on"),
+        off: tr("VPN выключен", "VPN is off"),
+        wait: tr("Подключаемся", "Connecting"),
+        bad: tr("Нет связи", "No connection"),
+      }[state];
       part.note.textContent = moves
-        ? "Ищем другой город. В жизни это занимает до минуты"
+        ? tr("Ищем другой город. В жизни это занимает до минуты", "Looking for another city. In real life it takes up to a minute")
         : state === "bad"
-          ? "Выбран только этот город. С «Авто» приложение нашло бы другой"
+          ? tr("Выбран только этот город. С «Авто» приложение нашло бы другой", 'Only this city is chosen. With "Automatic" the app would find another')
           : "";
-      part.name.textContent = state === "off" && !chosen ? "Авто" : now.name;
+      part.name.textContent = state === "off" && !chosen ? tr("Авто", "Automatic") : now.name;
       part.about.textContent =
         state === "off"
           ? chosen
             ? now.land
-            : "Первый, кто отвечает"
+            : tr("Первый, кто отвечает", "The first that answers")
           : state === "bad"
-            ? "Не отвечает"
-            : [chosen ? "" : "Авто", state === "on" ? `${now.ms} мс` : ""].filter(Boolean).join(" · ") || now.land;
-      part.net.textContent = { on: `Сайты видят адрес: ${now.land}`, off: "Сайты видят ваш адрес" }[state] ?? "Ждём связи";
-      part.tag.textContent = state === "off" ? "Всё напрямую" : this.bank.checked ? "Банки, госуслуги напрямую" : "Всё через VPN";
-      part.power.textContent = state === "off" ? "Включить VPN" : "Выключить";
+            ? tr("Не отвечает", "Does not answer")
+            : [chosen ? "" : tr("Авто", "Automatic"), state === "on" ? `${now.ms} ${tr("мс", "ms")}` : ""].filter(Boolean).join(" · ") || now.land;
+      part.net.textContent = {
+          on: tr("Сайты видят адрес: ", "Sites see: ") + now.land,
+          off: tr("Сайты видят ваш адрес", "Sites see your own address"),
+        }[state] ?? tr("Ждём связи", "Waiting");
+      part.tag.textContent = 
+        state === "off"
+          ? tr("Всё напрямую", "Everything direct")
+          : this.bank.checked
+            ? tr("Банки, госуслуги напрямую", "Direct: banks")
+            : tr("Всё через VPN", "Everything through the VPN");
+      part.power.textContent = state === "off" ? tr("Включить VPN", "Turn the VPN on") : tr("Выключить", "Turn off");
     }
 
     open(yes) {
@@ -100,9 +129,9 @@
           const row = document.createElement("button"), about = document.createElement("small");
           row.type = "button";
           row.setAttribute("aria-pressed", String(c === this.chosen));
-          about.textContent = !c ? "Первый, кто отвечает" : this.works(c) ? `${c.ms} мс` : "не отвечает";
+          about.textContent = !c ? tr("Первый, кто отвечает", "The first that answers") : this.works(c) ? `${c.ms} ${tr("мс", "ms")}` : tr("не отвечает", "does not answer");
           if (c && !this.works(c)) about.className = "no";
-          row.append(c?.name ?? "Авто", about);
+          row.append(c?.name ?? tr("Авто", "Automatic"), about);
           row.onclick = () => {
             this.chosen = c;
             this.open(false);
@@ -127,7 +156,7 @@
   class OsName extends HTMLElement {
     connectedCallback() {
       if (!system) return;
-      this.textContent = `Скачать для ${system[1]}`;
+      this.textContent = tr("Скачать для ", "Download for ") + system[1];
       requestAnimationFrame(() => {
         const file = document.querySelector(`.files [data-os="${system[0]}"]`);
         file?.classList.add("mine");
@@ -140,11 +169,11 @@
       if (this.button || !navigator.clipboard) return;
       this.button = document.createElement("button");
       this.button.type = "button";
-      this.button.textContent = "Копировать";
+      this.button.textContent = tr("Копировать", "Copy");
       this.button.onclick = async () => {
         await navigator.clipboard.writeText(this.querySelector("code").textContent);
-        this.button.textContent = "Готово";
-        setTimeout(() => (this.button.textContent = "Копировать"), 1600);
+        this.button.textContent = tr("Готово", "Copied");
+        setTimeout(() => (this.button.textContent = tr("Копировать", "Copy")), 1600);
       };
       this.append(this.button);
     }
@@ -156,12 +185,15 @@
       const code = new URLSearchParams(location.hash.slice(1));
       const link = document.createElement("a");
       if (!code.get("c") || !code.get("k") || !code.get("a")) {
-        this.textContent = "Откройте VPN Hub на телевизоре и наведите камеру телефона на код: он приведёт сюда.";
+        this.textContent = tr(
+          "Откройте VPN Hub на телевизоре и наведите камеру телефона на код: он приведёт сюда.",
+          "Open VPN Hub on the TV and point the camera of the phone at the code: it leads here.",
+        );
         return;
       }
       link.className = "md-button md-button--primary";
       link.href = `vpnhub://tv?${code}`;
-      link.textContent = "Открыть приложение";
+      link.textContent = tr("Открыть приложение", "Open the app");
       this.replaceChildren(link);
     }
   }

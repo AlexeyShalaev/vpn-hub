@@ -61,19 +61,18 @@ hadolint: ##@ Линт Dockerfile (тот же .hadolint.yaml, что и в CI)
 		hadolint/hadolint hadolint --config /.hadolint.yaml --failure-threshold warning - < Dockerfile
 
 ## ---- docs ----
-docs-serve: ##@ Локальный предпросмотр документации (zensical serve)
+docs-serve: ##@ Локальный предпросмотр русских страниц (английские: zensical serve -f zensical.en.toml)
 	cd backend && uv run python ../scripts/gen_changelog.py --site
 	uv run --project backend --no-dev --group docs zensical serve
 
-docs-build: ##@ Собрать сайт документации в site/ (zensical build)
-	cd backend && uv run python ../scripts/gen_changelog.py --site
-	uv run --project backend --no-dev --group docs zensical build --clean
+docs-build: ##@ Собрать сайт документации на двух языках в site/
+	uv run --no-project python scripts/build_docs.py
 
 ## ---- demo media (скриншоты и промо-ролик; см. tools/demo/README.md) ----
 demo-up: ##@ Изолированный demo-инстанс (БД vpnhub_demo) для скринов/ролика
 	./tools/demo/run-demo-backend.sh
 
-screenshots: ##@ Снять скриншоты доков (нужен запущенный demo-up)
+screenshots: ##@ Снять скриншоты доков (нужен запущенный demo-up; DEMO_LANG=en у обоих — английские)
 	cd tools/demo && node screenshots/capture.mjs
 
 reel: ##@ Собрать промо-ролик в docs/assets/reel (нужен запущенный demo-up)

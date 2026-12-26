@@ -51,10 +51,10 @@
 У провайдеров с возможностью **«обновление цен»** панель сама загружает актуальные тарифы: характеристики,
 цену, локацию, наличие. Отсюда работают кнопка **«Тарифы»** на карточке, **«Подобрать тариф»** и
 автозаполнение цены и квоты в форме сервера. В окне **«Тарифы»** кнопка **«Выбрать»** у строки открывает
-форму сервера с этим тарифом, а кнопка внизу окна — только с провайдером. Сейчас это 81 провайдер:
+форму сервера с этим тарифом, а кнопка внизу окна — только с провайдером. Сейчас это 83 провайдера:
 
 - **Публичные API облаков:** Vultr, Akamai (Linode), Hetzner, Cherry Servers.
-- **Сайты провайдеров:** MVPS.net (только Нидерланды), FirstByte, UFO Hosting, ISHOSTING, AHost, Serverspace, UltaHost, 62YUN, Timeweb Cloud, Beget, 4VPS.
+- **Сайты провайдеров:** MVPS.net (только Нидерланды), FirstByte, UFO Hosting, ISHOSTING, AHost, Serverspace, UltaHost, 62YUN, Timeweb Cloud, Beget, 4VPS, netcup, Aeza.
 - **Публичные API хостеров:** BinaryLane, Mammoth Cloud.
 - **Публичный прайс-лист биллинга BILLmanager:** FirstVDS, ProfitServer, SmartApe, Cloud4box, KVMka, DataCheap, AskoHost, Skystark, VDS.SH, LNTech, 1BX.host, Coopertino, General iT, ITSOFT, MultiHOST, PlanetaHost, Simple-server, Appletec, ArtPlanet, Contell, ISPserver, IHOR Hosting, SpaceCore, XorekCloud, U1 HOST, Retzor, MEGAHOST, ITLDC, Rusonyx, Senko Digital, Optibit.
 - **Витрины биллинга WHMCS:** EDIS Global, FlokiNET, Zappie Host, iDHost (Kazakhtelecom), Hosteroid, Virtono, VM6 Networks, Casbay, HypeHost, Lyra Hosting, LetsHost, WebSouls, HostPro.by, Servarica, iHost.al, Baboon Hosting, WebTuga, GreenCloud, SmokyHosts, AdminVPS, Домишко, George Datacenter, WORLDBUS, Cloudfanatic, INIZ, iON Cloud by Krypt, Mynymbox, Napoleon, Noble VPS, Royal Server, Binary Racks, HostSlim, Datacom.
