@@ -32,12 +32,12 @@ const (
 	curlID  = "curl.exe"
 	nowhere = "NUL"
 	// places in the window
-	direct, settings, mainButton = "258,382", "314,61", "178,553"
-	pauseButton, shortPause      = "178,515", "178,504"
+	direct, settings, mainButton = "258,418", "314,61", "178,553"
+	pauseButton, shortPause      = "266,61", "178,504"
 	hotkeyRow                    = "178,533"
 	confirm, proceed, back       = "178,497", "178,553", "36,57"
 	banks                        = "286,441"
-	updateButton, updateConfirm  = "243,61", "247,404"
+	updateButton, updateConfirm  = "218,61", "247,404"
 )
 
 func bindTo(fd uintptr, card int) error {

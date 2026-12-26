@@ -231,6 +231,14 @@ class _HubServers extends StatelessWidget {
       ? tr('Только ${used.single.name}', 'Only ${used.single.name}')
       : tr('Первый, кто отвечает: ${namesOf(used)}', 'The first that answers: ${namesOf(used)}');
 
+  /// The way in use, when the VPN runs through this server and could take another one.
+  String? _now(AppModel model, Server s) {
+    final status = model.status;
+    if (status.state != 'on' || status.hub != hub.id || s.connections.length < 2) return null;
+    final [id, ...way] = status.connection.split('/');
+    return id == s.id ? way.firstOrNull : null;
+  }
+
   String? _about(AppModel model, Server s) {
     if (!s.ready) return stateText(s.state, s.reason);
     final parts = [
@@ -238,6 +246,8 @@ class _HubServers extends StatelessWidget {
       if ((model.delay(hub, s) ?? 0) == 0) ?blockedText(s),
       if (hub.protocols[s.id] case final p?)
         tr('только ${protocolName(p)}', 'only ${protocolName(p)}')
+      else if (_now(model, s) case final p?)
+        tr('сейчас ${protocolName(p)}', 'now ${protocolName(p)}')
       else if (hub.ownProtocols(s.id))
         tr('свой порядок способов', 'own order of ways'),
       if (s.limit != null) usageText(s),

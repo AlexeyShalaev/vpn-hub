@@ -322,10 +322,10 @@ void main() {
       await tester.pump();
     }
 
-    expect(find.text('Пауза'), findsNothing, reason: 'the VPN is off');
+    expect(find.byTooltip('Пауза'), findsNothing, reason: 'the VPN is off');
     await next(on);
     final button = tester.getRect(find.widgetWithText(BigButton, 'Выключить'));
-    await tap(tester, find.text('Пауза'));
+    await tap(tester, find.byTooltip('Пауза'));
     expect(find.textContaining('интернет откроется'), findsNothing);
     await tap(tester, find.text('15 минут'));
     final end = model.status.pause!;
@@ -338,7 +338,7 @@ void main() {
     expect(phone.calls, contains('start'));
     await next({...on, 'lock': 'closed'});
     model.lock = true;
-    await tap(tester, find.text('Пауза'));
+    await tap(tester, find.byTooltip('Пауза'));
     expect(find.textContaining('интернет откроется без VPN, потом снова закроется'), findsOneWidget);
     await tap(tester, find.text('1 час'));
     await tap(tester, find.text('Не включать'));
@@ -346,10 +346,10 @@ void main() {
     expect(find.text('VPN выключен'), findsOneWidget);
 
     await next({...on, 'lockdown': true});
-    expect(find.text('Пауза'), findsNothing, reason: 'the phone would allow no internet at all');
+    expect(find.byTooltip('Пауза'), findsNothing, reason: 'the phone would allow no internet at all');
     onIPhone = true;
     await next(on);
-    expect(find.text('Пауза'), findsNothing);
+    expect(find.byTooltip('Пауза'), findsNothing);
     onIPhone = false;
 
     // a hub that goes away takes its pause along
@@ -503,7 +503,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('the protocol of the city is chosen on the main screen', (tester) async {
+  testWidgets('the protocol of the city in use is shown and chosen in the list of cities', (tester) async {
     final phone = Phone(
       {
         'hubs': [hub('a', 'Дом')],
@@ -514,7 +514,6 @@ void main() {
       },
     );
     final model = await open(tester, phone);
-    expect(find.textContaining('Способ'), findsNothing); // "Automatic" has no city yet
     phone.status = {
       'state': 'on',
       'hub': 'a',
@@ -526,8 +525,11 @@ void main() {
     };
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 100));
-    await tap(tester, find.text('Xray Reality')); // of the city in use
-    expect(find.text('45 мс'), findsOneWidget);
+    expect(find.textContaining('Xray'), findsNothing); // the main screen stays calm
+    await tap(tester, find.text('Амстердам'));
+    expect(find.textContaining('сейчас Xray Reality'), findsOneWidget); // only at the city in use
+    await tap(tester, find.byTooltip('Способ подключения: Амстердам'));
+    expect(find.descendant(of: find.byType(ProtocolSheet), matching: find.text('45 мс')), findsOneWidget);
     expect(find.text('Не отвечает'), findsOneWidget);
     await tap(tester, find.text('Outline'));
     expect((phone.state!['hubs'] as List).first['protocols'], {'s1': 'outline'});
@@ -535,15 +537,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(phone.calls, contains('restart'));
 
-    phone.status = {'state': 'off'};
-    await model.choose(model.active!, 's2');
-    await tester.pump(const Duration(seconds: 2));
-    await tap(tester, find.text('Способ: авто'));
-    expect(find.text('Варшава'), findsWidgets);
-    await tap(tester, find.text('Outline'));
-    expect(model.active!.protocols, {'s1': 'outline', 's2': 'outline'});
-    expect(find.text('Outline'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('только Outline'), findsOneWidget);
   });
 
   testWidgets('the protocols of a city: own order, unwanted ones, and never none', (tester) async {
@@ -616,7 +610,84 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('the protocol under the city covers nothing on a small phone with large text', (tester) async {
+  test('a question about a new version that got no answer is asked again soon', () async {
+    final model = AppModel()..device = {'version': '0.18.0'}, start = DateTime(2026, 12, 26);
+    var asked = 0;
+    Offer? answer;
+    Future<int> at(Duration after) async {
+      await model.checkUpdate(
+        ask: (_) async {
+          asked++;
+          return answer;
+        },
+        at: start.add(after),
+      );
+      return asked;
+    }
+
+    expect(await at(Duration.zero), 1);
+    expect(await at(const Duration(seconds: 10)), 1);
+    expect(await at(const Duration(seconds: 15)), 2);
+    expect(await at(const Duration(seconds: 30)), 3);
+    expect(await at(const Duration(seconds: 45)), 4);
+    expect(await at(const Duration(minutes: 30)), 4, reason: 'there is no internet, once an hour is enough');
+    answer = (version: '99.0.0', page: 'https://a.example/f');
+    expect(await at(const Duration(minutes: 61)), 5);
+    expect(model.update, answer);
+    expect(await at(const Duration(hours: 12)), 5);
+    expect(await at(const Duration(hours: 14)), 6);
+  });
+
+  testWidgets('a new version, the pause and the settings fit next to a long name', (tester) async {
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом'), hub('b', 'Очень длинное название второго хаба')],
+        'active': 'b',
+      },
+      {
+        for (final id in ['a', 'b']) id: profile([server('s1', 'Амстердам')]),
+      },
+    );
+    Map<String, dynamic> running({int? update}) => {
+      'state': 'on',
+      'hub': 'b',
+      'update': ?update,
+      'core': {
+        'health': 'ok',
+        'chain': ['VPN', 's1', 's1/xray'],
+      },
+    };
+    phone.status = running();
+    final model = await open(tester, phone);
+    tester.view.physicalSize = const Size(320, 568) * 2;
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await model.checkUpdate(ask: (_) async => (version: '99.0.0', page: 'https://a.example/f'));
+    await tester.pump(const Duration(seconds: 2));
+
+    void inOneRow(List<Finder> parts) {
+      final places = [for (final part in parts) tester.getRect(part)];
+      for (var i = 1; i < places.length; i++) {
+        expect(places[i].left, greaterThanOrEqualTo(places[i - 1].right), reason: '$parts');
+      }
+      expect(places.last.right, lessThanOrEqualTo(320));
+    }
+
+    final pause = find.byTooltip('Пауза'), settings = find.byTooltip('Настройки');
+    inOneRow([find.textContaining('Очень длинное'), find.byTooltip('Обновить'), pause, settings]);
+    final place = tester.getRect(pause);
+
+    model.updating = true;
+    phone.status = running(update: 43);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byTooltip('Обновить'), findsNothing);
+    inOneRow([find.text('Скачиваем… 43%'), find.byType(CircularProgressIndicator), pause, settings]);
+    expect(tester.getRect(pause), place, reason: 'nothing jumps under the finger');
+  });
+
+  testWidgets('the texts of the route cover nothing on a small phone with large text', (tester) async {
     for (final (size, letters) in [
       (const Size(320, 568), 1.0),
       (const Size(320, 568), 1.5),
@@ -644,22 +715,19 @@ void main() {
                   'chain': ['VPN', 's1', 's1/xray'],
                 },
               };
-        final model = await open(tester, phone);
+        await open(tester, phone);
         tester.view.physicalSize = size * 2;
         tester.view.devicePixelRatio = 2;
         tester.platformDispatcher.textScaleFactorTestValue = letters;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await tester.pump(const Duration(seconds: 2));
-        final way = find.ancestor(of: find.text('Xray Reality'), matching: find.byType(InkWell)).first;
+        final city = find.ancestor(of: find.textContaining('Франкфурт').first, matching: find.byType(InkWell)).first;
         final past = find.ancestor(of: find.textContaining('апрямую'), matching: find.byType(InkWell)).first;
-        final internet = find.byIcon(Icons.language_rounded);
+        final internet = find.text('Интернет');
         final reason = '$size $letters "$through"';
-        expect(tester.getRect(way).overlaps(tester.getRect(past)), isFalse, reason: reason);
-        expect(tester.getRect(way).overlaps(tester.getRect(internet)), isFalse, reason: reason);
-        await tap(tester, find.text('Xray Reality'));
-        await tap(tester, find.text('Порядок для «Авто»'));
-        expect(find.byType(ProtocolsScreen), findsOneWidget);
-        expect(model.active!.server, 's1');
+        expect(tester.getRect(city).overlaps(tester.getRect(past)), isFalse, reason: reason);
+        expect(tester.getRect(city).overlaps(tester.getRect(internet)), isFalse, reason: reason);
+        expect(tester.getRect(past).overlaps(tester.getRect(internet)), isFalse, reason: reason);
         await tester.pumpWidget(const SizedBox());
       }
     }
@@ -1559,10 +1627,10 @@ void main() {
       },
     );
     final model = await open(tester, phone);
-    expect(find.text('Обновить'), findsNothing);
+    expect(find.byTooltip('Обновить'), findsNothing);
     await model.checkUpdate(ask: (_) async => (version: '0.2.0', page: 'https://a.example/f'));
     await tester.pump();
-    await tap(tester, find.text('Обновить'));
+    await tap(tester, find.byTooltip('Обновить'));
     expect(find.text('Версия 0.2.0'), findsOneWidget);
     await tap(tester, find.widgetWithText(TextButton, 'Обновить').last);
     expect(phone.calls, containsAllInOrder(['update', 'install']));
@@ -1593,7 +1661,7 @@ void main() {
     await tester.pump();
 
     phone.damaged = true;
-    await tap(tester, find.text('Обновить'));
+    await tap(tester, find.byTooltip('Обновить'));
     await tap(tester, find.widgetWithText(TextButton, 'Обновить').last);
     expect(phone.calls, isNot(contains('install')));
     expect(phone.calls, contains('url'), reason: 'the usual way stays');
@@ -1602,7 +1670,7 @@ void main() {
 
     phone.damaged = false;
     phone.calls.clear();
-    await tap(tester, find.text('Обновить'));
+    await tap(tester, find.byTooltip('Обновить'));
     await tap(tester, find.widgetWithText(TextButton, 'Обновить').last);
     expect(phone.calls, contains('install'));
     expect(waits, isTrue, reason: 'something must open the window again, and only for a good file');

@@ -377,17 +377,22 @@ void main() {
       expect(model.hubs.first.order.take(2), ['s1', 's0']);
     });
 
-    testWidgets('chooses the protocol of the city on the main screen, and its order', (tester) async {
+    testWidgets('chooses the protocol of a city, and its order', (tester) async {
       final model = await open(tester);
       await model.choose(model.hubs.first, 's0');
       await wait(tester);
-      for (var i = 0; i < 6 && nameOf(now().context!) != 'Способ: авто'; i++) {
-        await tester.sendKeyEvent(i == 0 ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowUp);
-        await wait(tester);
+      navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const ServersScreen()));
+      await wait(tester);
+      for (var i = 0; i < 20 && nameOf(now().context!) != 'Способ подключения'; i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
       }
-      expect(nameOf(now().context!), 'Способ: авто');
+      expect(nameOf(now().context!), 'Способ подключения');
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await wait(tester);
+      if (find.byType(ProtocolSheet).evaluate().isEmpty) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.select); // which city
+        await wait(tester);
+      }
       for (var i = 0; i < 6 && nameOf(now().context!) != 'Порядок для «Авто»'; i++) {
         await press(tester, LogicalKeyboardKey.arrowDown);
       }
