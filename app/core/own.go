@@ -220,12 +220,16 @@ const amneziaNumbers, amneziaTexts = "jc jmin jmax s1 s2 s3 s4", "h1 h2 h3 h4 i1
 // What the file may tell to a system but means nothing here. The commands are never run.
 var ownIgnored = strings.Fields("PreUp PostUp PreDown PostDown")
 
-// ReadOwn understands a file of WireGuard or AmneziaWG. Ignored are the lines that change nothing here.
+// ReadOwn understands a file of WireGuard or AmneziaWG, also inside a key of AmneziaVPN. Ignored are the lines that change nothing here.
 func ReadOwn(text string) (own Own, ignored []string, err error) {
 	text = strings.TrimPrefix(text, "\ufeff")
-	if strings.HasPrefix(strings.TrimSpace(text), "vpn://") {
-		return own, nil, wrong("Это ключ приложения Amnezia. Сохраните в нём конфигурацию в формате AmneziaWG или WireGuard, получится файл .conf",
-			"This is a key of the Amnezia app. Export the configuration there in the AmneziaWG or WireGuard format, which gives a .conf file")
+	if trimmed := strings.TrimSpace(text); strings.HasPrefix(trimmed, "vpn://") {
+		if text, own.Name, err = amneziaKey(trimmed); err != nil {
+			return own, nil, err
+		}
+	} else if strings.HasPrefix(trimmed, "vless://") {
+		return own, nil, wrong("Ключи vless:// приложение пока не добавляет. Подойдёт ключ vpn:// или файл .conf с AmneziaWG или WireGuard",
+			"The app does not take vless:// keys yet. A vpn:// key or a .conf file with AmneziaWG or WireGuard is fine")
 	}
 	ignored = []string{}
 	skip := func(what string) {

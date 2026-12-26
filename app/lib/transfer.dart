@@ -14,6 +14,7 @@ String settingsFile(AppModel model, {String? system}) {
     ..remove('own') // WireGuard files have keys
     ..remove('proxy') // it has a password
     ..remove('news')
+    ..remove('leftVpns') // VPNs of this computer
     ..remove('lock') // on another computer it would leave a person without the internet and without a reason
     ..remove('active');
   return const JsonEncoder.withIndent('  ').convert({

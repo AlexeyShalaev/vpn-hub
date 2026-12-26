@@ -10,6 +10,7 @@ import '../main.dart';
 import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
+import 'others.dart';
 import 'servers.dart';
 import 'settings.dart';
 
@@ -82,6 +83,8 @@ class _HelpScreenState extends State<HelpScreen> {
         _open(const ServersScreen());
       case Repair.hubs:
         _open(const HubsScreen());
+      case Repair.others:
+        _open(const OthersScreen());
       default:
         await _work(() async {
           await repair(model, finding, _look);

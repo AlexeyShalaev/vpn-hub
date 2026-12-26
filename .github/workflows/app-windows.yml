@@ -121,6 +121,17 @@ jobs:
           if ($signed.Status -ne "Valid" -or $signed.SignerCertificate.Subject -notmatch "WireGuard LLC") { throw "not from WireGuard: $($signed.Status)" }
           Start-Process msiexec "/i `"$env:RUNNER_TEMP\wireguard.msi`" DO_NOT_LAUNCH=1 /qn" -Wait
           if (!(Test-Path "$env:ProgramFiles\WireGuard\wireguard.exe")) { throw "WireGuard is not installed" }
+      - name: AmneziaVPN for the trial
+        # 100 MB from others, too much for every pull request; its driver is not for ARM
+        if: github.event_name == 'workflow_dispatch' && matrix.os != 'windows-11-arm'
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP\amnezia.exe"
+          curl.exe -fsSL --retry 5 -o $file https://github.com/amnezia-vpn/amnezia-client/releases/download/5.1.1.10/AmneziaVPN_5.1.1.10_windows_x64.exe
+          if ((Get-FileHash $file).Hash -ne "58ecdebd470cf74b5db081d18f0ab310d618b17f6defb55ce07804493c129d19") { throw "not the file of AmneziaVPN" }
+          & $file install --accept-licenses --default-answer --confirm-command | Out-Host
+          if (!(Test-Path "$env:ProgramFiles\AmneziaVPN\AmneziaVPN-service.exe")) { throw "AmneziaVPN is not installed" }
+          Add-Content $env:GITHUB_ENV "AMNEZIA=yes"
       - name: Trial
         shell: pwsh
         working-directory: app/core/desktop/trial

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -65,6 +66,26 @@ func TestATable(t *testing.T) {
 		c.table([]string{"", "Город", "Задержка"}, rows)
 		if out.String() != want {
 			t.Errorf("%q", out.String())
+		}
+	}
+}
+
+func TestTheNameOfTheOtherVPN(t *testing.T) {
+	c := &cli{IO: IO{Language: "ru"}}
+	for text, want := range map[string]string{
+		`{}`: "другой VPN",
+		`{"others": [{"name": "", "clashes": true}]}`:                                                       "другой VPN",
+		`{"others": [{"name": "Check Point"}, {"name": "WireGuard", "tunnel": "office", "clashes": true}]}`: "WireGuard office",
+	} {
+		a := &app{}
+		if err := json.Unmarshal([]byte(`{"state": "on", "core": {"beside": "theirs", "others": []}}`), &a.status); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(text), &a.Core); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.rival(a); got != want {
+			t.Errorf("%s: %q", text, got)
 		}
 	}
 }

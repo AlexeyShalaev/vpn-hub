@@ -185,6 +185,15 @@ class Native {
   static Future<Map<String, dynamic>> ownLook(Map<String, Object> ask) async =>
       jsonDecode((await _call<String>('ownLook', jsonEncode(ask)))!) as Map<String, dynamic>;
 
+  /// Turns off another VPN of this computer by its card, see core/beside_name.go. Throws when only its program can.
+  static Future<void> otherOff(String card) => _call('otherOff', card);
+
+  /// Opens a program of this computer in the name of the person.
+  static Future<void> openProgram(String file) => _call('program', file);
+
+  /// Whether the VPN of another app is on. Android does not tell whose it is, an iPhone tells nothing.
+  static Future<bool> otherVpn() async => onAndroid && (await _call<bool>('otherVpn') ?? false);
+
   /// See [OwnWays.led].
   static Future<Map<String, String>> led(Map<String, Object> ask) async =>
       (jsonDecode(await _call<String>('led', jsonEncode(ask)) ?? '{}') as Map).cast<String, String>();

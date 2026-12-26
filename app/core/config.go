@@ -153,7 +153,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	}
 
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
-	rules := []string{"IP-CIDR,172.19.0.0/30,REJECT,no-resolve", "IP-CIDR6,::/0,REJECT,no-resolve"}
+	rules := []string{"IP-CIDR," + tunPlace.Load().Masked().String() + ",REJECT,no-resolve", "IP-CIDR6,::/0,REJECT,no-resolve"}
 	rules = append(rules, own.rules...)
 	rules = append(rules, "RULE-SET,"+fraudNames+",REJECT")
 	rules = append(rules, ways.sites...)

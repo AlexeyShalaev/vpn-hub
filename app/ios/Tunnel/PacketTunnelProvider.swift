@@ -85,14 +85,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private static func settings() -> NEPacketTunnelNetworkSettings {
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1") // iOS wants something here
-        let v4 = NEIPv4Settings(addresses: [IphoneAddress], subnetMasks: ["255.255.255.252"])
+        let v4 = NEIPv4Settings(addresses: [IphoneAddress()], subnetMasks: ["255.255.255.252"])
         v4.includedRoutes = [.default()]
         settings.ipv4Settings = v4
         // the servers carry no IPv6: it enters the VPN and is refused there, or it would go past the VPN
-        let v6 = NEIPv6Settings(addresses: [IphoneAddress6], networkPrefixLengths: [NSNumber(value: IphoneShift6)])
+        let v6 = NEIPv6Settings(addresses: [IphoneAddress6()], networkPrefixLengths: [NSNumber(value: IphoneShift6)])
         v6.includedRoutes = [.default()]
         settings.ipv6Settings = v6
-        let dns = NEDNSSettings(servers: [IphoneDNS])
+        let dns = NEDNSSettings(servers: [IphoneDNS()])
         dns.matchDomains = [""] // every name, not only the ones of some zone
         settings.dnsSettings = dns
         settings.mtu = NSNumber(value: IphoneMTU)

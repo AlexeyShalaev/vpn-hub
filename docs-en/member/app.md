@@ -419,17 +419,37 @@ On a computer the app works side by side with a VPN for work or a second one: Ch
 OpenVPN. There is nothing to set up, and you can turn them on in any order. Work sites open through the work VPN,
 everything else goes through VPN Hub. A line on the main screen tells you about it.
 
-If something is wrong:
+### Two VPNs get in each other's way {#other-vpn-choice}
+
+Sometimes the second VPN is set up to take all the traffic and not only its own networks. The two cannot live together. The
+app names it and shows a line on the main screen, for example **"What to do about AmneziaVPN"**. There you choose:
+
+- **Turn off.** The app turns off WireGuard and AmneziaWG tunnels and VPNs from the system settings by itself. The others,
+  AmneziaVPN among them, can only be turned off by their own program: the app opens it and tells you what to press. Then it
+  checks whether there is internet. The app does not touch the autostart of the other program: after a restart of the
+  computer it may turn on again.
+- **Move it here.** For WireGuard, AmneziaWG and AmneziaVPN. You need the `.conf` file or a `vpn://` key, and the app adds it
+  to ["Your own connections"](#own). First check that the new connection responds, then the app offers to turn the old one
+  off. Is this server already in the hub? The app says so and does not make a copy.
+- **Leave it.** The app does not ask about this VPN again.
+
+"Settings" → "Other VPNs" lists every VPN that is on, as long as VPN Hub is on. The app looks only at those that are running
+now, not at the list of programs, and does not read the keys of others. The hub does not learn about these VPNs. The program
+could not be recognized? Then it just says "Another VPN".
+
+### If something is wrong {#other-vpn-help}
 
 | What you see | What to do |
 |---|---|
-| "Another VPN has your internet", "Another VPN is in the way" or "Another VPN wants all the traffic too" | The second VPN is set up to take everything and not only its own networks. Turn one of the two off |
-| "Sites do not open: another VPN takes the names of all sites" (Windows) | The second VPN has told Windows to ask only it for the addresses of all sites. Turn one of the two off |
+| "Sites do not open": the second VPN takes the names of all sites (Windows) | The second VPN has told Windows to ask only it for the addresses of all sites. Turn one of the two off |
+| The second VPN is off, but there is no internet | Its Kill Switch is still on. Open that program and turn it off in the settings |
 | Nothing opens while the second VPN is on | Turn off the KillSwitch in it: it forbids everything that does not go through that VPN |
 | The second VPN does not connect while VPN Hub is on | Add its program to the list of apps that go past the VPN |
 | A work site opens, but not the one inside the company | It has the same name inside and on the internet. Ask the administrator to make the work VPN tell the system its DNS zone |
 
-This does not work on a phone: Android and iOS keep only one VPN on.
+This does not work on a phone: Android and iOS keep only one VPN on. On Android the app warns you that the other VPN will turn
+off. If that one then turns on by itself, switch off "Always-on VPN" for it: phone settings → VPN → the gear next to it. An
+iPhone does not tell about other VPNs. If another one turns on by itself, switch off automatic connection in its app.
 
 ## Your own WireGuard connections {#own}
 
@@ -437,7 +457,8 @@ Were you given a WireGuard file at work, at school or for a home server, for exa
 the internal network opens together with your usual VPN. You need no second program and no switching.
 
 **"Settings" → "Your own connections" → "Add".** Choose the file or paste its text; on a phone you can also scan a QR code.
-WireGuard and AmneziaWG files will do. You can have several files, each with its own switch. You need a connected hub and
+WireGuard and AmneziaWG files will do, and so will a `vpn://` key from AmneziaVPN if it holds one of these two protocols. Keys
+with XRay (`vless://`), Amnezia subscription keys and keys with full access to a server will not do. You can have several files, each with its own switch. You need a connected hub and
 the VPN turned on. There is no such section on iPhone yet.
 
 The file itself says what goes through it, in the line `AllowedIPs`:
@@ -577,7 +598,9 @@ whether `ya.ru`, `vk.com`, `mail.ru` and a few foreign sites open. When the VPN 
 app then tries others by itself: which browser to imitate for Xray, which packets to send at the start of AmneziaWG. It does
 this one at a time and with pauses, so that the network does not close the server, and so the search takes from a minute and
 a half to eight minutes, and sometimes longer. The app remembers what it has found on this device for this network and uses
-it at once when you come back to it. If the usual settings work again, it returns to them.
+it at once when you come back to it. If the usual settings work again, it returns to them. What has already
+helped another device of your hub on the same kind of internet, mobile or other, the app tries first, so the search is
+sometimes shorter.
 
 The search does not always help. It cannot open a server whose address is blocked as a whole, and it cannot get around a list
 of permitted sites. There is nothing to change for Hysteria2, Outline and OpenVPN. The app does not touch what you have set in
@@ -591,6 +614,9 @@ its address, and you do not have to write to anybody.
 - **It tells** about each server of this hub: which server and which way of connecting it is, whether it responds, in how many
   milliseconds, how long ago, and what kind of internet you have, mobile or other. The hub knows which device the message came
   from.
+- If a server responded only with the settings the app found, the hub learns them too: one word from the list of the app, for
+  example `safari`. It passes this word on to other devices with the number of devices it helped, and does not say whose they
+  are.
 - **It does not tell** anything else: neither sites, nor the name of the network or operator, nor your location, nor your
   WireGuard files.
 - The message goes together with the usual question to the hub, "is there anything new", once an hour. The app asks earlier

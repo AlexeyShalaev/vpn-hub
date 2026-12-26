@@ -21,7 +21,16 @@ const (
 	maxSpeed = 10000
 )
 
-const browsers = "chrome firefox safari ios edge random"
+// The others that the core knows are old and send no ML-KEM, and Xray refuses them since 26.9.8.
+const browsers = "chrome firefox safari random"
+
+// look is the browser that the person has chosen, empty for the usual one.
+func (t Tuning) look() string {
+	if in(browsers, t.Browser) {
+		return t.Browser
+	}
+	return ""
+}
 
 // tune changes one connection. The Hub knows its server better, so a value never goes above the one it gave.
 // A number out of range is left out: settings from a file must not stop the VPN, on a phone with 32 bits neither.
@@ -37,8 +46,8 @@ func (t Tuning) tune(conn map[string]any) {
 			conn["mtu"] = min(t.MTU, maxMTU)
 		}
 	case "vless":
-		if t.Browser != "" && in(browsers, t.Browser) {
-			conn["client-fingerprint"] = t.Browser
+		if look := t.look(); look != "" {
+			conn["client-fingerprint"] = look
 		}
 	case "hysteria2":
 		speed("up", t.Up)

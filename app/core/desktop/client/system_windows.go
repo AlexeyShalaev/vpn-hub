@@ -49,3 +49,5 @@ func open(page string) error {
 	}
 	return windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL)
 }
+
+func start(program string) error { return open(program) }

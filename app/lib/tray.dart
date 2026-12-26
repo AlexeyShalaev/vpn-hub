@@ -1,6 +1,7 @@
 import 'hotkey.dart';
 import 'i18n.dart';
 import 'model.dart';
+import 'others.dart';
 import 'own.dart';
 import 'screens/home.dart';
 import 'words.dart';
@@ -88,6 +89,7 @@ List<({String title, String does})> troubleButtons(AppModel model) {
   return [
     if (!again && !everywhere && status.error != 'no_hub' && status.error != 'no_service')
       (title: tr('Сменить город', 'Change city'), does: 'cities'),
+    if (model.rival case final other?) (title: rivalText(other), does: 'others'),
     if (throughFails(model)) (title: withoutSecondText, does: 'straight'),
     if (again) (title: tr('Включить', 'Turn on'), does: 'on'),
     if (status.shut) (title: openInternetText, does: 'internet'),

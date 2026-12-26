@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -80,6 +82,14 @@ func OpenURL(text string) error {
 		return errors.New("not a web page")
 	}
 	return open(u.String())
+}
+
+// OpenProgram opens a program with a window for the person, and with the rights of the person.
+func OpenProgram(file string) error {
+	if _, err := os.Stat(file); err != nil || !filepath.IsAbs(file) {
+		return errors.New("no such program")
+	}
+	return start(file)
 }
 
 // Link is the connection to the service. It is opened again after the service was restarted.

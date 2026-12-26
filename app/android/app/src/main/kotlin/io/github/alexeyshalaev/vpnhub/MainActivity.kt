@@ -176,6 +176,7 @@ class MainActivity : FlutterActivity() {
             "led" -> inBackground(result) { Core.ledSites(text) }
             "apps" -> inBackground(result) { apps() }
             "icon" -> inBackground(result) { icon(text) }
+            "otherVpn" -> result.success(Vpn.state == Vpn.State.OFF && otherVpn(this))
             "alwaysOn" -> result.success(open(Intent(Settings.ACTION_VPN_SETTINGS)))
             "url" -> result.success(open(Intent(Intent.ACTION_VIEW, Uri.parse(text))))
             "share" -> result.success(

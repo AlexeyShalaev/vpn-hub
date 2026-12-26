@@ -29,6 +29,8 @@ func asPerson(method string, args json.RawMessage) (any, bool, error) {
 		return nil, true, exec.Command("pkexec", "/opt/vpn-hub/vpnhub-service", "open").Run()
 	case "url":
 		return nil, true, client.OpenURL(text)
+	case "program":
+		return nil, true, client.OpenProgram(text)
 	}
 	return nil, false, nil
 }

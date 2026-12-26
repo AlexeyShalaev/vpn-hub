@@ -100,6 +100,15 @@ jobs:
           exit $code
       - name: Another VPN for the trial
         run: brew install --quiet wireguard-go wireguard-tools
+      - name: AmneziaVPN for the trial
+        if: github.event_name == 'workflow_dispatch' # 100 MB from others, too much for every pull request
+        run: |
+          file="$RUNNER_TEMP/amnezia.pkg"
+          curl -fsSL --retry 5 -o "$file" https://github.com/amnezia-vpn/amnezia-client/releases/download/5.1.1.10/AmneziaVPN_5.1.1.10_macos_x64.pkg
+          echo "fb68f3818ee32ceb8a8d83988cbbd86a063e55bb93fbbc81cc67cfb28be5d2bb  $file" | shasum -a 256 -c
+          sudo installer -pkg "$file" -target /
+          test -d /Applications/AmneziaVPN.app
+          echo AMNEZIA=yes >> "$GITHUB_ENV"
       - name: Trial
         working-directory: app/core/desktop/trial
         env:

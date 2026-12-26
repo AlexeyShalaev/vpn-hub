@@ -19,6 +19,7 @@ func TestTuning(t *testing.T) {
 		`{"mtu": 1200, "browser": "firefox", "up": 20, "down": 100}`:    {1200.0, "firefox", "20 Mbps", "100 Mbps"},
 		`{"mtu": 1400, "down": 50}`:                                     {1280.0, "chrome", nil, "50 Mbps"},
 		`{"mtu": 3, "browser": "lynx", "up": -1, "down": 100000000000}`: {1280.0, "chrome", nil, nil},
+		`{"browser": "edge"}`:                                           {1280.0, "chrome", nil, nil},
 	} {
 		text, err := Build(tunedProfile, settings)
 		if err != nil {

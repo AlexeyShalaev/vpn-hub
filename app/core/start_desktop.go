@@ -22,6 +22,7 @@ func LogTo(file io.Writer) { logrus.SetOutput(withoutOwn{file}) }
 func StartDesktop(home, profileJSON, settingsJSON string) error {
 	mu.Lock()
 	defer mu.Unlock()
+	chooseAddress()
 	lookAround(true)
 	findDirectDNS()
 	cfg, err := prepare(home, profileJSON, settingsJSON)
@@ -39,7 +40,7 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	}
 	if runtime.GOOS != "windows" && hasIPv6() {
 		// IPv6 enters the VPN and is refused there, see Build
-		tun.Inet6Address = []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9876::1/126")}
+		tun.Inet6Address = []netip.Prefix{*tunPlace6.Load()}
 	}
 	if runtime.GOOS != "windows" {
 		tun.DNSMode = "hijack"

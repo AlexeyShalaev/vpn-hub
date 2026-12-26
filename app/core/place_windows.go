@@ -21,7 +21,7 @@ func systemPlace() string {
 	best, router := ^uint32(0), netip.Addr{}
 	for _, row := range unsafe.Slice(&table.Table[0], table.NumEntries) {
 		next := netip.AddrFrom4((*windows.RawSockaddrInet4)(unsafe.Pointer(&row.NextHop)).Addr)
-		if row.DestinationPrefix.PrefixLength == 0 && !next.IsUnspecified() && next.String() != TunDNS && row.Metric < best {
+		if row.DestinationPrefix.PrefixLength == 0 && !next.IsUnspecified() && next.String() != TunDNS() && row.Metric < best {
 			best, router = row.Metric, next
 		}
 	}

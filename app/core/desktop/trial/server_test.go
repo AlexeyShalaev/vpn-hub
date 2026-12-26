@@ -4,6 +4,7 @@ package trial
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -302,7 +303,7 @@ func must(t *testing.T, err error) {
 
 func run(t *testing.T, name string, args ...string) string {
 	t.Helper()
-	out, err := exec.Command(name, args...).CombinedOutput()
+	out, err := prepared(name, args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
 	}
@@ -310,6 +311,24 @@ func run(t *testing.T, name string, args ...string) string {
 }
 
 func output(name string, args ...string) string {
-	out, _ := exec.Command(name, args...).CombinedOutput()
+	out, _ := prepared(name, args...).CombinedOutput()
 	return string(out)
+}
+
+const patience = 5 * time.Minute // a slow phone needs two of them to start
+
+// prepared gives a command to run. The program that talks to a phone waits forever when the emulator has died, and so would
+// every one after it: then nothing is left to try.
+func prepared(name string, args ...string) *exec.Cmd {
+	if name != "adb" {
+		return exec.Command(name, args...)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
+	command := exec.CommandContext(ctx, name, args...)
+	command.WaitDelay = time.Second
+	command.Cancel = func() error {
+		cancel()
+		panic(fmt.Sprintf("the phone is dead: no answer to adb %v in %v", args, patience))
+	}
+	return command
 }

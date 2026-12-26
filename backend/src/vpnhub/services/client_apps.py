@@ -401,6 +401,8 @@ class ClientAppService:
                     "usage": {"used": view.used, "limit": view.limit},
                     # kinds of network where the family's devices cannot reach it: the app tries it last there
                     "blockedOn": evidence.blocked_on(view.server, seen.get(view.server.id, [])),
+                    # and the settings that have helped there where the usual ones do not work: the app tries them first
+                    "helped": evidence.helped(seen.get(view.server.id, [])),
                 }
                 for view in views
             ],

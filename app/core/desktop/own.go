@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net"
 	"net/netip"
-	"strings"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 )
@@ -46,7 +45,7 @@ func homeNetworks() []string {
 		addresses, _ := card.Addrs()
 		for _, address := range addresses {
 			network, err := netip.ParsePrefix(address.String())
-			if err == nil && network.Addr().Is4() && network.Bits() < 31 && !strings.HasPrefix(address.String(), core.TunAddress) {
+			if err == nil && network.Addr().Is4() && network.Bits() < 31 && network.Addr().String() != core.TunAddress() {
 				out = append(out, network.String())
 			}
 		}
