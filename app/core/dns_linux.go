@@ -32,7 +32,7 @@ func networkDNS() []string {
 }
 
 func listedDNS(text string) (servers []string) {
-	own := netip.PrefixFrom(netip.MustParseAddr(TunAddress), TunAddressPrefix).Masked()
+	own := tunPlace.Load().Masked()
 	for _, line := range strings.Split(text, "\n") {
 		words := strings.Fields(line)
 		if len(words) < 2 || words[0] != "nameserver" {

@@ -277,6 +277,14 @@ func asOrdinaryPerson(t *testing.T) string {
 	return string(out)
 }
 
+// takeAddress gives another interface what Hyper-V, WSL and Docker sometimes choose for theirs.
+func takeAddress(t *testing.T) (free func()) {
+	t.Helper()
+	const card = "Loopback Pseudo-Interface 1"
+	run(t, "netsh", "interface", "ipv4", "add", "address", card, "172.19.0.1", "255.255.240.0")
+	return func() { _ = output("netsh", "interface", "ipv4", "delete", "address", card, "172.19.0.1") }
+}
+
 func leaveCard(*testing.T) func() { return nil }
 
 // inPath looks at what new programs get; this one is older than the setup.

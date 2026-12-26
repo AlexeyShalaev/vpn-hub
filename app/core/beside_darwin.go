@@ -66,7 +66,7 @@ func isDefault(m *route.RouteMessage) bool {
 func isOwn4(card net.Interface) bool {
 	list, _ := card.Addrs()
 	for _, one := range list {
-		if network, ok := one.(*net.IPNet); ok && network.IP.String() == TunAddress {
+		if network, ok := one.(*net.IPNet); ok && network.IP.String() == TunAddress() {
 			return true
 		}
 	}

@@ -140,6 +140,11 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		photo(t, name)
 		shell("cmd statusbar collapse")
 	}
+	newLauncher := func() {
+		launcher, _, _ := strings.Cut(shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1"), "/")
+		shell("am force-stop " + launcher)
+		time.Sleep(8 * time.Second)
+	}
 	longPress := func(t *testing.T, line ...string) {
 		t.Helper()
 		if android >= 31 {
@@ -158,9 +163,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 				}
 				t.Log("the list of apps has not opened")
 				if try%2 == 1 {
-					launcher, _, _ := strings.Cut(shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1"), "/")
-					shell("am force-stop " + launcher)
-					time.Sleep(8 * time.Second)
+					newLauncher()
 				}
 			}
 		}
@@ -213,6 +216,9 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		look(t, "Add automatically", "Add to home screen", "Add")
 		photo(t, "home-add-"+map[string]string{"Большой": "large", "Маленький": "small", "Широкий": "wide"}[kind])
 		tap(t, "Add automatically", "Add to home screen", "Add")
+	}
+	if android >= 37 { // its launcher sometimes draws a new widget twice, and one of the two never changes again
+		newLauncher()
 	}
 	pages(t, "on")
 
@@ -367,6 +373,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 
 	restart := func(t *testing.T) {
 		t.Helper()
+		time.Sleep(5 * time.Second) // Android writes changed settings to the disk a moment later, and this restart does not wait
 		adb(t, "reboot")
 		time.Sleep(10 * time.Second)
 		adb(t, "wait-for-device", "shell", `while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done`)
