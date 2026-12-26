@@ -105,6 +105,7 @@ func (v *VPN) widget() (widgetView, error) {
 	var now struct {
 		Health, Beside string
 		Listed         bool
+		Picking        bool
 		Chain          []string
 	}
 	if state == on {
@@ -148,6 +149,8 @@ func (v *VPN) widget() (widgetView, error) {
 		say("trouble", "disconnected")
 	case now.Beside == "names" || now.Beside == "theirs":
 		say("trouble", "other_vpn")
+	case now.Picking: // also while it works a little
+		say("trouble", "picking")
 	case works:
 		say("on", "on")
 	case state == on && why == "no_server":

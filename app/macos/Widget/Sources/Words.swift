@@ -23,6 +23,7 @@ struct Words {
     case "no_internet": tr("Интернета нет", "No internet")
     case "failed": tr("Не включился", "Did not turn on")
     case "other_vpn": tr("Мешает другой VPN", "Another VPN is in the way")
+    case "picking": tr("Подбираем настройки", "Finding settings")
     case "listed": tr("Только разрешённые сайты", "Only permitted sites open")
     case "no_answer": tr("Нет ответа", "No answer")
     case "no_service": tr("Служба не отвечает", "The service does not answer")

@@ -67,6 +67,9 @@ func TestWidgetSeesAndDoesOnlyItsOwn(t *testing.T) {
 		`{"health": "checking", "chain": ["VPN", "s1/outline"]}`:                                           "wait connecting B ",
 		`{"health": "ok", "chain": ["VPN", "s1/outline"], "beside": "split"}`:                              "on on A outline",
 		`{"health": "ok", "chain": ["VPN", "s1/outline"], "beside": "theirs"}`:                             "trouble other_vpn A outline",
+		`{"health": "ok", "chain": ["VPN", "s1/outline"], "picking": true}`:                                "trouble picking A outline",
+		`{"health": "down", "chain": ["VPN", "s1/outline"], "picking": true, "beside": "both"}`:            "trouble picking B ",
+		`{"health": "ok", "chain": ["VPN", "s1/outline"], "picking": true, "beside": "theirs"}`:            "trouble other_vpn A outline",
 		`{"health": "down", "chain": ["VPN", "s1/outline"], "listed": true}`:                               "trouble listed B ",
 		`{"health": "down", "chain": ["VPN", "s1/outline"], "delays": {"s1/outline": 0}, "listed": false}`: "trouble no_answer B ",
 	} {
