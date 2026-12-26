@@ -623,8 +623,8 @@ class HubVpnService : VpnService(), Host {
                     .build(),
             )
             .apply {
-                // the phone itself would allow no internet meanwhile
-                if (!Vpn.lockdown) {
+                // The phone itself would allow no internet meanwhile. Whether it does so is known only when the VPN is on.
+                if (Vpn.state == Vpn.State.ON && !Vpn.lockdown) {
                     addAction(Notification.Action.Builder(null, words.getString(R.string.pause), order(PAUSE)).build())
                 }
             }

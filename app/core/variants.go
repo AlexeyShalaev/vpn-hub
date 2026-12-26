@@ -53,7 +53,7 @@ func (set Settings) vary(conn map[string]any) {
 	switch conn["type"] {
 	case "vless":
 		reality, _ := conn["reality-opts"].(map[string]any)
-		if set.Browser != "" || reality == nil {
+		if set.look() != "" || reality == nil {
 			return
 		}
 		whole := maps.Clone(reality)

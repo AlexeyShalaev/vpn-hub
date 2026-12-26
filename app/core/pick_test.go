@@ -472,6 +472,7 @@ func TestVariantsOfAConnection(t *testing.T) {
 		"the usual look":       {fmt.Sprintf(xray, "firefox"), `{}`, "safari chrome"},
 		"an older hub":         {fmt.Sprintf(xray, "chrome"), `{}`, "firefox safari"},
 		"the person's look":    {fmt.Sprintf(xray, "firefox"), `{"browser": "chrome"}`, ""},
+		"a look of the past":   {fmt.Sprintf(xray, "firefox"), `{"browser": "edge"}`, "safari chrome"},
 		"the switch is off":    {fmt.Sprintf(xray, "firefox"), `{"pick": false}`, ""},
 		"the switch is on":     {fmt.Sprintf(xray, "firefox"), `{"pick": true, "mtu": 1200}`, "safari chrome"},
 		"AmneziaWG":            {awg, `{}`, "small quic noise plain"},

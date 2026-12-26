@@ -1224,6 +1224,7 @@ void main() {
     expect(await takeSettings(model, jsonEncode(strange)), isTrue);
     expect([model.tuning.mtu, model.tuning.browser, model.tuning.down, model.tuning.up], [0, '', 80, 0]);
     expect([model.proxy.on, model.proxy.port, model.proxy.password.length], [true, 11080, 20]);
+    expect(Tuning.fromJson({'browser': 'edge'}).browser, '', reason: 'newer servers refuse it');
     await resetSettings(model);
     expect([model.tuning.down, model.proxy.on, model.proxy.password], [0, false, '']);
     await tester.pump(const Duration(seconds: 5));
@@ -1597,7 +1598,7 @@ void main() {
       await tap(tester, find.byIcon(Icons.tune_rounded));
       await tap(tester, find.text(tr('Тонкая настройка', 'Fine tuning')));
       await tap(tester, find.text(tr('Похож на браузер', 'Looks like the browser')));
-      await tap(tester, find.text('Edge').last);
+      await tap(tester, find.text('Safari').last);
       navigator.currentState!.popUntil((r) => r.isFirst);
       await tester.pump(const Duration(seconds: 1));
       await tap(tester, find.byIcon(Icons.tune_rounded));

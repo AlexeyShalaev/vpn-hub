@@ -23,7 +23,6 @@ class TuningScreen extends StatelessWidget {
       'chrome': 'Chrome',
       'firefox': 'Firefox',
       'safari': 'Safari',
-      'edge': 'Edge',
       'random': tr('Случайный', 'Random'),
     };
 
