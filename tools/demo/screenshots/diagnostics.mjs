@@ -10,6 +10,8 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_LIB || "playwright");
 const OUT = resolve(process.env.DEMO_OUT || "tools/demo/.build/diagnostics");
 const DIST = resolve("frontend/dist");
+const EN = process.env.DEMO_LANG === "en";
+const tr = (ru, en) => (EN ? en : ru);
 const origin = "http://127.0.0.1:50997";
 mkdirSync(OUT, { recursive: true });
 
@@ -69,7 +71,7 @@ function fixture(n, name, provider) {
     id: `demo${n}`,
     name,
     provider,
-    location: `Стенд ${n}`,
+    location: `${tr("Стенд", "Bench")} ${n}`,
     ip: `192.0.2.${n}`,
     secret: "",
     sshUser: "demo",
@@ -77,8 +79,8 @@ function fixture(n, name, provider) {
     auth: "key",
     archivedAt: null,
     status: "online",
-    latency: `${n * 11} мс`,
-    lastCheck: isolated ? "вчера" : "минуту назад",
+    latency: `${n * 11} ${tr("мс", "ms")}`,
+    lastCheck: isolated ? tr("вчера", "yesterday") : tr("минуту назад", "a minute ago"),
     bandwidthQuota: null,
     billingDay: null,
     protectionMode: isolated ? "isolated" : "normal",
@@ -113,10 +115,10 @@ function fixture(n, name, provider) {
   };
 }
 const servers = [
-  fixture(1, "Изолированный узел", "Лаборатория А"),
-  fixture(2, "Только SSH", "Лаборатория А"),
-  fixture(3, "Дом и мобильная сеть", "Лаборатория Б"),
-  fixture(4, "Резерв", "Лаборатория В"),
+  fixture(1, tr("Изолированный узел", "Isolated node"), tr("Лаборатория А", "Laboratory A")),
+  fixture(2, tr("Только SSH", "SSH only"), tr("Лаборатория А", "Laboratory A")),
+  fixture(3, tr("Дом и мобильная сеть", "Home and mobile network"), tr("Лаборатория Б", "Laboratory B")),
+  fixture(4, tr("Резерв", "Fallback"), tr("Лаборатория В", "Laboratory C")),
 ];
 
 function reports(server) {
@@ -218,7 +220,7 @@ function api(path, query) {
       role: "owner",
       kind: "user",
       isAdmin: false,
-      name: "Демо",
+      name: tr("Демо", "Demo"),
       phone: "",
     };
   if (path === "/setup/status") return { needed: false, keyFromEnv: false };
@@ -243,6 +245,7 @@ const browser = await chromium.launch({
     "--disable-background-networking",
     "--disable-sync",
     "--disable-component-update",
+    `--lang=${tr("ru", "en-US")}`,
     "--host-resolver-rules=MAP * ~NOTFOUND",
   ],
 });
@@ -256,11 +259,12 @@ try {
       viewport: { width, height },
       offline: true,
       serviceWorkers: "block",
-      locale: "ru-RU",
+      locale: tr("ru-RU", "en-US"),
       colorScheme: "light",
       reducedMotion: "reduce",
       timezoneId: "UTC",
     });
+    await ctx.addInitScript((lang) => localStorage.setItem("vpnhub.lang", lang), tr("ru", "en"));
     await ctx.route("**/*", async (route) => {
       const request = route.request(),
         url = new URL(request.url()),
@@ -293,7 +297,7 @@ try {
       await page.goto(url, { waitUntil: "domcontentloaded" });
       try {
         await page
-          .getByText(server ? "Карта диагностики" : servers[3].name, {
+          .getByText(server ? tr("Карта диагностики", "Diagnostic map") : servers[3].name, {
             exact: true,
           })
           .first()
@@ -304,17 +308,21 @@ try {
       }
       // Next safe step per scenario; the list shows the transfer stage in words.
       const steps = {
-        demo1: "Снимите изоляцию",
-        demo2: "VPN на сервере не установлен",
-        demo3: "сравните, где обрывается передача",
-        demo4: "Действий не требуется",
+        demo1: tr("Снимите изоляцию", "Lift isolation"),
+        demo2: tr("VPN на сервере не установлен", "No VPN is installed on the server"),
+        demo3: tr("сравните, где обрывается передача", "compare where the transfer stops"),
+        demo4: tr("Действий не требуется", "No action needed"),
       };
       await page
-        .getByText(server ? new RegExp(steps[server.id]) : "Передача: дом OK · моб. обрыв")
+        .getByText(
+          server
+            ? new RegExp(steps[server.id])
+            : tr("Передача: дом OK · моб. обрыв", "Transfer: home OK · mobile cut off"),
+        )
         .first()
         .waitFor();
       if (server?.id === "demo1")
-        for (const name of ["Синхронизировать", "Проверить"]) {
+        for (const name of [tr("Синхронизировать", "Synchronize"), tr("Проверить", "Check")]) {
           assert.ok(await page.getByRole("button", { name, exact: true }).isDisabled(), name);
         }
       await page.evaluate(() => document.fonts.ready);
@@ -341,12 +349,12 @@ try {
           page
             .locator("section")
             .filter({
-              has: page.getByText("Карта диагностики", { exact: true }),
+              has: page.getByText(tr("Карта диагностики", "Diagnostic map"), { exact: true }),
             })
             .first(),
         );
       if (server?.id === "demo3") {
-        const transfer = page.getByText("Проверка передачи с устройства", {
+        const transfer = page.getByText(tr("Проверка передачи с устройства", "Check transfers from a device"), {
           exact: true,
         });
         await transfer.waitFor();
@@ -364,12 +372,12 @@ try {
             mimeType: "application/json",
             buffer: Buffer.from(JSON.stringify(reports(server)[1])),
           });
-        await page.getByText(/Проверьте поля перед отправкой/).waitFor();
+        await page.getByText(tr("Проверьте поля перед отправкой", "Review the fields before sending")).waitFor();
         await capture("-preview", transfer);
-        const compare = page.getByLabel("Сравнить с сервером");
+        const compare = page.getByLabel(tr("Сравнить с сервером", "Compare with server"));
         await compare.selectOption("demo4");
-        await page.locator("strong", { hasText: "Резерв · Лаборатория В" }).waitFor();
-        await capture("-fallback", page.getByText("История и резерв", { exact: true }));
+        await page.locator("strong", { hasText: tr("Резерв · Лаборатория В", "Fallback · Laboratory C") }).waitFor();
+        await capture("-fallback", page.getByText(tr("История и резерв", "History and fallback"), { exact: true }));
       }
     }
     await ctx.close();
