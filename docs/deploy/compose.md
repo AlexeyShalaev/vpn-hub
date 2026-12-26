@@ -16,7 +16,7 @@
 
 ## 1. Получите файлы
 
-Нужны три файла из каталога `deploy/compose/`: `compose.yaml`, `.env.example` и (для HTTPS)
+Нужны файлы из каталога `deploy/compose/`: `compose.yaml`, `.env.example` и (для HTTPS)
 `caddy.compose.yaml` с `Caddyfile`. Возьмите их любым способом.
 
 === "Клонировать репозиторий"

@@ -1,0 +1,283 @@
+# The app in the terminal
+
+The app for Windows, macOS and Linux comes with the command `vpnhub`. It does the same as the window: turns the VPN on,
+changes the city, shows whether the connection works. It is handy if you live in the terminal anyway, work on a computer
+over SSH, or want to turn the VPN on from a script.
+
+It does not need the window. If the window is open, changes made in the terminal show up there within a second, and the
+other way round.
+
+There is nothing extra to install. On Windows, open the terminal again after installing the app, otherwise it does not
+find the command. On Linux, do not mix them up: `vpnhub` is the command, and `vpn-hub` opens the window.
+
+## Examples {#examples}
+
+```console
+$ vpnhub
+● The VPN is on: Amsterdam, 45 ms
+
+$ vpnhub on
+● The VPN is on: Amsterdam, 45 ms
+
+$ vpnhub cities
+   City       Where        Delay
+*  Amsterdam  Netherlands  45 ms
+   Warsaw     Poland       62 ms
+
+$ vpnhub city wars
+Switching: Warsaw…
+● The VPN is on: Warsaw, 62 ms
+
+$ vpnhub city auto
+Switching: automatic…
+● The VPN is on: Amsterdam, 45 ms
+
+$ vpnhub direct add example.com
+example.com: now goes past the VPN
+
+$ vpnhub check example.com
+example.com: direct, past the VPN. It opens in 180 ms
+
+$ vpnhub run -- git clone https://github.com/golang/example
+Cloning into 'example'...
+
+$ vpnhub connect hub.example.com
+Opening the browser. Sign in on the page of the hub and press "Connect", it goes on here by itself.
+Done. The cities: Amsterdam, Warsaw. To turn the VPN on: vpnhub on
+
+$ vpnhub pause 15m
+○ The VPN is paused until 15:40 and comes back by itself. To turn it on now: vpnhub on
+
+$ vpnhub off
+○ The VPN is off
+```
+
+`vpnhub on` and `vpnhub city` return when the internet really goes through the VPN. If that does not happen within 45
+seconds, the command says why and ends with an error. To set another limit: `--timeout 90`.
+
+You can write a city in Russian or in Latin letters, and the beginning of the name is enough. If several cities fit, the
+command asks you to write more letters.
+
+## All commands {#commands}
+
+| Command | What it does |
+|---|---|
+| `vpnhub`, `vpnhub status` | Tells whether the VPN works |
+| `vpnhub on`, `off`, `toggle` | Turns it on, turns it off, switches between the two |
+| `vpnhub pause <time>` | Turns the VPN off for a while, then it [comes back by itself](app.md#pause): `15m`, `1h`, `1h30m`. Without a time, 15 minutes |
+| `vpnhub cities` | Shows the cities. The delay is known while the VPN is on |
+| `vpnhub city <city>` | Changes the city, `auto` brings back the automatic choice |
+| `vpnhub direct` | Shows the sites that go [past the VPN](#direct). `add` and `remove` change the list |
+| `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
+| `vpnhub connect <link or address>` | Connects a hub |
+| `vpnhub import <file>` | Adds [a WireGuard file of your own](#own) |
+| `vpnhub own` | Shows your own files. `on`, `off` and `remove` turn them on, turn them off and remove them |
+| `vpnhub run -- <command>` | Runs one command through the VPN |
+| `vpnhub logs` | Shows the last events, with `-f` waits for new ones |
+| `vpnhub update` | Installs a new version of the app. On Windows, running `vpnhub` commands are closed when this happens |
+| `vpnhub version` | Shows the version |
+| `vpnhub completion <shell>` | Turns on completion with Tab |
+| `vpnhub help <command>` | Tells more about a command |
+
+The language is the one of the system: Russian or English.
+
+## Sites past the VPN {#direct}
+
+```console
+$ vpnhub direct
+example.com
+Direct besides them: Russian sites
+In the VPN anyway: vk.com
+```
+
+`vpnhub direct add` lets a site go direct, `vpnhub direct remove` takes it back into the VPN. You can also take back a site
+from a ready-made list: `vpnhub direct remove vk.com` leaves the other Russian sites as they are, and
+`vpnhub direct add vk.com` undoes it. The ready-made lists themselves are [turned on in the window](app.md#direct).
+
+A site can have [a way of its own](app.md#ways), which comes before this list. Such ways are set up in the window, and
+`vpnhub` shows them below the state of the VPN:
+
+```console
+$ vpnhub
+● The VPN is on: Amsterdam, 45 ms
+YouTube: through Helsinki
+```
+
+## If the internet is closed {#closed}
+
+With the setting ["No internet without the VPN"](app.md#lock), the computer does not let programs reach the internet while
+the VPN does not work. `vpnhub` tells you about it. To open the internet: `vpnhub off`.
+
+The command says that the service does not answer? It also names the way to open the internet without the service. You need
+administrator rights:
+
+| System | Command |
+|---|---|
+| Windows, "Terminal (Admin)" | `& "$env:ProgramFiles\VPN Hub\vpnhub-service.exe" open` |
+| macOS | `sudo /Library/PrivilegedHelperTools/vpn-hub-service open` |
+| Linux | `sudo /opt/vpn-hub/vpnhub-service open` |
+
+## Connect a hub {#connect}
+
+- **By its address:** `vpnhub connect hub.example.com`. The browser opens, sign in there as usual. If the browser asks
+  whether to open VPN Hub, agree.
+- **With a code:** `vpnhub connect hub.example.com --code ABCD2345`. This is the way over SSH, where there is no browser.
+  The panel gives you the code: **My VPN → Add device → VPN Hub app**.
+- **With a link from the panel:** `vpnhub connect 'https://hub.example.com/pair#ABCD2345'`. The quotes are needed. The
+  command shows whose hub it is and asks you to agree, `--yes` answers in advance.
+
+## A WireGuard file of your own {#own}
+
+```console
+$ vpnhub import cluster.conf --name Cluster
+$ vpnhub own names Cluster cluster.local
+$ ssh node1.cluster.local
+```
+
+Only the networks from its `AllowedIPs` go through the file, and with `0.0.0.0/0` it becomes one more city for
+`vpnhub city`. What this gives you and what to do if something does not open is told
+[in the description of the app](app.md#own).
+
+- `vpnhub import -` reads the file from the standard input, then `--name` is needed.
+- `vpnhub own names <name>` shows the names that the app looks up on the DNS server from the file. With names at the end,
+  it replaces the whole list.
+- The networks are the same as in another file that is on? `import` adds the new file turned off, and `own on` asks you.
+  With `--yes`, the new one is turned on and the previous one is turned off.
+- `vpnhub own remove` erases the keys too.
+
+## One command through the VPN {#run}
+
+`vpnhub run -- command` is useful when a program or a site normally goes past the VPN, but this once you need it to go
+through. The VPN has to be on.
+
+The command gets the address of the "Proxy for programs" in the variables `http_proxy`, `https_proxy` and `all_proxy`. If
+this proxy is off, `vpnhub` asks whether it may turn it on. It stays on, and you can turn it off in the fine tuning.
+
+- **These understand the variables:** git over `https`, curl, wget, pip, npm, cargo, go.
+- **These do not:** ssh and git over `ssh`, ping, dig, many Node.js programs and almost all programs with windows. They go
+  their usual way, and `vpnhub` does not find out about it.
+
+## For scripts {#scripts}
+
+`--json` works with any command. New fields may be added, but the existing ones keep their names and meaning. The answers
+contain no tokens, keys or passwords.
+
+`vpnhub status --json`; `on`, `off`, `toggle`, `pause` and `city` give the same answer:
+
+```json
+{
+  "state": "on",
+  "working": true,
+  "problem": null,
+  "city": { "id": "s1", "name": "Amsterdam", "location": "Netherlands" },
+  "chosen": null,
+  "through": null,
+  "protocol": "xray",
+  "delayMs": 45,
+  "hub": { "name": "Home", "url": "https://hub.example.com" },
+  "since": "2026-12-24T08:48:50Z",
+  "pausedUntil": null,
+  "downloadedBytes": 1048576,
+  "uploadedBytes": 65536,
+  "internetClosed": false,
+  "lookingForSettings": false,
+  "foundSettings": null,
+  "own": [],
+  "ways": []
+}
+```
+
+| Field | Value |
+|---|---|
+| `state` | `on`, `connecting` or `off` |
+| `working` | `true` if the internet goes through the VPN now |
+| `problem` | `null` or the reason, see below |
+| `city` | The city that the internet goes through. `null` if the VPN is off |
+| `chosen` | The city you have chosen. `null` means "Automatic" |
+| `through` | [Another server](app.md#through) that the VPN goes through on its way to the city. `null` if this way is off |
+| `pausedUntil` | When the [pause](app.md#pause) ends and the VPN comes back by itself. `null` if there is no pause |
+| `internetClosed` | `true` if there is no internet at all now: the VPN does not work, and [without it the internet is closed](#closed) |
+| `lookingForSettings` | `true` while the app is finding settings for this network |
+| `foundSettings` | What was found: the look of Xray `firefox`, `safari` or `chrome`, the start of AmneziaWG `quic`, `noise` or `plain`, small packets `small`. `null` if the usual ones work |
+| `own` | [WireGuard files of your own](#own): `id`, `name`, `on`, `city` (`true` if the file is for the whole internet), `networks`, `names`, `health` (`ok`, `down`, or `null` if nobody has used it for a long time) |
+| `ways` | [Ways of their own](app.md#ways) for sites and programs: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `city`, `protocol` (`null` if it is chosen automatically), `state` (`ok`; `usual` if the city does not answer and the sites go the usual way; `closed` if your own file does not answer; `null` if nobody has used it for a long time) |
+
+| `problem` | Reason |
+|---|---|
+| `no_hub` | No hub is connected, or the hub has disconnected this computer |
+| `no_server` | The chosen city or all cities are not available |
+| `failed` | The VPN did not turn on |
+| `other_vpn` | Another VPN is in the way |
+| `no_answer` | The servers do not answer |
+| `only_permitted_sites` | The operator lets through only permitted sites. Wi-Fi helps |
+| `not_closed` | The VPN works, but the computer did not let the app close the internet without it |
+
+The other commands:
+
+| Command | Answer |
+|---|---|
+| `cities` | `auto` and the list `cities`: `id`, `name`, `location`, `hub`, `ready`, `state`, `reason`, `delayMs`, `inUse`, `chosen` |
+| `direct` | `onlyChosenInVpn`, `sites`, `inside` (in the VPN anyway), `vpnSites`, `lists` (`banks`, `gov`, `ru`), `hubSites` |
+| `check` | `works`, `hubAnswers`, `hub` and the list `connections`: `city`, `protocol`, `ms`, `problem` |
+| `check <site>` | `site`, `opens`, `ms`, `way` (`vpn`, `direct`, `own`, `blocked`, `unknown`), `city`, `protocol`, `own` (the name of your own file) |
+| `connect` | `hub` and the list `cities`: `id`, `name`, `location`, `ready` |
+| `import`, `own on` | The fields of the file, as in `own` of `status`, and also `answers` (the server has answered), `sameAsHome` (the same addresses exist around the computer), `ignored` (lines that were left out) |
+| `own`, `own off`, `own remove` | The list `own`. `own names` answers with the fields of one file |
+| `logs` | The list `lines`, with `-f` one answer `{"line": "…"}` per line |
+| `update` | `version`, `available`, `installing` |
+| `version` | `version`, `service`, `system` |
+| An error of any command | `{"error": {"code": "no_such_city", "message": "…"}}` |
+
+`run` passes on the output of the program itself, `--json` changes nothing for it.
+
+The exit code:
+
+| Code | When |
+|---|---|
+| `0` | It worked |
+| `1` | It did not work |
+| `2` | A mistake in the command itself: no such city, an extra word |
+| `3` | Only for `vpnhub` and `vpnhub status`: the VPN is off or does not work |
+
+`vpnhub run` returns the exit code of the program it ran.
+
+A script that downloads files through Warsaw and then puts everything back as it was:
+
+```bash
+#!/bin/bash
+set -e
+was=$(vpnhub status --json | jq -r '.state')
+city=$(vpnhub status --json | jq -r '.chosen.id // "auto"')
+
+vpnhub city warsaw
+vpnhub on --timeout 90
+curl -fO https://example.com/file.zip
+
+vpnhub city "$city"
+[ "$was" != off ] || vpnhub off
+```
+
+Without a terminal, that is in a script or after `|`, the output has no color, and the columns of `cities` and `check` are
+separated with tabs. In a terminal, the variable `NO_COLOR` turns the color off.
+
+## Completion with Tab {#completion}
+
+Commands and cities are completed. On Linux, with the `.deb` package, this already works if completion is turned on in the
+shell itself. Otherwise add a line to the settings file:
+
+- **zsh**, `~/.zshrc`: `autoload -Uz compinit && compinit; source <(vpnhub completion zsh)`
+- **bash**, `~/.bashrc`: `eval "$(vpnhub completion bash)"`
+- **fish**, `~/.config/fish/config.fish`: `vpnhub completion fish | source`
+- **PowerShell**, the file from `$PROFILE`: `vpnhub completion powershell | Out-String | Invoke-Expression`
+
+## Who can use it {#who}
+
+You do not need administrator rights: a computer has one VPN for everybody, and the command is open to the same people as
+the window.
+
+- **macOS and Linux:** it also works over SSH if you signed in as an ordinary user. The service does not answer system
+  accounts of Linux, such as `www-data`.
+- **Windows:** only at the computer itself or through a remote desktop. Windows does not let people who signed in over SSH
+  talk to the service, and this is on purpose: otherwise somebody from the network could control it.
+
+The command needs the service that comes with the app. There is no separate package for servers without a desktop yet.

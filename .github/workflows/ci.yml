@@ -29,6 +29,8 @@ jobs:
       - name: Mypy
         working-directory: backend
         run: uv run mypy src
+      - name: Docs in both languages
+        run: python3 scripts/build_docs.py
 
   test-unit:
     name: Backend unit tests (Python 3.15)

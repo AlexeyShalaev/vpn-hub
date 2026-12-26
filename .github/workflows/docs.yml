@@ -7,10 +7,12 @@ on:
     # (в т.ч. релизный коммит сразу за merge фичи) плодит лишний деплой Pages и гонки.
     paths:
       - "docs/**"
-      - "zensical.toml"
+      - "docs-en/**"
+      - "zensical*.toml"
       - "overrides/**"
       - "backend/src/vpnhub/infra/changelog.py" # из него делается страница «Что нового»
       - "scripts/gen_changelog.py"
+      - "scripts/build_docs.py"
       - ".github/workflows/docs.yml"
   workflow_dispatch: # ручной перезапуск, если деплой Pages моргнул
 
@@ -32,8 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
-      - run: python3 scripts/gen_changelog.py --site
-      - run: uvx zensical build --clean
+      - run: python3 scripts/build_docs.py
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

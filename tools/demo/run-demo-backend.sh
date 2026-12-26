@@ -8,18 +8,20 @@
 # Требует запущенный локальный Postgres: `make db-up` (контейнер vpnhub-pg на :5433).
 # Оставьте процесс в этом терминале; в другом — `make screenshots` / `make reel`.
 #
-# Переопределяемо: DEMO_DB, PORT, PG_CONTAINER, PG_USER, PG_PASSWORD.
+# Переопределяемо: DEMO_DB, PORT, PG_CONTAINER, PG_PORT, PG_USER, PG_PASSWORD.
+# DEMO_LANG=en — демо-данные на английском.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 DB="${DEMO_DB:-vpnhub_demo}"
 PORT="${PORT:-8000}"
 PG_CT="${PG_CONTAINER:-vpnhub-pg}"
+PG_PORT="${PG_PORT:-5433}"
 PG_USER="${PG_USER:-vpnhub}"
 PG_PW="${PG_PASSWORD:-secret}"
 # ключ только для демо: без него «Обзор» справедливо жалуется, что доступы к серверам не защищены
 export VPNHUB_MASTER_KEY="${VPNHUB_MASTER_KEY:-demo-master-key}"
-DSN="postgresql+asyncpg://${PG_USER}:${PG_PW}@localhost:5433/${DB}"
+DSN="postgresql+asyncpg://${PG_USER}:${PG_PW}@localhost:${PG_PORT}/${DB}"
 
 echo "→ пересоздаю изолированную БД ${DB} (реальные данные не трогаю)…"
 docker exec "$PG_CT" psql -U "$PG_USER" -d postgres -c \

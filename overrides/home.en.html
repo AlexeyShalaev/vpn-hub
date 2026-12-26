@@ -1,0 +1,169 @@
+{% extends "main.html" %}
+{% set files = "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/" %}
+{% set shots = "assets/screenshots/" %}
+
+{% block htmltitle %}<title>VPN Hub: your own VPN for family and friends</title>{% endblock %}
+
+{% block extrahead %}
+{{ super() }}
+<meta property="og:title" content="VPN Hub: your own VPN for family and friends">
+<meta property="og:description" content="{{ page.meta.description }}">
+<meta property="og:locale" content="en_US">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ config.site_url }}">
+<meta property="og:image" content="{{ config.site_url }}assets/screenshots/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="{{ 'assets/site/golos.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+{% endblock %}
+
+{% block container %}
+<div class="home" data-md-component="content">
+  <a id="__skip" tabindex="-1"></a>
+
+  <section class="hero">
+    <div class="hero-text">
+      <h1>Your own VPN for family and&nbsp;friends</h1>
+      <p class="lead">You rent a server. The panel installs the VPN on it. Your family and friends press one button.</p>
+      <div class="buttons">
+        <a class="btn main" href="{{ 'deploy/' | url }}">Install the panel</a>
+        <a class="btn" href="#download"><os-name>Download the app</os-name></a>
+      </div>
+      <p class="small">Free and open source. Keys, traffic and the list of devices stay on your servers.</p>
+    </div>
+
+    <vpn-demo class="demo">
+      <div class="win" data-state="on">
+        <div class="win-head">
+          <img src="{{ 'assets/site/logo.svg' | url }}" alt="" width="24" height="24"><b>VPN Hub</b>
+        </div>
+        <div class="win-title" role="status"><strong data-title>VPN is on</strong><span data-note></span></div>
+        <div class="way">
+          <svg viewBox="0 0 300 330" preserveAspectRatio="none" aria-hidden="true">
+            <path class="past" d="M22 34C34 62 258 44 258 96V226C258 282 40 268 22 300"/>
+            <path class="through" d="M22 30V300"/>
+          </svg>
+          <div class="stop you"><i><svg viewBox="0 0 24 24"><path d="M5 5h14v10H5zM3 19h18"/></svg></i><span><b>You</b><small data-you>Mom's laptop</small></span></div>
+          <button class="stop city" type="button" aria-expanded="false" data-city>
+            <i><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></i>
+            <span><b><em data-name>Amsterdam</em><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></b><small data-about>Automatic · 48 ms</small></span>
+          </button>
+          <div class="stop net"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></i><span><b>Internet</b><small data-net>Sites see: Netherlands</small></span></div>
+          <span class="tag" data-tag>Direct: banks</span>
+        </div>
+        <button class="win-btn" type="button" data-power>Turn off</button>
+        <div class="cities" data-cities hidden></div>
+      </div>
+      <div class="try">
+        <p>A live example. Try&nbsp;it.</p>
+        <label><input type="checkbox" data-break><span>The server in Amsterdam broke down</span></label>
+        <label><input type="checkbox" data-bank checked><span>Banks go direct, past the VPN</span></label>
+      </div>
+    </vpn-demo>
+  </section>
+
+  <section>
+    <h2>Where to start</h2>
+    <div class="doors">
+      <a class="door" href="{{ 'member/join/' | url }}">
+        <h3>I was invited</h3>
+        <p>Open the link or the QR code you were sent, install the app and turn the VPN on. There is nothing to set up.</p>
+        <span>How to connect</span>
+      </a>
+      <a class="door" href="{{ 'guide/quickstart/' | url }}">
+        <h3>I want a VPN for my people</h3>
+        <p>You will need a rented server. The panel shows where to get one, installs the VPN and makes the invitations.</p>
+        <span>From a server to an invitation</span>
+      </a>
+      <a class="door" href="{{ 'admin/system/' | url }}">
+        <h3>I run the panel</h3>
+        <p>Updates, backups, the master key, users, your own database and Kubernetes.</p>
+        <span>Administration</span>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>Three steps to a working VPN</h2>
+    <ol class="steps">
+      <li>
+        <h3>Install the panel</h3>
+        <p>One command on a machine with Docker. The script creates the secrets and starts the database.</p>
+        <copy-line><code>curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh | bash</code></copy-line>
+        <p class="small">Have a domain? Add <code>-s -- --domain vpn.example.com</code> after <code>bash</code>, and HTTPS sets itself up. <a href="{{ 'deploy/' | url }}">Other ways</a></p>
+      </li>
+      <li>
+        <h3>Add a server</h3>
+        <p>Paste the whole email from the hosting provider: the address, login and password fill themselves in. Choose a VPN and press "Install".</p>
+        <p class="small"><a href="{{ 'owner/vpn/' | url }}">Which VPN to choose</a></p>
+      </li>
+      <li>
+        <h3>Invite your people</h3>
+        <p>Show a QR code or send a link. New servers and keys then appear in the app by themselves.</p>
+        <p class="small"><a href="{{ 'owner/groups/' | url }}#invite">How to invite</a></p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="see">
+    <div class="see-text">
+      <h2>What needs attention comes first</h2>
+      <p>The owner opens the panel and sees at once which server does not answer, what broke and which button repairs it. Below are the servers, the traffic and who is online now.</p>
+      <p><a href="{{ 'owner/overview/' | url }}">About the owner's overview</a></p>
+    </div>
+    <a class="shot" href="{{ 'owner/overview/' | url }}"><img class="day" src="{{ (shots ~ 'home.png') | url }}" width="1440" height="900" loading="lazy" alt="The owner's overview: two warnings, the list of servers and the people online"><img class="night" src="{{ (shots ~ 'home-dark.png') | url }}" width="1440" height="900" loading="lazy" alt="The owner's overview: two warnings, the list of servers and the people online"></a>
+  </section>
+
+  <section class="see turn">
+    <div class="see-text">
+      <h2>Your people see only what is theirs</h2>
+      <p>A member needs no protocols or keys. They see their devices, the server each one goes through, and the answer to the main question: does it work or not.</p>
+      <p><a href="{{ 'member/devices/' | url }}">About the "My VPN" screen</a></p>
+    </div>
+    <a class="shot" href="{{ 'member/devices/' | url }}"><img class="day" src="{{ (shots ~ 'devices.png') | url }}" width="1440" height="900" loading="lazy" alt="My VPN: devices on the left, servers on the right, route lines between them"><img class="night" src="{{ (shots ~ 'devices-dark.png') | url }}" width="1440" height="900" loading="lazy" alt="My VPN: devices on the left, servers on the right, route lines between them"></a>
+  </section>
+
+  <section>
+    <h2>What is inside</h2>
+    <dl class="facts">
+      <div><dt>700+ hosting providers in the catalog</dt><dd>Filter by country, price and way to pay. More than a hundred accept Russian cards, SBP transfers or wallets. <a href="{{ 'admin/catalog/' | url }}">Catalog</a></dd></div>
+      <div><dt>Six ways to connect</dt><dd>AmneziaWG, Xray Reality, Xray XHTTP, Hysteria2, OpenVPN and Outline. The app finds the one that works. <a href="{{ 'owner/vpn/' | url }}">Comparison</a></dd></div>
+      <div><dt>Access for each person</dt><dd>Groups, sets of servers, limits on devices and traffic. Remove a person from a group, and their keys stop working. <a href="{{ 'owner/access/' | url }}">Access</a></dd></div>
+      <div><dt>Costs under control</dt><dd>What the servers cost, who uses how much traffic and what one device costs you. <a href="{{ 'owner/finance/' | url }}">Finance</a></dd></div>
+      <div><dt>Help when something fails</dt><dd>The panel explains what broke and fixes some of the problems at the press of a button. <a href="{{ 'owner/diagnostics/' | url }}">Diagnostics</a></dd></div>
+      <div><dt>Secrets are encrypted</dt><dd>Server logins and backups are locked with a master key. Only you have it. <a href="{{ 'admin/backups/' | url }}">Master key</a></dd></div>
+    </dl>
+  </section>
+
+  <section id="download">
+    <h2>The app</h2>
+    <p class="lead">It connects to your panel once, then keeps the servers, the keys and itself up to date. This is a trial version.</p>
+    <div class="files">
+      <a href="{{ files }}vpn-hub.apk" data-os="android"><b>Android</b><span>8 and later, ARM64</span></a>
+      <a href="{{ files }}vpn-hub-setup.exe" data-os="windows"><b>Windows</b><span>10 and 11, 64-bit</span></a>
+      <a href="{{ files }}vpn-hub.pkg" data-os="mac"><b>macOS</b><span>12 and later, Apple and Intel</span></a>
+      <a href="{{ files }}vpn-hub.deb" data-os="linux"><b>Linux</b><span>Ubuntu 22.04, Debian 12 and later</span></a>
+    </div>
+    <p class="small">The system will warn you that it does not know the developer: the app is not signed with Microsoft or Apple. <a href="{{ 'member/app/' | url }}#download">What to press in each system</a>. There is no app for the iPhone yet. There you can use <a href="{{ 'member/devices/' | url }}#link">one link to all servers</a> in another app.</p>
+  </section>
+
+  <section class="ask">
+    <h2>Common questions</h2>
+    <div>
+      <details><summary>What does it cost?</summary><p>The panel and the app are free. You only pay the hosting provider for the server; the prices are in the panel's catalog.</p></details>
+      <details><summary>Do I need to know how to program?</summary><p>No, but to install the panel you will paste a command into a terminal once. After that you add servers and people with the mouse. The people you invite do not need even that.</p></details>
+      <details><summary>What happens if a server stops answering?</summary><p>On "Automatic" the app moves to the next server by itself, usually within a minute. While there is no connection, the internet does not go around the VPN. You need at least two servers for this.</p></details>
+      <details><summary>Can I use the app I am used to?</summary><p>Yes. The panel gives you a file, a link or a QR code for AmneziaVPN, OpenVPN Connect, Outline and others. <a href="{{ 'member/get-config/' | url }}">Set up by hand</a>.</p></details>
+      <details><summary>Who sees my traffic?</summary><p>The authors of VPN Hub do not see it: it goes straight from you to your server. The panel shows the amount of traffic and the time of the connection, but no list of sites. Still, whoever has access to the server itself can technically find out which addresses it connects to. So connect to people you trust.</p></details>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block footer %}
+<footer class="md-footer home-foot">
+  <div class="md-grid">
+    <p><a href="{{ 'help/faq/' | url }}">Solving problems</a><a href="{{ 'changelog/' | url }}">What's new</a><a href="{{ config.repo_url }}">Source code</a><a href="{{ config.repo_url }}/issues">Report a bug</a></p>
+    <p>The panel is under the Apache 2.0 license, the app under GPL 3.0.</p>
+  </div>
+</footer>
+{% endblock %}

@@ -5,8 +5,11 @@
 {% block htmltitle %}<title>VPN Hub: свой VPN для семьи и друзей</title>{% endblock %}
 
 {% block extrahead %}
+{{ super() }}
+<script>__md_get("lang")==="en"&&location.replace("en/"+location.hash)</script>
 <meta property="og:title" content="VPN Hub: свой VPN для семьи и друзей">
 <meta property="og:description" content="{{ page.meta.description }}">
+<meta property="og:locale" content="ru_RU">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{ config.site_url }}">
 <meta property="og:image" content="{{ config.site_url }}assets/screenshots/home.png">
