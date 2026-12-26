@@ -9,6 +9,7 @@ import { Btn, Field, FilePicker, Icon, KeyInput } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { subscribeEvents } from "../lib/events";
 import { useT } from "../lib/i18n";
+import { useMenuSwitch, useMovedMenuSwitch } from "../lib/menuSwitch";
 import { appRequestFromHash } from "../lib/pairing";
 import { signInWithPasskey } from "../lib/passkeyFlow";
 import * as q from "../lib/queries";
@@ -519,7 +520,9 @@ function Shell({ me }: { me: Me }) {
   );
   const viewRole = useStore((s) => s.viewRole);
   const setViewRole = useStore((s) => s.setViewRole);
-  const showSwitch = useStore((s) => s.roleSwitchInMenu) && canSwitchRole(me);
+  const [switchInMenu] = useMenuSwitch();
+  const showSwitch = switchInMenu && canSwitchRole(me);
+  useMovedMenuSwitch(me);
   const switchRole = useSwitchRole();
   const t = useT();
   const qc = useQueryClient();

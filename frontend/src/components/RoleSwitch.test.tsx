@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { choiceOfThisBrowser } from "../lib/menuSwitch";
 import {
   canSwitchRole,
   NAV_META,
@@ -83,7 +84,7 @@ describe("who chooses the mode", () => {
   });
 
   it("starts in the mode of the account and keeps the chosen one when the account is read again", () => {
-    const me = { id: "u1", kind: "user", name: "Мама", phone: "+7", ...guest } as const;
+    const me = { id: "u1", kind: "user", name: "Мама", phone: "+7", ...guest, menuRoleSwitch: null } as const;
     useStore.getState().setMe(me);
     expect(useStore.getState().viewRole).toBe("member");
     useStore.getState().setViewRole("owner");
@@ -94,8 +95,13 @@ describe("who chooses the mode", () => {
     useStore.getState().setMe(null);
   });
 
-  it("keeps the switch out of the menu until it is asked for", () => {
-    expect(useStore.getState().roleSwitchInMenu).toBe(false);
+  it("takes the choice made in this browser before, unless the account has its own", () => {
+    const me = { id: "u1", kind: "user", name: "Мама", phone: "+7", ...owner, menuRoleSwitch: null } as const;
+    const kept = (value: string | null) => ({ getItem: () => value });
+    expect(choiceOfThisBrowser(me, kept(null))).toBeNull();
+    expect(choiceOfThisBrowser(me, kept("1"))).toBe(true);
+    expect(choiceOfThisBrowser(me, kept("0"))).toBe(false);
+    expect(choiceOfThisBrowser({ ...me, menuRoleSwitch: false }, kept("1"))).toBeNull();
   });
 });
 

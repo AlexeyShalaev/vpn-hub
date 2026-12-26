@@ -40,6 +40,7 @@ class Identity:
     name: str
     phone: str
     role: str  # owner|member (для user → member; admin → owner)
+    menu_role_switch: bool | None = None  # настройка панели; None — ещё не выбирали
 
 
 class AuthService:
@@ -226,11 +227,11 @@ class AuthService:
                 if not admin or not admin.user:
                     return None
                 u = admin.user
-                return Identity("admin", u.id, u.name, u.phone, "owner")
+                return Identity("admin", u.id, u.name, u.phone, "owner", u.menu_role_switch)
             user = await tx.users.get(sess.subject_id)
             if not user or user.status != "active":
                 return None
-            return Identity("user", user.id, user.name, user.phone, "member")
+            return Identity("user", user.id, user.name, user.phone, "member", user.menu_role_switch)
 
     async def logout(self, token: str | None) -> None:
         if not token:
@@ -240,13 +241,24 @@ class AuthService:
             if sess:
                 await tx.session.delete(sess)
 
+    async def show_switch_in_menu(self, user_id: str, shown: bool) -> None:
+        """Настройка панели хранится у человека, а не в браузере: она одна на всех его устройствах."""
+        async with self.uow.transaction() as tx:
+            user = await tx.users.get(user_id)
+            if user is None:
+                raise NotFound(key="auth.session_not_found")
+            user.menu_role_switch = shown
+
     # ---- управление сессиями (устройствами) ----
 
     async def list_sessions(self, token: str | None, subject_id: str) -> list[dict]:
         current_id = hash_token(token) if token else ""
         async with self.uow.query() as tx:
             rows = await tx.sessions.for_subject(subject_id)
-            return [session_to_dict(s, s.id == current_id) for s in rows if s.expires_at >= time.time()]
+            live = [s for s in rows if s.expires_at >= time.time()]
+            # сначала этот вход, потом недавние: старые и забытые оказываются внизу
+            live.sort(key=lambda s: (s.id == current_id, s.updated_at), reverse=True)
+            return [session_to_dict(s, s.id == current_id) for s in live]
 
     async def revoke_session(self, token: str | None, subject_id: str, session_id: str) -> None:
         async with self.uow.transaction() as tx:

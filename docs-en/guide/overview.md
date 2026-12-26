@@ -23,8 +23,8 @@ A few details:
 - **Roles can be combined.** The person who set up the panel is usually both an administrator and an owner. You can also
   be only a member, only an owner, and so on.
 
-!!! note "View mode"
-    An owner can switch to the member view to see the panel the way a member does: **Profile → View mode**. You can also
+!!! note "Mode"
+    An owner can switch to the member view to see the panel the way a member does: **Profile → Mode**. You can also
     put this switch in the menu there. It only changes which sections are shown, your access and data stay yours. More
     about it: [Profile and security](../help/profile.md#mode).
 

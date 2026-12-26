@@ -11,6 +11,7 @@ export interface Me {
   phone: string;
   isAdmin: boolean;
   role: "owner" | "member";
+  menuRoleSwitch: boolean | null; // переключатель режима ещё и в меню; null — человек ещё не выбирал
 }
 
 export interface Vpn {
