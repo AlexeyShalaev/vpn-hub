@@ -7,7 +7,7 @@ import { ConfigQr } from "../screens/Available";
 import { copyText, useStore } from "../store";
 import { Btn, Icon, Modal, Spinner } from "./ui";
 
-/** «Мой VPN»: Telegram через прокси тех серверов, где он есть. Нет ни одного — нет и карточки. */
+/** «Приложения»: Telegram через прокси тех серверов, где он есть. Нет ни одного — нет и карточки. */
 export function TelegramCard() {
   const { data } = useQuery({ queryKey: ["myTelegram"], queryFn: q.myTelegram, refetchInterval: 60000 });
   const [opened, setOpened] = useState<string | null>(null);

@@ -64,7 +64,7 @@ keeps working: the passkey does not replace it, it is an addition.
 An owner can switch between two modes:
 
 - **Owner**: Overview, Servers, People, Finance, Monitoring, Events.
-- **Member**: My VPN and Help.
+- **Member**: My VPN, Servers, Apps, Help.
 
 Switching to the member mode shows the panel the way an invited person sees it. This is handy
 for getting a config for yourself or checking what your group can use. Your data and rights do not
@@ -74,7 +74,8 @@ You change the mode right here in the profile. If you do it often, turn on **Mod
 menu**. The setting works on all your devices, and you can then change the mode without opening the profile:
 
 - on a computer, with the **Owner / Member** switch under the logo in the side panel;
-- on a phone, with the last button of the bottom navigation. Its label is the mode you will switch to.
+- on a phone, with the last button of the bottom navigation. It takes you to the member mode.
+  Switch back in the profile: the sections of a member fill the bottom menu.
 
 A member without servers or groups of their own does not see the switch, because there is nothing to choose from. Instead,
 the profile has a row **Do you have a server?** that leads to adding the first server, after which the owner mode

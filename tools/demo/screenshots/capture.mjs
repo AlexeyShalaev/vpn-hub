@@ -40,7 +40,7 @@ const SCREENS = [
   ["profile", "/profile"],
   ["available", "/available"],
   ["devices", "/devices"],
-  ["setup", "/setup"],
+  ["apps", "/apps"],
 ];
 const DARK = [
   ["home-dark", "/home"],
@@ -83,6 +83,8 @@ async function shoot(page, screens, out) {
     try {
       await page.goto(BASE + url, { waitUntil: "load" });
       await page.waitForTimeout(1500); // дать графикам/анимациям устаканиться
+      // без https вместо шагов установки стоит предупреждение, поэтому строка системы закрыта
+      if (name === "apps") await page.locator("details[open]").evaluateAll((all) => all.forEach((d) => (d.open = false)));
       if (text)
         await page
           .getByText(text, { exact: true })

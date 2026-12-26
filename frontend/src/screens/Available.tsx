@@ -24,6 +24,7 @@ function fileExt(filename: string): string {
   return dot > 0 ? filename.slice(dot) : "";
 }
 
+/** «Серверы»: что открыто человеку, работает ли оно и ключ для роутера и других программ. */
 export function AvailableScreen() {
   const go = useNav((s) => s.go);
   const t = useT();
@@ -33,12 +34,20 @@ export function AvailableScreen() {
     queryFn: q.listAvailable,
     refetchInterval: 30000,
   });
+  const { data: devices } = useQuery({ queryKey: ["devices"], queryFn: q.listDevices, refetchInterval: 30000 });
 
+  // у сервера бывает несколько VPN: тогда сначала выбирают, какой нужен
+  const [choosing, setChoosing] = useState<AvailableServer | null>(null);
   const [target, setTarget] = useState<GetTarget | null>(null);
+  const take = (s: AvailableServer, vpn: VpnType) => {
+    setChoosing(null);
+    setTarget({ serverId: s.id, vpn, serverName: s.name });
+  };
+  const groups = new Set((servers ?? []).map((s) => s.fromGroup));
 
   return (
-    <div className="stack">
-      <ScreenHeader title={t("myVpn.manual")} sub={t("available.sub")} onBack={() => go("devices")} />
+    <div className="screen">
+      <ScreenHeader title={t("nav.servers")} sub={t("available.sub")} />
 
       {isLoading ? (
         <div style={{ display: "flex", justifyContent: "center", padding: 40 }}>
@@ -47,13 +56,34 @@ export function AvailableScreen() {
       ) : !servers || servers.length === 0 ? (
         <Empty title={t("available.emptyTitle")} sub={t("available.emptySub")} />
       ) : (
-        <div className="stack">
+        <ul className="card rows server-rows">
           {servers.map((s) => (
-            <ServerCard key={s.id} server={s} onGet={(vpn) => setTarget({ serverId: s.id, vpn, serverName: s.name })} />
+            <ServerRow
+              key={s.id}
+              server={s}
+              showGroup={groups.size > 1}
+              mine={(devices ?? []).filter((d) => d.via === s.id).map((d) => d.name)}
+              onKey={() => (s.vpns.length === 1 ? take(s, s.vpns[0]) : setChoosing(s))}
+            />
           ))}
-        </div>
+        </ul>
       )}
 
+      {choosing && (
+        <Modal title={choosing.name} onClose={() => setChoosing(null)}>
+          <p className="muted small" style={{ marginBottom: 12 }}>
+            {t("available.whichVpn")}
+          </p>
+          <div className="stack" style={{ gap: 8 }}>
+            {choosing.vpns.map((vpn) => (
+              <button key={vpn} type="button" className="vpn-choice" onClick={() => take(choosing, vpn)}>
+                <VpnChip type={vpn} />
+                <span className="muted small">{vpnDesc(vpn)}</span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
       {target && (
         <GetConfigModal
           target={target}
@@ -68,70 +98,40 @@ export function AvailableScreen() {
   );
 }
 
-function ServerCard({ server, onGet }: { server: AvailableServer; onGet: (vpn: VpnType) => void }) {
+export function ServerRow({
+  server: s,
+  mine,
+  showGroup,
+  onKey,
+}: {
+  server: AvailableServer;
+  mine: string[];
+  showGroup: boolean;
+  onKey: () => void;
+}) {
   const t = useT();
-  const mono = (server.name || "?").slice(0, 2).toUpperCase();
+  const place = [s.location, showGroup && t("available.fromGroup", { group: s.fromGroup })].filter(Boolean).join(" · ");
   return (
-    <div className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className="card-row">
-        <div
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 12,
-            background: "var(--surface-2)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontWeight: 700,
-            fontSize: 15,
-            color: "var(--text-2)",
-            flex: "none",
-          }}
-        >
-          {mono}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontWeight: 700, fontSize: 16.5, letterSpacing: "-.01em" }}>{server.name}</span>
-            {server.status !== "unknown" && (
-              <span className={`badge ${server.status === "online" ? "ok" : "danger"}`}>
-                {t(server.status === "online" ? "available.up" : "myVpn.cityDown")}
-              </span>
-            )}
-          </div>
-          <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 2 }}>
-            {t("available.fromGroup", { location: server.location, group: server.fromGroup })}
-          </div>
-        </div>
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-        {server.vpns.map((type) => (
-          <div
-            key={type}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              padding: "11px 13px",
-              border: "1px solid var(--border)",
-              borderRadius: 12,
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ marginBottom: 4 }}>
-                <VpnChip type={type} />
-              </div>
-              <div style={{ fontSize: 12, color: "var(--text-3)" }}>{vpnDesc(type)}</div>
-            </div>
-            <Btn variant="primary" sm onClick={() => onGet(type)}>
-              {t("available.get")}
-            </Btn>
-          </div>
-        ))}
-      </div>
-    </div>
+    <li className="setting">
+      <span className="setting-text">
+        <b>{s.name}</b>
+        <span>
+          {s.status !== "unknown" && (
+            <b className={s.status === "online" ? "ok-text" : "danger-text"}>
+              {t(s.status === "online" ? "available.up" : "myVpn.cityDown")}
+            </b>
+          )}
+          {s.status !== "unknown" && place && " · "}
+          {place}
+        </span>
+        {mine.length > 0 && <span>{t("available.mine", { names: mine.join(", ") })}</span>}
+      </span>
+      {s.vpns.length > 0 && (
+        <Btn sm style={{ flex: "none" }} onClick={onKey}>
+          {t("available.getKey")}
+        </Btn>
+      )}
+    </li>
   );
 }
 

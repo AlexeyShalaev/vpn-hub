@@ -39,8 +39,8 @@ describe("screenAfterRoleSwitch", () => {
 });
 
 describe("sections of the menu", () => {
-  it("shows a member only their own VPN and help", () => {
-    expect(sections({ isAdmin: true }, "member")).toEqual(["devices", "setup"]);
+  it("shows a member their VPN, servers, apps and help", () => {
+    expect(sections({ isAdmin: true }, "member")).toEqual(["devices", "available", "apps", "setup"]);
   });
 
   it("gives the system section to administrators only", () => {

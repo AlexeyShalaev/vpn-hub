@@ -10,7 +10,7 @@ Your role decides which sections you see in the menu. VPN Hub works it out autom
 | Role | How you get it | Sections in the menu |
 |---|---|---|
 | **Owner** | You have at least one server or group | Overview · Servers · People · Finance · Monitoring · Events |
-| **Member** | You have no servers or groups of your own | My VPN · Help |
+| **Member** | You have no servers or groups of your own | My VPN · Servers · Apps · Help |
 | **Administrator** | A mark given for the whole instance | + System and the tab "Users" in "People" |
 
 A few details:

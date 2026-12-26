@@ -19,7 +19,7 @@ nav = [
         { "VPN Hub app" = "member/app.md" },
         { "The app in a terminal" = "member/terminal.md" },
         { "My VPN and devices" = "member/devices.md" },
-        { "Set up by hand" = "member/get-config.md" },
+        { "Servers and keys" = "member/get-config.md" },
         { "Telegram without a VPN" = "member/telegram.md" },
     ] },
     { "Install" = [

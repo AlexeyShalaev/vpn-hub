@@ -54,7 +54,7 @@ These two operations mean different things:
 
 !!! note "You revoked a config, and it came back?"
     If the person **still has access** to the server (through a group), they can simply get
-    a config again in "Set it up by hand". To close access for good, remove the server or VPN from the
+    a key again in "Servers". To close access for good, remove the server or VPN from the
     access of the group, or remove the person from the group. The panel will then remove the configs itself and will
     not let them get new ones.
 

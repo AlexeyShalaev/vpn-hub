@@ -1,9 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { NavLink } from "../components/NavLink";
 import { ConnectDeviceModal, canConnect, NewDeviceModal } from "../components/NewDevice";
 import { RouteMap } from "../components/RouteMap";
-import { TelegramCard } from "../components/TelegramCard";
 import { Btn, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
 import { type TFunc, useT } from "../lib/i18n";
 import { protoLabel } from "../lib/protoLabel";
@@ -334,8 +332,6 @@ export function DevicesScreen() {
         </div>
       )}
 
-      <TelegramCard />
-
       {limited && <TrafficUsageCard rows={rows} />}
 
       <div className="muted small my-vpn-foot">
@@ -345,11 +341,6 @@ export function DevicesScreen() {
           cap != null && devices.length > 0 && <p>{t("myVpn.count", { used: devices.length, cap })}</p>
         )}
         {!limited && spent > 0 && <p>{t("myVpn.traffic", { used: fmtBytes(spent) })}</p>}
-        {servers.length > 0 && (
-          <p>
-            {t("myVpn.manualQuestion")} <NavLink to="available">{t("myVpn.manual")}</NavLink>
-          </p>
-        )}
       </div>
 
       {opened && (

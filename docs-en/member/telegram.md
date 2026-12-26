@@ -1,13 +1,13 @@
 # Telegram without the VPN
 
 If the owner of the server has turned on the proxy, Telegram opens without the VPN. The block **"Telegram without the
-VPN"** appears on the page **"My VPN"**. If there is no such block, no proxy is installed on your servers: ask the owner.
+VPN"** appears in the section **"Apps"**. If there is no such block, no proxy is installed on your servers: ask the owner.
 
 Messages, photos, videos and files go through the proxy. **Calls do not**: turn the VPN on for a call.
 
 ## Connect
 
-1. Open **"My VPN"** on the device that has Telegram.
+1. Open **"Apps"** on the device that has Telegram.
 2. Press **"Connect"**, then **"Open in Telegram"**.
 3. Telegram asks whether to connect to the proxy. Agree.
 
