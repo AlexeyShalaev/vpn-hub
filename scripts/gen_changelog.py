@@ -5,8 +5,8 @@
 (двуязычный). CHANGELOG.md — производный: не редактируйте его руками, правьте RELEASES
 и запускайте `make changelog` (или `python scripts/gen_changelog.py`).
 
-С ключом `--site` пишет русский вариант для сайта документации, `docs/changelog.md`
-(он не хранится в репозитории, его делает сборка сайта).
+С ключом `--site` пишет страницы сайта документации, `docs/changelog.md` и `docs-en/changelog.md`
+(они не хранятся в репозитории, их делает сборка сайта).
 
 release-please продолжает бампить версию и ставить тег; заметки ведём в RELEASES.
 """
@@ -50,22 +50,29 @@ def build() -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def build_site() -> str:
-    months = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
-    lines = ["# Что нового", ""]
+MONTHS = {
+    "ru": "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split(),
+    "en": "January February March April May June July August September October November December".split(),
+}
+
+
+def build_site(lang: str) -> str:
+    lines = ["# Что нового" if lang == "ru" else "# What's new", ""]
     for r in RELEASES:
         year, month, day = r["date"].split("-")
-        lines += [f"## {r['v']}", "", f"{int(day)} {months[int(month) - 1]} {year}", ""]
-        lines += [f"- {note['ru']}" for note in r["notes"]]
+        lines += [f"## {r['v']}", "", f"{int(day)} {MONTHS[lang][int(month) - 1]} {year}", ""]
+        lines += [f"- {note[lang]}" for note in r["notes"]]
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
 def main() -> None:
-    site = "--site" in sys.argv[1:]
-    out = ROOT / ("docs/changelog.md" if site else "CHANGELOG.md")
-    out.write_text(build_site() if site else build(), encoding="utf-8")
-    print(f"wrote {out.relative_to(ROOT)} ({len(RELEASES)} releases)")  # noqa: T201 — CLI-скрипт
+    texts = {"CHANGELOG.md": build()}
+    if "--site" in sys.argv[1:]:
+        texts = {"docs/changelog.md": build_site("ru"), "docs-en/changelog.md": build_site("en")}
+    for name, text in texts.items():
+        (ROOT / name).write_text(text, encoding="utf-8")
+        print(f"wrote {name} ({len(RELEASES)} releases)")  # noqa: T201 — CLI-скрипт
 
 
 if __name__ == "__main__":
