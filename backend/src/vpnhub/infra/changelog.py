@@ -27,6 +27,36 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.28.0",
+        "date": "2026-12-26",
+        "notes": [
+            {
+                "ru": "«Мой VPN» показывает, через какой ваш сервер открыта эта страница: сразу видно, что VPN на этом устройстве работает",  # noqa: E501
+                "en": "Your own page tells which of your servers it is open through, so you see at once that the VPN on this device works",  # noqa: E501
+            },
+            {
+                "ru": "Панель можно поставить на экран «Домой» телефона: она открывается как приложение, без адресной строки. Как это сделать: на странице «Мой VPN и устройства» документации",  # noqa: E501
+                "en": "You can put the panel on the Home Screen of a phone: it opens like an app, without the address bar. The My VPN and devices page of the documentation tells how",  # noqa: E501
+            },
+            {
+                "ru": "Настройки, с которыми одно устройство пробилось через блокировку, хаб подсказывает остальным своим устройствам: они пробуют их первыми. Нужно приложение 0.20.0",  # noqa: E501
+                "en": "When some settings get one device through a block, the hub tells its other devices, and they try those settings first. It needs the app 0.20.0",  # noqa: E501
+            },
+            {
+                "ru": "На английском теперь вся панель: ошибки серверов, подсказки, события, размеры и числа",
+                "en": "The whole panel is in English now: errors of the servers, hints, events, sizes and numbers",
+            },
+            {
+                "ru": "Документация есть на русском и английском, язык выбирается кнопкой в шапке сайта",
+                "en": "The documentation is in Russian and English, a button at the top of the site switches the language",  # noqa: E501
+            },
+            {
+                "ru": "Приложение 0.19.0: спокойный главный экран, виджет для рабочего стола Mac и подбор настроек там, где обычные не проходят. Приложение 0.20.0: замечает другие VPN на устройстве и предлагает, что с ними сделать",  # noqa: E501
+                "en": "App 0.19.0: a calmer main screen, a widget for the Mac desktop, and other settings tried where the usual ones do not get through. App 0.20.0: it notices other VPNs on the device and offers what to do about them",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.27.0",
         "date": "2026-12-26",
         "notes": [
