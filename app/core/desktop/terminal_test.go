@@ -466,6 +466,10 @@ func TestTheWindowAndTheTerminalAtTheSameTime(t *testing.T) {
 	}
 
 	// both all the time: nothing gets lost
+	copied = pc.state()
+	if !window(copied, strings.Replace(copied, `"active"`, `"vpnSites":["last"],"active"`, 1)) {
+		t.Fatal("the list for the window is not saved")
+	}
 	var both sync.WaitGroup
 	both.Go(func() {
 		for i := range 20 {
@@ -477,8 +481,6 @@ func TestTheWindowAndTheTerminalAtTheSameTime(t *testing.T) {
 			}
 		}
 	})
-	copied = pc.state()
-	window(copied, strings.Replace(copied, `"active"`, `"vpnSites":["last"],"active"`, 1))
 	for i := range 20 {
 		args, _ := json.Marshal([]string{"direct", "add", fmt.Sprintf("t%d.example", i)})
 		var words []string
