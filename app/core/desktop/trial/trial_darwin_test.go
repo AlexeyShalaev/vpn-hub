@@ -299,7 +299,13 @@ func amneziaOn(t *testing.T, _ *company) {
 	}
 }
 
-func amneziaOff(*testing.T) { _ = output("sudo", "pkill", "-f", "amneziawg-go "+amneziaCard) }
+// amneziaOff also closes the window, which its installer opens, and the question of macOS about it: it would stay above
+// our window in the trials after this one.
+func amneziaOff(*testing.T) {
+	_ = output("sudo", "pkill", "-f", "amneziawg-go "+amneziaCard)
+	_ = output("pkill", "-x", "AmneziaVPN")
+	_ = output("pkill", "-x", "UserNotificationCenter")
+}
 
 const amneziaCard = "utun88"
 
