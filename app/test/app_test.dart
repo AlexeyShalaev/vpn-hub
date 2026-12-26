@@ -408,7 +408,7 @@ void main() {
     await open(tester, phone);
     for (final (health, beside, words) in [
       ('ok', 'split', 'сети другого VPN — через него'),
-      ('ok', 'both', 'Выключите один из двух'),
+      ('ok', 'both', 'его сети могут не открываться'),
       ('down', 'both', 'Мешает другой VPN'),
       ('ok', 'theirs', 'Интернет идёт через другой VPN'),
       ('ok', 'names', 'Сайты не открываются'),

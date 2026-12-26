@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc/mgr"
 )
 
 var (
@@ -321,6 +322,17 @@ func companyOn(t *testing.T, c *company, networks, zone string) {
 	t.Fatal("the other VPN does not start")
 }
 
+// companyAsUsual is a file for the whole internet: WireGuard closes everything that goes past it.
+func companyAsUsual(t *testing.T, c *company) {
+	t.Helper()
+	companyOn(t, c, "0.0.0.0/0", "")
+}
+
+// companyStays tells whether the tunnel still starts with the computer.
+func companyStays(*testing.T) bool {
+	return strings.Contains(output("sc.exe", "qc", "WireGuardTunnel$"+companyCard), "AUTO_START")
+}
+
 func companyOff(*testing.T) {
 	_ = output(wireguard, "/uninstalltunnelservice", companyCard)
 	for range 30 { // it does not take the same tunnel again before Windows has removed the old one
@@ -330,6 +342,31 @@ func companyOff(*testing.T) {
 		time.Sleep(time.Second)
 	}
 	time.Sleep(4 * time.Second)
+}
+
+const amneziaService = "AmneziaWGTunnel$AmneziaVPN"
+
+// amneziaOn starts the tunnel of AmneziaVPN with the service that its program makes. The window cannot be asked for it.
+func amneziaOn(t *testing.T, c *company) {
+	t.Helper()
+	settings, err := os.ReadFile(c.settings(t, true, allTraffic, ""))
+	must(t, err)
+	services, err := mgr.Connect()
+	must(t, err)
+	defer services.Disconnect()
+	service, err := services.CreateService(amneziaService, `C:\Program Files\AmneziaVPN\AmneziaVPN-service.exe`,
+		mgr.Config{StartType: mgr.StartManual, Dependencies: []string{"Nsi", "TcpIp"}, SidType: windows.SERVICE_SID_TYPE_UNRESTRICTED},
+		"tunneldaemon", string(settings))
+	must(t, err)
+	defer service.Close()
+	must(t, service.Start())
+	time.Sleep(4 * time.Second)
+}
+
+func amneziaOff(*testing.T) {
+	_ = output("sc.exe", "stop", amneziaService)
+	time.Sleep(3 * time.Second)
+	_ = output("sc.exe", "delete", amneziaService)
 }
 
 func nameRule(t *testing.T, zone string, add bool) bool {
