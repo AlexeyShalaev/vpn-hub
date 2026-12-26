@@ -126,6 +126,10 @@ func open(t *testing.T, talk func(net.Conn, string), send func(string, string, [
 			t.Fatal(err)
 		}
 	}
+	// On a busy machine the queue below loses many packets in a row. After that RACK counts them as still on their way and
+	// sends two packets every 200 ms, so a big file never ended. A real server has the stack of Linux.
+	noGuess := tcpip.TCPRecovery(0)
+	check(network.SetTransportProtocolOption(tcp.ProtocolNumber, &noGuess))
 	check(network.CreateNIC(nic, inside.Link))
 	check(network.SetPromiscuousMode(nic, true))
 	check(network.SetSpoofing(nic, true))
