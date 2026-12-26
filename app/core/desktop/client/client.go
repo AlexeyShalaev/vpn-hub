@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strings"
 	"sync"
 )
 
@@ -41,6 +42,35 @@ func Revision(state string) string {
 	}
 	sum := sha256.Sum256([]byte(state))
 	return hex.EncodeToString(sum[:8])
+}
+
+// Edit changes the choices of the person. What this version does not know stays as it is.
+func Edit(text string, edit func(state map[string]any)) (string, error) {
+	state := map[string]any{}
+	if text != "" {
+		reader := json.NewDecoder(strings.NewReader(text))
+		reader.UseNumber()
+		if err := reader.Decode(&state); err != nil {
+			return "", err
+		}
+	}
+	edit(state)
+	var next strings.Builder
+	writer := json.NewEncoder(&next)
+	writer.SetEscapeHTML(false)
+	err := writer.Encode(state)
+	return strings.TrimSpace(next.String()), err
+}
+
+// HubIn finds a hub in the state for an edit. It is empty for one that is gone.
+func HubIn(state map[string]any, id string) map[string]any {
+	list, _ := state["hubs"].([]any)
+	for _, one := range list {
+		if h, ok := one.(map[string]any); ok && h["id"] == id {
+			return h
+		}
+	}
+	return map[string]any{}
 }
 
 // OpenURL opens a web page in the browser of the person.

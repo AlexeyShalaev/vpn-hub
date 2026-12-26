@@ -352,24 +352,14 @@ func TestBesideAnotherVPN(t *testing.T) {
 			t.Helper()
 			soon(t, "the app says it", func() (bool, string) { got := w.status().Core.Beside; return got == "both" || got == "theirs", got })
 			time.Sleep(3 * time.Second)
-			for range 20 {
-				if w.status().Core.Health != "checking" {
-					break
-				}
-				time.Sleep(time.Second)
-			}
-			health := w.status().Core.Health
-			t.Log("health: ", health)
-			if w.status().Core.Beside == "both" && health == "ok" {
-				throughUs(t)
-				return
-			}
-			before := server.count("example.com")
-			code, ip := curl("https://example.com", "-I")
-			t.Logf("not ours: %s %s", code, ip)
-			if code == "200" && server.count("example.com") > before {
-				t.Error("it goes through us")
-			}
+			// the app notices a dead connection only some seconds after programs get no answers
+			soon(t, "the app tells the truth", func() (bool, string) {
+				before := server.count("example.com")
+				code, _ := curl("https://example.com", "-I")
+				ours := code == "200" && server.count("example.com") > before
+				now := w.status().Core
+				return ours == (now.Beside == "both" && now.Health == "ok"), fmt.Sprintf("ours: %v, health: %s", ours, now.Health)
+			})
 		}
 		companyOff(t)
 		companyOn(t, other, allTraffic, "")

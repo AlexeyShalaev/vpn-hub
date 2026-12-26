@@ -74,3 +74,6 @@ func sinceStart() time.Duration {
 	_ = unix.ClockGettime(unix.CLOCK_BOOTTIME, &now)
 	return time.Duration(now.Nano())
 }
+
+// OpenWidget is for the Mac.
+func (v *VPN) OpenWidget() {}

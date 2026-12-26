@@ -58,7 +58,7 @@ jobs:
           - { system: macOS 26, os: macos-26 }
           - { system: macOS 27, os: xcode-27 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 55
+    timeout-minutes: 65
     defaults:
       run:
         working-directory: app
@@ -79,10 +79,11 @@ jobs:
       - name: The version that people have now
         shell: bash
         run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub.pkg" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub.pkg
-      - name: Trial of the menu, the hotkey and the messages
+      - name: Trial of the menu, the hotkey, the messages, a copy of the app and the widget
         working-directory: app/core/desktop/trial
         env:
           MENU: "yes"
+          SETUP: ${{ github.workspace }}/app/build/macos-setup/vpn-hub.pkg
           SHOTS: ${{ github.workspace }}/shots
         run: |
           mkdir -p "$SHOTS"
@@ -90,10 +91,10 @@ jobs:
           sudo pmset -a displaysleep 0 sleep 0 || true
           defaults -currentHost write com.apple.screensaver idleTime 0
           caffeinate -disu &
-          (sleep 500; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
+          (sleep 1100; sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service) &
           guard=$!
           code=0
-          ./trial.test -test.v -test.timeout=8m '-test.run=^TestMenu$' || code=$?
+          ./trial.test -test.v -test.timeout=18m '-test.run=^(TestMenu|TestCopy|TestWidget)$' || code=$?
           kill $guard || true
           [ $code = 0 ] || sudo launchctl bootout system/io.github.alexeyshalaev.vpnhub.service || true
           exit $code

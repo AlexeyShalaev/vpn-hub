@@ -71,6 +71,7 @@ func run() error {
 		return err
 	}
 	go func() { _ = vpn.Serve(listener) }()
+	vpn.OpenWidget()
 	go vpn.Resume()
 	end := make(chan os.Signal, 1)
 	signal.Notify(end, unix.SIGTERM, unix.SIGINT)

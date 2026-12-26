@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -168,7 +169,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (looksForUpdates) model.checkUpdate();
   }
 
-  String _tray = '', _trouble = '', _hotkey = '';
+  String _tray = '', _widget = '', _trouble = '', _hotkey = '';
   final _answers = <String, DateTime?>{}; // when the owner of each hub has answered
   DateTime? _closed; // the last site of fraud that the person was told about
   bool? _asked; // the hotkey was pressed to turn the VPN on or off, and the person does not know yet what came out
@@ -191,6 +192,14 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (now != _tray) {
       _tray = now;
       Native.tray(look: look, tip: 'VPN Hub: ${view.title}', home: home, menu: menu);
+    }
+    if (Platform.isMacOS) {
+      final widget = [
+        model.status.state, view.title, model.status.connection, model.theme, language, //
+        for (final line in menu) '${line.title} ${line.does} ${line.tick}',
+      ].join('\n');
+      if (widget != _widget) Native.drawWidget();
+      _widget = widget;
     }
 
     final picking = model.status.picking; // the same trouble under another title

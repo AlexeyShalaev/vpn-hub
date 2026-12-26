@@ -502,7 +502,7 @@ func (c *cli) city(args []string) error {
 	if a.Active != h.ID || h.Server != id {
 		err := c.change(func(state map[string]any) {
 			state["active"] = h.ID
-			hubIn(state, h.ID)["server"] = id
+			client.HubIn(state, h.ID)["server"] = id
 		})
 		if err != nil {
 			return err
