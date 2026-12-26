@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // terminal runs the installed command and gives what it says. There is no terminal here, as in a script.
