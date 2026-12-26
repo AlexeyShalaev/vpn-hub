@@ -20,6 +20,14 @@ export function providerBlurb(p: Provider, lang: Lang): string {
   return lang === "en" && p.blurbEn ? p.blurbEn : p.blurb;
 }
 
+// «Beget (Бегет)», «Домишко (Domishko)»: в английском интерфейсе остаётся латинская часть, если она есть
+export function providerName(p: Provider, lang: Lang): string {
+  const parts = /^(.+?) \((.+)\)$/.exec(p.name);
+  if (lang !== "en" || !parts) return p.name;
+  const latin = parts.slice(1).filter((s) => !/[а-яёіїє]/i.test(s));
+  return latin.length === 1 ? latin[0] : p.name;
+}
+
 // Что панель умеет для провайдера. Карточка без явного списка: каталог и ручной импорт есть у всех,
 // обновление цен — если провайдер есть в реестре живых тарифов. API управления панель не реализует.
 export function providerCapabilities(p: Provider, live: boolean): ProviderCapability[] {

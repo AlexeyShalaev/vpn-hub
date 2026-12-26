@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { LineChart } from "../components/chart";
 import { Btn, Empty, Icon, ScreenHeader, Spinner, StatusBadge } from "../components/ui";
-import { type TFunc, useT } from "../lib/i18n";
+import { locale, type TFunc, useT } from "../lib/i18n";
 import { currencySymbol, datedRates, fmtMoney, sumCostIn } from "../lib/providerPlans";
 import * as q from "../lib/queries";
 import type { CostByCurrency, FinanceServerRow, FinanceUsageUser } from "../lib/types";
@@ -47,11 +47,11 @@ function fmtBytes(t: TFunc, n: number | null | undefined): string {
     v /= 1024;
     i++;
   }
-  return `${v.toLocaleString("ru-RU", { maximumFractionDigits: i === 0 ? 0 : 1 })} ${u[i]}`;
+  return `${v.toLocaleString(locale(), { maximumFractionDigits: i === 0 ? 0 : 1 })} ${u[i]}`;
 }
 
 function fmtPct(pct: number | null): string {
-  return pct == null ? "—" : `${pct.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%`;
+  return pct == null ? "—" : `${pct.toLocaleString(locale(), { maximumFractionDigits: 1 })}%`;
 }
 
 // цена сервера в СВОЕЙ валюте за период (как настроено) — показываем факт, не конвертируем
@@ -69,12 +69,12 @@ function fmtServerPrice(t: TFunc, price: FinanceServerRow["price"]): string {
 // компактная подпись оси Y для денег (1234 → «1,2k ₽»)
 function fmtMoneyCompact(v: number, cur: string): string {
   const sym = currencySymbol(cur);
-  if (v >= 1000) return `${(v / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}k ${sym}`;
+  if (v >= 1000) return `${(v / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })}k ${sym}`;
   return `${Math.round(v)} ${sym}`;
 }
 
 const fmtDayLabel = (at: number) =>
-  new Date(at * 1000).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+  new Date(at * 1000).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" });
 
 function KpiCard({ icon, label, value, sub }: { icon: string; label: string; value: ReactNode; sub?: ReactNode }) {
   return (
@@ -293,7 +293,9 @@ function SaleCalculator({
               price={costPerGb * k}
               breakeven={costPerGb}
               revenue={costPerGb * k * usedGb}
-              revenueSub={t("finance.calcOnUsed", { gb: usedGb.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) })}
+              revenueSub={t("finance.calcOnUsed", {
+                gb: usedGb.toLocaleString(locale(), { maximumFractionDigits: 1 }),
+              })}
               profit={costPerGb * k * usedGb - expense}
             />
           )}
@@ -496,7 +498,7 @@ export function FinanceScreen() {
       {fxQ.data && (
         <div className="muted" style={{ fontSize: 13 }}>
           {Object.keys(rates).length > 0
-            ? t("catalog.fxDate", { time: new Date(fxQ.data.at * 1000).toLocaleString() })
+            ? t("catalog.fxDate", { time: new Date(fxQ.data.at * 1000).toLocaleString(locale()) })
             : t("catalog.fxNoteFallback")}
         </div>
       )}
@@ -527,7 +529,7 @@ export function FinanceScreen() {
                   {deltaPct != null && (
                     <span style={{ color: deltaPct > 0 ? "var(--danger)" : "var(--ok)", fontWeight: 700 }}>
                       {deltaPct > 0 ? "▲" : "▼"}{" "}
-                      {Math.abs(deltaPct).toLocaleString("ru-RU", { maximumFractionDigits: 0 })}% {t("finance.vsPrev")}{" "}
+                      {Math.abs(deltaPct).toLocaleString(locale(), { maximumFractionDigits: 0 })}% {t("finance.vsPrev")}{" "}
                       ·{" "}
                     </span>
                   )}
@@ -574,7 +576,7 @@ export function FinanceScreen() {
                 lines={[trafficLine]}
                 fmtX={fmtDayLabel}
                 fmtY={(v) =>
-                  `${v.toLocaleString("ru-RU", { maximumFractionDigits: v >= 10 ? 0 : 1 })} ${t("finance.unitGb")}`
+                  `${v.toLocaleString(locale(), { maximumFractionDigits: v >= 10 ? 0 : 1 })} ${t("finance.unitGb")}`
                 }
               />
             </div>

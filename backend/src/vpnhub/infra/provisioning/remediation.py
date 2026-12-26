@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from vpnhub.core.i18n import request_lang
 from vpnhub.infra.provisioning import errors
 
 
@@ -262,6 +263,16 @@ REMEDIATIONS: tuple[Remediation, ...] = (
 )
 
 
+# английские тексты по коду: (title, explanation, fix_label); чего здесь нет, показывается по-русски
+_EN: dict[str, tuple[str, str, str | None]] = {
+    "docker_service_not_running": (
+        "The Docker service is not running",
+        "Docker is installed, but its daemon is not active. We will start it and continue the installation.",
+        "Start Docker",
+    ),
+}
+
+
 def _parse_code_prefix(text: str | None) -> str | None:
     """Достать код из легаси-строки вида 'code: message' (для строк без error_code)."""
     if not text:
@@ -292,11 +303,14 @@ def resolve(code: str | None, error_text: str | None) -> Remediation | None:
 
 def to_dict(rem: Remediation) -> dict:
     """Сериализация подсказки в DTO для фронта (camelCase)."""
+    title, explanation, fix_label = rem.title, rem.explanation, rem.fix_label
+    if request_lang.get() == "en" and rem.code in _EN:
+        title, explanation, fix_label = _EN[rem.code]
     return {
         "kind": rem.kind,
-        "title": rem.title,
-        "explanation": rem.explanation,
+        "title": title,
+        "explanation": explanation,
         "canAutoFix": rem.kind == "auto",
-        "fixLabel": rem.fix_label,
+        "fixLabel": fix_label,
         "manualSteps": list(rem.manual_steps),
     }

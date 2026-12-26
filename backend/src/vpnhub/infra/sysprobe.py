@@ -17,13 +17,15 @@ from typing import Any
 
 from sqlalchemy import text
 
+from vpnhub.core.i18n import say
+
 _K8S_NS_FILE = Path("/var/run/secrets/kubernetes.io/serviceaccount/namespace")
 _DEPLOY_LABELS = {
     "kubernetes": "Kubernetes",
     "k8s": "Kubernetes",
     "compose": "Docker Compose",
-    "docker": "Docker / контейнер",
-    "host": "Хост-процесс (без контейнера)",
+    "docker": "say.deploy_docker",
+    "host": "say.deploy_host",
 }
 
 
@@ -71,7 +73,7 @@ def detect_deployment() -> dict[str, Any]:
         )
     return {
         "method": method,
-        "methodLabel": _DEPLOY_LABELS.get(method, method),
+        "methodLabel": say(_DEPLOY_LABELS.get(method, method)),
         "container": container,
         "hostname": platform.node(),
         "pid": os.getpid(),

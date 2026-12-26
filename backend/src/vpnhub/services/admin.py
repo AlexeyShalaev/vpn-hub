@@ -15,7 +15,7 @@ import vpnhub
 from vpnhub.api.config import Settings
 from vpnhub.common.serializers import user_to_dict
 from vpnhub.core.errors import BadRequest, NotFound
-from vpnhub.core.i18n import DEFAULT_LANG, Lang, translate
+from vpnhub.core.i18n import DEFAULT_LANG, Lang, say, translate
 from vpnhub.infra import keyring, registry, selfupdate, sysprobe
 from vpnhub.infra.changelog import local_releases
 from vpnhub.infra.security import hash_password, normalize_phone
@@ -80,10 +80,10 @@ def _uptime() -> str:
     h, s = divmod(s, 3600)
     mnt = s // 60
     if d:
-        return f"{d} дн {h} ч"
+        return say("say.days_hours", d=d, h=h)
     if h:
-        return f"{h} ч {mnt} мин"
-    return f"{mnt} мин"
+        return say("say.hours_minutes", h=h, m=mnt)
+    return say("say.minutes", n=mnt)
 
 
 class AdminService:
@@ -164,7 +164,7 @@ class AdminService:
             try:
                 row = (await tx.session.execute(text("SELECT version()"))).scalar()
                 db_status = "connected"
-                db_latency = f"{int((time.time() - t0) * 1000)} мс"
+                db_latency = say("say.ms", n=int((time.time() - t0) * 1000))
                 if row:
                     engine = row.split(" on ")[0].replace("PostgreSQL", "PostgreSQL")
             except Exception:
@@ -249,9 +249,9 @@ class AdminService:
         def _scan() -> tuple[list[dict], list[dict], dict]:
             # синхронные os.walk/stat/disk_usage — уводим в поток, чтобы не блокировать event loop на скане ФС
             dirs = [
-                sysprobe.dir_usage("Резервные копии", s.backup_dir, kind="backups"),
-                sysprobe.dir_usage("Данные (провайдеры и пр.)", str(data_dir), kind="data"),
-                sysprobe.dir_usage("Статика фронтенда", str(static_dir), kind="static"),
+                sysprobe.dir_usage(say("say.dir_backups"), s.backup_dir, kind="backups"),
+                sysprobe.dir_usage(say("say.dir_data"), str(data_dir), kind="data"),
+                sysprobe.dir_usage(say("say.dir_static"), str(static_dir), kind="static"),
             ]
             volumes = sysprobe.volume_usage([s.backup_dir, str(data_dir), str(static_dir)])
             return dirs, volumes, sysprobe.detect_deployment()
