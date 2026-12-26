@@ -5,6 +5,15 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.28.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.27.0...v0.28.0) - 2026-12-26
+
+- Your own page tells which of your servers it is open through, so you see at once that the VPN on this device works
+- You can put the panel on the Home Screen of a phone: it opens like an app, without the address bar. The My VPN and devices page of the documentation tells how
+- When some settings get one device through a block, the hub tells its other devices, and they try those settings first. It needs the app 0.20.0
+- The whole panel is in English now: errors of the servers, hints, events, sizes and numbers
+- The documentation is in Russian and English, a button at the top of the site switches the language
+- App 0.19.0: a calmer main screen, a widget for the Mac desktop, and other settings tried where the usual ones do not get through. App 0.20.0: it notices other VPNs on the device and offers what to do about them
+
 ## [0.27.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.26.0...v0.27.0) - 2026-12-26
 
 - The VPN Hub app now runs on Android TV. The television shows a code and you sign in with your phone: scan it, compare the number and allow it. It needs the app 0.18.0, the App page tells how to install it
