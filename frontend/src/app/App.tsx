@@ -11,6 +11,7 @@ import { subscribeEvents } from "../lib/events";
 import { useT } from "../lib/i18n";
 import { useMenuSwitch, useMovedMenuSwitch } from "../lib/menuSwitch";
 import { appRequestFromHash } from "../lib/pairing";
+import { useSharedLook } from "../lib/panelSettings";
 import { signInWithPasskey } from "../lib/passkeyFlow";
 import * as q from "../lib/queries";
 import { downloadRecoveryKey } from "../lib/recoveryKey";
@@ -524,6 +525,7 @@ function Shell({ me }: { me: Me }) {
   const [switchInMenu] = useMenuSwitch();
   const showSwitch = switchInMenu && canSwitchRole(me);
   useMovedMenuSwitch(me);
+  useSharedLook(me);
   const switchRole = useSwitchRole();
   const t = useT();
   const qc = useQueryClient();

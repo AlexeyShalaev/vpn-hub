@@ -14,6 +14,8 @@ import {
 import { useStore } from "../store";
 import { RoleSwitch, RoleToggle } from "./RoleSwitch";
 
+const untouched = { menuRoleSwitch: null, theme: null, lang: null, financeCurrency: null } as const;
+
 describe("screenAfterRoleSwitch", () => {
   it("keeps the profile open", () => {
     expect(screenAfterRoleSwitch("profile", "member")).toBeNull();
@@ -84,7 +86,7 @@ describe("who chooses the mode", () => {
   });
 
   it("starts in the mode of the account and keeps the chosen one when the account is read again", () => {
-    const me = { id: "u1", kind: "user", name: "Мама", phone: "+7", ...guest, menuRoleSwitch: null } as const;
+    const me = { id: "u1", kind: "user", name: "Мама", phone: "+7", ...guest, ...untouched } as const;
     useStore.getState().setMe(me);
     expect(useStore.getState().viewRole).toBe("member");
     useStore.getState().setViewRole("owner");
@@ -96,7 +98,7 @@ describe("who chooses the mode", () => {
   });
 
   it("takes the choice made in this browser before, unless the account has its own", () => {
-    const me = { id: "u1", kind: "user", name: "Мама", phone: "+7", ...owner, menuRoleSwitch: null } as const;
+    const me = { id: "u1", kind: "user", name: "Мама", phone: "+7", ...owner, ...untouched } as const;
     const kept = (value: string | null) => ({ getItem: () => value });
     expect(choiceOfThisBrowser(me, kept(null))).toBeNull();
     expect(choiceOfThisBrowser(me, kept("1"))).toBe(true);

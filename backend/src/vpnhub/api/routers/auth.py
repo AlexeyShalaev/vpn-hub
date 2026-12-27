@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
 
 from vpnhub.api.deps import (
     COOKIE,
@@ -45,7 +46,13 @@ class ChangePasswordIn(BaseModel):
 
 
 class PanelSettingsIn(BaseModel):
-    menuRoleSwitch: bool  # noqa: N815 — JSON-ключ фронтенда
+    """Меняется только то, что прислали."""
+
+    model_config = ConfigDict(alias_generator=to_camel)
+    menu_role_switch: bool | None = None
+    theme: Literal["system", "light", "dark"] | None = None
+    lang: Literal["ru", "en"] | None = None
+    finance_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3,8}$")
 
 
 class PasskeyVerifyIn(BaseModel):
@@ -80,6 +87,9 @@ async def build_me(request: Request, ident: Identity) -> dict:
         "isAdmin": ident.kind == "admin",
         "role": role,
         "menuRoleSwitch": ident.menu_role_switch,
+        "theme": ident.theme,
+        "lang": ident.lang,
+        "financeCurrency": ident.finance_currency,
     }
 
 
@@ -286,5 +296,5 @@ async def change_panel_settings(
     ident: Identity = Depends(require_user),
     auth: AuthService = Depends(service(AuthService)),
 ) -> dict:
-    await auth.show_switch_in_menu(ident.id, body.menuRoleSwitch)
+    await auth.change_panel_settings(ident.id, body.model_dump(exclude_none=True))
     return {"ok": True}
