@@ -14,7 +14,7 @@
     <string name="switch_off">Выключить</string>
     <string name="pause">Пауза 15 минут</string>
     <string name="pause_own">Пауза %s</string>
-    <string name="hours">%d ч</string>
+    <string name="hours">%s ч</string>
     <string name="minutes">%d мин</string>
     <string name="tomorrow">%s завтра</string>
     <string name="paused">VPN на паузе до %s</string>

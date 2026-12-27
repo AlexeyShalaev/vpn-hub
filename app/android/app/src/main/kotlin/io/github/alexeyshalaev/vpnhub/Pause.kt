@@ -42,13 +42,19 @@ object Pause {
 
     fun offered(context: Context) = (own(context).takeIf { it > 0 } ?: USUAL) * 60_000L
 
-    /** "Pause 15 min", "Pause 1 h 30 min". */
+    /** "Pause 15 min", "Pause 1:30 h": three buttons share the line, and a longer text is cut. */
     fun offer(context: Context): String {
         val words = Words.of(context)
         val own = own(context)
         if (own == 0 || own == USUAL) return words.getString(R.string.pause)
-        val parts = listOf(R.string.hours to own / 60, R.string.minutes to own % 60).filter { it.second > 0 }
-        return words.getString(R.string.pause_own, parts.joinToString(" ") { words.getString(it.first, it.second) })
+        val hours = own / 60
+        val minutes = own % 60
+        val length = when {
+            hours == 0 -> words.getString(R.string.minutes, minutes)
+            minutes == 0 -> words.getString(R.string.hours, "$hours")
+            else -> words.getString(R.string.hours, "$hours:${"$minutes".padStart(2, '0')}")
+        }
+        return words.getString(R.string.pause_own, length)
     }
 
     fun begin(context: Context, asked: Long) {

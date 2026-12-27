@@ -333,7 +333,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		through(t, amsterdam)
 		touch(t, home(t, "Осло"))
 		look(t, "Нет ответа")
-		button := notifications(t, "Пауза 1 ч 30 мин") // the length that the person has set last
+		button := notifications(t, "Пауза 1:30 ч") // the length that the person has set last
 		photo(t, "pause-notification")
 		touch(t, button)
 		end := time.Now().Add(pauseOfTheTrial)
