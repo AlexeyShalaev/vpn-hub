@@ -17,6 +17,7 @@ nav = [
     { "Подключиться" = [
         { "Меня пригласили" = "member/join.md" },
         { "Приложение VPN Hub" = "member/app.md" },
+        { "VPN на iPhone" = "member/iphone.md" },
         { "Приложение в терминале" = "member/terminal.md" },
         { "Мой VPN и устройства" = "member/devices.md" },
         { "Серверы и ключи" = "member/get-config.md" },

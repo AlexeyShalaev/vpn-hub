@@ -54,7 +54,7 @@ panel and not from GitHub.
 !!! note "What the hub needs"
     A panel of version 0.18 or newer, opened over `https`. The page `/app`, codes and QR codes appeared in 0.19.
 
-There is no iPhone app yet. [One link for all servers](devices.md#link) works there.
+There is no iPhone app yet. [Clash Mi with one link for all servers](iphone.md) works there.
 
 ## Connect
 

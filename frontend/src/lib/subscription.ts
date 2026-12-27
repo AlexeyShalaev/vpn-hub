@@ -3,7 +3,7 @@ import type { Device } from "./types";
 // Приложения на ядре mihomo: понимают все протоколы хаба и ссылку clash://install-config.
 export const LINK_APPS: Record<string, { name: string; url: string }> = {
   clashmi: { name: "Clash Mi", url: "https://github.com/KaringX/clashmi/releases" },
-  clashmiIos: { name: "Clash Mi", url: "https://apps.apple.com/search?term=clash%20mi" },
+  clashmiIos: { name: "Clash Mi", url: "https://apps.apple.com/app/clash-mi/id6744321968" },
   flclash: { name: "FlClash", url: "https://github.com/concord-net/FlClash/releases" },
   verge: { name: "Clash Verge Rev", url: "https://github.com/clash-verge-rev/clash-verge-rev/releases" },
 };

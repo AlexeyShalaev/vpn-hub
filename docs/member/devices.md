@@ -82,7 +82,7 @@ VPN Hub выдаются **на конкретное устройство**: т�
 
 | Платформа | Приложение |
 |---|---|
-| iPhone / iPad | Clash Mi |
+| iPhone / iPad | Clash Mi, [пошагово](iphone.md) |
 | Android | Clash Mi, FlClash |
 | macOS, Windows, Linux | Clash Verge Rev, FlClash |
 
