@@ -29,9 +29,11 @@ List<MenuLine> trayMenu(AppModel model) {
         hint: model.hotkey.isNotEmpty && model.hotkeyState == 'yes' ? keySigns(model.hotkey) : '',
       ),
     if (status.pause != null) line(keepOffText, 'stay'),
-    if (model.canPause)
-      for (final length in pauses)
+    if (model.canPause) ...[
+      for (final length in model.pauses)
         line(tr('Пауза: ${pauseLength(length)}', 'Pause: ${pauseLength(length)}'), 'pause ${length.inMinutes}'),
+      line(tr('Пауза: своё время…', 'Pause: another time…'), 'length'),
+    ],
     if (status.shut) line(openInternetText, 'internet'),
     divider,
     if (hub != null) ...[

@@ -126,7 +126,13 @@ void main() {
   testWidgets('a pause from the menu', (tester) async {
     final phone = computer(2)..status = on('s1/xray');
     final model = await open(tester, phone);
-    expect(titles(phone).take(5), ['VPN включён', 'Выключить', 'Пауза: 15 минут', 'Пауза: 1 час', '']);
+    expect(titles(phone).take(5), [
+      'VPN включён',
+      'Выключить',
+      'Пауза: 15 минут',
+      'Пауза: 1 час',
+      'Пауза: своё время…',
+    ]);
     await choose(tester, line(phone, 'Пауза: 1 час')['do']! as String);
     final end = model.status.pause!;
     expect(end.difference(DateTime.now()).inMinutes, inInclusiveRange(59, 60));
@@ -142,7 +148,22 @@ void main() {
     expect(phone.calls, isNot(contains('stop')));
     phone.status = {'state': 'off'};
     await choose(tester, 'pause 15');
+    await choose(tester, 'length');
     expect(phone.calls, isNot(contains('pause')));
+    expect(find.text('На сколько выключить VPN'), findsNothing);
+
+    // an own length is chosen in the window and stands in the menu from then on
+    phone.status = on('s1/xray');
+    await choose(tester, 'length');
+    await tester.pumpAndSettle();
+    expect(phone.calls, contains('show'));
+    await tester.enterText(find.byType(TextField).last, '90');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(model.status.pause!.difference(DateTime.now()).inMinutes, inInclusiveRange(89, 90));
+    phone.status = on('s1/xray');
+    await wait(tester, 2);
+    expect(line(phone, 'Пауза: 1 час 30 минут')['do'], 'pause 90');
   });
 
   testWidgets('a long list ends with a line that opens the cities', (tester) async {

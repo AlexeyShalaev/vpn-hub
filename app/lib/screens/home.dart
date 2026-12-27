@@ -16,6 +16,7 @@ import 'blocked.dart';
 import 'help.dart';
 import 'others.dart';
 import 'own.dart';
+import 'pause.dart';
 import 'servers.dart';
 import 'settings.dart';
 import 'sites.dart';
@@ -87,7 +88,7 @@ class HomeScreen extends StatelessWidget {
           children: [
             if (trouble && !status.shut) TextButton(onPressed: () => open(const HelpScreen()), child: Text(helpText)),
             if (onTv && model.canPause) // the others have it at the top
-              TextButton(onPressed: () => _choosePause(context, model), child: Text(tr('Пауза', 'Pause'))),
+              TextButton(onPressed: () => choosePause(context, model), child: Text(tr('Пауза', 'Pause'))),
             if (paused) TextButton(onPressed: model.keepOff, child: Text(keepOffText)),
           ],
         ),
@@ -171,7 +172,7 @@ class HomeScreen extends StatelessWidget {
                         if (model.canPause)
                           IconButton(
                             tooltip: tr('Пауза', 'Pause'),
-                            onPressed: () => _choosePause(context, model),
+                            onPressed: () => choosePause(context, model),
                             icon: Icon(Icons.pause_rounded, size: icon + 2),
                           ),
                         IconButton(
@@ -376,46 +377,6 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
       );
-
-  static void _choosePause(BuildContext context, AppModel model) => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) => SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(tr('Пауза', 'Pause'), style: Styles.sheet),
-          const SizedBox(height: 6),
-          Text(
-            tr('VPN выключится, а потом включится сам.', 'The VPN goes off and then comes back by itself.') +
-                (model.lock
-                    ? tr(
-                        ' На это время интернет откроется без VPN, потом снова закроется.',
-                        ' Meanwhile the internet is open without the VPN, after that it closes again.',
-                      )
-                    : ''),
-            style: Styles.body(context),
-          ),
-          const SizedBox(height: 14),
-          Rows([
-            for (final length in pauses)
-              RowTile(
-                pauseLength(length),
-                value: tr('до ${clock(DateTime.now().add(length))}', 'until ${clock(DateTime.now().add(length))}'),
-                trailing: const SizedBox(),
-                onTap: () {
-                  Navigator.pop(context);
-                  HapticFeedback.mediumImpact();
-                  model.pause(length);
-                },
-              ),
-          ]),
-        ],
-      ),
-    ),
-  );
 
   static Future<void> _toggle(BuildContext context, AppModel model) async {
     HapticFeedback.mediumImpact();
@@ -983,7 +944,7 @@ class SwitchView {
     if (status.pause case final end? when status.off) {
       return SwitchView(
         Look.off,
-        tr('Пауза до ${clock(end)}', 'Paused until ${clock(end)}'),
+        tr('Пауза ${untilText(end)}', 'Paused ${untilText(end)}'),
         tr('Потом VPN включится сам', 'Then the VPN comes back by itself'),
       );
     }

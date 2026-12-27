@@ -403,6 +403,14 @@ func TestInstalledApp(t *testing.T) {
 		if code, ip := curl("https://example.com"); code != "200" || strings.HasPrefix(ip, "198.18.") {
 			t.Error("the internet does not go past the VPN:", code, ip)
 		}
+		w.ask("start", nil)
+		w.until("on again", working)
+		time.Sleep(2 * time.Second) // the window looks every second
+		shot(t, "7-own", pauseButton, ownPause)
+		shot(t, "7-own-paused", ownPause)
+		if got := w.status(); got.State != "off" || time.Until(time.UnixMilli(got.Pause)).Round(time.Minute) != 30*time.Minute {
+			t.Errorf("no pause of an own length: %+v", got)
+		}
 		killProgram(t)
 		w.ask("pause", 5) // another end for the same pause
 		w.until("on by itself, without the window", working)
