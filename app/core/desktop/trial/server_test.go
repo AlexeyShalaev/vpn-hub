@@ -332,3 +332,16 @@ func prepared(name string, args ...string) *exec.Cmd {
 	}
 	return command
 }
+
+// patiently opens a site that has to go past the VPN. Some connections of these computers get no answer from the
+// internet, so silence is asked again. The caller counts what came through the server over all tries: a site that goes
+// the wrong way once fails at any of them.
+func patiently(t *testing.T, visit func() (code, address string)) (code, address string) {
+	t.Helper()
+	for try := 1; ; try++ {
+		if code, address = visit(); code != "000" || try == 3 {
+			return code, address
+		}
+		t.Logf("no answer from the internet, try %d", try)
+	}
+}

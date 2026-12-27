@@ -137,12 +137,8 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 	}
 	past := func(t *testing.T, address, host string) {
 		t.Helper()
-		before, code := server.count(host), ""
-		for range 3 { // some connections of these computers get no answer, see dial
-			if code, _ = curl(address, "-I"); code == "200" {
-				break
-			}
-		}
+		before := server.count(host)
+		code, _ := patiently(t, func() (string, string) { return curl(address, "-I") })
 		if code != "200" || server.count(host) != before {
 			t.Errorf("%s must go past the VPN: %s", host, code)
 		}

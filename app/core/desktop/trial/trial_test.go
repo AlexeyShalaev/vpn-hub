@@ -384,7 +384,7 @@ func TestInstalledApp(t *testing.T) {
 		} {
 			host := strings.Split(site, "/")[2]
 			before := server.count(host)
-			code, _ := curl(site)
+			code, _ := patiently(t, func() (string, string) { return curl(site) })
 			if used := server.count(host) > before; used != through || (code != "200" && host != "4pda.ru") {
 				t.Errorf("%s: %s, through the VPN: %v", host, code, used)
 			}
