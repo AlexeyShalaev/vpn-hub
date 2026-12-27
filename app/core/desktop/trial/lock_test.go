@@ -155,7 +155,7 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 		t.Helper()
 		look, started := watchCard(t, card), time.Now()
 		steps()
-		time.Sleep(max(time.Second, 8*time.Second-time.Since(started))) // the other VPN calls its server every five seconds
+		time.Sleep(max(time.Second, 16*time.Second-time.Since(started))) // the other VPN calls its server every five seconds, if it is on time
 		seen := look()
 		if !strings.Contains(seen, farServer) {
 			t.Error("the network card was not watched, or the other VPN does not reach its server")
