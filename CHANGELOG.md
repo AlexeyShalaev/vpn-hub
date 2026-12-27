@@ -5,20 +5,11 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.31.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.30.0...v0.31.0) (2026-12-27)
+## [0.31.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.30.0...v0.31.0) - 2026-12-27
 
-
-### Features
-
-* **app:** a pause of any length ([9106adb](https://github.com/AlexeyShalaev/vpn-hub/commit/9106adbef5c85bca317c205685449a9c3a132389))
-* **app:** let people pause the VPN for a time of their own ([9805165](https://github.com/AlexeyShalaev/vpn-hub/commit/98051657a439c435a98582c8a9fb86eef8ae0a10))
-* **app:** the order of protocols from the terminal ([3f3b1fe](https://github.com/AlexeyShalaev/vpn-hub/commit/3f3b1fe81eaeef433f1a9a056b30430b1c0517e3))
-* **app:** the order of protocols from the terminal, 0.21.0 ([b74d2b0](https://github.com/AlexeyShalaev/vpn-hub/commit/b74d2b01613aba3857090bf4131ee951a215f727))
-* **app:** vless:// keys in your own connections ([2e58748](https://github.com/AlexeyShalaev/vpn-hub/commit/2e5874859934c038ce581c369df80052cb3fbd2b))
-* the install scripts and the last Russian-only texts speak English too ([95491a5](https://github.com/AlexeyShalaev/vpn-hub/commit/95491a5adacabf6f7972461602d9d3318a5a72f8))
-* the install scripts speak English too ([733f50a](https://github.com/AlexeyShalaev/vpn-hub/commit/733f50a6d882d4cb702835823a0e5b5b84a0c388))
-* the owner sees which settings helped to get past a block ([b81c866](https://github.com/AlexeyShalaev/vpn-hub/commit/b81c86696edd6625d9de27aa8ad297dca8f337a2))
-* the owner sees which settings helped to get past a block ([9400e86](https://github.com/AlexeyShalaev/vpn-hub/commit/9400e8662d239c33a17ddf9cf4b0a71faf5957dc))
+- The page of a server shows what helped to get past a block: which protocol, with which settings, in which network and on how many devices
+- The scripts that install, update and remove the hub speak the language of the system, Russian or English. To choose it yourself: --lang ru or --lang en
+- The hint about rights in Kubernetes and the Automatic group of a subscription link are in English too
 
 ## [0.30.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.29.0...v0.30.0) - 2026-12-27
 

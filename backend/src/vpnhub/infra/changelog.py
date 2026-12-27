@@ -27,6 +27,24 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.31.0",
+        "date": "2026-12-27",
+        "notes": [
+            {
+                "ru": "На странице сервера видно, что помогло пройти блокировку: какой протокол, с какими настройками, в какой сети и у скольких устройств",  # noqa: E501
+                "en": "The page of a server shows what helped to get past a block: which protocol, with which settings, in which network and on how many devices",  # noqa: E501
+            },
+            {
+                "ru": "Скрипты установки, обновления и удаления говорят на языке системы, по-русски или по-английски. Выбрать язык самому: --lang ru или --lang en",  # noqa: E501
+                "en": "The scripts that install, update and remove the hub speak the language of the system, Russian or English. To choose it yourself: --lang ru or --lang en",  # noqa: E501
+            },
+            {
+                "ru": "Подсказка о правах в Kubernetes и группа «Авто» в ссылке-подписке переведены на английский",
+                "en": "The hint about rights in Kubernetes and the Automatic group of a subscription link are in English too",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.30.0",
         "date": "2026-12-27",
         "notes": [
