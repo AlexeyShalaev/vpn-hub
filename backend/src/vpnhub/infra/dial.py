@@ -20,13 +20,14 @@ ATTEMPTS = 8
 class Dialed:
     sock: socket.socket
     latency_ms: int  # время рукопожатия удавшейся попытки, без ожидания прежних
+    lost: int = 0  # сколько соединений, начатых раньше удавшегося, так и не ответили
 
 
 async def dial(host: str, port: int, timeout: float) -> Dialed:
     """Открыть соединение за timeout секунд. TimeoutError — никто не ответил, прочие OSError — отказ."""
     loop = asyncio.get_running_loop()
 
-    async def attempt(address: tuple) -> Dialed:
+    async def attempt(address: tuple, number: int) -> Dialed:
         family, kind, proto, _, target = address
         sock = socket.socket(family, kind, proto)
         try:
@@ -36,7 +37,7 @@ async def dial(host: str, port: int, timeout: float) -> Dialed:
         except BaseException:
             sock.close()
             raise
-        return Dialed(sock, max(1, round((loop.time() - start) * 1000)))
+        return Dialed(sock, max(1, round((loop.time() - start) * 1000)), number)
 
     pending: dict[asyncio.Task[Dialed], int] = {}
     won: Dialed | None = None
@@ -47,7 +48,7 @@ async def dial(host: str, port: int, timeout: float) -> Dialed:
             for number in range(ATTEMPTS + 1):
                 if number < ATTEMPTS:
                     at = number % len(addresses)
-                    pending[asyncio.create_task(attempt(addresses[at]))] = at
+                    pending[asyncio.create_task(attempt(addresses[at], number))] = at
                 next_at = loop.time() + GAP
                 while pending:
                     left = max(0.0, next_at - loop.time()) if number < ATTEMPTS else None

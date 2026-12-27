@@ -31,6 +31,15 @@ describe("attention", () => {
     expect(list.map((x) => x.id)).toEqual(["down:a", "proto:b:xray"]);
   });
 
+  it("tells a server that answers now and then from a dead one", () => {
+    const shaky = { answered: 5, checks: 15 };
+    const list = attention([server("a", { shaky }), server("b", { status: "offline", shaky })], []);
+    expect(list.map((x) => [x.id, x.bad])).toEqual([
+      ["down:b", true],
+      ["shaky:a", false],
+    ]);
+  });
+
   it("does not speak about archived servers", () => {
     const old = server("old", { status: "offline", archivedAt: 1 });
     expect(attention([old], [{ serverId: "old", name: "old", trafficUtilizationPct: 100 }])).toEqual([]);

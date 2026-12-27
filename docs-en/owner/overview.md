@@ -13,6 +13,7 @@ that leads straight to the solution.
 |---|---|
 | Somebody asks for help | Read what is wrong and [answer](#help) |
 | A server does not respond | Open the server and press "Check". If that does not help, look in your provider's account |
+| A server answers the hub only now and then | The server works, but some connections to the hub are lost on the way. [What it means](servers.md#shaky) |
 | A server seems to be blocked, not everybody can reach it, or one protocol is closed | Open the server: it says who gets no answer and [what to do](servers.md#reach) |
 | A protocol is not working | "Fix" opens the protocols of the server with a hint. The hub repairs some of the problems itself |
 | The server's system has a dangerous hole or has been waiting for an update for a long time | Turn on the filter and update the system: [how to do it](servers.md#system) |

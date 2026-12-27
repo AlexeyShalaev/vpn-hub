@@ -39,6 +39,17 @@ export function attention(
       });
   }
   for (const s of live) {
+    if (!s.shaky || s.status === "offline") continue;
+    out.push({
+      id: `shaky:${s.id}`,
+      bad: false,
+      title: { key: "attention.shaky", vars: { name: s.name } },
+      sub: { key: "attention.shakySub", vars: { n: s.shaky.answered, of: s.shaky.checks } },
+      action: "attention.look",
+      to: { screen: "server", params: { serverId: s.id } },
+    });
+  }
+  for (const s of live) {
     const r = s.reach;
     if (!r || !["blocked", "some", "protocol", "stopped"].includes(r.code)) continue; // одно устройство — ещё не беда
     const mobile = r.code === "blocked" && r.networks.length === 1 && r.networks[0] === "mobile";

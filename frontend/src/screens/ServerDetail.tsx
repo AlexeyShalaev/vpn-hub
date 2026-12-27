@@ -1015,9 +1015,11 @@ export function ServerDetailScreen() {
     onSuccess: (s) => {
       invalidate();
       toast(
-        s.status === "online"
-          ? t("srvDetail.serverOnlineLatency", { latency: s.latency ?? "—" })
-          : t("srvDetail.serverUnreachable"),
+        s.status !== "online"
+          ? t("srvDetail.serverUnreachable")
+          : s.latency
+            ? t("srvDetail.serverOnlineLatency", { latency: s.latency })
+            : t("srvDetail.serverSilentNow"),
       );
     },
     onError: () => toast(t("srvDetail.checkFailed")),
@@ -1254,7 +1256,7 @@ export function ServerDetailScreen() {
       <div className="card">
         <div className="rowflex" style={{ justifyContent: "space-between" }}>
           <div className="rowflex">
-            <StatusBadge status={server.status} evidence={server.observations} />
+            <StatusBadge status={server.status} evidence={server.observations} shaky={!!server.shaky} />
             {server.latency && (
               <span className="muted" style={{ fontSize: 13 }}>
                 {server.latency}
@@ -1275,6 +1277,13 @@ export function ServerDetailScreen() {
             </Btn>
           </div>
         </div>
+        {server.shaky && !archived && (
+          <div className="reach warn" style={{ marginTop: 12 }}>
+            <b>{t("shaky.title")}</b>
+            <p>{t("shaky.what", { n: server.shaky.answered, of: server.shaky.checks })}</p>
+            <p>{t("shaky.do")}</p>
+          </div>
+        )}
         {server.protectionMode && <ProtectionPanel server={server} onDone={invalidate} />}
       </div>
 

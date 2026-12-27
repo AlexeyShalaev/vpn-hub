@@ -26,6 +26,7 @@ class ProbeResult:
     ok: bool
     latency_ms: int | None
     detail: str
+    lost: int = 0  # соединения, потерянные до удавшегося: путь к серверу плохой, хотя сервер жив
 
     @property
     def reason(self) -> str:
@@ -57,7 +58,7 @@ async def probe_tcp(host: str, port: int, timeout: float) -> ProbeResult:
         reader, writer = await asyncio.open_connection(sock=dialed.sock)
         banner = await _read_banner(reader, timeout)
         detail = "SSH" if banner.startswith("SSH-") else "порт открыт"
-        return ProbeResult(True, dialed.latency_ms, detail)
+        return ProbeResult(True, dialed.latency_ms, detail, dialed.lost)
     except TimeoutError:
         return ProbeResult(False, None, "таймаут")
     except OSError as e:

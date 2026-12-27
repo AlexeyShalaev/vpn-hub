@@ -11,6 +11,7 @@ import builtins
 import json
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 import structlog
@@ -92,10 +93,11 @@ def _apply_probe(s: m.Server, r: ProbeResult, at: float | None = None) -> None:
         return
     if not s.probe_evidence and s.last_check_at and s.status == "online":
         s.probe_evidence = {"tcp": {"lastSuccessAt": s.last_check_at}}
-    s.status = "online" if r.ok else "offline"
     s.latency_ms = r.latency_ms if r.ok else None
     s.last_check_at = at if at is not None else time.time()
     evidence.record_probe(s, r, s.last_check_at)
+    # на плохом пути одна неудача ещё не значит, что сервер выключен
+    s.status = "online" if r.ok or evidence.shaky(s, s.last_check_at) else "offline"
 
 
 # Верхняя граница синхронной синхронизации при добавлении сервера: POST /servers ждёт синк,
@@ -129,6 +131,7 @@ class ServerService:
             **server_to_dict(s, self._secret(s)),
             "observations": observed,
             "reach": evidence.conclude(s, seen),
+            "shaky": evidence.shaky(s) if s.archived_at is None else None,
         }
 
     async def _evidence(self, tx: UowTransaction, s: m.Server) -> dict:
@@ -688,7 +691,8 @@ class ServerService:
                     await asyncio.sleep(SECOND_LOOK_AFTER)
                     if not await still_allowed(self.uow, sid, rev, tcp=True):
                         return None
-                    return sid, await probe_tcp(host, port, timeout)
+                    again = await probe_tcp(host, port, timeout)
+                    return sid, replace(again, lost=again.lost + 1)
                 except Exception as e:  # одна сбойная проверка не должна ронять весь тик
                     log.warning("server_probe_failed", server_id=sid, error=str(e))
                     return sid, ProbeResult(False, None, "ошибка зонда")
@@ -717,12 +721,12 @@ class ServerService:
                     or (s.ip, _parse_port(s.ssh_port), s.protection_revision) != endpoints[sid]
                 ):
                     continue
-                prev = s.status
+                prev = s.status, evidence.shaky(s) is not None
                 _apply_probe(s, result, observed[sid])
                 if s.last_check_at == observed[sid]:
                     history.record_snapshot(tx, s, evidence.observations(s, self.settings), observed[sid], "panel")
                     accepted.append((sid, result))
-                if s.status != prev:
+                if (s.status, evidence.shaky(s) is not None) != prev:
                     changed = True
             results = accepted
             await tx.session.flush()

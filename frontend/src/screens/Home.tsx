@@ -172,7 +172,7 @@ function CityRow({ s, online, traffic }: { s: Server; online: number; traffic?: 
   const used = traffic ? fmtBytes(traffic.trafficUsedBytes) : "";
   return (
     <NavLink to="server" params={{ serverId: s.id }} className="overview-row">
-      <span className={`dot ${s.status}`} />
+      <span className={`dot ${s.shaky ? "shaky" : s.status}`} />
       <span className="route-text" style={{ flex: 1 }}>
         <b>{s.name}</b>
         <span>

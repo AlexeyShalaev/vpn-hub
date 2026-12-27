@@ -50,6 +50,7 @@ async def test_a_good_path_needs_one_attempt(port, lossy) -> None:
     dialed = await dial("127.0.0.1", port, 2)
     await asyncio.sleep(0.15)
     assert len(sockets) == 1
+    assert dialed.lost == 0
     dialed.sock.close()
 
 
@@ -58,6 +59,7 @@ async def test_lost_connections_are_outrun_and_closed(port, lossy) -> None:
     dialed = await dial("127.0.0.1", port, 2)
     assert len(sockets) == 4
     assert dialed.sock is sockets[3]
+    assert dialed.lost == 3
     assert dialed.latency_ms < 100  # ожидание прежних попыток сюда не входит
     assert [s.fileno() for s in sockets[:3]] == [-1, -1, -1]
     dialed.sock.close()

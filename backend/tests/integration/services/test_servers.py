@@ -433,6 +433,25 @@ async def test__run_tick__asks_a_silent_server_again(
         assert (await s.get(m.Server, server.id)).status == status
 
 
+async def test__run_tick__a_bad_path_is_not_a_dead_server(uow, settings, session_maker, monkeypatch) -> None:
+    lost, silent = ProbeResult(True, 160, "SSH", lost=2), ProbeResult(False, None, "таймаут")
+    # каждая проверка, на которую не ответили, спрашивает второй раз, пока сервер числится живым
+    probe = AsyncMock(side_effect=[lost, lost, silent, lost, *[silent] * 7])
+    monkeypatch.setattr("vpnhub.services.servers.probe_tcp", probe)
+    monkeypatch.setattr("vpnhub.services.servers.SECOND_LOOK_AFTER", 0)
+    async with seed(session_maker) as s:
+        server = await make_server(s, owner_id="owner", status="online")
+    svc = ServerService(uow, settings)
+    seen = []
+    for _ in range(6):
+        await svc.run_tick()
+        data = await svc.get("owner", server.id)
+        seen.append((data["status"], data["shaky"]))
+    assert [status for status, _ in seen] == ["online"] * 5 + ["offline"]
+    assert seen[2][1] == {"answered": 0, "checks": 3}
+    assert seen[5][1] is None  # три проверки подряд без ответа: это уже не путь
+
+
 async def test__run_tick__no_servers__returns_zero(uow, settings, session_maker, probe_online) -> None:
     """run_tick без серверов → 0 (ранний выход)."""
     # Arrange
