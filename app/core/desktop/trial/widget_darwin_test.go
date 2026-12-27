@@ -54,7 +54,7 @@ func TestWidget(t *testing.T) {
 	w := openWindow(t)
 	state, _ := json.Marshal(map[string]any{
 		"hubs":   []any{map[string]any{"id": "hub-widget", "url": hub.URL, "name": "Дом", "token": "x", "protocols": map[string]any{}}},
-		"active": "hub-widget", "lan": true, "language": "ru",
+		"active": "hub-widget", "lan": true, "language": "ru", "pause": 90,
 	})
 	next(t, "loud") // the same program of macOS draws messages and widgets
 	defer func() {
@@ -158,7 +158,7 @@ func TestWidget(t *testing.T) {
 		through(t, servers[1])
 		time.Sleep(3 * time.Second)
 		picture(t, "w-3-city")
-		desk(t, "press", "Пауза 15 минут")
+		desk(t, "press", "Пауза 1 ч 30 мин")
 		w.until("paused", paused)
 		desk(t, "see", "Пауза до")
 		picture(t, "w-3-paused")

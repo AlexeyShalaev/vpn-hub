@@ -59,7 +59,7 @@ export const OTHER_APPS: GuideApp[] = [
 ];
 
 /** Как поставить AmneziaWG на роутер с OpenWrt. */
-export const ROUTER_GUIDE = "https://docs.amnezia.org/documentation/instructions/how_import_openwrt/";
+export const ROUTER_GUIDE = "https://docs.amnezia.org/documentation/instructions/openwrt-os-awg/";
 
 // ── Deep-link «Открыть в приложении» по ФОРМАТУ конфига ──────────────────────────
 // Возвращает готовую ссылку-схему и приложение, которое её обработает. Для большинства

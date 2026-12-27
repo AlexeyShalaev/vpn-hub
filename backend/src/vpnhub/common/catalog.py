@@ -48,7 +48,7 @@ CLIENTS: dict[str, dict[str, list[dict]]] = {
                 "name": "AmneziaWG",
                 "store": "App Store",
                 "note": "облегчённый, только WireGuard",
-                "url": "https://apps.apple.com/app/amneziawg/id6478942961",
+                "url": "https://apps.apple.com/app/amneziawg/id6478942365",
                 "wgOnly": True,
             },
             {
@@ -80,7 +80,7 @@ CLIENTS: dict[str, dict[str, list[dict]]] = {
                 "name": "AmneziaWG",
                 "store": "OpenWrt / Keenetic",
                 "note": "настройка через прошивку",
-                "url": "https://amnezia.org/instructions",
+                "url": "https://docs.amnezia.org/documentation/instructions/openwrt-os-awg/",
                 "wgOnly": True,
             }
         ],

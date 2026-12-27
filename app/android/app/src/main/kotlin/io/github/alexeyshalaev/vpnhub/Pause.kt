@@ -12,8 +12,10 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.util.Log
+import java.util.Calendar
 import java.util.Date
 import kotlin.math.abs
+import org.json.JSONObject
 
 /**
  * The VPN is off for some time and comes back by itself. [HubVpnService] stays in the foreground meanwhile, because
@@ -24,9 +26,30 @@ import kotlin.math.abs
  * In that case a notification asks for one tap.
  */
 object Pause {
-    const val USUAL = 15 * 60_000L
+    private const val USUAL = 15 // minutes
 
     private fun notes(context: Context) = context.getSharedPreferences("pause", Context.MODE_PRIVATE)
+
+    /** The notification offers the length that the person has set in the app, see ownPause in lib/model.dart. */
+    fun learn(context: Context, state: JSONObject) {
+        val own = state.optInt("pause").takeIf { it in 1..24 * 60 } ?: 0
+        if (own != own(context)) lengths(context).edit().putInt("own", own).apply()
+    }
+
+    private fun lengths(context: Context) = context.getSharedPreferences("pauses", Context.MODE_PRIVATE)
+
+    private fun own(context: Context) = lengths(context).getInt("own", 0)
+
+    fun offered(context: Context) = (own(context).takeIf { it > 0 } ?: USUAL) * 60_000L
+
+    /** "Pause 15 min", "Pause 1 h 30 min". */
+    fun offer(context: Context): String {
+        val words = Words.of(context)
+        val own = own(context)
+        if (own == 0 || own == USUAL) return words.getString(R.string.pause)
+        val parts = listOf(R.string.hours to own / 60, R.string.minutes to own % 60).filter { it.second > 0 }
+        return words.getString(R.string.pause_own, parts.joinToString(" ") { words.getString(it.first, it.second) })
+    }
 
     fun begin(context: Context, asked: Long) {
         val length = if (BuildConfig.PAUSE > 0) BuildConfig.PAUSE * 1000 else asked // a trial does not wait so long
@@ -63,8 +86,14 @@ object Pause {
         return if (abs(real - planned) < 2_000) planned else real
     }
 
-    /** "15:40", the way the phone writes the time. */
-    fun time(context: Context): String = DateFormat.getTimeFormat(context).format(Date(until(context)))
+    /** "15:40", the way the phone writes the time, or "9:15 tomorrow". */
+    fun time(context: Context): String {
+        val end = Date(until(context))
+        val text = DateFormat.getTimeFormat(context).format(end)
+        val today = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+        val day = Calendar.getInstance().apply { time = end }.get(Calendar.DAY_OF_YEAR)
+        return if (day == today) text else Words.of(context).getString(R.string.tomorrow, text)
+    }
 
     fun clear(context: Context) {
         if (!exists(context)) return

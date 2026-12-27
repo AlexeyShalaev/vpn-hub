@@ -99,11 +99,11 @@ class _TvScreenState extends State<TvScreen> with WidgetsBindingObserver {
     return _CodeScreen(
       code: call == null ? null : tvCode(call),
       number: call == null ? null : tvNumber(call.challenge),
-      title: tr('Подключите телевизор', 'Connect the television'),
+      title: tr('Подключите телевизор', 'Connect the TV'),
       instead: _looked && _at.isEmpty
           ? tr(
               'Телевизор не подключён к домашней сети. Подключите его в настройках телевизора, и здесь появится код.',
-              'The television is not in a home network. Connect it in the settings of the television, and the code appears here.',
+              'The TV is not in a home network. Connect it in the settings of the TV, and the code appears here.',
             )
           : null,
       steps: [
@@ -419,11 +419,11 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
         TvReply.taken => null,
         TvReply.refused => tr(
           'Телевизор уже показывает другой код. Отсканируйте его заново',
-          'The television shows another code by now. Scan it again',
+          'The TV shows another code by now. Scan it again',
         ),
         TvReply.silent => tr(
           'Телевизор не ответил. Проверьте, что он включён и на нём открыт VPN Hub',
-          'The television did not answer. Check that it is on and shows VPN Hub',
+          'The TV did not answer. Check that it is on and shows VPN Hub',
         ),
       };
     });
@@ -433,7 +433,7 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
   Widget build(BuildContext context) {
     final model = context.model, hubs = model.hubs, name = widget.call.name;
     final hub = _hub ?? model.active ?? hubs.firstOrNull;
-    final tv = name.isEmpty ? tr('телевизор', 'the television') : tr('«$name»', name);
+    final tv = name.isEmpty ? tr('телевизор', 'the TV') : tr('«$name»', name);
     void leave() => Navigator.popUntil(context, (route) => route.isFirst);
 
     if (hub == null) {
@@ -441,7 +441,7 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
         title: tr('Подключить $tv?', 'Connect $tv?'),
         intro: tr(
           'Сначала подключите к хабу этот телефон, потом отсканируйте код ещё раз. Если приложение на телефоне не нужно, выберите на телевизоре «Ввести адрес хаба».',
-          'First connect this phone to a hub, then scan the code again. If you do not need the app on the phone, choose "Enter the address" on the television.',
+          'First connect this phone to a hub, then scan the code again. If you do not need the app on the phone, choose "Enter the address" on the TV.',
         ),
         bottom: BigButton(tr('Понятно', 'Got it'), onPressed: leave),
         children: const [],
@@ -452,7 +452,7 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
         title: tr('Нажмите «ОК» на пульте', 'Press OK on the remote'),
         intro: tr(
           'Телевизор уже спрашивает, подключить ли его к «${hub.name}». Дальше он всё сделает сам.',
-          'The television asks now whether to connect to ${hub.name}. It does the rest by itself.',
+          'The TV asks now whether to connect to ${hub.name}. It does the rest by itself.',
         ),
         bottom: BigButton(tr('Готово', 'Done'), onPressed: leave),
         children: const [],
@@ -463,7 +463,7 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
       title: tr('Подключить $tv?', 'Connect $tv?'),
       intro: tr(
         'Телевизор получит доступ к серверам этого хаба, как ещё одно ваше устройство. Подключайте только свой.',
-        'The television gets access to the servers of this hub as one more device of yours. Connect only your own.',
+        'The TV gets access to the servers of this hub as one more device of yours. Connect only your own.',
       ),
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
@@ -487,7 +487,7 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
         Rows([
           RowTile(
             tvNumber(widget.call.challenge),
-            subtitle: tr('Такое же число должно быть на телевизоре', 'The television must show the same number'),
+            subtitle: tr('Такое же число должно быть на телевизоре', 'The TV must show the same number'),
           ),
         ]),
         if (hubs.length > 1)
@@ -517,7 +517,7 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
           ErrorText(
             tr(
               'Телефон не видит этот телевизор. Оба должны быть в одном Wi-Fi, а на телевизоре открыт код. Если Wi-Fi разный, выберите на телевизоре «Ввести адрес хаба».',
-              'The phone does not see this television. Both must be in the same Wi-Fi, and the code must be on the screen. If the networks differ, choose "Enter the address" on the television.',
+              'The phone does not see this TV. Both must be in the same Wi-Fi, and the code must be on the screen. If the networks differ, choose "Enter the address" on the TV.',
             ),
           ),
         if (_error != null) ErrorText(_error!),
@@ -533,12 +533,9 @@ Future<void> scanTv(BuildContext context) async {
     MaterialPageRoute(
       builder: (_) => ScanScreen(
         read: parseTv,
-        hint: tr('Наведите камеру на код на телевизоре', 'Point the camera at the code on the television'),
-        wrong: tr(
-          'Это другой код. Откройте VPN Hub на телевизоре',
-          'This is another code. Open VPN Hub on the television',
-        ),
-        instead: tr('Выберите на телевизоре «Ввести адрес хаба».', 'Choose "Enter the address" on the television.'),
+        hint: tr('Наведите камеру на код на телевизоре', 'Point the camera at the code on the TV'),
+        wrong: tr('Это другой код. Откройте VPN Hub на телевизоре', 'This is another code. Open VPN Hub on the TV'),
+        instead: tr('Выберите на телевизоре «Ввести адрес хаба».', 'Choose "Enter the address" on the TV.'),
       ),
     ),
   );

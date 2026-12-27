@@ -11,6 +11,7 @@ struct Now: Decodable {
   var off = true
   var text = "no_service"
   var until: Double?  // the end of a pause, in milliseconds
+  var pause: Int?  // the length that the button offers, in minutes
   var hub = "", city = "", `protocol` = "", chosen = ""
   var cities: [City] = []
   var language = "", theme = ""

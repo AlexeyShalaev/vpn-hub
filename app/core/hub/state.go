@@ -52,6 +52,7 @@ type State struct {
 	// new versions are installed without a click
 	AutoUpdate *bool `json:"autoUpdate"`
 	Reports    *bool `json:"reports"` // the hub hears which of its servers do not answer, see core/reach.go
+	Pause      int   `json:"pause"`   // the length that the person has set last, in minutes
 	core.Tuning
 	Proxy struct {
 		core.Door

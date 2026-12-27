@@ -31,7 +31,18 @@ struct Words {
     }
   }
 
-  private func clock(_ time: Date?) -> String { time?.formatted(date: .omitted, time: .shortened) ?? "" }
+  func pause(_ length: Int) -> String {
+    if length == 15 { return tr("Пауза 15 минут", "Pause 15 minutes") }
+    let hours = length / 60, minutes = length % 60
+    let parts = [hours > 0 ? tr("\(hours) ч", "\(hours) h") : "", minutes > 0 ? tr("\(minutes) мин", "\(minutes) min") : ""]
+    return tr("Пауза ", "Pause ") + parts.filter { !$0.isEmpty }.joined(separator: " ")
+  }
+
+  private func clock(_ time: Date?) -> String {
+    guard let time else { return "" }
+    let text = time.formatted(date: .omitted, time: .shortened)
+    return Calendar.current.isDateInToday(time) ? text : tr("\(text) завтра", "\(text) tomorrow")
+  }
 
   static func `protocol`(_ id: String) -> String {
     [

@@ -186,7 +186,7 @@ class HubVpnService : VpnService(), Host {
                 worker.submitSafely { tell() }
                 return START_STICKY
             }
-            Pause.begin(this, intent.getLongExtra("length", Pause.USUAL))
+            Pause.begin(this, intent.getLongExtra("length", Pause.offered(this)))
             return hold()
         }
         // Not the person: Android starts it after it has closed the app, or because of "Always-on VPN".
@@ -217,6 +217,7 @@ class HubVpnService : VpnService(), Host {
 
     private val main = Handler(Looper.getMainLooper())
     private val look = Runnable { lookAtPause() }
+    private var end = "" // as the notification says it
     private val lookAtAlarm = AlarmManager.OnAlarmListener { lookAtPause() }
     private val lookAtOnce = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = lookAtPause()
@@ -265,6 +266,10 @@ class HubVpnService : VpnService(), Host {
         if (pausing != this || !Pause.exists(this)) return
         if (Pause.lasts(this)) {
             main.postDelayed(look, Pause.left(this).coerceIn(50, 5_000))
+            if (end != Pause.time(this)) { // "tomorrow" is over at midnight
+                runCatching(::showPause)
+                HubWidget.update(this)
+            }
         } else {
             endPause()
         }
@@ -299,7 +304,8 @@ class HubVpnService : VpnService(), Host {
                 this, 1, Intent(this, HubVpnService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
             ),
         ).build()
-        val title = words.getString(R.string.paused, Pause.time(this))
+        end = Pause.time(this)
+        val title = words.getString(R.string.paused, end)
         show(
             notification(title, words.getString(R.string.paused_about))
                 .addAction(button(R.string.turn_on_now, START)).addAction(button(R.string.keep_off, STOP)).build(),
@@ -638,7 +644,7 @@ class HubVpnService : VpnService(), Host {
             .apply {
                 // The phone itself would allow no internet meanwhile. Whether it does so is known only when the VPN is on.
                 if (Vpn.state == Vpn.State.ON && !Vpn.lockdown) {
-                    addAction(Notification.Action.Builder(null, words.getString(R.string.pause), order(PAUSE)).build())
+                    addAction(Notification.Action.Builder(null, Pause.offer(this@HubVpnService), order(PAUSE)).build())
                 }
             }
             .addAction(Notification.Action.Builder(null, words.getString(R.string.switch_off), order(STOP)).build())

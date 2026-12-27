@@ -22,6 +22,7 @@ type widgetView struct {
 	Off      bool         `json:"off"`  // trouble may be both
 	Text     string       `json:"text"` // the widget has the words, see Words.swift
 	Until    int64        `json:"until,omitempty"`
+	Pause    int          `json:"pause"` // the length that the button offers, in minutes
 	Hub      string       `json:"hub"`
 	City     string       `json:"city"`     // the one in use, or the chosen one; empty is "Auto"
 	Protocol string       `json:"protocol"` // in use
@@ -68,7 +69,7 @@ func (v *VPN) handleWidget(method string, args json.RawMessage) (any, error) {
 		v.stop()
 		return nil, nil
 	case "pause":
-		return nil, v.pauseFor(15 * time.Minute)
+		return nil, v.pauseFor(v.offeredPause())
 	case "city":
 		var ask struct{ Hub, City string }
 		if err := json.Unmarshal(args, &ask); err != nil {
@@ -77,6 +78,22 @@ func (v *VPN) handleWidget(method string, args json.RawMessage) (any, error) {
 		return nil, v.choose(ask.Hub, ask.City)
 	}
 	return nil, fmt.Errorf("not for the widget: %s", method)
+}
+
+// offered is what the person has set in the app, or 15 minutes.
+func offered(st hub.State) int {
+	if st.Pause > 0 && st.Pause <= int(longestPause/time.Minute) {
+		return st.Pause
+	}
+	return 15
+}
+
+func (v *VPN) offeredPause() time.Duration {
+	st, err := v.store.State()
+	if err != nil {
+		log.Printf("the usual pause: %v", err)
+	}
+	return time.Duration(offered(st)) * time.Minute
 }
 
 func (v *VPN) widget() (widgetView, error) {
@@ -96,6 +113,7 @@ func (v *VPN) widget() (widgetView, error) {
 	state, why, used := v.state, v.err, v.hubID
 	v.mu.Unlock()
 
+	out.Pause = offered(st)
 	active, _ := st.Hub(st.Active)
 	out.Off, out.Hub, out.Chosen = state == off, active.ID, active.Server
 	out.Cities, err = v.cities(st, active)

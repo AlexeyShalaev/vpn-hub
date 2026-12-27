@@ -19,7 +19,7 @@ String trDevice(String ru, String en) => onComputer
     : onTv
     ? tr(
         ru.replaceAll('телефон', 'телевизор').replaceAll('Телефон', 'Телевизор'),
-        en.replaceAll('phone', 'television').replaceAll('Tap ', 'Press '),
+        en.replaceAll('phone', 'TV').replaceAll('Tap ', 'Press '),
       )
     : tr(ru, en);
 

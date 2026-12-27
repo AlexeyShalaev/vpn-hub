@@ -317,9 +317,19 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 
 	t.Run("a pause from the notification", func(t *testing.T) {
 		ready(t)
+		openApp(t)
+		tap(t, "Пауза")
+		tap(t, "Своё время…")
+		tap(t, "Часы: больше")
+		tap(t, "Поставить на паузу")
+		look(t, "Пауза до")
+		tap(t, "Включить сейчас")
+		look(t, "VPN включён")
+		press("HOME")
+		through(t, amsterdam)
 		touch(t, home(t, "Осло"))
 		look(t, "Нет ответа")
-		button := notifications(t, "Пауза 15 минут")
+		button := notifications(t, "Пауза 1 ч 30 мин") // the length that the person has set last
 		photo(t, "pause-notification")
 		touch(t, button)
 		end := time.Now().Add(pauseOfTheTrial)
@@ -401,7 +411,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		restart(t)
 		through(t, amsterdam) // Android has turned it on
 		told(t, "VPN включён")
-		if strings.Contains(messages(), "Пауза 15 минут") {
+		if strings.Contains(messages(), "Пауза 1") {
 			t.Error("the notification offers a pause")
 		}
 		// nor for the seconds when it connects: every one since the start of the phone had two buttons

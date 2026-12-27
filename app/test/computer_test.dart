@@ -11,6 +11,7 @@ import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
 import 'package:vpnhub/screens/servers.dart';
 import 'package:vpnhub/transfer.dart';
+import 'package:vpnhub/words.dart';
 
 import 'app_test.dart' show Phone, hub, profile, server;
 
@@ -136,8 +137,8 @@ void main() {
     await choose(tester, line(phone, 'Пауза: 1 час')['do']! as String);
     final end = model.status.pause!;
     expect(end.difference(DateTime.now()).inMinutes, inInclusiveRange(59, 60));
-    expect(titles(phone).take(4), ['Пауза до ${clock(end)}', 'Включить сейчас', 'Не включать', '']);
-    expect(phone.tray['tip'], 'VPN Hub: Пауза до ${clock(end)}');
+    expect(titles(phone).take(4), ['Пауза ${untilText(end)}', 'Включить сейчас', 'Не включать', '']);
+    expect(phone.tray['tip'], 'VPN Hub: Пауза ${untilText(end)}');
     await choose(tester, line(phone, 'Не включать')['do']! as String);
     expect(titles(phone).take(3), ['VPN выключен', 'Включить', '']);
 
