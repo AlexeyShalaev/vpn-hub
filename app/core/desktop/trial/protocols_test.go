@@ -4,6 +4,8 @@ package trial
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -115,6 +117,27 @@ func TestServersOfTheTrial(t *testing.T) {
 	for _, browser := range []string{"firefox", "safari", "ios", "edge", "random"} {
 		for _, proto := range []string{"xray", "xray_xhttp"} {
 			tunings[proto] = append(tunings[proto], `{"browser": "`+browser+`"}`)
+		}
+	}
+	for _, proto := range []string{"xray", "xray_xhttp"} { // as a key of the person
+		conn := connections[proto]
+		reality := conn["reality-opts"].(map[string]any)
+		link := fmt.Sprintf("vless://%s@127.0.0.1:%v?security=reality&pbk=%s&sid=%s&sni=%s&type=%s", conn["uuid"], conn["port"],
+			reality["public-key"], reality["short-id"], conn["servername"], conn["network"])
+		if proto == "xray" {
+			link += "&flow=" + fmt.Sprint(conn["flow"])
+		} else {
+			link += "&path=%2Ffiles&mode=auto"
+		}
+		own, _, err := core.ReadOwn(link)
+		must(t, err)
+		own.ID = "own-trial"
+		text, err := json.Marshal(own)
+		must(t, err)
+		if got := core.ProbeOwn(string(text)); !strings.Contains(got, "ms") {
+			if got = core.ProbeOwn(string(text)); !strings.Contains(got, "ms") { // see below
+				t.Error("a vless:// key does not work:", proto, got)
+			}
 		}
 	}
 	for proto := range connections {

@@ -615,6 +615,13 @@ func TestKeyOfAmneziaVPN(t *testing.T) {
 	awg := map[string]any{"container": "amnezia-awg2", "awg": settings(map[string]any{"config": file})}
 	plain := map[string]any{"container": "amnezia-wireguard", "wireguard": settings(map[string]any{"config": strings.Replace(file, "4500", "51820", 1)})}
 	xray := map[string]any{"container": "amnezia-xray", "xray": settings(map[string]any{"outbounds": []any{}})}
+	reality := map[string]any{"container": "amnezia-xray", "xray": settings(map[string]any{"outbounds": []any{map[string]any{
+		"protocol": "vless",
+		"settings": map[string]any{"vnext": []any{map[string]any{"address": "203.0.113.7", "port": 443, "users": []any{map[string]any{"id": someone, "flow": vision, "encryption": "none"}}}}},
+		"streamSettings": map[string]any{"network": "tcp", "security": "reality", "realitySettings": map[string]any{
+			"publicKey": realityKey, "shortId": "10f8", "serverName": "www.example.com", "fingerprint": "chrome", "spiderX": "",
+		}},
+	}}})}
 	about := func(more map[string]any) map[string]any {
 		all := map[string]any{"description": "Дом", "hostName": "203.0.113.7", "dns1": "1.1.1.1", "dns2": "1.0.0.1"}
 		maps.Copy(all, more)
@@ -657,13 +664,16 @@ func TestKeyOfAmneziaVPN(t *testing.T) {
 		"подписки":        pack(map[string]any{"api_config": map[string]any{"user_country_code": "nl"}, "auth_data": map[string]any{}}),
 		"нет подключения": pack(about(nil)),
 		"испорчен":        pack(about(nil))[:60],
-		"vless":           "vless://00000000-0000-0000-0000-000000000000@203.0.113.7:443",
 	} {
 		_, _, err := ReadOwn(text)
 		var texts wrongFile
 		if !errors.As(err, &texts) || !strings.Contains(texts[0], word) {
 			t.Error(word, err)
 		}
+	}
+	own, _, err := ReadOwn(pack(about(map[string]any{"containers": []any{awg, reality}, "defaultContainer": "amnezia-xray"})))
+	if err != nil || own.Name != "Дом" || own.Core["type"] != "vless" || own.Core["servername"] != "www.example.com" || own.Core["flow"] != vision {
+		t.Error("Xray in a key of AmneziaVPN:", own, err)
 	}
 	if _, _, err := ReadOwn(pack(strings.Repeat("a", longestKey))); err == nil {
 		t.Error("a key that unpacks into too much was taken")

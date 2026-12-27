@@ -30,7 +30,7 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     },
     // the names are private
     for (final (i, o) in model.own.indexed) ...{
-      '${o.id}/${Own.proto}': 'own connection ${i + 1}',
+      '${o.id}/${o.proto}': 'own connection ${i + 1}',
       o.id: 'own connection ${i + 1}',
     },
     for (final s in servers) s.id: s.name,

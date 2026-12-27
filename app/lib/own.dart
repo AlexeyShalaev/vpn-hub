@@ -4,7 +4,7 @@ import 'dart:math';
 import 'model.dart';
 import 'native.dart';
 
-/// A WireGuard file of the person, see core/own.go. A file with a few networks works next to the servers of the hub, one
+/// A WireGuard file or a key of Xray of the person, see core/own.go. A file with a few networks works next to the servers of the hub, one
 /// for the whole internet is a city. The keys are in [core] and stay on this device.
 class Own {
   Own({
@@ -28,7 +28,7 @@ class Own {
         core: j['core'] as Map<String, dynamic>? ?? const {},
       );
 
-  static const everything = '0.0.0.0/0', proto = 'wireguard';
+  static const everything = '0.0.0.0/0';
 
   static String newId() {
     final random = Random.secure();
@@ -39,6 +39,12 @@ class Own {
   bool on;
   final List<String> networks, names, dns; // the names are the sites inside, the person changes them
   final Map<String, dynamic> core;
+
+  /// How its connection is called in the core.
+  String get proto => isLink ? 'vless' : 'wireguard';
+
+  /// A key of Xray, vless://.
+  bool get isLink => core['type'] == 'vless';
 
   bool get whole => networks.contains(everything);
 

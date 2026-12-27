@@ -13,7 +13,8 @@ import (
 
 const longestKey = 1 << 20 // bytes of a key, and of what is packed in it
 
-// amneziaKey finds the file of WireGuard or AmneziaWG in a key of the program AmneziaVPN: vpn:// and packed JSON. The rest
+// amneziaKey finds the file of WireGuard or AmneziaWG in a key of the program AmneziaVPN: vpn:// and packed JSON. The
+// settings of Xray come out as a vless:// key. The rest
 // of the key, also a password of the server, is not kept.
 func amneziaKey(text string) (file, name string, err error) {
 	key := struct {
@@ -55,13 +56,16 @@ func amneziaKey(text string) (file, name string, err error) {
 			if in("awg wireguard", protocol) && json.Unmarshal([]byte(settings.Last), &last) == nil && last.Config != "" {
 				return strings.NewReplacer("$PRIMARY_DNS", key.DNS1, "$SECONDARY_DNS", key.DNS2).Replace(last.Config), key.Description, nil
 			}
+			if link := xrayLink(settings.Last); protocol == "xray" && link != "" {
+				return link, key.Description, nil
+			}
 			others = true
 		}
 	}
 	switch {
 	case others:
-		return "", "", wrong("В этом ключе нет AmneziaWG и WireGuard, а другие протоколы Amnezia приложение пока не добавляет. Создайте в AmneziaVPN ключ для AmneziaWG",
-			"This key has no AmneziaWG or WireGuard, and the app does not take the other protocols of Amnezia yet. Make a key for AmneziaWG in AmneziaVPN")
+		return "", "", wrong("В этом ключе нет AmneziaWG, WireGuard и Xray, а другие протоколы Amnezia приложение пока не добавляет. Создайте в AmneziaVPN ключ для AmneziaWG",
+			"This key has no AmneziaWG, WireGuard or Xray, and the app does not take the other protocols of Amnezia yet. Make a key for AmneziaWG in AmneziaVPN")
 	case len(key.APIConfig) > 0 || key.APIKey != "":
 		return "", "", wrong("Это ключ подписки Amnezia, он работает только в самой программе AmneziaVPN", "This is a key of an Amnezia subscription, it works only in AmneziaVPN itself")
 	case key.UserName != "" || key.Password != "":

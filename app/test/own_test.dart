@@ -124,6 +124,29 @@ void main() {
     expect(p.calls, containsAllInOrder(['save', 'restart']));
   });
 
+  testWidgets('a key of Xray becomes a city', (tester) async {
+    final p = phone([]);
+    p.answers['own'] = (_) => jsonEncode({
+      'own': {
+        ...file('', '', networks: ['0.0.0.0/0']),
+        'core': {'type': 'vless', 'server': 'vpn.example.com', 'port': 443, 'uuid': key},
+      },
+      'ignored': <String>[],
+    });
+    final model = await open(tester, const OwnScreen());
+    await tap(tester, 'Добавить');
+    await tap(tester, 'Вставить текст');
+    await tester.enterText(find.byType(TextField), 'vless://key');
+    await tap(tester, 'Дальше');
+    expect(find.widgetWithText(TextField, 'Свой сервер'), findsOneWidget);
+    expect(find.text('Весь интернет'), findsOneWidget);
+    p.answers['ownProbe'] = (_) => '{"error": "connect"}';
+    await tap(tester, 'Добавить');
+    expect(find.textContaining('ключ ещё действует'), findsOneWidget);
+    expect(model.ownCities.single.city.connections.single.proto, 'vless');
+    expect(await report(model, const {}), isNot(contains('vpn.example.com')));
+  });
+
   testWidgets('a file from the phone brings its name, a bad one tells what is wrong', (tester) async {
     final p = phone([file('own-aaaa', 'cluster')])..file = 'x';
     p.answers['importFile'] = (_) => null;
@@ -133,7 +156,7 @@ void main() {
     await open(tester, const OwnScreen());
     await tap(tester, 'Добавить');
     await tap(tester, 'Выбрать файл');
-    expect(find.text('Файл не подходит'), findsOneWidget);
+    expect(find.text('Не подходит'), findsOneWidget);
     expect(find.text('В файле несколько серверов'), findsOneWidget);
     await tap(tester, 'Понятно');
     expect(saved(p), hasLength(1));

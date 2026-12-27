@@ -27,7 +27,8 @@ import (
 
 // This file is about the WireGuard files of the person: a cluster of a study project, a router at home. A file with a few
 // networks works next to the servers of the hub: its networks go through it and nowhere else, also when its server is
-// silent, or the addresses and names inside would reach strangers. A file for the whole internet is one more city.
+// silent, or the addresses and names inside would reach strangers. A file for the whole internet is one more city, and so
+// is a key of Xray, see own_link.go.
 
 // Own is such a file in the settings, without what the app has no use for.
 type Own struct {
@@ -52,9 +53,23 @@ func (o Own) inner() []string {
 
 var ownID = regexp.MustCompile(`^own-[a-z0-9]{4,32}$`)
 
+// protocol is the second half of the name of its connection when it is the city.
+func (o Own) protocol() string {
+	if o.Core["type"] == "vless" {
+		return "vless"
+	}
+	return "wireguard"
+}
+
 // connection gives the connection for the core. False means that it cannot be used.
 func (o Own) connection() (map[string]any, bool) {
 	conn, ok := cleanConnection(o.Core)
+	if ok && conn["type"] == "vless" {
+		port, _ := conn["port"].(float64)
+		server, _ := conn["server"].(string)
+		conn["udp"] = true
+		return conn, o.Whole() && port >= 1 && port <= 65535 && goodHost(server)
+	}
 	if !ok || conn["type"] != "wireguard" || !keyFits(conn["private-key"]) || !keyFits(conn["public-key"]) {
 		return nil, false
 	}
@@ -131,7 +146,7 @@ func (set Settings) ownParts() ownParts {
 			if !ok {
 				continue
 			}
-			way += "/wireguard"
+			way += "/" + own.protocol()
 			parts.city, parts.whole[own.ID] = group(own.ID, []string{way}), way
 			if host := conn["server"].(string); !isAddress(host) {
 				parts.host = strings.ToLower(host)
@@ -139,6 +154,9 @@ func (set Settings) ownParts() ownParts {
 		}
 		if ok {
 			set.tune(conn)
+			if own.protocol() == "vless" {
+				set.vary(conn)
+			}
 			conn["name"] = way
 			parts.proxies = append(parts.proxies, conn)
 		} else {
@@ -227,9 +245,13 @@ func ReadOwn(text string) (own Own, ignored []string, err error) {
 		if text, own.Name, err = amneziaKey(trimmed); err != nil {
 			return own, nil, err
 		}
-	} else if strings.HasPrefix(trimmed, "vless://") {
-		return own, nil, wrong("Ключи vless:// приложение пока не добавляет. Подойдёт ключ vpn:// или файл .conf с AmneziaWG или WireGuard",
-			"The app does not take vless:// keys yet. A vpn:// key or a .conf file with AmneziaWG or WireGuard is fine")
+	}
+	if trimmed := strings.TrimSpace(text); len(trimmed) >= 8 && strings.EqualFold(trimmed[:8], "vless://") {
+		name := own.Name
+		if own, ignored, err = ReadLink(trimmed); own.Name == "" {
+			own.Name = name
+		}
+		return own, ignored, err
 	}
 	ignored = []string{}
 	skip := func(what string) {
@@ -652,6 +674,11 @@ func ownHealth(proxies map[string]C.Proxy) map[string]string {
 	for id, way := range ownWays(proxies) {
 		out[id] = way.road.health()
 	}
+	if city, protocol, _ := strings.Cut(inUse(proxies), "/"); ownID.MatchString(city) && protocol == "vless" {
+		if _, _, health := state(proxies); health != "checking" { // it is checked like a city of the hub
+			out[city] = health
+		}
+	}
 	if door := entryOf(proxies); door != nil {
 		city := serverOf(inUse(proxies))
 		if _, _, first := state(door.way); first == "down" && out[city] == "down" {
@@ -701,6 +728,9 @@ func ProbeOwn(text string) string {
 	if err := json.Unmarshal([]byte(text), &own); err != nil {
 		return probeAnswer(0, err)
 	}
+	if own.protocol() == "vless" {
+		return own.probeLink()
+	}
 	way := ownWays(tunnel.Proxies())[own.ID] // a second connection with the same keys would break the one in use
 	patience := ownPatience
 	if way == nil {
@@ -746,4 +776,19 @@ func ProbeOwn(text string) string {
 	case <-ctx.Done():
 	}
 	return probeAnswer(0, ctx.Err())
+}
+
+// probeLink loads a page through a key of Xray: its server greets only those who ask for something.
+func (o Own) probeLink() string {
+	conn, ok := o.connection()
+	if !ok {
+		return probeAnswer(0, errors.New("a broken key"))
+	}
+	conn["name"] = o.ID
+	proxy, err := adapter.ParseProxy(conn)
+	if err != nil {
+		return probeAnswer(0, err)
+	}
+	defer proxy.Close()
+	return probeAnswer(load(context.Background(), proxy.DialContext))
 }

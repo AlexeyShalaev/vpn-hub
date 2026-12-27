@@ -15,7 +15,8 @@ String protocolName(String id) =>
       'awg_legacy': 'AmneziaWG Legacy',
       'outline': 'Outline',
       'openvpn': 'OpenVPN',
-      Own.proto: 'WireGuard',
+      'wireguard': 'WireGuard',
+      'vless': 'VLESS',
     }[id] ??
     id;
 
