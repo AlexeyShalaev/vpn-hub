@@ -58,6 +58,7 @@ func commands() []command {
 				"A city may be written in Russian or in Latin letters, and its beginning is enough. auto is the first city that answers. A VPN that is on switches at once, one that is off stays off."},
 			examples: []string{"vpnhub city amsterdam", "vpnhub city варш", "vpnhub city auto"}, run: (*cli).city,
 		},
+		protocolCommand(),
 		{
 			name: "direct", args: "[add|remove <site>...]", about: [2]string{"сайты, которые идут мимо VPN", "sites that go past the VPN"},
 			more: [2]string{

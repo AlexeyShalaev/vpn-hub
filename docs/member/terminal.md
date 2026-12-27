@@ -66,6 +66,7 @@ $ vpnhub off
 | `vpnhub pause <время>` | Выключает VPN на время, потом он [включится сам](app.md#pause): `15m`, `1h`, `1h30m`. Без времени — 15 минут |
 | `vpnhub cities` | Показывает города. Задержка известна, пока VPN включён |
 | `vpnhub city <город>` | Меняет город, `auto` возвращает автоматический выбор |
+| `vpnhub protocols <город>` | Показывает [способы подключения](#protocols) города. `order`, `on`, `off`, `only` и `reset` меняют их |
 | `vpnhub direct` | Показывает сайты, которые идут [мимо VPN](#direct). `add` и `remove` меняют список |
 | `vpnhub check` | Пробует каждый способ подключения. С адресом сайта говорит, каким путём он идёт |
 | `vpnhub connect <ссылка или адрес>` | Подключает хаб |
@@ -79,6 +80,29 @@ $ vpnhub off
 | `vpnhub help <команда>` | Рассказывает о команде подробнее |
 
 Язык тот же, что у системы: русский или английский.
+
+## Способы подключения {#protocols}
+
+VPN берёт первый способ (протокол), который отвечает. Порядок задаёт хаб, а для каждого города его можно поменять:
+
+```console
+$ vpnhub protocols амстердам
+   Способ         В командах  Задержка
+*  Xray Reality   xray        48 мс
+   Hysteria2      hysteria2   51 мс
+   AmneziaWG      awg         не отвечает
+```
+
+Звёздочка стоит у способа, который работает сейчас. Без города команда говорит о том, через который идёт интернет.
+
+- `vpnhub protocols амстердам order hysteria2 xray` ставит названные способы вперёд, остальные идут за ними.
+- `vpnhub protocols амстердам off awg` запрещает способ, `on` разрешает снова. Хотя бы один должен остаться.
+- `vpnhub protocols амстердам only xray` оставляет один, даже если он не отвечает. Чтобы снова разрешить остальные,
+  напишите `order`, `on`, `off` или `reset`.
+- `vpnhub protocols амстердам reset` возвращает порядок хаба.
+
+Это те же настройки, что в окне приложения, поэтому там сразу видно то же самое. Включённый VPN применит их сам,
+выключенный останется выключенным.
 
 ## Сайты мимо VPN {#direct}
 
@@ -217,6 +241,7 @@ $ ssh node1.cluster.local
 | Команда | Ответ |
 |---|---|
 | `cities` | `auto` и список `cities`: `id`, `name`, `location`, `hub`, `ready`, `state`, `reason`, `delayMs`, `inUse`, `chosen` |
+| `protocols` | `city`, `only` (единственный выбранный способ или `null`) и список `protocols` по порядку: `protocol`, `name`, `on`, `ready`, `state`, `reason`, `delayMs`, `inUse` |
 | `direct` | `onlyChosenInVpn`, `sites`, `inside` (всё равно через VPN), `vpnSites`, `lists` (`banks`, `gov`, `ru`), `hubSites` |
 | `check` | `works`, `hubAnswers`, `hub` и список `connections`: `city`, `protocol`, `ms`, `problem` |
 | `check <сайт>` | `site`, `opens`, `ms`, `way` (`vpn`, `direct`, `own`, `blocked`, `unknown`), `city`, `protocol`, `own` (имя своего файла) |

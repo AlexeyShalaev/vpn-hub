@@ -67,6 +67,7 @@ command asks you to write more letters.
 | `vpnhub pause <time>` | Turns the VPN off for a while, then it [comes back by itself](app.md#pause): `15m`, `1h`, `1h30m`. Without a time, 15 minutes |
 | `vpnhub cities` | Shows the cities. The delay is known while the VPN is on |
 | `vpnhub city <city>` | Changes the city, `auto` brings back the automatic choice |
+| `vpnhub protocols <city>` | Shows the [protocols](#protocols) of a city. `order`, `on`, `off`, `only` and `reset` change them |
 | `vpnhub direct` | Shows the sites that go [past the VPN](#direct). `add` and `remove` change the list |
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
@@ -80,6 +81,29 @@ command asks you to write more letters.
 | `vpnhub help <command>` | Tells more about a command |
 
 The language is the one of the system: Russian or English.
+
+## Protocols {#protocols}
+
+The VPN takes the first protocol that answers. The hub sets the order, and you can change it for every city:
+
+```console
+$ vpnhub protocols amsterdam
+   Protocol       In commands  Delay
+*  Xray Reality   xray         48 ms
+   Hysteria2      hysteria2    51 ms
+   AmneziaWG      awg          no answer
+```
+
+The star marks the protocol that works now. Without a city the command is about the one that the internet goes through.
+
+- `vpnhub protocols amsterdam order hysteria2 xray` puts the named protocols first, the rest follow.
+- `vpnhub protocols amsterdam off awg` forbids a protocol, `on` allows it again. At least one has to stay.
+- `vpnhub protocols amsterdam only xray` leaves a single one, even if it does not answer. To allow the others again,
+  write `order`, `on`, `off` or `reset`.
+- `vpnhub protocols amsterdam reset` brings back the order of the hub.
+
+These are the same settings as in the window of the app, so it shows the same at once. A VPN that is on applies them by
+itself, one that is off stays off.
 
 ## Sites past the VPN {#direct}
 
@@ -220,6 +244,7 @@ The other commands:
 | Command | Answer |
 |---|---|
 | `cities` | `auto` and the list `cities`: `id`, `name`, `location`, `hub`, `ready`, `state`, `reason`, `delayMs`, `inUse`, `chosen` |
+| `protocols` | `city`, `only` (the single chosen protocol or `null`) and the list `protocols` in order: `protocol`, `name`, `on`, `ready`, `state`, `reason`, `delayMs`, `inUse` |
 | `direct` | `onlyChosenInVpn`, `sites`, `inside` (in the VPN anyway), `vpnSites`, `lists` (`banks`, `gov`, `ru`), `hubSites` |
 | `check` | `works`, `hubAnswers`, `hub` and the list `connections`: `city`, `protocol`, `ms`, `problem` |
 | `check <site>` | `site`, `opens`, `ms`, `way` (`vpn`, `direct`, `own`, `blocked`, `unknown`), `city`, `protocol`, `own` (the name of your own file) |
