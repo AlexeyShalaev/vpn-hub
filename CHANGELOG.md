@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.30.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.29.0...v0.30.0) (2026-12-27)
+
+
+### Features
+
+* **panel:** theme, language and currency belong to the account ([2e1f2f6](https://github.com/AlexeyShalaev/vpn-hub/commit/2e1f2f6aefac277f3b11444aa68df9993678564f))
+* **panel:** theme, language and currency belong to the account ([0afa7a6](https://github.com/AlexeyShalaev/vpn-hub/commit/0afa7a61d8d2efc08fc0fc556f3ee16b6cf892ca))
+* tell a server that answers now and then from a dead one ([7c1a11e](https://github.com/AlexeyShalaev/vpn-hub/commit/7c1a11e61d6f44d609237a13f6cd72e97eabb207))
+* tell a server that answers now and then from a dead one ([690d2da](https://github.com/AlexeyShalaev/vpn-hub/commit/690d2da11516739541712cfb69433f075446ec7c))
+
 ## [0.29.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.28.0...v0.29.0) - 2026-12-27
 
 - Member mode: everything you need is back in the menu. My VPN, Servers with a Get a key button, Apps for each system, and Help with step-by-step answers
