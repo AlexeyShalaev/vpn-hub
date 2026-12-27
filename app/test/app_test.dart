@@ -17,6 +17,7 @@ import 'package:vpnhub/screens/tuning.dart';
 import 'package:vpnhub/transfer.dart';
 import 'package:vpnhub/update.dart';
 import 'package:vpnhub/ui.dart';
+import 'package:vpnhub/words.dart';
 
 Map<String, dynamic> server(String id, String name, {String state = 'ready', String? reason}) => {
   'id': id, 'name': name, 'location': '', 'state': state, 'reason': reason, //
@@ -296,6 +297,82 @@ void main() {
     expect(Tuning.fromJson({}).pick, isTrue);
     expect(model.tuning.pick, isFalse);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a pause of an own length', (tester) async {
+    const on = {
+      'state': 'on', 'hub': 'a', //
+      'core': {
+        'health': 'ok',
+        'chain': ['VPN', 'auto', 's1', 's1/xray'],
+      },
+    };
+    final phone = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    )..status = {...on};
+    final model = await open(tester, phone);
+    Future<void> sheet() async {
+      phone.status = {...on};
+      await model.poll();
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('Пауза'));
+    }
+
+    final hours = find.byType(TextField).first, minutes = find.byType(TextField).last;
+    String now() => [hours, minutes].map((f) => tester.widget<TextField>(f).controller!.text).join(':');
+    bool ready() => tester.widget<BigButton>(find.widgetWithText(BigButton, 'Поставить на паузу')).onPressed != null;
+
+    await sheet();
+    await tap(tester, find.text('Своё время…'));
+    expect(now(), '0:30');
+    await tap(tester, find.byTooltip('Минуты: больше'));
+    await tap(tester, find.byTooltip('Часы: больше'));
+    await tap(tester, find.byTooltip('Часы: больше'));
+    expect(now(), '2:35');
+    await tester.enterText(minutes, '58');
+    await tester.pump();
+    await tap(tester, find.byTooltip('Минуты: больше'));
+    expect(now(), '3:0');
+    await tap(tester, find.byTooltip('Минуты: меньше'));
+    expect(now(), '2:55');
+
+    for (final (h, m) in [('0', '0'), ('', ''), ('24', '1'), ('30', '0')]) {
+      await tester.enterText(hours, h);
+      await tester.enterText(minutes, m);
+      await tester.pump();
+      expect(find.text('Пауза бывает от минуты до суток'), findsOneWidget, reason: '$h:$m');
+      expect(ready(), isFalse);
+    }
+    await tester.enterText(hours, '2');
+    await tester.enterText(minutes, '20');
+    await tester.pump();
+    expect(find.textContaining('VPN включится сам в\u00a0'), findsOneWidget);
+    await tap(tester, find.text('Поставить на паузу'));
+    expect(model.status.pause!.difference(DateTime.now()).inSeconds, inInclusiveRange(8380, 8400));
+    expect(phone.state!['pause'], 140);
+    expect(phone.calls, isNot(contains('restart')));
+
+    await sheet(); // it is offered next time, and one tap is enough
+    await tap(tester, find.text('2 часа 20 минут'));
+    expect(model.status.pause!.difference(DateTime.now()).inSeconds, inInclusiveRange(8380, 8400));
+
+    await sheet(); // a usual one does not take its place
+    await tap(tester, find.text('Своё время…'));
+    expect(now(), '2:20');
+    await tester.enterText(hours, '1');
+    await tester.enterText(minutes, '0');
+    await tester.pump();
+    await tap(tester, find.text('Поставить на паузу'));
+    expect(phone.state!['pause'], 140);
+
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    expect(untilText(tomorrow), 'до ${clock(tomorrow)} завтра');
   });
 
   testWidgets('a pause: two lengths, its end, and both ways out of it', (tester) async {

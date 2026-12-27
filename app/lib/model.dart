@@ -426,6 +426,10 @@ class LocalProxy {
   Map<String, dynamic> toJson() => {'on': on, 'port': port, 'password': password};
 }
 
+/// The lengths that every person can choose for a pause, in minutes. See also [AppModel.pauses].
+const usualPauses = [15, 60];
+const longestPause = 24 * 60; // the same as in core/desktop/pause.go
+
 class AppModel extends ChangeNotifier {
   final hubs = <Hub>[];
   final own = <Own>[]; // WireGuard files of the person
@@ -444,6 +448,7 @@ class AppModel extends ChangeNotifier {
   bool autoUpdate = true; // see core/desktop/auto.go and AutoUpdate.kt
   bool reports = true; // the hub hears which of its servers do not answer, see core/reach.go
   String hotkey = usualHotkey; // only on a computer
+  int ownPause = 0; // the length of a pause that the person has set last, in minutes; 0 before that
   final leftVpns = <String>[]; // other VPNs that the person wants to stay as they are, by [OtherVpn.id]
   final sites = <String>[], vpnSites = <String>[]; // past the VPN; the only ones in the VPN
   Set<String> _led = const {}; // of [sites], because an own way comes first
@@ -688,6 +693,10 @@ class AppModel extends ChangeNotifier {
       final String keys when keys.isEmpty || goodHotkey(keys) => keys,
       _ => usualHotkey,
     };
+    ownPause = switch (j['pause']) {
+      final int minutes when minutes > 0 && minutes <= longestPause => minutes,
+      _ => 0,
+    };
     fill(sites, 'sites');
     fill(vpnSites, 'vpnSites');
     fill(inside, 'inside');
@@ -720,7 +729,8 @@ class AppModel extends ChangeNotifier {
     'lock': lock,
     'autoUpdate': autoUpdate,
     'reports': reports,
-    'hotkey': hotkey, //
+    'hotkey': hotkey,
+    if (ownPause > 0) 'pause': ownPause,
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
   };
@@ -980,6 +990,19 @@ class AppModel extends ChangeNotifier {
     await _saving;
     await Native.pause(length);
   });
+
+  /// The lengths to choose from, the shortest first.
+  List<Duration> get pauses => [
+    for (final minutes in {...usualPauses, if (ownPause > 0) ownPause}.toList()..sort()) Duration(minutes: minutes),
+  ];
+
+  /// A pause of a length that the person has set. It is offered from now on, a usual one is there anyway.
+  Future<void> pauseOwn(int minutes) async {
+    if (minutes != ownPause && !usualPauses.contains(minutes)) {
+      unawaited(change(() => ownPause = minutes, reconnect: false));
+    }
+    await pause(Duration(minutes: minutes));
+  }
 
   /// Ends a pause without the VPN.
   Future<void> keepOff() => _order(Native.stop);

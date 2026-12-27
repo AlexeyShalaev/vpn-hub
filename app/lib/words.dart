@@ -133,12 +133,22 @@ String bothText(AppModel model) {
       : tr('Своим путём: $names и ещё\u00a0$more', 'Own way: $names and $more more');
 }
 
-/// The lengths that a person can choose for a pause.
-const pauses = [Duration(minutes: 15), Duration(hours: 1)];
+/// "1 час 30 минут".
+String pauseLength(Duration length) {
+  final hours = length.inHours, minutes = length.inMinutes % 60;
+  return [
+    if (hours > 0) count(hours, ('час', 'часа', 'часов'), ('hour', 'hours')),
+    if (minutes > 0) count(minutes, ('минута', 'минуты', 'минут'), ('minute', 'minutes')),
+  ].join(' ');
+}
 
-String pauseLength(Duration length) => length.inMinutes < 60
-    ? count(length.inMinutes, ('минута', 'минуты', 'минут'), ('minute', 'minutes'))
-    : count(length.inHours, ('час', 'часа', 'часов'), ('hour', 'hours'));
+String get ownPauseText => tr('Своё время…', 'Another time…');
+
+/// "15:40", or "9:15 завтра" when it is not today.
+String momentText(DateTime time) =>
+    time.day == DateTime.now().day ? clock(time) : tr('${clock(time)} завтра', '${clock(time)} tomorrow');
+
+String untilText(DateTime time) => tr('до ${momentText(time)}', 'until ${momentText(time)}');
 
 String get turnOnNowText => tr('Включить сейчас', 'Turn on now');
 String get keepOffText => tr('Не включать', 'Keep it off');

@@ -16,6 +16,7 @@ import 'screens/connect.dart';
 import 'screens/help.dart';
 import 'screens/home.dart';
 import 'screens/others.dart';
+import 'screens/pause.dart';
 import 'screens/servers.dart';
 import 'screens/sites.dart';
 import 'screens/tv.dart';
@@ -269,6 +270,14 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
         await model.poll();
         if (model.canPause) await model.pause(Duration(minutes: int.parse(about[0])));
         _updateTray();
+      case 'length':
+        await model.poll();
+        if (!model.canPause) return _updateTray(); // it has gone off since the menu was opened
+        await Native.show();
+        _soon((navigator) {
+          navigator.popUntil((route) => route.isFirst);
+          chooseOwnPause(navigator.context, model);
+        });
       case 'stay':
         await model.poll();
         if (model.status.pause != null) await model.keepOff(); // or the VPN is back already

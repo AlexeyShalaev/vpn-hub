@@ -153,7 +153,7 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Turn the VPN on and change the city right from the home screen of the phone | [The widget, a long press on the icon and the notification](#widgets) |
 | Turn the VPN on and change the city on a computer without opening the window | [The menu near the clock and the hotkey](#tray) |
 | Turn the VPN on and change the city right from the Mac desktop | [The widget](#mac-widget), macOS 14 and newer |
-| Turn the VPN off for 15 minutes or an hour, and then it comes back by itself | The [pause](#pause) icon at the top of the main screen, except on iPhone |
+| Turn the VPN off for 15 minutes, an hour or a time of your own, and then it comes back by itself | The [pause](#pause) icon at the top of the main screen, except on iPhone |
 | Decide which cities "Automatic" uses and in what order | City → "Order": drag the cities, turn off those you do not need |
 | Choose the way of connecting (protocol) for a city and see which one works now | City → the settings icon to the right of it. On a TV: City → "Way of connecting" |
 | Decide for each city which ways to try first and which not to use | The same place → "Order for 'Automatic'" |
@@ -318,6 +318,9 @@ A site does not open through the VPN, and you need to turn it off for a short ti
 main screen, next to the settings, and choose 15 minutes or an hour. On a TV it is the button **"Pause"** above "Turn off".
 The VPN goes off, and when the time is up, it comes back by itself: you do not have to remember about it. The main screen
 says how long the pause lasts.
+
+Need another time? Press **"Another time…"** and set the hours and minutes, from a minute to a day. The app remembers it,
+and next time it is in the list next to the usual ones.
 
 - **"Turn on now"** ends the pause early.
 - **"Keep it off"** leaves the VPN off.
