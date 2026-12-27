@@ -332,7 +332,8 @@ func TestPhone(t *testing.T) {
 		look(t, "VPN is on")
 		time.Sleep(3 * time.Second)
 		before := server.count("www.python.org")
-		if code, _ := visit("https://www.python.org"); code != "200" || server.count("www.python.org") != before {
+		code, _ := patiently(t, func() (string, string) { return visit("https://www.python.org") })
+		if code != "200" || server.count("www.python.org") != before {
 			t.Error("the site must go past the VPN:", code)
 		}
 	})

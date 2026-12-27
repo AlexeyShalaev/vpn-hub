@@ -79,7 +79,10 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 			t.Errorf("%s: %s, %d times through the first server and %d through the second", what, code, a, b)
 		}
 	}
-	plain := func() string { code, _ := curl("https://" + site); return code }
+	plain := func() string {
+		code, _ := patiently(t, func() (string, string) { return curl("https://" + site) })
+		return code
+	}
 
 	terminal(t, 0, "off")
 	terminal(t, 3)

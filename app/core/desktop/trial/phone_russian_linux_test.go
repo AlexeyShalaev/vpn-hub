@@ -19,8 +19,9 @@ func russian(t *testing.T, android int, server *vpnServer) {
 		code, _ = visitAs(who, site)
 		return code, server.count(host) > before
 	}
-	if code, through := went("", "https://ya.ru/robots.txt"); code != "200" || through {
-		t.Error("a Russian site must see the usual address:", code, through)
+	usual := server.count("ya.ru")
+	if code, _ := patiently(t, func() (string, string) { return visit("https://ya.ru/robots.txt") }); code != "200" || server.count("ya.ru") != usual {
+		t.Error("a Russian site must see the usual address:", code)
 	}
 	if _, through := went("", "https://4pda.ru/"); !through {
 		t.Error("a Russian site that is closed in Russia must be opened through the VPN")
