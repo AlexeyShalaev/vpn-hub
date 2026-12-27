@@ -27,6 +27,24 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.30.0",
+        "date": "2026-12-27",
+        "notes": [
+            {
+                "ru": "Сервер, до которого хаб достаёт через раз, так и подписан: «Отвечает через раз». На его странице видно, сколько проверок прошло без потерь и что делать",  # noqa: E501
+                "en": "A server that the hub reaches only now and then says so: Answers now and then. Its page shows how many checks passed without losses and what to do",  # noqa: E501
+            },
+            {
+                "ru": "Такой сервер больше не прыгает между «доступен» и «не отвечает», и участники не видят его выключенным зря",  # noqa: E501
+                "en": "Such a server no longer jumps between available and unavailable, and members do not see it as dead for nothing",  # noqa: E501
+            },
+            {
+                "ru": "Тема, язык и валюта «Финансов» хранятся в аккаунте: выбрали на одном устройстве, и так же на остальных",  # noqa: E501
+                "en": "The theme, the language and the currency of Finance are kept in the account: choose them on one device and the others follow",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.29.0",
         "date": "2026-12-27",
         "notes": [
