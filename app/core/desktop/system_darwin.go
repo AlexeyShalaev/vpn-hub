@@ -34,9 +34,10 @@ func osVersion() string {
 	return "macOS " + strings.Join(parts[:min(2, len(parts))], ".")
 }
 
-// sinceStart is how long the computer runs, with the time that it has slept: this clock of a Mac does not stop then.
+// sinceStart is how long the computer runs, with the time that it has slept. CLOCK_MONOTONIC of a Mac moves when somebody
+// sets the time, and a pause would end early.
 func sinceStart() time.Duration {
 	var now unix.Timespec
-	_ = unix.ClockGettime(unix.CLOCK_MONOTONIC, &now)
+	_ = unix.ClockGettime(unix.CLOCK_MONOTONIC_RAW, &now)
 	return time.Duration(now.Nano())
 }
