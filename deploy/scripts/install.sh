@@ -27,8 +27,13 @@
 # Служебные:
 #   --no-pull           не тянуть образы заранее (CI/air-gapped)  (VPNHUB_NO_PULL=1)
 #   --dry-run           показать действия, ничего не выполняя     (VPNHUB_DRY_RUN=1)
+#   --lang ru|en        язык сообщений, по умолчанию как у системы (VPNHUB_LANG)
 #   -h | --help         эта справка
 set -euo pipefail
+
+# Язык сообщений: --lang ru|en или VPNHUB_LANG, иначе язык системы.
+UI_LANG="${VPNHUB_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}"
+L() { case "$UI_LANG" in ru*) printf '%s' "$1" ;; *) printf '%s' "$2" ;; esac; }
 
 REPO="AlexeyShalaev/vpn-hub"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/vpn-hub}"
@@ -64,13 +69,41 @@ fatal() { printf '%s[fail]%s %s\n' "$C_RED" "$C_RST" "$*" >&2; exit 1; }
 command_exists() { command -v "$@" >/dev/null 2>&1; }
 
 usage() {
+  if [ "$(L ru en)" = en ]; then
+    cat <<'EOF'
+VPN Hub installer (Docker Compose).
+
+  Try it locally:       curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh | bash
+  A server with HTTPS:  curl -fsSL .../install.sh | bash -s -- --domain vpn.example.com
+
+It checks Docker and Compose v2, puts the compose files into a folder, creates .env with random secrets, starts
+everything and waits for the panel. Run again WITH FLAGS to change the settings; the secrets stay.
+
+Profiles (one of them):
+  --local             only this machine: 127.0.0.1:8000 (default)
+  --lan               by IP without HTTPS: 0.0.0.0:8000        (VPNHUB_LAN=1)
+  --domain DOMAIN     a domain with automatic HTTPS by Caddy   (VPNHUB_DOMAIN)
+More:
+  --external-db DSN   use your own Postgres: postgresql+asyncpg://…  (DATABASE_URL)
+  --tag TAG           the tag of the image: latest / 1.2.3 / 1.2     (VPNHUB_TAG)
+  --master-key HEX    your own master key, for a new installation only
+  --admin-phone P --admin-password W   create the administrator at the start (both or none)
+  --base-url URL      the public address                       (VPNHUB_BASE_URL)
+  --http-addr ADDR    where the host listens                   (VPNHUB_HTTP_ADDR)
+  --dir PATH          the folder                               (INSTALL_DIR, default $HOME/vpn-hub)
+  --ref REF           the branch or tag of the repository      (VPNHUB_REF, default master)
+  --no-pull           do not pull the images                   (VPNHUB_NO_PULL=1)
+  --dry-run           show the steps, do nothing               (VPNHUB_DRY_RUN=1)
+  --lang ru|en        the language, that of the system by default  (VPNHUB_LANG)
+  -h | --help         this text
+EOF
   # при `curl … | bash -s -- --help` $0 — это «bash», текст шапки оттуда не достать
-  if [ -f "$0" ] && head -n 3 "$0" 2>/dev/null | grep -q 'VPN Hub'; then
+  elif [ -f "$0" ] && head -n 3 "$0" 2>/dev/null | grep -q 'VPN Hub'; then
     sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; s/^#//' | sed '$d'
   else
     printf 'VPN Hub — установщик. Профили: --local (по умолч.) | --lan | --domain D.\n'
     printf 'Прочее: --external-db DSN, --tag, --master-key, --admin-phone/--admin-password,\n'
-    printf '        --base-url, --http-addr, --dir, --ref, --no-pull, --dry-run.\n'
+    printf '        --base-url, --http-addr, --dir, --ref, --no-pull, --dry-run, --lang ru|en.\n'
     printf 'Полная справка: https://alexeyshalaev.github.io/vpn-hub/deploy/scripts/\n'
   fi
 }
@@ -82,11 +115,11 @@ parse_args() {
       --dir)            INSTALL_DIR="$2"; shift 2 ;;
       --ref)            VPNHUB_REF="$2"; shift 2 ;;
       --tag)            VPNHUB_TAG="$2"; CLI_TAG=1; shift 2 ;;
-      --local)          [ -n "$CLI_PROFILE" ] && fatal "профили --local/--lan/--domain взаимоисключающие"
+      --local)          [ -n "$CLI_PROFILE" ] && fatal "$(L "профили --local/--lan/--domain взаимоисключающие" "--local, --lan and --domain exclude each other")"
                         CLI_PROFILE="local"; shift ;;
-      --lan)            [ -n "$CLI_PROFILE" ] && fatal "профили --local/--lan/--domain взаимоисключающие"
+      --lan)            [ -n "$CLI_PROFILE" ] && fatal "$(L "профили --local/--lan/--domain взаимоисключающие" "--local, --lan and --domain exclude each other")"
                         CLI_PROFILE="lan"; LAN=1; shift ;;
-      --domain)         [ -n "$CLI_PROFILE" ] && fatal "профили --local/--lan/--domain взаимоисключающие"
+      --domain)         [ -n "$CLI_PROFILE" ] && fatal "$(L "профили --local/--lan/--domain взаимоисключающие" "--local, --lan and --domain exclude each other")"
                         CLI_PROFILE="domain"; DOMAIN="$2"; shift 2 ;;
       --external-db)    EXTERNAL_DB="$2"; CLI_EXTERNAL_DB=1; shift 2 ;;
       --master-key)     MASTER_KEY="$2"; CLI_MASTER_KEY=1; shift 2 ;;
@@ -96,8 +129,9 @@ parse_args() {
       --http-addr)      VPNHUB_HTTP_ADDR="$2"; CLI_HTTP_ADDR=1; shift 2 ;;
       --no-pull)        NO_PULL=1; shift ;;
       --dry-run)        DRY_RUN=1; shift ;;
+      --lang)           UI_LANG="$2"; shift 2 ;;
       -h|--help)        usage; exit 0 ;;
-      *) fatal "неизвестная опция: $1 (см. --help)" ;;
+      *) fatal "$(L "неизвестная опция: $1 (см. --help)" "unknown option: $1 (see --help)")" ;;
     esac
   done
 
@@ -116,10 +150,10 @@ sanitize_domain() {
   local d="$1" orig="$1"
   d="${d#http://}"; d="${d#https://}"; d="${d%%/*}"
   d="$(printf '%s' "$d" | tr '[:upper:]' '[:lower:]')"
-  [ "$d" != "$orig" ] && warn "домен нормализован: «${orig}» → «${d}»"
-  [ "$d" = "vpn.example.com" ] && fatal "vpn.example.com — пример из документации; укажите ВАШ домен: --domain vpn.мойдомен.ру"
+  [ "$d" != "$orig" ] && warn "$(L "домен нормализован: «${orig}» → «${d}»" "the domain was cleaned up: ${orig} → ${d}")"
+  [ "$d" = "vpn.example.com" ] && fatal "$(L "vpn.example.com — пример из документации; укажите ВАШ домен: --domain vpn.мойдомен.ру" "vpn.example.com is the example from the documentation; give YOUR domain: --domain vpn.mydomain.com")"
   printf '%s' "$d" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' \
-    || fatal "«${d}» не похоже на домен (ожидается вид vpn.mydomain.com, без схемы и пути; кириллический домен укажите в punycode: xn--…)"
+    || fatal "$(L "«${d}» не похоже на домен (ожидается вид vpn.mydomain.com, без схемы и пути; кириллический домен укажите в punycode: xn--…)" "${d} does not look like a domain (expected: vpn.mydomain.com, without https:// and a path; write other alphabets in punycode: xn--…)")"
   DOMAIN="$d"
 }
 
@@ -128,38 +162,38 @@ normalize_dsn() {
     postgresql+asyncpg://*) : ;;
     postgres://*)
       EXTERNAL_DB="postgresql+asyncpg://${EXTERNAL_DB#postgres://}"
-      warn "драйвер DSN переписан: postgres:// → postgresql+asyncpg:// (обязателен для панели)" ;;
+      warn "$(L "драйвер DSN переписан: postgres:// → postgresql+asyncpg:// (обязателен для панели)" "the driver of the DSN was changed: postgres:// → postgresql+asyncpg:// (the panel needs it)")" ;;
     postgresql://*)
       EXTERNAL_DB="postgresql+asyncpg://${EXTERNAL_DB#postgresql://}"
-      warn "драйвер DSN переписан: postgresql:// → postgresql+asyncpg:// (обязателен для панели)" ;;
-    *) fatal "DSN внешней БД должен начинаться с postgresql+asyncpg:// (формат: postgresql+asyncpg://user:pass@host:5432/db)" ;;
+      warn "$(L "драйвер DSN переписан: postgresql:// → postgresql+asyncpg:// (обязателен для панели)" "the driver of the DSN was changed: postgresql:// → postgresql+asyncpg:// (the panel needs it)")" ;;
+    *) fatal "$(L "DSN внешней БД должен начинаться с postgresql+asyncpg:// (формат: postgresql+asyncpg://user:pass@host:5432/db)" "the DSN of an external database must start with postgresql+asyncpg:// (like postgresql+asyncpg://user:pass@host:5432/db)")" ;;
   esac
   case "$EXTERNAL_DB" in
     *ssl=*) : ;;
     *@localhost*|*@127.0.0.1*|*@host.docker.internal*) : ;;
-    *) warn "в DSN нет ssl= — managed-БД (RDS/Cloud SQL/Neon) обычно требуют ?ssl=require" ;;
+    *) warn "$(L "в DSN нет ssl= — managed-БД (RDS/Cloud SQL/Neon) обычно требуют ?ssl=require" "the DSN has no ssl=, and managed databases (RDS/Cloud SQL/Neon) usually need ?ssl=require")" ;;
   esac
   case "$EXTERNAL_DB" in
-    *" "*) fatal "DSN содержит пробел — спецсимволы пароля URL-кодируйте (@→%40, :→%3A, /→%2F, пробел→%20)" ;;
+    *" "*) fatal "$(L "DSN содержит пробел — спецсимволы пароля URL-кодируйте (@→%40, :→%3A, /→%2F, пробел→%20)" "the DSN contains a space; encode special characters of the password (@→%40, :→%3A, /→%2F, space→%20)")" ;;
   esac
 }
 
 validate_pairs() {
   if [ -n "$ADMIN_PHONE$ADMIN_PASSWORD" ]; then
     { [ -n "$ADMIN_PHONE" ] && [ -n "$ADMIN_PASSWORD" ]; } \
-      || fatal "--admin-phone и --admin-password работают только ПАРОЙ (одиночный телефон скрывает setup-экран, но админа не создаёт)"
-    case "$ADMIN_PHONE$ADMIN_PASSWORD" in *[\ \"\']*) fatal "телефон/пароль админа не должны содержать пробелов и кавычек (сложный пароль задайте на setup-экране)" ;; esac
-    [ "${#ADMIN_PASSWORD}" -ge 8 ] || fatal "пароль администратора: минимум 8 символов"
+      || fatal "$(L "--admin-phone и --admin-password работают только ПАРОЙ (одиночный телефон скрывает setup-экран, но админа не создаёт)" "--admin-phone and --admin-password work only TOGETHER (a phone alone hides the setup screen but creates no administrator)")"
+    case "$ADMIN_PHONE$ADMIN_PASSWORD" in *[\ \"\']*) fatal "$(L "телефон/пароль админа не должны содержать пробелов и кавычек (сложный пароль задайте на setup-экране)" "the phone and the password of the administrator must not contain spaces or quotes (set a complex password on the setup screen)")" ;; esac
+    [ "${#ADMIN_PASSWORD}" -ge 8 ] || fatal "$(L "пароль администратора: минимум 8 символов" "the password of the administrator needs at least 8 characters")"
   fi
   if [ -n "$MASTER_KEY" ]; then
-    case "$MASTER_KEY" in *[\ \"\'\$]*) fatal "мастер-ключ не должен содержать пробелов, кавычек и \$" ;; esac
-    [ "${#MASTER_KEY}" -ge 8 ] || fatal "мастер-ключ: минимум 8 символов (рекомендуется openssl rand -hex 32)"
-    [ "${#MASTER_KEY}" -lt 32 ] && warn "мастер-ключ короче 32 символов — для нового ключа лучше openssl rand -hex 32"
+    case "$MASTER_KEY" in *[\ \"\'\$]*) fatal "$(L "мастер-ключ не должен содержать пробелов, кавычек и \$" "the master key must not contain spaces, quotes or \$")" ;; esac
+    [ "${#MASTER_KEY}" -ge 8 ] || fatal "$(L "мастер-ключ: минимум 8 символов (рекомендуется openssl rand -hex 32)" "the master key needs at least 8 characters (openssl rand -hex 32 is recommended)")"
+    [ "${#MASTER_KEY}" -lt 32 ] && warn "$(L "мастер-ключ короче 32 символов — для нового ключа лучше openssl rand -hex 32" "the master key is shorter than 32 characters; for a new one openssl rand -hex 32 is better")"
   fi
   if [ -n "$VPNHUB_HTTP_ADDR" ]; then
     case "$VPNHUB_HTTP_ADDR" in
       *:[0-9]*) : ;;
-      *) fatal "--http-addr ожидает вид host:port, например 127.0.0.1:8000 или 0.0.0.0:9000" ;;
+      *) fatal "$(L "--http-addr ожидает вид host:port, например 127.0.0.1:8000 или 0.0.0.0:9000" "--http-addr expects host:port, for example 127.0.0.1:8000 or 0.0.0.0:9000")" ;;
     esac
   fi
 }
@@ -169,34 +203,34 @@ detect_platform() {
   local arch; arch="$(uname -m)"
   case "$arch" in
     x86_64|amd64|arm64|aarch64) : ;;
-    *) warn "архитектура $arch: образ собран под amd64/arm64, возможна эмуляция" ;;
+    *) warn "$(L "архитектура $arch: образ собран под amd64/arm64, возможна эмуляция" "architecture $arch: the image is built for amd64/arm64, it may be emulated")" ;;
   esac
   case "$(uname -s)" in
     Linux)  : ;;
-    Darwin) warn "macOS — годится для локального теста; прод разворачивайте на Linux" ;;
-    *)      fatal "неподдерживаемая ОС. На Windows используйте install.ps1 (или WSL2)" ;;
+    Darwin) warn "$(L "macOS — годится для локального теста; прод разворачивайте на Linux" "macOS is fine for a local try; use Linux for a real installation")" ;;
+    *)      fatal "$(L "неподдерживаемая ОС. На Windows используйте install.ps1 (или WSL2)" "this system is not supported. On Windows use install.ps1 (or WSL2)")" ;;
   esac
 }
 
 require_docker() {
   # В dry-run живой демон не нужен — показываем шаги без запуска (так CI гоняет скрипт на любой ОС).
   if [ "$DRY_RUN" = 1 ]; then
-    command_exists docker || warn "Docker не найден — dry-run продолжает без него"
-    ok "dry-run: проверки Docker пропущены"
+    command_exists docker || warn "$(L "Docker не найден — dry-run продолжает без него" "Docker was not found; the dry run goes on without it")"
+    ok "$(L "dry-run: проверки Docker пропущены" "dry run: the checks of Docker are skipped")"
     return 0
   fi
-  command_exists docker || fatal "Docker не найден. Установите: https://docs.docker.com/engine/install/"
-  docker info >/dev/null 2>&1 || fatal "демон Docker недоступен (запущен? нужен sudo / группа docker?)"
+  command_exists docker || fatal "$(L "Docker не найден. Установите: https://docs.docker.com/engine/install/" "Docker was not found. Install it: https://docs.docker.com/engine/install/")"
+  docker info >/dev/null 2>&1 || fatal "$(L "демон Docker недоступен (запущен? нужен sudo / группа docker?)" "the Docker daemon does not answer (is it running? is sudo or the docker group needed?)")"
   docker compose version >/dev/null 2>&1 \
-    || fatal "нет плагина Docker Compose v2. Установите: https://docs.docker.com/compose/install/"
-  ok "Docker и Compose на месте (docker compose)"
+    || fatal "$(L "нет плагина Docker Compose v2. Установите: https://docs.docker.com/compose/install/" "the Docker Compose v2 plugin is missing. Install it: https://docs.docker.com/compose/install/")"
+  ok "$(L "Docker и Compose на месте (docker compose)" "Docker and Compose are here (docker compose)")"
 }
 
 # ── помощники: секреты, сеть, http ────────────────────────────────────────────
 gen_secret() {
   if command_exists openssl; then openssl rand -hex 32
   elif [ -r /dev/urandom ]; then LC_ALL=C tr -dc 'a-f0-9' < /dev/urandom | head -c 64; echo
-  else fatal "нет openssl и /dev/urandom — не могу сгенерировать секрет"; fi
+  else fatal "$(L "нет openssl и /dev/urandom — не могу сгенерировать секрет" "neither openssl nor /dev/urandom is here, a secret cannot be generated")"; fi
 }
 
 http_get() { # http_get URL  → stdout (пусто/код!=0 при неудаче)
@@ -206,12 +240,12 @@ http_get() { # http_get URL  → stdout (пусто/код!=0 при неуда�
 }
 
 download() { # download URL DEST
-  if [ "$DRY_RUN" = 1 ]; then info "скачал бы $1 → $2"; return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then info "$(L "скачал бы $1 → $2" "would download $1 → $2")"; return 0; fi
   if command_exists curl; then
-    curl -fsSL "$1" -o "$2" || fatal "не удалось скачать $1 (нет сети? опечатка в --ref?)"
+    curl -fsSL "$1" -o "$2" || fatal "$(L "не удалось скачать $1 (нет сети? опечатка в --ref?)" "could not download $1 (no network? a typo in --ref?)")"
   elif command_exists wget; then
-    wget -qO "$2" "$1" || { rm -f "$2"; fatal "не удалось скачать $1 (нет сети? опечатка в --ref?)"; }
-  else fatal "нужен curl или wget"; fi
+    wget -qO "$2" "$1" || { rm -f "$2"; fatal "$(L "не удалось скачать $1 (нет сети? опечатка в --ref?)" "could not download $1 (no network? a typo in --ref?)")"; }
+  else fatal "$(L "нужен curl или wget" "curl or wget is needed")"; fi
 }
 
 PUBLIC_IP=""
@@ -253,11 +287,11 @@ env_upsert() { # env_upsert KEY VALUE — записывает с печатью
   [ "$old" = "$val" ] && return 0
   # значения секретов не печатаем (пароли/DSN попали бы в stdout и логи CI)
   case "$key" in
-    *PASSWORD*|*_KEY*|*TOKEN*|DATABASE_URL) shown_old="${old:+(скрыто)}"; shown_new="(обновлено)" ;;
+    *PASSWORD*|*_KEY*|*TOKEN*|DATABASE_URL) shown_old="${old:+$(L "(скрыто)" "(hidden)")}"; shown_new="$(L "(обновлено)" "(updated)")" ;;
     *) shown_old="$old"; shown_new="$val" ;;
   esac
   if [ "$DRY_RUN" = 1 ]; then
-    info "записал бы в .env: $key=$shown_new${shown_old:+  (было: $shown_old)}"
+    info "$(L "записал бы в .env: $key=$shown_new${shown_old:+  (было: $shown_old)}" "would write to .env: $key=$shown_new${shown_old:+  (was: $shown_old)}")"
     return 0
   fi
   tmp="$(mktemp)"
@@ -309,16 +343,16 @@ plan_config() {
     fi
     # Неизменяемые параметры: громкий отказ вместо молчаливого игнора
     [ "$CLI_MASTER_KEY" = 1 ] && [ "$MASTER_KEY" != "$(env_get VPNHUB_MASTER_KEY)" ] \
-      && fatal "мастер-ключ существующей установки не меняется (это сломает расшифровку секретов). Для переноса на НОВУЮ машину используйте --master-key при чистой установке."
+      && fatal "$(L "мастер-ключ существующей установки не меняется (это сломает расшифровку секретов). Для переноса на НОВУЮ машину используйте --master-key при чистой установке." "the master key of an existing installation cannot be changed (the secrets could no longer be decrypted). To move to a NEW machine, use --master-key with a clean installation.")"
     if [ "$CLI_EXTERNAL_DB" = 1 ] && [ -z "$(env_get DATABASE_URL)" ]; then
-      fatal "смена БД у существующей установки не поддерживается: данные не переносятся. Снимите .vhb-бэкап, разверните чистую установку с --external-db и восстановитесь из бэкапа."
+      fatal "$(L "смена БД у существующей установки не поддерживается: данные не переносятся. Снимите .vhb-бэкап, разверните чистую установку с --external-db и восстановитесь из бэкапа." "the database of an existing installation cannot be changed: the data would not move. Make a .vhb backup, make a clean installation with --external-db and restore the backup.")"
     fi
     # Текущее состояние из .env
     [ -n "$(env_get DATABASE_URL)" ] && MAIN_COMPOSE="compose.external-db.yaml"
     # Наследуем legacy-раскладку: старый install.sh сохранял external-файл под именем compose.yaml
     if [ "$MAIN_COMPOSE" = "compose.external-db.yaml" ] && [ ! -f "$INSTALL_DIR/compose.external-db.yaml" ] \
        && [ -z "$(env_get COMPOSE_FILE)" ] && [ -f "$INSTALL_DIR/compose.yaml" ]; then
-      info "существующая установка с внешней БД: обновляю раскладку файлов (compose.external-db.yaml)"
+      info "$(L "существующая установка с внешней БД: обновляю раскладку файлов (compose.external-db.yaml)" "an existing installation with an external database: updating the names of files (compose.external-db.yaml)")"
     fi
   else
     [ -n "$EXTERNAL_DB" ] && MAIN_COMPOSE="compose.external-db.yaml"
@@ -338,7 +372,7 @@ plan_config() {
   # Адреса по профилю (явные --base-url/--http-addr сильнее)
   case "$PROFILE" in
     domain)
-      [ -n "$DOMAIN" ] || fatal "профиль domain без домена (--domain vpn.мойдомен.ру)"
+      [ -n "$DOMAIN" ] || fatal "$(L "профиль domain без домена (--domain vpn.мойдомен.ру)" "the domain profile has no domain (--domain vpn.mydomain.com)")"
       [ "$CLI_BASE_URL" = 1 ]  || VPNHUB_BASE_URL="https://$DOMAIN"
       [ "$CLI_HTTP_ADDR" = 1 ] || VPNHUB_HTTP_ADDR="127.0.0.1:8000"
       ;;
@@ -349,7 +383,7 @@ plan_config() {
           VPNHUB_BASE_URL="http://$PUBLIC_IP:${VPNHUB_HTTP_ADDR##*:}"
         else
           VPNHUB_BASE_URL="http://localhost:${VPNHUB_HTTP_ADDR##*:}"
-          [ "$DRY_RUN" = 1 ] || warn "не удалось определить публичный IP — VPNHUB_BASE_URL укажет на localhost, поправьте при необходимости (--base-url)"
+          [ "$DRY_RUN" = 1 ] || warn "$(L "не удалось определить публичный IP — VPNHUB_BASE_URL укажет на localhost, поправьте при необходимости (--base-url)" "the public IP could not be found; VPNHUB_BASE_URL will point to localhost, change it if needed (--base-url)")"
         fi
       fi
       ;;
@@ -375,9 +409,9 @@ preflight() {
     detect_public_ip || true
     local resolved; resolved="$(resolve_domain "$DOMAIN")"
     if [ -z "$resolved" ]; then
-      warn "домен $DOMAIN пока не резолвится — Caddy не выпустит сертификат, пока не появится A-запись${PUBLIC_IP:+ → $PUBLIC_IP}"
+      warn "$(L "домен $DOMAIN пока не резолвится — Caddy не выпустит сертификат, пока не появится A-запись${PUBLIC_IP:+ → $PUBLIC_IP}" "the domain $DOMAIN does not resolve yet; Caddy gets no certificate until there is an A record${PUBLIC_IP:+ → $PUBLIC_IP}")"
     elif [ -n "$PUBLIC_IP" ] && [ "$resolved" != "$PUBLIC_IP" ]; then
-      warn "домен $DOMAIN резолвится в $resolved, а публичный IP этой машины — $PUBLIC_IP (если домен за Cloudflare-прокси — это нормально)"
+      warn "$(L "домен $DOMAIN резолвится в $resolved, а публичный IP этой машины — $PUBLIC_IP (если домен за Cloudflare-прокси — это нормально)" "the domain $DOMAIN resolves to $resolved, and the public IP of this machine is $PUBLIC_IP (that is fine behind the Cloudflare proxy)")"
     else
       ok "DNS: $DOMAIN → $resolved"
     fi
@@ -389,13 +423,13 @@ preflight() {
     if [ "$caddy_ours" = 0 ]; then
       local p
       for p in 80 443; do
-        port_busy "$p" && warn "порт $p уже занят — Caddy не сможет привязаться. Если там ваш nginx/Traefik, используйте его как прокси (docs → HTTPS и домен), а не --domain"
+        port_busy "$p" && warn "$(L "порт $p уже занят — Caddy не сможет привязаться. Если там ваш nginx/Traefik, используйте его как прокси (docs → HTTPS и домен), а не --domain" "port $p is already in use, Caddy cannot take it. If it is your nginx or Traefik, use it as the proxy (docs → HTTPS and a domain) instead of --domain")"
       done
     fi
-    info "не забудьте открыть 80 и 443 на файрволе (пример: ufw allow 80,443/tcp)"
+    info "$(L "не забудьте открыть 80 и 443 на файрволе (пример: ufw allow 80,443/tcp)" "remember to open 80 and 443 in the firewall (for example: ufw allow 80,443/tcp)")"
   elif [ "$FRESH" = 1 ]; then
     local port="${VPNHUB_HTTP_ADDR##*:}"
-    port_busy "$port" && warn "порт $port уже занят — up может упасть; смените порт: --http-addr 127.0.0.1:9000"
+    port_busy "$port" && warn "$(L "порт $port уже занят — up может упасть; смените порт: --http-addr 127.0.0.1:9000" "port $port is already in use and the start may fail; take another one: --http-addr 127.0.0.1:9000")"
   fi
   return 0
 }
@@ -405,25 +439,25 @@ fetch_compose() {
   # VPNHUB_RAW_BASE — переопределение источника файлов (CI/локальная проверка): поддерживает file://
   local raw="${VPNHUB_RAW_BASE:-https://raw.githubusercontent.com/$REPO/$VPNHUB_REF/deploy/compose}"
   if [ "$DRY_RUN" != 1 ]; then mkdir -p "$INSTALL_DIR"; fi
-  info "Скачиваю $MAIN_COMPOSE ($VPNHUB_REF)…"
+  info "$(L "Скачиваю $MAIN_COMPOSE ($VPNHUB_REF)…" "Downloading $MAIN_COMPOSE ($VPNHUB_REF)…")"
   download "$raw/$MAIN_COMPOSE" "$INSTALL_DIR/$MAIN_COMPOSE"
   if [ "$PROFILE" = "domain" ]; then
-    info "Скачиваю Caddy-оверлей (автоматический HTTPS)…"
+    info "$(L "Скачиваю Caddy-оверлей (автоматический HTTPS)…" "Downloading the Caddy overlay (automatic HTTPS)…")"
     download "$raw/caddy.compose.yaml" "$INSTALL_DIR/caddy.compose.yaml"
     download "$raw/Caddyfile"          "$INSTALL_DIR/Caddyfile"
   fi
-  ok "файлы стека: $INSTALL_DIR"
+  ok "$(L "файлы стека: $INSTALL_DIR" "the files are in $INSTALL_DIR")"
 }
 
 write_env_fresh() {
   if [ "$DRY_RUN" = 1 ]; then
-    info "сгенерировал бы $ENV_FILE с новыми секретами (0600): COMPOSE_FILE=$COMPOSE_FILES, профиль $PROFILE"
+    info "$(L "сгенерировал бы $ENV_FILE с новыми секретами (0600): COMPOSE_FILE=$COMPOSE_FILES, профиль $PROFILE" "would create $ENV_FILE with new secrets (0600): COMPOSE_FILE=$COMPOSE_FILES, profile $PROFILE")"
     return 0
   fi
   ( umask 177; : > "$ENV_FILE" )   # 0600 до записи секретов
   {
-    echo "# Сгенерировано install.sh $(date -u +%FT%TZ). Секретно — держите 0600."
-    echo "# Изменить конфигурацию: повторный запуск install.sh с флагами (--domain/--lan/--local/--tag …)."
+    printf '%s\n' "$(L "# Сгенерировано install.sh $(date -u +%FT%TZ). Секретно — держите 0600." "# Created by install.sh $(date -u +%FT%TZ). Secret, keep it 0600.")"
+    printf '%s\n' "$(L "# Изменить конфигурацию: повторный запуск install.sh с флагами (--domain/--lan/--local/--tag …)." "# To change the settings, run install.sh again with flags (--domain/--lan/--local/--tag …).")"
     echo "COMPOSE_FILE=$COMPOSE_FILES"
     echo "VPNHUB_MASTER_KEY=${MASTER_KEY:-$(gen_secret)}"
     if [ -n "$EXTERNAL_DB" ]; then
@@ -434,7 +468,7 @@ write_env_fresh() {
     echo "VPNHUB_BASE_URL=$VPNHUB_BASE_URL"
     echo "VPNHUB_HTTP_ADDR=$VPNHUB_HTTP_ADDR"
     echo "VPNHUB_TAG=$VPNHUB_TAG"
-    echo "# Токен доступа к /metrics (Prometheus): Authorization: Bearer <токен>."
+    printf '%s\n' "$(L "# Токен доступа к /metrics (Prometheus): Authorization: Bearer <токен>." "# Token for /metrics (Prometheus): Authorization: Bearer <token>.")"
     echo "VPNHUB_METRICS_TOKEN=$(gen_secret)"
     [ -n "$DOMAIN" ] && echo "VPNHUB_DOMAIN=$DOMAIN"
     if [ -n "$ADMIN_PHONE" ]; then
@@ -443,7 +477,7 @@ write_env_fresh() {
     fi
   } >> "$ENV_FILE"
   chmod 600 "$ENV_FILE"
-  ok "Записал $ENV_FILE (0600) со свежими секретами"
+  ok "$(L "Записал $ENV_FILE (0600) со свежими секретами" "Wrote $ENV_FILE (0600) with fresh secrets")"
 }
 
 reconfigure_env() {
@@ -453,7 +487,7 @@ reconfigure_env() {
   if [ -z "$(env_get COMPOSE_FILE)" ] && [ "$CLI_PROFILE" = "" ] \
      && [ -f "$INSTALL_DIR/caddy.compose.yaml" ]; then
     COMPOSE_FILES="$MAIN_COMPOSE:caddy.compose.yaml"
-    info "найден Caddy-оверлей без COMPOSE_FILE — закрепляю его в .env (обновления перестанут его терять)"
+    info "$(L "найден Caddy-оверлей без COMPOSE_FILE — закрепляю его в .env (обновления перестанут его терять)" "found a Caddy overlay without COMPOSE_FILE; saving it to .env, so that updates no longer lose it")"
   fi
   env_upsert COMPOSE_FILE "$COMPOSE_FILES"
 
@@ -474,19 +508,19 @@ reconfigure_env() {
     changed=1
   fi
   if [ "$changed" = 0 ]; then
-    ok ".env уже существует — секреты и настройки сохранены (изменить: повторный запуск с флагами)"
+    ok "$(L ".env уже существует — секреты и настройки сохранены (изменить: повторный запуск с флагами)" ".env already exists, the secrets and settings are kept (to change them, run again with flags)")"
   fi
 }
 
 # ── запуск и проверка ─────────────────────────────────────────────────────────
 start_stack() {
   if [ "$NO_PULL" != 1 ]; then
-    info "Тяну образы…"
+    info "$(L "Тяну образы…" "Pulling the images…")"
     compose pull
   fi
-  info "Поднимаю стек…"
+  info "$(L "Поднимаю стек…" "Starting…")"
   compose up -d --remove-orphans
-  ok "Контейнеры запущены"
+  ok "$(L "Контейнеры запущены" "The containers are running")"
 }
 
 wait_healthy() {
@@ -494,7 +528,7 @@ wait_healthy() {
   [ "$DRY_RUN" = 1 ] && return 0
   [ "$timeout" = 0 ] && return 0
   if ! command_exists curl && ! command_exists wget; then
-    info "нет curl/wget — пропускаю проверку готовности (посмотрите docker compose logs -f app)"
+    info "$(L "нет curl/wget — пропускаю проверку готовности (посмотрите docker compose logs -f app)" "there is no curl or wget, so the panel is not checked (see docker compose logs -f app)")"
     return 0
   fi
   local addr waited=0
@@ -503,16 +537,16 @@ wait_healthy() {
   [ -n "$addr" ] || addr="127.0.0.1:8000"
   local port="${addr##*:}" host="${addr%:*}"
   case "$host" in ""|0.0.0.0|"[::]") host="127.0.0.1" ;; esac
-  info "Жду готовности панели (миграции на первом старте занимают до минуты)…"
+  info "$(L "Жду готовности панели (миграции на первом старте занимают до минуты)…" "Waiting for the panel (the first start takes up to a minute)…")"
   while [ "$waited" -lt "$timeout" ]; do
     if http_get "http://$host:$port/healthz" >/dev/null; then
-      ok "Панель отвечает (${waited}s)"
+      ok "$(L "Панель отвечает (${waited}s)" "The panel answers (${waited}s)")"
       return 0
     fi
     sleep 3; waited=$((waited + 3))
   done
-  warn "панель не ответила за ${timeout}s — контейнеры оставлены для диагностики"
-  warn "логи:  cd $INSTALL_DIR && docker compose logs -f app"
+  warn "$(L "панель не ответила за ${timeout}s — контейнеры оставлены для диагностики" "the panel did not answer within ${timeout}s; the containers are left running so that you can look")"
+  warn "$(L "логи:  cd $INSTALL_DIR && docker compose logs -f app" "logs:  cd $INSTALL_DIR && docker compose logs -f app")"
   exit 1
 }
 
@@ -524,48 +558,61 @@ print_next_steps() {
   [ "$FRESH" = 0 ] && { url="$(env_get VPNHUB_BASE_URL)"; [ -n "$url" ] || url="$VPNHUB_BASE_URL"; }
   cat <<EOF
 
-${C_GRN}VPN Hub установлен (профиль: $PROFILE).${C_RST}
+${C_GRN}$(L "VPN Hub установлен (профиль: $PROFILE)." "VPN Hub is installed (profile: $PROFILE).")${C_RST}
 
-  Каталог:   $INSTALL_DIR
-  Секреты:   $ENV_FILE
-  Адрес:     $url
+  $(L "Каталог:" "Folder: ")   $INSTALL_DIR
+  $(L "Секреты:" "Secrets:")   $ENV_FILE
+  $(L "Адрес:  " "Address:")   $url
 EOF
-  printf '\n%s⚠ Мастер-ключ:%s скопируйте VPNHUB_MASTER_KEY из .env в менеджер паролей ПРЯМО СЕЙЧАС —\n  им зашифрованы SSH-доступы и бэкапы, потеря необратима.\n' "$C_YLW" "$C_RST"
+  printf '\n%s⚠ %s%s %s\n  %s\n' "$C_YLW" "$(L "Мастер-ключ:" "The master key:")" "$C_RST" \
+    "$(L "скопируйте VPNHUB_MASTER_KEY из .env в менеджер паролей ПРЯМО СЕЙЧАС —" "copy VPNHUB_MASTER_KEY from .env to a password manager RIGHT NOW.")" \
+    "$(L "им зашифрованы SSH-доступы и бэкапы, потеря необратима." "It encrypts the SSH access and the backups, and nothing replaces a lost one.")"
 
   case "$PROFILE" in
     domain)
       cat <<EOF
 
-Дальше:
+$(L "Дальше:
   1. DNS: A-запись $DOMAIN → ${PUBLIC_IP:-IP этого сервера} (если ещё нет).
   2. Файрвол: откройте 80 и 443 (пример: ufw allow 80,443/tcp).
-  3. Откройте https://$DOMAIN — первичная настройка (админ${MASTER_KEY:+ уже с вашим ключом}).
-     Сертификат выпускается автоматически после появления DNS-записи.
+  3. Откройте https://$DOMAIN и создайте администратора.
+     Сертификат выпускается автоматически после появления DNS-записи." "Next:
+  1. DNS: an A record $DOMAIN → ${PUBLIC_IP:-the IP of this server} (if there is none yet).
+  2. Firewall: open 80 and 443 (for example: ufw allow 80,443/tcp).
+  3. Open https://$DOMAIN and create the administrator.
+     The certificate comes by itself as soon as the DNS record is there.")
 EOF
       ;;
     lan)
       cat <<EOF
 
-${C_YLW}⚠ Панель открыта по HTTP без шифрования (0.0.0.0).${C_RST} Это нормально для теста/LAN,
+$(L "${C_YLW}⚠ Панель открыта по HTTP без шифрования (0.0.0.0).${C_RST} Это нормально для теста/LAN,
   но не для интернета: для публичного доступа используйте --domain (HTTPS автоматически).
 
-Дальше: откройте $url — первичная настройка (создание администратора).
+Дальше: откройте $url — первичная настройка (создание администратора)." "${C_YLW}⚠ The panel is open over HTTP without encryption (0.0.0.0).${C_RST} That is fine for a try or a LAN,
+  but not for the internet: use --domain there (HTTPS by itself).
+
+Next: open $url and create the administrator.")
 EOF
       ;;
     *)
       cat <<EOF
 
-Дальше: откройте $url — первичная настройка (создание администратора).
+$(L "Дальше: откройте $url — первичная настройка (создание администратора)." "Next: open $url and create the administrator.")
 EOF
       if [ -n "${SSH_CONNECTION:-}" ]; then
         local ssh_host; ssh_host="$(printf '%s' "$SSH_CONNECTION" | awk '{print $3}')"
         cat <<EOF
 
-${C_YLW}⚠ Вы установили панель по SSH: порт слушает только 127.0.0.1 —
+$(L "${C_YLW}⚠ Вы установили панель по SSH: порт слушает только 127.0.0.1 —
   с вашего компьютера адрес не откроется.${C_RST} Варианты:
-    - SSH-туннель:      ssh -L 8000:127.0.0.1:8000 ${USER}@${ssh_host:-<сервер>}   # затем http://localhost:8000
+    - SSH-туннель:      ssh -L 8000:127.0.0.1:8000 ${USER:-root}@${ssh_host:-<сервер>}   # затем http://localhost:8000
     - Домен и HTTPS:    bash install.sh --domain vpn.мойдомен.ру
-    - По IP без HTTPS:  bash install.sh --lan   (только для теста)
+    - По IP без HTTPS:  bash install.sh --lan   (только для теста)" "${C_YLW}⚠ You have installed the panel over SSH: the port listens on 127.0.0.1 only,
+  so the address does not open on your computer.${C_RST} What you can do:
+    - An SSH tunnel:         ssh -L 8000:127.0.0.1:8000 ${USER:-root}@${ssh_host:-<server>}   # then http://localhost:8000
+    - A domain with HTTPS:   bash install.sh --domain vpn.mydomain.com
+    - By IP without HTTPS:   bash install.sh --lan   (only to try)")
 EOF
       fi
       ;;
@@ -573,11 +620,11 @@ EOF
 
   cat <<EOF
 
-Управление (из $INSTALL_DIR):
+$(L "Управление (из $INSTALL_DIR):" "To manage it (in $INSTALL_DIR):")
   docker compose ps / logs -f app / down
-  Обновление:   curl -fsSL https://raw.githubusercontent.com/$REPO/master/deploy/scripts/update.sh | bash
-  Удаление:     curl -fsSL https://raw.githubusercontent.com/$REPO/master/deploy/scripts/uninstall.sh | bash
-  Настройка:    повторный запуск install.sh с флагами (--domain / --lan / --local / --tag …)
+  $(L "Обновление:" "Update:    ")   curl -fsSL https://raw.githubusercontent.com/$REPO/master/deploy/scripts/update.sh | bash
+  $(L "Удаление:  " "Uninstall: ")   curl -fsSL https://raw.githubusercontent.com/$REPO/master/deploy/scripts/uninstall.sh | bash
+  $(L "Настройка: " "Settings:  ")   $(L "повторный запуск install.sh с флагами" "run install.sh again with flags") (--domain / --lan / --local / --tag …)
 EOF
   # машиночитаемый итог — всегда последней строкой (для оркестрации/marketplace)
   local tag; tag="$(env_get VPNHUB_TAG)"; [ -n "$tag" ] || tag="$VPNHUB_TAG"

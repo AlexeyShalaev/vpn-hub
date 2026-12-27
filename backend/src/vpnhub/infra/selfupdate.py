@@ -223,11 +223,7 @@ def _ssar_request(settings: Settings, namespace: str, token: str) -> urllib.requ
 
 
 # сообщение, когда панель в k8s, но RBAC не применён (пре-чек вернул allowed=false)
-K8S_NO_RBAC_HINT = (
-    "Панель работает в Kubernetes, но у неё нет прав patch на свой Deployment. "
-    "Примените RBAC: kubectl apply -k нужный оверлей из deploy/k8s "
-    "(или kubectl apply -f deploy/k8s/base/rbac.yaml и задайте serviceAccountName: vpnhub у Deployment)."
-)
+K8S_NO_RBAC_HINT = "update.k8s_no_rbac"  # ключ core/i18n
 
 
 def _k8s_ssar(settings: Settings) -> tuple[bool, str]:

@@ -41,6 +41,14 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     "error.csrf": {"ru": "Запрос отклонён (CSRF)", "en": "Request rejected (CSRF)"},
     # статусы самообновления (возвращаются не как ошибка, а как data-ответ)
     "update.already_running": {"ru": "Обновление уже запущено", "en": "An update is already running"},
+    "update.k8s_no_rbac": {
+        "ru": "Панель работает в Kubernetes, но у неё нет прав patch на свой Deployment. "
+        "Примените RBAC: kubectl apply -k нужный оверлей из deploy/k8s "
+        "(или kubectl apply -f deploy/k8s/base/rbac.yaml и задайте serviceAccountName: vpnhub у Deployment).",
+        "en": "The panel runs in Kubernetes, but it may not patch its own Deployment. "
+        "Apply the RBAC: kubectl apply -k the overlay you use from deploy/k8s "
+        "(or kubectl apply -f deploy/k8s/base/rbac.yaml and set serviceAccountName: vpnhub in the Deployment).",
+    },
     "update.not_configured": {
         "ru": "Автообновление не настроено. Обновите образ вручную.",
         "en": "Auto-update is not configured. Update the image manually.",

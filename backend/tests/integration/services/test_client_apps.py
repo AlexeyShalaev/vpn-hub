@@ -616,3 +616,7 @@ async def test__subscription__ready_connections_only(svc, uow, settings, session
     config = yaml.safe_load(await svc.subscription(ident))
     assert [p["name"] for p in config["proxies"]] == ["Амстердам · Xray", "Амстердам · AmneziaWG"]
     assert config["rules"][0] == "DOMAIN-SUFFIX,bank.ru,DIRECT"
+    assert config["proxy-groups"][0]["proxies"][0] == "Авто"
+    async with seed(session_maker) as s:
+        await s.execute(update(m.User).where(m.User.id == member.id).values(lang="en"))
+    assert yaml.safe_load(await svc.subscription(ident))["proxy-groups"][0]["proxies"][0] == "Automatic"

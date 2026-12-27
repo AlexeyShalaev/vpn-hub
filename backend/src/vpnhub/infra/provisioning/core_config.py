@@ -11,6 +11,7 @@ from typing import Any
 
 import yaml
 
+from vpnhub.core.i18n import DEFAULT_LANG, Lang
 from vpnhub.infra.provisioning import constants as c
 from vpnhub.infra.provisioning.errors import ProvisioningError
 from vpnhub.infra.provisioning.vpn_uri import check_transport
@@ -36,7 +37,7 @@ CHECK_INTERVAL = 120
 CHECK_TIMEOUT_MS = 6000
 CHECK_MAX_FAILED = 2
 GROUP_ALL = "VPN"  # no spaces: the name also goes into the DNS server addresses
-GROUP_AUTO = "Авто"
+GROUP_AUTO = {"ru": "Авто", "en": "Automatic"}
 _PRIVATE_NETWORKS = (
     "10.0.0.0/8",
     "100.64.0.0/10",
@@ -196,13 +197,18 @@ def direct_rule(site: str) -> str:
     return f"DOMAIN-SUFFIX,{site},DIRECT"
 
 
-def subscription(servers: Iterable[tuple[str, list[tuple[str, dict[str, Any]]]]], direct_sites: Iterable[str]) -> str:
+def subscription(
+    servers: Iterable[tuple[str, list[tuple[str, dict[str, Any]]]]],
+    direct_sites: Iterable[str],
+    lang: Lang = DEFAULT_LANG,
+) -> str:
     """Complete config for a Clash-compatible client: servers as (name, [(protocol label, core)]).
 
     Each server is a `fallback` group over its protocols, "Авто" is the same over the servers. With no
     servers the traffic is rejected rather than sent around the VPN.
     """
-    taken = {GROUP_ALL, GROUP_AUTO, "DIRECT", "REJECT"}
+    auto = GROUP_AUTO[lang]
+    taken = {GROUP_ALL, auto, "DIRECT", "REJECT"}
     proxies: list[dict[str, Any]] = []
     groups: list[dict[str, Any]] = []
     check = {
@@ -224,10 +230,10 @@ def subscription(servers: Iterable[tuple[str, list[tuple[str, dict[str, Any]]]]]
         groups.append({"name": group, **check, "proxies": names})
     names = [g["name"] for g in groups]
     top: list[dict[str, Any]] = [
-        {"name": GROUP_ALL, "type": "select", "proxies": [GROUP_AUTO, *names] if names else ["REJECT"]}
+        {"name": GROUP_ALL, "type": "select", "proxies": [auto, *names] if names else ["REJECT"]}
     ]
     if names:
-        top.append({"name": GROUP_AUTO, **check, "proxies": names})
+        top.append({"name": auto, **check, "proxies": names})
     config = {
         "mode": "rule",
         "ipv6": False,

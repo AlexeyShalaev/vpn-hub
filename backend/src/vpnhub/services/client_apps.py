@@ -16,6 +16,7 @@ from sqlalchemy import delete, select
 from vpnhub.api.config import Settings
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, Forbidden, NotFound, Unauthorized
+from vpnhub.core.i18n import Lang
 from vpnhub.infra.blocklists import BlocklistStore
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import get_event_bus
@@ -416,7 +417,9 @@ class ClientAppService:
                 (view.server.name, [(c.spec.label, c.core) for c in view.connections if c.core is not None])
                 for view in views
             ]
-            return core_config.subscription(servers, sites)
+            user = await tx.session.get(m.User, ident.user_id)
+            lang: Lang = "en" if user is not None and user.lang == "en" else "ru"
+            return core_config.subscription(servers, sites, lang)
 
 
 def _digest(value: Any) -> str:
