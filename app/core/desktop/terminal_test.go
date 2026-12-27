@@ -275,6 +275,77 @@ func TestCitiesFromATerminal(t *testing.T) {
 	pc.expect(pc.run(0, "__complete", "on", "--"), "--timeout")
 }
 
+func TestProtocolsFromATerminal(t *testing.T) {
+	pc := newComputer(t)
+	three := strings.Replace(twoCities, `{"id": "s1", "name": "Амстердам", "location": "Нидерланды", "state": "ready", "connections": [`,
+		`{"id": "s1", "name": "Амстердам", "location": "Нидерланды", "state": "ready", "connections": [
+		{"proto": "xray", "state": "ready"}, {"proto": "xray_xhttp", "state": "preparing", "reason": "retrying"},`, 1)
+	if err := pc.v.store.Write("profile-h1", `{"profile": `+three+`}`); err != nil {
+		t.Fatal(err)
+	}
+	order := func(args ...string) string {
+		t.Helper()
+		names := ""
+		for _, one := range pc.json(0, append([]string{"protocols"}, args...)...)["protocols"].([]any) {
+			one := one.(map[string]any)
+			if names += one["protocol"].(string); one["on"] != true {
+				names += "-"
+			}
+			names += " "
+		}
+		return names
+	}
+	same := func(got, want string) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%q, not %q", got, want)
+		}
+	}
+	pc.expect(pc.run(2, "protocols"), "which city?")
+	same(order("амс"), "xray xray_xhttp outline ")
+	same(order("амс", "order", "Outline"), "outline xray xray_xhttp ")
+	same(order("амс", "order", "xhttp", "outline"), "xray_xhttp outline xray ")
+	same(order("амс", "off", "xray"), "xray_xhttp outline xray- ")
+	if pc.core.starts != 0 {
+		t.Error("the order of protocols turned the VPN on")
+	}
+	pc.expect(pc.state(), `"protocolOrder":{"s1":["xray_xhttp","outline","xray"]}`, `"protocolSkipped":{"s1":["xray"]}`, `"future":{"kept":1.50}`, `"token":"secret-token"`)
+	pc.expect(pc.run(1, "protocols", "амс", "off", "outline", "xhttp"), "at least one protocol")
+	same(order("амс", "only", "xray"), "xray_xhttp- outline- xray ")
+	pc.expect(pc.state(), `"protocols":{"s1":"xray"}`)
+	same(order("амс", "on", "xray"), "xray_xhttp outline xray ")
+	pc.expect(pc.state(), `"protocols":{}`, `"protocolSkipped":{}`)
+	same(order("амс", "reset"), "xray xray_xhttp outline ")
+
+	pc.expect(pc.run(2, "protocols", "амс", "only", "awg"), "no such protocol: awg", "xray, xray_xhttp, outline")
+	pc.expect(pc.run(2, "protocols", "амс", "only", "x"), "several fit: xray, xray_xhttp")
+	for _, wrong := range [][]string{{"only"}, {"only", "xray", "outline"}, {"order"}, {"off"}, {"reset", "xray"}} {
+		pc.run(2, append([]string{"protocols", "амс"}, wrong...)...)
+	}
+	pc.expect(pc.run(1, "protocols", "вена", "only", "xray"), "nothing to choose")
+
+	pc.run(0, "on")
+	starts := pc.core.starts
+	pc.expect(pc.run(0, "protocols"), "Outline", "45", "the server does not answer the hub yet") // of the city in use
+	got := pc.json(0, "protocols", "only", "outline")
+	last := got["protocols"].([]any)[2].(map[string]any)
+	if got["only"] != "outline" || got["city"].(map[string]any)["id"] != "s1" || last["inUse"] != true || last["delayMs"] != 45.0 {
+		t.Error(got)
+	}
+	if pc.core.starts == starts || pc.core.settings.Protocols["s1"] != "outline" {
+		t.Error("the VPN does not know about the choice", pc.core.settings)
+	}
+	starts = pc.core.starts
+	pc.run(0, "protocols", "only", "outline")
+	if pc.core.starts != starts {
+		t.Error("the VPN was started again for nothing")
+	}
+
+	pc.expect(pc.run(0, "__complete", "protocols", "амс", "o"), "order\non\noff\nonly\n")
+	pc.expect(pc.run(0, "__complete", "protocols", "амс", "order", "xray", ""), "xray_xhttp\noutline\n")
+	pc.expect(pc.run(0, "__complete", "protocols", "re"), "reset\n")
+}
+
 func TestSitesFromATerminal(t *testing.T) {
 	pc := newComputer(t)
 	pc.run(0, "on")

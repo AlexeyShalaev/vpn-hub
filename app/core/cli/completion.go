@@ -80,6 +80,8 @@ func (c *cli) complete(args []string) {
 		}
 	case len(before) == 1 && before[0] == "city":
 		found = c.citiesFor(typed)
+	case before[0] == "protocols":
+		found = c.protocolsFor(before[1:], typed)
 	case len(before) == 1 && before[0] == "pause":
 		found = []string{"15m", "1h"}
 	case len(before) == 1 && before[0] == "direct":

@@ -62,7 +62,7 @@ type hub struct {
 	ID, URL, Name, Token, Server, Through string
 	HubSites                              bool
 	Protocols                             map[string]string
-	ProtocolSkipped                       map[string][]string
+	ProtocolOrder, ProtocolSkipped        map[string][]string
 
 	revoked bool
 	sites   []string
