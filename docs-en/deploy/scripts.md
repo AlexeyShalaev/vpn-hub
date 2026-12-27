@@ -92,6 +92,7 @@ Every flag has an environment equivalent (in parentheses), which is handy for cl
 | `--ref REF` | `master` | Branch/tag of the repository the compose files are downloaded from (`VPNHUB_REF`). |
 | `--no-pull` | — | Do not pull the images in advance (CI/air-gapped) (`VPNHUB_NO_PULL`). |
 | `--dry-run` | — | Show the actions without doing anything (`VPNHUB_DRY_RUN`). |
+| `--lang ru\|en` | that of the system | The language of the installer, `update.sh` and `uninstall.sh`. They speak English unless the system is in Russian (`VPNHUB_LANG`). |
 
 The script validates the input **before** it changes anything on the disk: it cuts off a scheme pasted by accident
 with the domain (`https://Foo.Bar.com/x` → `foo.bar.com`), refuses the literal

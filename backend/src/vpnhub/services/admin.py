@@ -205,7 +205,7 @@ class AdminService:
         if update_mode == "k8s":
             ready, reason = await selfupdate.k8s_ready(s)
             if not ready:
-                update_supported, update_hint = False, reason
+                update_supported, update_hint = False, translate(reason, lang)
         return {
             "version": s.version,
             "latest": latest,
