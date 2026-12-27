@@ -11,7 +11,11 @@ export interface Me {
   phone: string;
   isAdmin: boolean;
   role: "owner" | "member";
-  menuRoleSwitch: boolean | null; // переключатель режима ещё и в меню; null — человек ещё не выбирал
+  // настройки панели, null — человек ещё не выбирал
+  menuRoleSwitch: boolean | null; // переключатель режима ещё и в меню
+  theme: "system" | "light" | "dark" | null;
+  lang: "ru" | "en" | null;
+  financeCurrency: string | null;
 }
 
 export interface Vpn {

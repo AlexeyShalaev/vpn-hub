@@ -7,6 +7,7 @@ import json
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from vpnhub.api.config import Settings
 from vpnhub.common.serializers import session_to_dict
@@ -40,7 +41,18 @@ class Identity:
     name: str
     phone: str
     role: str  # owner|member (для user → member; admin → owner)
-    menu_role_switch: bool | None = None  # настройка панели; None — ещё не выбирали
+    # настройки панели; None — ещё не выбирали
+    menu_role_switch: bool | None = None
+    theme: str | None = None
+    lang: str | None = None
+    finance_currency: str | None = None
+
+
+PANEL_SETTINGS = ("menu_role_switch", "theme", "lang", "finance_currency")
+
+
+def _identity(kind: str, role: str, user: m.User) -> Identity:
+    return Identity(kind, user.id, user.name, user.phone, role, **{key: getattr(user, key) for key in PANEL_SETTINGS})
 
 
 class AuthService:
@@ -226,12 +238,11 @@ class AuthService:
                 admin = await tx.admins.get(sess.subject_id)
                 if not admin or not admin.user:
                     return None
-                u = admin.user
-                return Identity("admin", u.id, u.name, u.phone, "owner", u.menu_role_switch)
+                return _identity("admin", "owner", admin.user)
             user = await tx.users.get(sess.subject_id)
             if not user or user.status != "active":
                 return None
-            return Identity("user", user.id, user.name, user.phone, "member", user.menu_role_switch)
+            return _identity("user", "member", user)
 
     async def logout(self, token: str | None) -> None:
         if not token:
@@ -241,13 +252,15 @@ class AuthService:
             if sess:
                 await tx.session.delete(sess)
 
-    async def show_switch_in_menu(self, user_id: str, shown: bool) -> None:
-        """Настройка панели хранится у человека, а не в браузере: она одна на всех его устройствах."""
+    async def change_panel_settings(self, user_id: str, changes: dict[str, Any]) -> None:
+        """Настройки панели хранятся у человека, а не в браузере: они одни на всех его устройствах."""
         async with self.uow.transaction() as tx:
             user = await tx.users.get(user_id)
             if user is None:
                 raise NotFound(key="auth.session_not_found")
-            user.menu_role_switch = shown
+            for key in PANEL_SETTINGS:
+                if key in changes:
+                    setattr(user, key, changes[key])
 
     # ---- управление сессиями (устройствами) ----
 

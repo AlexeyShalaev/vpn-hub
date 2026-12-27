@@ -28,7 +28,7 @@ export function useMenuSwitch(): [boolean, (shown: boolean) => void] {
     qc.setQueryData<Me | null>(["me"], (old) => (old ? { ...old, menuRoleSwitch } : old));
   };
   const save = useMutation({
-    mutationFn: q.showSwitchInMenu,
+    mutationFn: (menuRoleSwitch: boolean) => q.changePanelSettings({ menuRoleSwitch }),
     onMutate: (shown) => {
       const before = useStore.getState().me?.menuRoleSwitch ?? null;
       show(shown);
@@ -53,7 +53,7 @@ export function useMovedMenuSwitch(me: Me): void {
       return;
     }
     // не получилось — ключ остаётся, и перенос повторится при следующем открытии
-    q.showSwitchInMenu(old).then(
+    q.changePanelSettings({ menuRoleSwitch: old }).then(
       () => {
         localStorage.removeItem(OLD_KEY);
         const now = useStore.getState().me;

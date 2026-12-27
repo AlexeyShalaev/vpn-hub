@@ -87,5 +87,8 @@ to a section of the other mode, for example to the page of a server, turns on th
 
 ## Settings
 
-- **Theme**: light, dark or the same as the system. The choice is remembered in the browser.
+- **Theme**: light, dark or the same as the system.
 - **Language**: Russian or English.
+
+The theme, the language and the currency of the [Finance](../owner/finance.md) section are kept in your account: what you
+choose on one device appears on the others when you open the panel there.

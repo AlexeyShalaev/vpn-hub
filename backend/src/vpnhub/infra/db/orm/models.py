@@ -40,6 +40,10 @@ class User(BaseTable, DatetimeColumnsMixin):
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|active|blocked
     # Переключатель «Владелец / Участник» в меню панели. NULL — человек ещё не выбирал.
     menu_role_switch: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Вид панели, один на всех устройствах человека. NULL — не выбирал: решает браузер.
+    theme: Mapped[str | None] = mapped_column(String(8), nullable=True)  # system|light|dark
+    lang: Mapped[str | None] = mapped_column(String(2), nullable=True)  # ru|en
+    finance_currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
 
 class Admin(BaseTable, DatetimeColumnsMixin):

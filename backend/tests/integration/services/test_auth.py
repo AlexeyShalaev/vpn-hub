@@ -618,7 +618,7 @@ async def test__change_password__wrong_current__raises_bad_request(uow, settings
 
 
 @pytest.mark.parametrize("admin", [False, True])
-async def test__menu_switch__is_the_same_in_every_session(uow, settings, session_maker, admin):
+async def test__panel_settings__are_the_same_in_every_session(uow, settings, session_maker, admin):
     """Настройка хранится у человека: её видит и другой вход, а у остальных она не меняется."""
     async with seed(session_maker) as s:
         user = await make_user(s, phone="+79001112233", password=PASSWORD, admin=admin)
@@ -628,14 +628,19 @@ async def test__menu_switch__is_the_same_in_every_session(uow, settings, session
     phone = await svc.login("+79001112233", PASSWORD)
     stranger = await svc.login("+79001112244", PASSWORD)
 
-    async def seen(token: str) -> bool | None:
+    async def seen(token: str) -> tuple:
         ident = await svc.resolve(token)
         assert ident is not None
-        return ident.menu_role_switch
+        return ident.menu_role_switch, ident.theme, ident.lang, ident.finance_currency
 
-    assert await seen(laptop) is None
-    for shown in (True, False):
-        await svc.show_switch_in_menu(user.id, shown)
-        assert (await seen(laptop), await seen(phone)) == (shown, shown)
+    nothing = (None, None, None, None)
+    assert await seen(laptop) == nothing
+    for changes, now in (
+        ({"menu_role_switch": True}, (True, None, None, None)),
+        ({"theme": "dark", "lang": "en"}, (True, "dark", "en", None)),
+        ({"menu_role_switch": False, "finance_currency": "USD"}, (False, "dark", "en", "USD")),
+    ):
+        await svc.change_panel_settings(user.id, changes)
+        assert (await seen(laptop), await seen(phone)) == (now, now)
     assert other.id != user.id
-    assert await seen(stranger) is None
+    assert await seen(stranger) == nothing
