@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.31.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.30.0...v0.31.0) - 2026-12-27
+
+- The page of a server shows what helped to get past a block: which protocol, with which settings, in which network and on how many devices
+- The scripts that install, update and remove the hub speak the language of the system, Russian or English. To choose it yourself: --lang ru or --lang en
+- The hint about rights in Kubernetes and the Automatic group of a subscription link are in English too
+
 ## [0.30.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.29.0...v0.30.0) - 2026-12-27
 
 - A server that the hub reaches only now and then says so: Answers now and then. Its page shows how many checks passed without losses and what to do
