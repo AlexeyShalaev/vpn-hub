@@ -451,17 +451,24 @@ This does not work on a phone: Android and iOS keep only one VPN on. On Android 
 off. If that one then turns on by itself, switch off "Always-on VPN" for it: phone settings → VPN → the gear next to it. An
 iPhone does not tell about other VPNs. If another one turns on by itself, switch off automatic connection in its app.
 
-## Your own WireGuard connections {#own}
+## Your own connections: WireGuard and VLESS {#own}
 
 Were you given a WireGuard file at work, at school or for a home server, for example `cluster.conf`? Add it to the app, and
 the internal network opens together with your usual VPN. You need no second program and no switching.
 
 **"Settings" → "Your own connections" → "Add".** Choose the file or paste its text; on a phone you can also scan a QR code.
-WireGuard and AmneziaWG files will do, and so will a `vpn://` key from AmneziaVPN if it holds one of these two protocols. Keys
-with XRay (`vless://`), Amnezia subscription keys and keys with full access to a server will not do. You can have several files, each with its own switch. You need a connected hub and
-the VPN turned on. There is no such section on iPhone yet.
+You can have several files, each with its own switch. You need a connected hub and the VPN turned on. There is no such
+section on iPhone yet.
 
-The file itself says what goes through it, in the line `AllowedIPs`:
+| What will do | Details |
+|---|---|
+| A `.conf` file | WireGuard and AmneziaWG |
+| A `vless://` key | Xray with Reality or TLS: plain, XHTTP, WebSocket and gRPC. It always becomes one more city |
+| A `vpn://` key from AmneziaVPN | If it holds AmneziaWG, WireGuard or XRay |
+
+`vless://` keys without encryption, Amnezia subscription keys and keys with full access to a server will not do.
+
+A WireGuard file itself says what goes through it, in the line `AllowedIPs`:
 
 - **It has a few networks**, for example `10.20.0.0/16`. Only they go through the file, the rest goes as usual. A line like
   "Cluster: through your own file" appears on the main screen.

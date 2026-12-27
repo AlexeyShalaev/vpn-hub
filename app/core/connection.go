@@ -13,7 +13,8 @@ var fields = map[string]string{
 	"wireguard": "ip private-key public-key pre-shared-key allowed-ips persistent-keepalive mtu udp " +
 		"remote-dns-resolve dns amnezia-wg-option",
 	"vless": "uuid flow udp tls servername client-fingerprint reality-opts.public-key reality-opts.short-id " +
-		"reality-opts.support-x25519mlkem768 network xhttp-opts.path xhttp-opts.mode xhttp-opts.reuse-settings",
+		"reality-opts.support-x25519mlkem768 network xhttp-opts.path xhttp-opts.mode xhttp-opts.reuse-settings " +
+		"xhttp-opts.host ws-opts.path ws-opts.headers ws-opts.v2ray-http-upgrade grpc-opts.grpc-service-name alpn encryption",
 	"hysteria2": "password sni fingerprint obfs obfs-password",
 	"ss":        "cipher password udp",
 	"openvpn": "proto cipher auth ca cert key tls-auth key-direction mtu udp " +

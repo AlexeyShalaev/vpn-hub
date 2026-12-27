@@ -18,12 +18,16 @@ type ownFile struct {
 	Networks []string
 	Names    []string
 
-	raw json.RawMessage // with the keys, only for the service
+	link bool            // a key of Xray
+	raw  json.RawMessage // with the keys, only for the service
 }
 
 func (o *ownFile) UnmarshalJSON(text []byte) error {
 	type plainFile ownFile
 	err := json.Unmarshal(text, (*plainFile)(o))
+	var kind struct{ Core struct{ Type string } }
+	_ = json.Unmarshal(text, &kind)
+	o.link = kind.Core.Type == "vless"
 	o.Name, o.raw = plain(o.Name), slices.Clone(text)
 	return err
 }
@@ -31,19 +35,24 @@ func (o *ownFile) UnmarshalJSON(text []byte) error {
 // whole files are for all the traffic, so they are cities.
 func (o *ownFile) whole() bool { return slices.Contains(o.Networks, "0.0.0.0/0") }
 
-const ownProtocol = "wireguard"
+func (o *ownFile) protocol() string {
+	if o.link {
+		return "vless"
+	}
+	return "wireguard"
+}
 
 func ownCommands() []command {
 	return []command{
 		{
-			name: "import", args: "<file>", flags: []string{"--name"}, about: [2]string{"добавить свой файл WireGuard", "add a WireGuard file of your own"},
+			name: "import", args: "<file or key>", flags: []string{"--name"}, about: [2]string{"добавить свой файл WireGuard или ключ vless://", "add a WireGuard file or a vless:// key of your own"},
 			more: [2]string{
-				"Подойдёт .conf от WireGuard и AmneziaWG. Через него пойдут только сети из AllowedIPs, остальное как обычно. Файл для всего интернета станет ещё одним городом. Вместо файла можно написать -, тогда он читается со стандартного ввода. Команды из файла (PostUp и другие) не выполняются.",
-				"A .conf of WireGuard or AmneziaWG is fine. Only the networks of AllowedIPs go through it, the rest as usual. A file for the whole internet becomes one more city. Write - instead of the file to read the standard input. Commands in the file (PostUp and others) are never run."},
-			examples: []string{"vpnhub import cluster.conf", "vpnhub import cluster.conf --name Работа"}, run: (*cli).importOwn,
+				"Подойдёт .conf от WireGuard и AmneziaWG. Через него пойдут только сети из AllowedIPs, остальное как обычно. Файл для всего интернета станет ещё одним городом. Вместо файла можно написать -, тогда он читается со стандартного ввода. Команды из файла (PostUp и другие) не выполняются. Ключ vless:// или vpn:// пишите в кавычках. Он останется в истории терминала; чтобы не остался, положите его в файл.",
+				"A .conf of WireGuard or AmneziaWG is fine. Only the networks of AllowedIPs go through it, the rest as usual. A file for the whole internet becomes one more city. Write - instead of the file to read the standard input. Commands in the file (PostUp and others) are never run. Put a vless:// or vpn:// key in quotes. It stays in the history of the terminal; put it into a file to avoid that."},
+			examples: []string{"vpnhub import cluster.conf", "vpnhub import cluster.conf --name Работа", "vpnhub import 'vless://…'"}, run: (*cli).importOwn,
 		},
 		{
-			name: "own", args: "[on|off|remove|names <name>]", flags: []string{"--yes"}, about: [2]string{"свои файлы WireGuard", "WireGuard files of your own"},
+			name: "own", args: "[on|off|remove|names <name>]", flags: []string{"--yes"}, about: [2]string{"свои файлы WireGuard и ключи", "WireGuard files and keys of your own"},
 			more: [2]string{
 				"names показывает и меняет адреса, которые открываются только внутри: их имена узнаёт DNS из файла. Удаление стирает и ключи.",
 				"names shows and changes the sites that open only inside: the DNS server of the file answers for them. Removing a file also erases its keys."},
@@ -62,7 +71,7 @@ func (a *app) addOwnCities(c *cli) {
 		if o.On && o.whole() {
 			h.servers = append(h.servers, &server{
 				ID: o.ID, Name: o.Name, Location: c.tr("своё подключение", "your own connection"), State: "ready", hub: h, own: o,
-				Connections: []way{{Proto: ownProtocol, State: "ready"}},
+				Connections: []way{{Proto: o.protocol(), State: "ready"}},
 			})
 		}
 	}
@@ -306,7 +315,7 @@ func (c *cli) tellOwn(id string, ignored []string) error {
 	answers := false
 	if o.On {
 		c.note(c.tr("Проверяем сервер…", "Checking the server…"))
-		ms, _ := c.probe(&server{own: o}, ownProtocol)
+		ms, _ := c.probe(&server{own: o}, o.protocol())
 		answers = ms != nil
 	}
 	if c.json {
@@ -428,7 +437,10 @@ func (c *cli) importOwn(args []string) error {
 		return c.misused(c.tr("нужен один файл, например: vpnhub import cluster.conf", "one file is needed, for example: vpnhub import cluster.conf"))
 	}
 	name, in := strings.TrimSpace(plain(c.flags["--name"])), c.In
-	if args[0] == "-" {
+	key := strings.HasPrefix(strings.ToLower(args[0]), "vless://") || strings.HasPrefix(args[0], "vpn://")
+	if key {
+		in = strings.NewReader(args[0])
+	} else if args[0] == "-" {
 		if name == "" {
 			return c.misused(c.tr("для файла со стандартного ввода нужно --name", "a file from the standard input needs --name"))
 		}
@@ -445,7 +457,7 @@ func (c *cli) importOwn(args []string) error {
 	}
 	text, err := io.ReadAll(io.LimitReader(in, longestFile+1))
 	if err != nil || len(text) > longestFile || !utf8.Valid(text) {
-		return c.failed("bad_file", "это не файл WireGuard", "this is not a WireGuard file")
+		return c.failed("bad_file", "это не файл WireGuard и не ключ", "this is neither a WireGuard file nor a key")
 	}
 	if utf8.RuneCountInString(name) > 40 {
 		return c.misused(c.tr("имя длиннее 40 знаков, дайте другое: --name", "the name is longer than 40 signs, give another one: --name"))
@@ -463,6 +475,12 @@ func (c *cli) importOwn(args []string) error {
 	}
 	if found.Error != nil {
 		return &problem{failed, "bad_file", c.tr(found.Error.Ru, found.Error.En)}
+	}
+	if key && name == "" {
+		inside, _ := found.Own["name"].(string)
+		if name = strings.TrimSpace(plain(inside)); name == "" || utf8.RuneCountInString(name) > 40 {
+			return c.misused(c.tr("в ключе нет подходящего имени, дайте своё: --name", "the key has no fitting name, give one: --name"))
+		}
 	}
 	a, err := c.load()
 	if err != nil {

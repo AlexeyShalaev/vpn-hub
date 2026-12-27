@@ -70,7 +70,7 @@ command asks you to write more letters.
 | `vpnhub direct` | Shows the sites that go [past the VPN](#direct). `add` and `remove` change the list |
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
-| `vpnhub import <file>` | Adds [a WireGuard file of your own](#own) |
+| `vpnhub import <file or key>` | Adds [a WireGuard file or a `vless://` key of your own](#own) |
 | `vpnhub own` | Shows your own files. `on`, `off` and `remove` turn them on, turn them off and remove them |
 | `vpnhub run -- <command>` | Runs one command through the VPN |
 | `vpnhub logs` | Shows the last events, with `-f` waits for new ones |
@@ -139,6 +139,8 @@ Only the networks from its `AllowedIPs` go through the file, and with `0.0.0.0/0
 [in the description of the app](app.md#own).
 
 - Instead of a `.conf` file, a text file with a `vpn://` key from AmneziaVPN will do.
+- You can also pass a `vless://` or `vpn://` key itself, in quotes: `vpnhub import 'vless://…'`. It stays in the history of
+  the terminal. Put the key into a file to avoid that.
 - `vpnhub import -` reads the file from the standard input, then `--name` is needed.
 - `vpnhub own names <name>` shows the names that the app looks up on the DNS server from the file. With names at the end,
   it replaces the whole list.
