@@ -3,7 +3,7 @@ import { useState } from "react";
 import { type TFunc, type TKey, useT } from "../lib/i18n";
 import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
-import { reachLines, reachTitle, reachTone } from "../lib/reach";
+import { helpedLines, reachLines, reachTitle, reachTone } from "../lib/reach";
 import type { AddressCheck, AddressInfo, Server } from "../lib/types";
 import { useStore } from "../store";
 import { Btn, Field, Icon, Modal, Spinner } from "./ui";
@@ -39,6 +39,7 @@ export function ReachCard({ server, disabled }: { server: Server; disabled: bool
   });
   const r = server.reach;
   const tone = r ? reachTone(r) : "neutral";
+  const helped = helpedLines(t, server.helped);
   const broken = (info?.chains ?? []).filter((c) => !c.ok);
 
   return (
@@ -55,6 +56,17 @@ export function ReachCard({ server, disabled }: { server: Server; disabled: bool
         </div>
       ) : (
         <p className="muted small">{t("reach.none")}</p>
+      )}
+      {helped.length > 0 && (
+        <div className="stack" style={{ gap: 6 }}>
+          <b>{t("reach.helped")}</b>
+          <ul className="plain">
+            {helped.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p className="muted small">{t("reach.helped.note")}</p>
+        </div>
       )}
 
       <div className="rowflex" style={{ justifyContent: "space-between", gap: 10 }}>

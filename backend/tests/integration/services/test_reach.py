@@ -98,8 +98,8 @@ async def test_two_phones_lose_the_server_and_see_it_again(svc, uow, settings, s
     assert (await history.active_incidents(uow, owner.id))["incidents"] == []
 
 
-async def test_what_worked_for_one_is_offered_to_others(svc, session_maker, settings) -> None:
-    _, member, server = await _world(session_maker, settings)
+async def test_what_worked_for_one_is_offered_to_others(svc, uow, session_maker, settings) -> None:
+    owner, member, server = await _world(session_maker, settings)
     phone, hers = await _phone(svc, session_maker, member, server), await _phone(svc, session_maker, member, server)
     before = await svc.profile(hers)
     assert before[0]["servers"][0]["helped"] == {}
@@ -112,6 +112,11 @@ async def test_what_worked_for_one_is_offered_to_others(svc, session_maker, sett
     profile = await _say(svc, hers, server, variants={"xray": "safari", "outline": "plain"}, xray=ANSWERS)
     assert profile["servers"][0]["helped"]["mobile"][0]["devices"] == 2
     await _say(svc, hers, server, net="other", variants={"awg": "quic"}, awg=ANSWERS)
+    [shown] = await ServerService(uow, settings).list(owner.id)
+    assert shown["helped"] == {
+        "mobile": [{"proto": "xray", "variant": "safari", "devices": 2}],
+        "other": [{"proto": "awg", "variant": "quic", "devices": 1}],
+    }
 
     # it is silent again, or the usual settings work
     await _say(svc, phone, server, xray=[0, 1800, 1])
