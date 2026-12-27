@@ -80,7 +80,7 @@ Apps built on the mihomo core understand the link:
 
 | Platform | App |
 |---|---|
-| iPhone / iPad | Clash Mi |
+| iPhone / iPad | Clash Mi, [step by step](iphone.md) |
 | Android | Clash Mi, FlClash |
 | macOS, Windows, Linux | Clash Verge Rev, FlClash |
 
@@ -88,8 +88,8 @@ Apps built on the mihomo core understand the link:
 2. Scan the QR code in it, or open the link on the device itself.
 3. Wait about a minute while the hub creates the keys. If there are no servers yet, refresh the subscription in the app.
 
-All your servers appear in the app, and with them the item **"Авто"**, which is Russian for "Automatic". It stays on one
-server and moves to the next one only when that server stops responding.
+All your servers appear in the app, and with them the item **"Automatic"**. It stays on one server and moves to the next
+one only when that server stops responding.
 
 !!! warning "The link is your access"
     The panel shows it once. Anyone who has it uses the VPN in your name. If the link gets lost or into the wrong hands,

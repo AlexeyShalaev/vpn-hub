@@ -52,7 +52,7 @@ curl -fL -o "$TMPDIR/vpn-hub.pkg" https://github.com/AlexeyShalaev/vpn-hub/relea
 !!! note "Что нужно хабу"
     Панель версии 0.18 или новее, открытая по `https`. Страница `/app`, коды и QR появились в 0.19.
 
-Для iPhone приложения пока нет, там подойдёт [одна ссылка на все серверы](devices.md#link).
+Для iPhone приложения пока нет, там подойдёт [Clash Mi и одна ссылка на все серверы](iphone.md).
 
 ## Подключить
 

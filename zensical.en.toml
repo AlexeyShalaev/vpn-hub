@@ -17,6 +17,7 @@ nav = [
     { "Connect" = [
         { "I was invited" = "member/join.md" },
         { "VPN Hub app" = "member/app.md" },
+        { "VPN on iPhone" = "member/iphone.md" },
         { "The app in a terminal" = "member/terminal.md" },
         { "My VPN and devices" = "member/devices.md" },
         { "Servers and keys" = "member/get-config.md" },
