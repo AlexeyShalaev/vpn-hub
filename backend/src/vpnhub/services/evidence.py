@@ -28,6 +28,11 @@ CLIENT_WINDOW = 30 * 86400
 REACH_WINDOW = 86400
 REACH_SETTLED = 600
 NETWORKS = ("mobile", "other")
+# How the Hub itself gets through to a server: the last checks, half an hour of them at the usual pace.
+PATH_CHECKS = 15
+PATH_WINDOW = 3600
+# So many checks in a row without an answer mean that the server is down and not that the way to it is bad.
+PATH_DOWN = 3
 
 
 class VpnReport(BaseModel):
@@ -222,7 +227,32 @@ def record_probe(server: m.Server, probe: ProbeResult, at: float) -> None:
     server.probe_evidence = {
         "tcp": _snapshot(old.get("tcp", {}), at, probe.ok, probe.reason),
         "ssh": _snapshot(old.get("ssh", {}), at, banner, "banner" if banner else "no_banner" if probe.ok else "no_tcp"),
+        "path": [*old.get("path", []), {"at": at, "ok": probe.ok, "lost": probe.lost}][-PATH_CHECKS:],
     }
+
+
+def shaky(server: m.Server, now: float | None = None) -> dict[str, int] | None:
+    """The server is alive, but the Hub gets through to it only now and then: {answered, checks}, else None.
+
+    A restart or an outage is one trouble however long it lasts, so it takes several separate ones.
+    """
+    now = time.time() if now is None else now
+    path = [c for c in (server.probe_evidence or {}).get("path", []) if c["at"] > now - PATH_WINDOW]
+    if not any(c["ok"] for c in path[-PATH_DOWN:]):
+        return None
+    troubles = calm = 0
+    failing = False
+    for check in path:
+        if not check["ok"]:
+            troubles += not failing
+        elif check["lost"]:
+            troubles += 1
+        else:
+            calm += 1
+        failing = not check["ok"]
+    if troubles < 3 or troubles * 3 < calm:
+        return None
+    return {"answered": calm, "checks": len(path)}
 
 
 def record_services(server: m.Server, observations: dict[str, ProtocolObservation], at: float) -> None:

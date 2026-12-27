@@ -93,7 +93,7 @@ function ServerCard({ s, backupName }: { s: Server; backupName?: string }) {
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <StatusBadge status={s.status} evidence={s.observations} />
+        <StatusBadge status={s.status} evidence={s.observations} shaky={!!s.shaky} />
         {s.latency && (
           <span className="muted" style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>
             {s.latency}

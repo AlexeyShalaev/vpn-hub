@@ -26,9 +26,24 @@ If some servers are in the [archive](#archive), a switch appears above the list,
 |---|---|
 | **SSH port open (TCP)** | The panel opened a TCP connection to the SSH port |
 | **SSH port failed (TCP)** | The panel could not connect to the port |
+| **Answers now and then** | The server works, but some connections to it are lost: [more](#shaky) |
 | **No data** | There is no result yet |
 | **Stale** | The snapshot is three check periods old or older |
 | **Disabled** | Protection is on, the server is archived, or background checks are off and there are no measurements |
+
+### Answers now and then {#shaky}
+
+The hub checks a server every two minutes and counts not only the answers but also the connections that were lost. If the
+losses repeat, the server is marked **"Answers now and then"**, and its page says how many of the last checks passed without
+losses. One long silence (a restart, maintenance at the provider) does not count.
+
+- The server is on. The way between it and the hub is bad, and the cause is usually neither the server nor the hub.
+- People may not notice: they connect by their own route. Whether they have trouble is shown in
+  ["Can the family reach the server"](#reach).
+- Actions in the panel may fail the first time. The hub repeats connections by itself, but sometimes you will have to repeat too.
+- If people complain as well, [change the address of the server](#address) or the hosting provider.
+
+After three checks in a row without an answer the server counts as unavailable again.
 
 ### Diagnostic map
 

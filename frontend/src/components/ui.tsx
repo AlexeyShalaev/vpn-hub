@@ -475,8 +475,10 @@ export function Avatar({ name }: { name: string }) {
 export function StatusBadge({
   status,
   evidence,
+  shaky,
 }: {
   status: "online" | "offline" | "unknown";
+  shaky?: boolean;
   evidence?: import("../lib/types").Observation[];
 }) {
   const t = useT();
@@ -489,10 +491,10 @@ export function StatusBadge({
   if (state === "stale" || state === "disabled" || state === "unknown") {
     return <span className="badge neutral">TCP · {t(`diag.${state}`)}</span>;
   }
-  const s = map[status];
+  const s = shaky ? { c: "warn", t: t("status.shaky") } : map[status];
   return (
     <span className={`badge ${s.c}`}>
-      <span className={`dot ${status}`} />
+      <span className={`dot ${shaky ? "shaky" : status}`} />
       {s.t}
     </span>
   );

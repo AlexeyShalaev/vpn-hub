@@ -706,6 +706,9 @@ button.chip {
 .dot.offline {
   background: var(--danger);
 }
+.dot.shaky {
+  background: var(--warn);
+}
 .dot.unknown {
   background: var(--text-3);
 }

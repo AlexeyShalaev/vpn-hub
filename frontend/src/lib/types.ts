@@ -97,6 +97,7 @@ export interface Server {
   preferredBackupId?: string | null; // ручной выбор резерва владельцем; Hub ничего не переключает сам
   system?: ServerSystem | null; // null — панель ещё не смотрела
   reach?: Reach | null; // null — приложения семьи о сервере ничего не сказали
+  shaky?: { answered: number; checks: number } | null; // хаб достаёт до живого сервера через раз
   vpns: Vpn[];
   protocols: Protocol[];
 }
