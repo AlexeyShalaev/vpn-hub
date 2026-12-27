@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.30.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.29.0...v0.30.0) - 2026-12-27
+
+- A server that the hub reaches only now and then says so: Answers now and then. Its page shows how many checks passed without losses and what to do
+- Such a server no longer jumps between available and unavailable, and members do not see it as dead for nothing
+- The theme, the language and the currency of Finance are kept in the account: choose them on one device and the others follow
+
 ## [0.29.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.28.0...v0.29.0) - 2026-12-27
 
 - Member mode: everything you need is back in the menu. My VPN, Servers with a Get a key button, Apps for each system, and Help with step-by-step answers
