@@ -224,6 +224,11 @@ and says on Overview and on the server's page what happened, since when and on h
 While a server is blocked, the apps in "Automatic" take it last, and only in the network where it is blocked. It does not
 disappear from the list of cities. The hub itself does not change addresses or switch servers.
 
+If the usual settings do not get through in some network, the app tries others by itself: Xray passes for another browser,
+AmneziaWG starts the conversation in another way. The hub shows what worked on the server's page under **"What helped to
+get through"**: the protocol, the settings, the network and the number of devices within a day. There is nothing to press,
+the other apps will try it first.
+
 ??? info "How the hub decides, and where it can be wrong"
     Silence only counts if the device saw it itself within 10 minutes while another server or an ordinary site
     answered it. If there is no internet, or the operator only lets permitted sites through, it does not count.

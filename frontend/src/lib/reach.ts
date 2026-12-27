@@ -1,6 +1,6 @@
-import type { TFunc } from "./i18n";
+import type { TFunc, TKey } from "./i18n";
 import { protoLabel } from "./protoLabel";
-import type { Reach } from "./types";
+import type { Reach, Server } from "./types";
 
 export type Tone = "danger" | "warn" | "neutral" | "ok";
 
@@ -52,4 +52,30 @@ export function reachLines(t: TFunc, r: Reach, date: (at: number) => string): st
     case "fine":
       return [t("reach.fine", { n: r.devices, at: date(r.at) })];
   }
+}
+
+/** Настройки, которые приложения подбирают сами: app/core/variants.go. */
+const VARIANTS: Record<string, TKey> = {
+  firefox: "reach.with.firefox",
+  safari: "reach.with.safari",
+  chrome: "reach.with.chrome",
+  small: "reach.with.small",
+  quic: "reach.with.quic",
+  noise: "reach.with.noise",
+  plain: "reach.with.plain",
+};
+
+/** С какими настройками устройства семьи прошли там, где обычные не работают: сначала те, что помогли большему числу. */
+export function helpedLines(t: TFunc, helped: Server["helped"]): string[] {
+  return NETWORKS.flatMap((on) => (helped?.[on] ?? []).map((one) => ({ ...one, on })))
+    .sort((a, b) => b.devices - a.devices)
+    .map(({ proto, variant, devices, on }) => {
+      const known = VARIANTS[variant]; // приложение новее хаба могло подобрать и то, чего он не знает
+      return t("reach.helped.line", {
+        proto: protoLabel(t, proto),
+        how: known ? t(known) : variant,
+        where: t(`reach.on.${on}`),
+        n: devices,
+      });
+    });
 }

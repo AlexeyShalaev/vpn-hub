@@ -127,10 +127,12 @@ class ServerService:
         self, s: m.Server, client: Sequence[evidence.ClientRun], seen: Sequence[evidence.Sighting]
     ) -> dict:
         observed = evidence.observations(s, self.settings, client)
+        installed = {p.proto for p in s.protocols if p.installed}
         return {
             **server_to_dict(s, self._secret(s)),
             "observations": observed,
             "reach": evidence.conclude(s, seen),
+            "helped": evidence.helped([x for x in seen if x.protocol in installed]) if s.archived_at is None else {},
             "shaky": evidence.shaky(s) if s.archived_at is None else None,
         }
 
