@@ -145,7 +145,7 @@ def _stub_ssar(monkeypatch: pytest.MonkeyPatch, tmp_path, body: bytes) -> None:
 def test__k8s_ssar__denied__returns_rbac_hint(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     _stub_ssar(monkeypatch, tmp_path, b'{"status": {"allowed": false}}')
     ok, reason = su._k8s_ssar(_settings())
-    assert reason == su.K8S_NO_RBAC_HINT
+    assert ok is False and reason == su.K8S_NO_RBAC_HINT
     assert all("RBAC" in translate(reason, lang) for lang in ("ru", "en"))
 
 
