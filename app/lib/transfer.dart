@@ -14,6 +14,8 @@ String settingsFile(AppModel model, {String? system}) {
     ..remove('own') // WireGuard files have keys
     ..remove('proxy') // it has a password
     ..remove('news')
+    ..remove('advice') // it tells how much this device has loaded
+    ..remove('usage')
     ..remove('leftVpns') // VPNs of this computer
     ..remove('lock') // on another computer it would leave a person without the internet and without a reason
     ..remove('active');
@@ -80,7 +82,8 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
       'lan': file['lan'] != false,
       'noAds': file['noAds'] == true,
       'fraud': file['fraud'] != false,
-      'usage': file['usage'] is bool ? file['usage'] : model.usage,
+      'usage': model.usage,
+      'quiet': strings('quiet'),
       'services': file['services'] is Map ? file['services'] : const <String, dynamic>{},
       'allowed': allowed,
       'dns': dns ?? '',
@@ -106,6 +109,6 @@ Way _here(AppModel model, Way way) {
 Future<void> resetSettings(AppModel model) => model.change(() {
   final all = model.toJson();
   model.restore({
-    for (final key in const ['hubs', 'active', 'own', 'reports']) key: all[key],
+    for (final key in const ['hubs', 'active', 'own', 'reports', 'usage']) key: all[key],
   });
 });

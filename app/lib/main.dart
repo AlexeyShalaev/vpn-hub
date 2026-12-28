@@ -108,6 +108,9 @@ class NoService extends StatelessWidget {
 
 class ModelScope extends InheritedNotifier<AppModel> {
   const ModelScope({super.key, required AppModel model, required super.child}) : super(notifier: model);
+
+  /// Without drawing the screen again after changes.
+  static AppModel read(BuildContext context) => context.getInheritedWidgetOfExactType<ModelScope>()!.notifier!;
 }
 
 extension ModelContext on BuildContext {
@@ -169,6 +172,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     model.poll();
     model.refreshAll();
     if (looksForUpdates) model.checkUpdate();
+    model.seekAdvice();
   }
 
   String _tray = '', _widget = '', _trouble = '', _hotkey = '';
@@ -298,7 +302,9 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   void _tick() {
     model.poll();
     _ticks++;
+    if (_ticks % 20 == 0 && model.needs.containsValue(Need.auto)) model.lookPast();
     if (looksForUpdates && _ticks % 5 == 0) model.checkUpdate(); // it knows itself when to ask
+    if (_ticks % 60 == 0) model.seekAdvice(); // it does too
     if (model.hotkeyState == 'taken' && _ticks % 60 == 0) model.takeHotkey(); // the other program may be gone
     for (final hub in [...model.hubs]) {
       final profile = model.profile(hub);

@@ -353,6 +353,10 @@ func TestPhone(t *testing.T) {
 		adb(t, "shell", "input swipe 540 1700 540 900 400") // it is further down
 		time.Sleep(time.Second)
 		tap(t, "What uses the VPN")
+		tap(t, "Count the traffic of services")
+		look(t, "Counting")
+		photo(t, "5-counting")
+		tap(t, "Open now")
 		done := make(chan bool)
 		go func() {
 			visit("https://example.com stay")
@@ -371,6 +375,7 @@ func TestPhone(t *testing.T) {
 		photo(t, "5-change")
 		tap(t, "Cancel")
 		<-done
+		adb(t, "shell", "input", "keyevent", "BACK") // the open sites, the services and the settings
 		adb(t, "shell", "input", "keyevent", "BACK")
 		adb(t, "shell", "input", "keyevent", "BACK")
 		look(t, "VPN is on")
