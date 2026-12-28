@@ -34,6 +34,7 @@ from vpnhub.services.metrics import MetricsService
 from vpnhub.services.multihop import ChainService
 from vpnhub.services.passkeys import PasskeyService
 from vpnhub.services.pools import PoolService
+from vpnhub.services.route_choices import RouteChoiceService
 from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.server_address import ServerAddressService
 from vpnhub.services.server_password import ServerPasswordService
@@ -110,6 +111,7 @@ class AppProvider(Provider):
     help = provide(HelpService)
     app_provisioner = provide(AppProvisioner)
     direct_sites = provide(DirectSiteService)
+    route_choices = provide(RouteChoiceService)
     app_lists = provide(AppListService)
     me = provide(MeService)
     admin = provide(AdminService)
