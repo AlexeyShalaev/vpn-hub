@@ -52,5 +52,5 @@ RUN chmod +x /app/entrypoint.sh \
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --retries=5 \
-    CMD curl -fs http://localhost:8000/healthz || exit 1
+    CMD ["curl", "-fs", "-o", "/dev/null", "http://localhost:8000/healthz"]
 ENTRYPOINT ["/app/entrypoint.sh"]
