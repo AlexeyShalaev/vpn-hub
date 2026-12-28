@@ -80,6 +80,8 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
       'lan': file['lan'] != false,
       'noAds': file['noAds'] == true,
       'fraud': file['fraud'] != false,
+      'usage': file['usage'] is bool ? file['usage'] : model.usage,
+      'services': file['services'] is Map ? file['services'] : const <String, dynamic>{},
       'allowed': allowed,
       'dns': dns ?? '',
       ...Tuning.fromJson(file).toJson(),

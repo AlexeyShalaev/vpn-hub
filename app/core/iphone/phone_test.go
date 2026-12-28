@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func profile(servers ...string) string {
@@ -127,8 +130,10 @@ func TestTheAppLearnsWhyTheVPNIsOff(t *testing.T) {
 			t.Error(protos, why())
 		}
 	}
-	ask(t, app, "save", `{"hubs": [{"id": "h1", "through": "auto"}], "active": "h1", "onlyApps": true, "vpnApps": ["chrome.exe"], "ways": [{"set": "ai", "server": "s1"}]}`)
-	if plan, err := p.plan(); err != nil || strings.Contains(plan.Settings, "pps") || strings.Contains(plan.Settings, "through") || strings.Contains(plan.Settings, "ways") {
+	ask(t, app, "save", `{"hubs": [{"id": "h1", "through": "auto"}], "active": "h1", "onlyApps": true, "vpnApps": ["chrome.exe"], "ways": [{"set": "ai", "server": "s1"}],
+		"usage": true, "services": {"youtube": "direct"}}`)
+	if plan, err := p.plan(); err != nil || strings.Contains(plan.Settings, "pps") || strings.Contains(plan.Settings, "through") || strings.Contains(plan.Settings, "ways") ||
+		!strings.Contains(plan.Settings, `"services":{"youtube":"direct"}`) || !strings.Contains(plan.Settings, `"usage":true`) {
 		t.Error("programs or two servers are chosen:", plan.Settings, err)
 	}
 	if p.Start() == nil || why() != "failed" { // a test has no VPN interface
@@ -155,5 +160,46 @@ func TestDNSOfTheNetwork(t *testing.T) {
 		if len(servers) == 0 {
 			t.Error("no servers for", card)
 		}
+	}
+}
+
+// Only the extension counts. The app reads the file while the VPN is off, and takes it away when the person says so.
+func TestTheAppReadsWhatTheExtensionCounted(t *testing.T) {
+	p := opened(t)
+	app := &Phone{store: p.store, hubs: p.hubs, dir: p.dir}
+	file := filepath.Join(p.home(), "usage.json")
+	if err := os.MkdirAll(p.home(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	put := func(bytes int) {
+		text := fmt.Sprintf(`{%q: {"youtube": {"vpn": %d}}}`, time.Now().Format(time.DateOnly), bytes)
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	used := func() (text string) {
+		_ = json.Unmarshal([]byte(ask(t, app, "used", 7)), &text)
+		return text
+	}
+	ask(t, app, "save", `{"usage": true}`)
+	for _, bytes := range []int{1000, 2000} {
+		put(bytes)
+		ask(t, app, "guard", nil)
+		if got := used(); !strings.Contains(got, fmt.Sprintf(`"name":"YouTube","vpn":%d`, bytes)) {
+			t.Error(got)
+		}
+	}
+	ask(t, app, "forgetUsed", nil)
+	if got := used(); !strings.Contains(got, `"items":[]`) {
+		t.Error("after clearing:", got)
+	}
+	put(3000)
+	ask(t, app, "save", `{"usage": false}`)
+	ask(t, app, "guard", nil)
+	if _, err := os.Stat(file); err == nil {
+		t.Error("the person does not want it, and the file stays")
+	}
+	if got := ask(t, app, "openedPast", nil); got != `"{}"` {
+		t.Error(got)
 	}
 }

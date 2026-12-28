@@ -309,6 +309,9 @@ func parse(home, text string) (*config.Config, error) {
 	for _, list := range guardLists {
 		cfg.RuleProviders[list] = guardRule{list}
 	}
+	for _, one := range needRules {
+		cfg.RuleProviders[one.list] = one
+	}
 	ways, _ := received[waysPart].([]any)
 	if entry != nil {
 		err = entry.put(cfg.Proxies, kept["proxies"])

@@ -373,10 +373,13 @@ func (v *VPN) client() hub.Client {
 	return hub.Client{Store: &v.store, Version: v.Version, OS: osVersion()}
 }
 
-// guard applies the choices about ads, fraud and allowed names to the running VPN without a new start.
+// guard applies the choices about ads, fraud, allowed names, counting and whole services without a new start of the VPN.
 func (v *VPN) guard() error {
+	p, err := v.store.Plan()
+	if err == nil {
+		core.CountUsage(v.home, p.Settings) // also while the VPN is off: without the permission the file goes away
+	}
 	if state, _ := v.now(); state != off {
-		p, err := v.store.Plan()
 		if err != nil {
 			return err
 		}
@@ -587,6 +590,19 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 			return "[]", nil
 		}
 		return coreConnections(), nil
+	case "used":
+		var days int
+		if err := json.Unmarshal(args, &days); err != nil {
+			return nil, err
+		}
+		return core.Usage(v.home, days), nil
+	case "forgetUsed":
+		core.ForgetUsage(v.home)
+		return nil, nil
+	case "opensPast": // a service or a site, see core/past.go
+		return core.OpensPast(v.home, text), nil
+	case "openedPast":
+		return core.OpenedPast(v.home), nil
 	case "probe":
 		var ask struct{ Hub, Name string }
 		if err := json.Unmarshal(args, &ask); err != nil {

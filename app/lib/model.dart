@@ -453,6 +453,8 @@ class AppModel extends ChangeNotifier {
   final sites = <String>[], vpnSites = <String>[]; // past the VPN; the only ones in the VPN
   Set<String> _led = const {}; // of [sites], because an own way comes first
   final inside = <String>[]; // in the VPN although a list says otherwise
+  final needs = <String, Need>{}; // whole services, or sites that are in none, see core/needs.go
+  bool usage = false; // this device counts what takes the traffic, see core/usage.go
   final lists = [..._usualLists];
   final apps = <String>[], vpnApps = <String>[];
   bool russianApps = true; // Android leads them past the VPN by itself, see core/lists/apps.txt
@@ -683,6 +685,13 @@ class AppModel extends ChangeNotifier {
     lan = j['lan'] != false;
     noAds = j['noAds'] == true;
     fraud = j['fraud'] != false;
+    usage = j['usage'] == true;
+    needs
+      ..clear()
+      ..addAll({
+        for (final MapEntry(:key, :value) in ((j['services'] as Map?) ?? const {}).entries)
+          key as String: ?Need.of(value),
+      });
     fill(allowed, 'allowed');
     fill(leftVpns, 'leftVpns');
     autoStart = j['autoStart'] != false;
@@ -724,6 +733,8 @@ class AppModel extends ChangeNotifier {
     'lan': lan,
     'noAds': noAds,
     'fraud': fraud,
+    'usage': usage,
+    if (needs.isNotEmpty) 'services': {for (final MapEntry(:key, :value) in needs.entries) key: value.id},
     'allowed': allowed,
     'autoStart': autoStart,
     'lock': lock,

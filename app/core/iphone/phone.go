@@ -353,9 +353,25 @@ func (p *Phone) call(method, args string) (any, error) {
 			if err != nil {
 				return nil, err
 			}
+			core.CountUsage(p.home(), plan.Settings)
 			core.Guard(p.home(), plan.Settings)
+		} else if st, err := p.store.State(); err == nil && !st.Usage {
+			core.CountUsage(p.home(), "{}") // it deletes the file; only the extension counts
 		}
 		return nil, nil
+	case "used":
+		var days int
+		if err := json.Unmarshal([]byte(args), &days); err != nil {
+			return nil, err
+		}
+		return core.Usage(p.home(), days), nil
+	case "forgetUsed":
+		core.ForgetUsage(p.home())
+		return nil, nil
+	case "opensPast": // a service or a site, see core/past.go
+		return core.OpensPast(p.home(), text), nil
+	case "openedPast":
+		return core.OpenedPast(p.home()), nil
 	case "closed":
 		return core.Closed(), nil
 	case "starting": // the app forgets why the VPN was off
