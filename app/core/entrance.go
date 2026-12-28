@@ -48,7 +48,7 @@ func (e *entrance) DialContext(ctx context.Context, target *C.Metadata) (C.Conn,
 	if err != nil {
 		return nil, err
 	}
-	return statistic.NewTCPTracker(conn, e.traffic, target, nil, 0, 0, true), nil
+	return usage.conn(statistic.NewTCPTracker(conn, e.traffic, target, nil, 0, 0, true), false), nil
 }
 
 func (e *entrance) ListenPacketContext(ctx context.Context, target *C.Metadata) (C.PacketConn, error) {
@@ -56,7 +56,7 @@ func (e *entrance) ListenPacketContext(ctx context.Context, target *C.Metadata) 
 	if err != nil {
 		return nil, err
 	}
-	conn = statistic.NewUDPTracker(conn, e.traffic, target, nil, 0, 0, true)
+	conn = usage.packets(statistic.NewUDPTracker(conn, e.traffic, target, nil, 0, 0, true), false)
 	if e.exits != nil {
 		conn = wholePackets{conn}
 	}
