@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -232,7 +233,7 @@ func TestWhatOpensIsRememberedForTheNetwork(t *testing.T) {
 		opensPast(t, home, what)
 	}
 	file := filepath.Join(home, pastFile)
-	if about, err := os.Stat(file); err != nil || about.Mode().Perm() != 0o600 {
+	if about, err := os.Stat(file); err != nil || about.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 		t.Fatal(about, err)
 	}
 	if text, _ := os.ReadFile(file); strings.Contains(string(text), "at home") || strings.Contains(string(text), "broken") {

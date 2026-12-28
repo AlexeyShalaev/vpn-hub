@@ -92,3 +92,16 @@ func BenchmarkServiceOf(b *testing.B) {
 		serviceOf("rr3---sn-4g5e6nz7.c.example.co.uk")
 	}
 }
+
+func TestServicesInAFileOfWindows(t *testing.T) {
+	was := serviceNames
+	defer func() { serviceNames = was }()
+	if !strings.Contains(was, "\r\n") {
+		serviceNames = strings.ReplaceAll(was, "\n", "\r\n")
+	}
+	for name, id := range map[string]string{"i.ytimg.com": "youtube", "steamcontent.com": "steam", "example.com": ""} {
+		if got := serviceOf(name); got != id {
+			t.Errorf("%s: %q, not %q", name, got, id)
+		}
+	}
+}

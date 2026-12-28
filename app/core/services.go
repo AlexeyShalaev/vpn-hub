@@ -68,7 +68,7 @@ func serviceAt(name string) string {
 		known, id, _ := strings.Cut(line, " ")
 		switch cmp.Compare(name, known) {
 		case 0:
-			return id
+			return strings.TrimSuffix(id, "\r") // git on Windows ends lines like that
 		case -1:
 			high = from
 		default:

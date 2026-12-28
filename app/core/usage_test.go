@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -306,7 +307,7 @@ func TestWithoutPermissionNothingIsKept(t *testing.T) {
 	end := says(t, program(C.TCP, tcp, "www.youtube.com", ""), 1000)
 	usage.save()
 	file := filepath.Join(home, usageFile)
-	if about, err := os.Stat(file); err != nil || about.Mode().Perm() != 0o600 {
+	if about, err := os.Stat(file); err != nil || about.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 		t.Fatal(about, err)
 	}
 	CountUsage(home, `{"usage": false}`)
