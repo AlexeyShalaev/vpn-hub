@@ -434,3 +434,23 @@ async def test__overview__long_period_reads_hourly(svc, session_maker, uow):
     assert raw["period"] == "24h" and raw["current"]["cpuPct"] == 50.0
     agg = await svc.overview(owner.id, srv.id, period="7d")
     assert agg["period"] == "7d" and agg["current"]["cpuPct"] == 30.0  # avg из hourly
+
+
+async def test__collect_for__new_server_without_docker__shows_its_load(svc, session_maker, uow, monkeypatch):
+    async with seed(session_maker) as s:
+        owner = await make_user(s, phone="+79002220199")
+        srv = await make_server(s, owner_id=owner.id)
+
+    async def fake_host_metrics(ssh: Any) -> HostMetrics:
+        return HostMetrics(cpu_pct=5.0, mem_used=1, mem_total=2, online_clients=None)
+
+    async def no_docker(ssh: Any) -> dict[str, bool]:
+        raise AssertionError("nothing is installed, so Docker is not asked")
+
+    monkeypatch.setattr(hm, "SshClient", _FakeSshCM)
+    monkeypatch.setattr(hm, "collect_host_metrics", fake_host_metrics)
+    monkeypatch.setattr(hm, "list_known_containers", no_docker)
+    async with uow.query() as tx:
+        server = await tx.servers.get(srv.id)
+    assert await svc.collect_for(server) is not None
+    assert (await svc.overview(owner.id, srv.id))["current"]["cpuPct"] == 5.0

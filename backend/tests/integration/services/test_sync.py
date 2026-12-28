@@ -14,7 +14,7 @@ import vpnhub.services.sync as sync_mod
 from tests.factories.orm import make_server, make_server_protocol, make_user, seed
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
-from vpnhub.infra.provisioning.ssh import SshError
+from vpnhub.infra.provisioning.ssh import SshError, SshResult
 from vpnhub.services.provisioning import PROVISIONED_PROTO_IDS
 from vpnhub.services.sync import SyncService
 
@@ -83,6 +83,32 @@ async def test__sync_server__ssh_unreachable__preserves_ledger_and_state(uow, se
     sp2 = await _fetch_sp(uow, sp_id)
     assert set(json.loads(sp2.pending_revoke_json)) == {"cid1", "cid2"}  # долг цел
     assert sp2.installed is True and sp2.state == "installed"  # состояние не затёрто
+
+
+class _NoDockerSsh(_NoopSsh):
+    async def run(self, command: str) -> SshResult:
+        return SshResult("", "sudo: docker: command not found\n", 1)
+
+
+@pytest.mark.parametrize("installed", [False, True])
+async def test__sync_server__no_docker__is_fine_only_for_a_new_server(
+    uow, settings, session_maker, monkeypatch, installed
+):
+    async with seed(session_maker) as s:
+        owner = await make_user(s)
+        server = await make_server(s, owner_id=owner.id)
+        sp = await make_server_protocol(
+            s, server_id=server.id, proto=PROTO_ID, vendor=VENDOR, state="installed" if installed else "error",
+            installed=installed, running=installed, pending_revoke_json=json.dumps(["cid1"]),
+        )  # fmt: skip
+        sp.error = "порт занят"
+    monkeypatch.setattr(sync_mod, "SshClient", _NoDockerSsh)
+
+    result = await SyncService(uow, settings).sync_server(server.id)
+
+    assert result["reachable"] is not installed and ("error" in result) is installed
+    after = await _fetch_sp(uow, sp.id)  # neither the reason of a failure nor a debt is forgotten
+    assert (after.installed, after.error, after.pending_revoke_json) == (installed, "порт занят", '["cid1"]')
 
 
 async def test__ensure_monitoring__enables_stats_when_missing(uow, settings, monkeypatch):
