@@ -561,7 +561,24 @@ func TestPhone(t *testing.T) {
 			tap(t, "Update", "Install")
 		})
 		if android < 31 { // an older Android asks every time
-			change(func() { tap(t, "Update", "Install") })
+			change(func() {
+				// the app itself says "Installing…", so the question is known by its words
+				const question = "Do you want to install an update"
+				look(t, question)
+				photo(t, "8-android-asks-again")
+				adb(t, "shell", "input", "tap", "540", "200") // beside it
+				time.Sleep(2 * time.Second)
+				if still, _ := find(3*time.Second, question); still != nil {
+					t.Log("a touch beside the question does not close it")
+				} else {
+					look(t, "VPN is on")
+					tap(t, "Update") // the button is back
+					look(t, "Version 99.0.0")
+					tap(t, "Update")
+					look(t, question)
+				}
+				tap(t, "Update", "Install")
+			})
 			return
 		}
 		change(func() {}) // from now on without questions
