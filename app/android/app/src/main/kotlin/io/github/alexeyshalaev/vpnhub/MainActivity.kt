@@ -173,14 +173,24 @@ class MainActivity : FlutterActivity() {
                     .put("core", if (Vpn.state == Vpn.State.ON) JSONObject(Core.status()) else JSONObject())
                     .toString()
             }
-            // new choices about ads, fraud and allowed names, without a new start of the VPN
+            // new choices about ads, fraud, allowed names, counting and whole services, without a new start of the VPN
             "guard" -> inBackground(result) {
-                if (Vpn.state == Vpn.State.ON) Plan.load(this)?.let { Core.guard(HubApi.home(this), it.settings) }
+                Plan.load(this)?.let {
+                    Core.countUsage(HubApi.home(this), it.settings)
+                    if (Vpn.state == Vpn.State.ON) Core.guard(HubApi.home(this), it.settings)
+                }
                 HubApi(applicationContext).loadLists()
             }
             "closed" -> inBackground(result) { Core.closed() }
             "journal" -> result.success(Core.journal())
             "connections" -> inBackground(result) { if (Vpn.state == Vpn.State.ON) Core.connections() else "[]" }
+            "used" -> inBackground(result) { Core.usage(HubApi.home(this), (call.arguments as Number).toLong()) }
+            "forgetUsed" -> inBackground(result) {
+                Core.forgetUsage(HubApi.home(this))
+                null
+            }
+            "opensPast" -> inBackground(result) { Core.opensPast(HubApi.home(this), text) }
+            "openedPast" -> inBackground(result) { Core.openedPast(HubApi.home(this)) }
             "probe" -> inBackground(result) {
                 val profile = store.read(HubApi.file(call.argument<String>("hub")!!))
                     ?.let(::JSONObject)?.optJSONObject("profile")

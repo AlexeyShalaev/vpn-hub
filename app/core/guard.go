@@ -52,6 +52,7 @@ type guard struct {
 	builtin *trie.DomainSet            // of ads
 	lists   map[string]*trie.DomainSet // of the hub, whole names
 	allowed []string                   // by the person, and the hubs themselves
+	needs   map[string]string          // what the person sends through the VPN or past it, see needs.go
 }
 
 var guarding atomic.Pointer[guard]
@@ -140,7 +141,7 @@ func fitGuard() {
 	if err := json.Unmarshal([]byte(guardWork.settings), &set); err != nil {
 		return
 	}
-	next, loaded := &guard{lists: map[string]*trie.DomainSet{}}, map[string]*guardList{}
+	next, loaded := &guard{lists: map[string]*trie.DomainSet{}, needs: set.needs()}, map[string]*guardList{}
 	for _, text := range slices.Concat(set.Allowed, set.Hubs) {
 		if site, err := NormalizeSite(text); err == nil {
 			next.allowed = append(next.allowed, site)

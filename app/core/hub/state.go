@@ -48,8 +48,10 @@ type State struct {
 	Own       []core.Own `json:"own"`   // WireGuard files, with their keys
 	Ways      []core.Way `json:"ways"`  // sites and programs with a server of their own
 	Usage     bool       `json:"usage"` // the device counts what takes the traffic, see core/usage.go
-	Lock      bool       `json:"lock"`  // no internet without the VPN, see desktop/lock.go
-	AutoStart *bool      `json:"autoStart"`
+	// a service or a site → "vpn" or "direct", see core/needs.go
+	Services  map[string]string `json:"services"`
+	Lock      bool              `json:"lock"` // no internet without the VPN, see desktop/lock.go
+	AutoStart *bool             `json:"autoStart"`
 	// new versions are installed without a click
 	AutoUpdate *bool `json:"autoUpdate"`
 	Reports    *bool `json:"reports"` // the hub hears which of its servers do not answer, see core/reach.go
@@ -151,7 +153,7 @@ func (s *Store) Plan() (Plan, error) {
 		"server": h.Server, "protocols": h.Protocols, "order": h.Order, "skipped": h.Skipped, "through": h.Through,
 		"protocolOrder": h.ProtocolOrder, "protocolSkipped": h.ProtocolSkipped,
 		"hubSites": h.HubSites, "onlySites": st.OnlySites, "sites": sites, "inside": st.Inside, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
-		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door, "own": st.Own, "ways": st.Ways, "usage": st.Usage,
+		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door, "own": st.Own, "ways": st.Ways, "usage": st.Usage, "services": st.Services,
 		"fraud": st.Fraud == nil || *st.Fraud, "allowed": st.Allowed, "hub": h.ID, "hubs": hubs,
 		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down, "pick": st.Pick,
 	})

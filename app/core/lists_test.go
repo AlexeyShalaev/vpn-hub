@@ -33,6 +33,9 @@ func wayAt(t *testing.T, home, settings string) func(to string) string {
 	for _, list := range guardLists {
 		cfg.RuleProviders[list] = guardRule{list}
 	}
+	for _, one := range needRules {
+		cfg.RuleProviders[one.list] = one
+	}
 	tunnel.UpdateRules(cfg.Rules, cfg.SubRules, cfg.RuleProviders)
 	Guard(home, settings)
 	t.Cleanup(leaveGuard)

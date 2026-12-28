@@ -54,6 +54,8 @@ class Plan(
                 .put("lists", state.optJSONArray("lists") ?: JSONArray())
                 .put("own", state.optJSONArray("own") ?: JSONArray())
                 .put("ways", state.optJSONArray("ways") ?: JSONArray())
+                .put("usage", state.optBoolean("usage"))
+                .put("services", state.optJSONObject("services") ?: JSONObject())
                 .put("lan", state.optBoolean("lan", true))
                 .put("noAds", state.optBoolean("noAds"))
                 .put("fraud", state.optBoolean("fraud", true))
