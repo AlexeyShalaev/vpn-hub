@@ -218,7 +218,17 @@ func TestWidget(t *testing.T) {
 		picture(t, "w-6-crash")
 	})
 	part("after an update", func(t *testing.T) {
+		before := strings.Fields(output("pgrep", "-x", "VPNHubWidget"))
+		if len(before) == 0 {
+			t.Log("the widget does not run, so nothing shows whether an update ends it")
+		}
 		setup(t)
+		// this is the same version again; the widget of an older one would draw what macOS refuses
+		for _, one := range strings.Fields(output("pgrep", "-x", "VPNHubWidget")) {
+			if slices.Contains(before, one) {
+				t.Errorf("the widget from before the update still runs: %s", one)
+			}
+		}
 		time.Sleep(5 * time.Second)
 		picture(t, "w-7-updated") // nobody has started the program yet
 		desk(t, "press", "Включить")

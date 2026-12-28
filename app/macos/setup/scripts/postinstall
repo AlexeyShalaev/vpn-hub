@@ -24,6 +24,9 @@ fi
 mkdir -p /usr/local/bin
 [ -e /usr/local/bin/vpnhub ] || ln -sfn "/Applications/VPN Hub.app/Contents/MacOS/vpnhub" /usr/local/bin/vpnhub
 
+# macOS keeps the widget of the old version running and then refuses all that it draws; the next one is the new version
+pkill -x VPNHubWidget
+
 person=$(stat -f %u /dev/console)
 if [ "$person" -ge 500 ] && [ -z "$COMMAND_LINE_INSTALL" ]; then
   launchctl asuser "$person" sudo -u "#$person" open "/Applications/VPN Hub.app"
