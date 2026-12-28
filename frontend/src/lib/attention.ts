@@ -39,6 +39,17 @@ export function attention(
       });
   }
   for (const s of live) {
+    if (!s.passwordExpired || s.status === "offline") continue;
+    out.push({
+      id: `password:${s.id}`,
+      bad: true,
+      title: { key: "attention.password", vars: { name: s.name } },
+      sub: { key: "attention.passwordSub" },
+      action: "attention.look",
+      to: { screen: "server", params: { serverId: s.id } },
+    });
+  }
+  for (const s of live) {
     if (!s.shaky || s.status === "offline") continue;
     out.push({
       id: `shaky:${s.id}`,
@@ -64,7 +75,7 @@ export function attention(
     });
   }
   for (const s of live) {
-    if (s.status === "offline") continue; // причина уже названа выше
+    if (s.status === "offline" || s.passwordExpired) continue; // причина уже названа выше
     for (const p of s.protocols.filter((x) => x.state === "error"))
       out.push({
         id: `proto:${s.id}:${p.proto}`,

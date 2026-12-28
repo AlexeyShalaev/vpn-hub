@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import secrets
 import shlex
 from collections.abc import Awaitable, Callable
@@ -75,6 +76,15 @@ class SshResult:
     def output(self) -> str:
         """Объединённый вывод — Amnezia матчит ошибки по нему целиком."""
         return (self.stdout or "") + (self.stderr or "")
+
+
+_QUESTION = re.compile(r"password:\s*$", re.IGNORECASE)
+_OLD = re.compile(r"current|old", re.IGNORECASE)
+_SHELL = re.compile(r"[$#>] $")
+
+
+def _last(text: str) -> str:
+    return text.strip().splitlines()[-1]
 
 
 def _public(key: asyncssh.SSHKey) -> str:
@@ -201,6 +211,38 @@ class SshClient:
         if res.exit_status != 0 and any(text in res.stderr for text in _EXPIRED):
             raise PasswordExpiredError
         return res
+
+    async def answer_password_change(self, new: str, *, timeout: float = 30.0) -> str:
+        """Answer the questions of `passwd`, which sshd starts in place of the shell of an expired account.
+
+        Returns what the server said, without the passwords. Whether the new password works is for the caller
+        to find out by logging in with it: the texts differ between systems.
+        """
+        if self.creds.authorize:
+            await self.creds.authorize()
+        said, asked = "", ""
+        try:
+            async with (
+                asyncio.timeout(timeout),
+                self._c.create_process(term_type="dumb", stderr=asyncssh.STDOUT, env={"LC_ALL": "C"}) as process,
+            ):
+                while chunk := await process.stdout.read(1024):
+                    said += chunk
+                    asked += chunk
+                    if not _QUESTION.search(asked):
+                        # a shell instead of `passwd`: nothing to answer, and a password must not land there
+                        if _SHELL.search(asked):
+                            break
+                        continue
+                    process.stdin.write((self.creds.secret if _OLD.search(_last(asked)) else new) + "\n")
+                    asked = ""
+        except TimeoutError:
+            said += "\n(timeout)"
+        except (OSError, asyncssh.Error) as e:
+            raise SshError(f"Ошибка выполнения команды: {e}") from e
+        for secret in (new, self.creds.secret):
+            said = said.replace(secret, "…")
+        return said
 
     # Amnezia runScript == выполнение всего скрипта (строки склеены через `\`).
     run_script = run

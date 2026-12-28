@@ -37,7 +37,7 @@ from vpnhub.infra.provisioning.provisioners.openvpn import OpenVpnProvisioner
 from vpnhub.infra.provisioning.provisioners.outline import OutlineProvisioner
 from vpnhub.infra.provisioning.provisioners.xray import XrayProvisioner
 from vpnhub.infra.provisioning.script_runner import list_known_containers
-from vpnhub.infra.provisioning.ssh import SshClient, SshError
+from vpnhub.infra.provisioning.ssh import PasswordExpiredError, SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import encrypt_secret
 from vpnhub.infra.uow import Uow
@@ -113,6 +113,12 @@ class SyncService:
             await TelegramProxyService(self.uow, self.settings, self.bus).refresh(server_id)
         except Exception as e:
             log.warning("sync: telegram proxy failed", server=server_id, error=str(e))
+
+    async def _note_password(self, server_id: str, expired: bool) -> None:
+        from vpnhub.services import server_password  # noqa: PLC0415 — cycle through servers
+
+        if await server_password.note(self.uow, server_id, expired):
+            self.bus.publish(TOPIC_SERVER, server_id)
 
     async def read_system(self, server_id: str, *, packages: bool | None = None) -> None:
         """Facts about the operating system after a sync: best effort. packages — see refresh()."""
@@ -206,7 +212,11 @@ class SyncService:
                             obs.client_ids -= drained  # снятые не считаем external в этом же тике
         except (SshError, OSError) as e:
             log.info("sync: server unreachable", server=server_id, error=str(e))
+            if isinstance(e, PasswordExpiredError):
+                await self._note_password(server_id, True)
             return {"server": server_id, "reachable": False, "error": str(e)}
+
+        await self._note_password(server_id, False)
 
         # ── фаза 3: сверка и запись в БД ──
         result = await self._apply(

@@ -31,6 +31,11 @@ describe("attention", () => {
     expect(list.map((x) => x.id)).toEqual(["down:a", "proto:b:xray"]);
   });
 
+  it("names a server that waits for a new password once, without its protocols", () => {
+    const list = attention([server("a", { passwordExpired: true, protocols: [broken] })], []);
+    expect(list.map((x) => [x.id, x.bad])).toEqual([["password:a", true]]);
+  });
+
   it("tells a server that answers now and then from a dead one", () => {
     const shaky = { answered: 5, checks: 15 };
     const list = attention([server("a", { shaky }), server("b", { status: "offline", shaky })], []);
