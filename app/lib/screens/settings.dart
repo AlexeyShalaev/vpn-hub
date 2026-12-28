@@ -104,7 +104,7 @@ class SettingsScreen extends StatelessWidget {
           if (!onComputer && !onIPhone) ...[
             if (onTv)
               SwitchTile(
-                tr('Включать вместе с телевизором', 'Turn on with the television'),
+                tr('Включать вместе с телевизором', 'Turn on with the TV'),
                 subtitle: tr('Если VPN был включён перед выключением', 'If the VPN was on before the shutdown'),
                 on: model.autoStart,
                 onChanged: (on) => model.change(() => model.autoStart = on, reconnect: false),
@@ -237,7 +237,7 @@ class SettingsScreen extends StatelessWidget {
         if (onAndroid && !onTv && model.hubs.isNotEmpty)
           Rows([
             RowTile(
-              tr('Подключить телевизор', 'Connect a television'),
+              tr('Подключить телевизор', 'Connect a TV'),
               subtitle: tr('По коду на его экране', 'With the code on its screen'),
               onTap: () => scanTv(context),
             ),
@@ -277,7 +277,7 @@ class SettingsScreen extends StatelessWidget {
                   : onTv
                   ? tr(
                       'Когда телевизором не пользуются. Если Android требует разрешения, скажет кнопка «Обновить»',
-                      'While nobody uses the television. If Android needs a permission, there is an "Update" button',
+                      'While nobody uses the TV. If Android needs a permission, there is an "Update" button',
                     )
                   : tr(
                       'По Wi-Fi, пока телефон лежит без дела. Если Android требует разрешения, придёт уведомление',
@@ -381,7 +381,7 @@ Future<void> offerUpdate(BuildContext context, Offer offer) async {
               (onTv
                   ? tr(
                       '\n\nВ первый раз телевизор откроет список приложений, которым можно устанавливать другие. Включите в нём VPN Hub и вернитесь назад.',
-                      '\n\nThe first time, the television opens a list of apps that may install others. Turn VPN Hub on in it and go back.',
+                      '\n\nThe first time, the TV opens a list of apps that may install others. Turn VPN Hub on in it and go back.',
                     )
                   : ''),
     action: tr('Обновить', 'Update'),

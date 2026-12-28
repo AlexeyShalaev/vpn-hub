@@ -110,10 +110,15 @@ class MainActivity : FlutterActivity() {
                     "version" to HubApi.version(this),
                 ) + if (onTv(this)) mapOf("tv" to "yes", "lacks" to lacks().joinToString(" ")) else emptyMap(),
             )
-            "read" -> inBackground(result) { store.read(text) }
+            "read" -> inBackground(result) {
+                store.read(text)?.also { if (text == "state") Pause.learn(this, JSONObject(it)) }
+            }
             "save" -> inBackground(result) {
                 store.write("state", text)
-                Words.learn(this, JSONObject(text))
+                JSONObject(text).let {
+                    Words.learn(this, it)
+                    Pause.learn(this, it)
+                }
                 HubWidget.update(this)
             }
             "forget" -> inBackground(result) {

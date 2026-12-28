@@ -288,7 +288,7 @@ vpnhub-7d9c8b6f4-abcde        1/1     Running   0          20s
     контейнер `db`, вы можете внезапно получить **мажорный апгрейд PostgreSQL** (17→18) — а он
     требует dump/restore и сломает базу. Базу под автообновление **не** ставьте.
 
-Пример для Compose с [Watchtower](https://github.com/nickfedor/watchtower) (поддерживаемый форк;
+Пример для Compose с [Watchtower](https://github.com/nicholas-fedor/watchtower) (поддерживаемый форк;
 оригинал `containrrr/watchtower` архивирован в конце 2025):
 
 ```yaml
@@ -298,7 +298,7 @@ services:
       com.centurylinklabs.watchtower.enable: "true"
 
   watchtower:
-    image: ghcr.io/nickfedor/watchtower:latest
+    image: ghcr.io/nicholas-fedor/watchtower:latest
     restart: unless-stopped
     environment:
       WATCHTOWER_LABEL_ENABLE: "true"    # следить ТОЛЬКО за помеченными сервисами (app)

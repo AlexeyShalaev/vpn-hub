@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { ApiError } from "../lib/api";
-import { type TFunc, type TKey, useT } from "../lib/i18n";
+import { currentLang, type TFunc, type TKey, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import type {
   AwgBuild,
@@ -64,6 +64,9 @@ export function UpdatePreviewView({ preview }: { preview: AwgUpdatePreview }) {
   );
 }
 
+/** Хаб даёт русскую страницу Amnezia, английская лежит по тому же адресу без /ru. */
+const inLanguage = (url: string) => (currentLang() === "en" ? url.replace("amnezia.org/ru/", "amnezia.org/") : url);
+
 export function MigrationPreviewView({ preview }: { preview: AwgMigrationPreview }) {
   const t = useT();
   return (
@@ -97,7 +100,7 @@ export function MigrationPreviewView({ preview }: { preview: AwgMigrationPreview
           <span>
             {target.clientAppMin ? t("awg.clientMin", { v: target.clientAppMin }) : t("awg.clientMinUnknown")}
           </span>
-          <a href={target.source} target="_blank" rel="noreferrer">
+          <a href={inLanguage(target.source)} target="_blank" rel="noreferrer">
             {t("awg.source")}
           </a>
         </div>

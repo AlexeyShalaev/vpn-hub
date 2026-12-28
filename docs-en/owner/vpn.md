@@ -184,12 +184,12 @@ documentation said on December 21, 2026.
 
 | Platform | Checked by the panel | Documented | Unknown |
 |---|---|---|---|
-| Android | No | 3.1 needs the [AmneziaVPN](https://amnezia.org/ru/downloads) app 5.0.2.1 or newer ([guide](https://docs.amnezia.org/ru/documentation/instructions/new-amneziawg-selfhosted/)). There is a separate [AmneziaWG](https://play.google.com/store/apps/details?id=org.amnezia.awg) app for .conf files ([list of apps](https://docs.amnezia.org/ru/documentation/alternative-clients/)) | The minimum app version for the Legacy and 2.0 profiles |
+| Android | No | 3.1 needs the [AmneziaVPN](https://amnezia.org/downloads) app 5.0.2.1 or newer ([guide](https://docs.amnezia.org/documentation/instructions/new-amneziawg-selfhosted/)). There is a separate [AmneziaWG](https://play.google.com/store/apps/details?id=org.amnezia.awg) app for .conf files ([list of apps](https://docs.amnezia.org/documentation/alternative-clients/)) | The minimum app version for the Legacy and 2.0 profiles |
 | iOS | No | AmneziaVPN 5.0.2.1+ for 3.1; the [AmneziaWG](https://apps.apple.com/app/amneziawg/id6478942365) app | The minimum version for Legacy and 2.0 |
 | Windows | No | AmneziaVPN 5.0.2.1+ for 3.1; the [amneziawg-windows-client](https://github.com/amnezia-vpn/amneziawg-windows-client/releases/latest) client | The minimum version for Legacy and 2.0 |
 | macOS | No | AmneziaVPN 5.0.2.1+ for 3.1; the AmneziaWG app from the App Store (the same one as for iOS) | The minimum version for Legacy and 2.0 |
-| Keenetic / Netcraze | No | For 3.1, KeeneticOS or NDMS 5.2 and newer are recommended ([guide](https://docs.amnezia.org/ru/documentation/instructions/keenetic-os-awg/)) | Support for the Legacy and 2.0 profiles by firmware version |
-| OpenWrt | No | 3.1 needs OpenWrt 24.10.8 or 25.12.5 and the [awg-openwrt](https://github.com/Slava-Shchipunov/awg-openwrt) packages ([guide](https://docs.amnezia.org/ru/documentation/instructions/openwrt-os-awg/)) | Support for Legacy and 2.0 by version |
+| Keenetic / Netcraze | No | For 3.1, KeeneticOS or NDMS 5.2 and newer are recommended ([guide](https://docs.amnezia.org/documentation/instructions/keenetic-os-awg/)) | Support for the Legacy and 2.0 profiles by firmware version |
+| OpenWrt | No | 3.1 needs OpenWrt 24.10.8 or 25.12.5 and the [awg-openwrt](https://github.com/Slava-Shchipunov/awg-openwrt) packages ([guide](https://docs.amnezia.org/documentation/instructions/openwrt-os-awg/)) | Support for Legacy and 2.0 by version |
 | MikroTik | No | There is no official Amnezia guide | Whether RouterOS supports the AmneziaWG fields |
 
 ## AmneziaWG builds {#awg-builds}
@@ -258,7 +258,7 @@ shows how many configs and users will need to be issued again, how many external
 are affected, whether the container is in use, whether current access will be lost, whether you can go back and which
 version of the app is needed.
 
-The [Amnezia guide](https://docs.amnezia.org/ru/documentation/instructions/new-amneziawg-selfhosted/)
+The [Amnezia guide](https://docs.amnezia.org/documentation/instructions/new-amneziawg-selfhosted/)
 requires AmneziaVPN 5.0.2.1 or newer to move to 3.1. The 2.0 and 3.1 profiles use the same
 container, `amnezia-awg2`. When it is replaced, the users are deleted and new keys are needed. The panel stores
 only the public part of the server keys, so the old state cannot be restored from its

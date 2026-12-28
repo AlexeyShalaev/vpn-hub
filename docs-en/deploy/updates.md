@@ -288,7 +288,7 @@ Raising the image automatically is convenient for a home or non-critical instanc
     automatic updates, you may suddenly get a **major PostgreSQL upgrade** (17→18). It
     requires a dump/restore and will break the database. Do **not** put the database under automatic updates.
 
-An example for Compose with [Watchtower](https://github.com/nickfedor/watchtower) (a maintained fork;
+An example for Compose with [Watchtower](https://github.com/nicholas-fedor/watchtower) (a maintained fork;
 the original `containrrr/watchtower` was archived at the end of 2025):
 
 ```yaml
@@ -298,7 +298,7 @@ services:
       com.centurylinklabs.watchtower.enable: "true"
 
   watchtower:
-    image: ghcr.io/nickfedor/watchtower:latest
+    image: ghcr.io/nicholas-fedor/watchtower:latest
     restart: unless-stopped
     environment:
       WATCHTOWER_LABEL_ENABLE: "true"    # watch ONLY the labeled services (app)

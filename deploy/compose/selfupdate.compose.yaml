@@ -24,7 +24,7 @@ services:
       VPNHUB_UPDATE_WEBHOOK_TOKEN: ${VPNHUB_UPDATE_TOKEN:?задайте VPNHUB_UPDATE_TOKEN в .env (openssl rand -hex 32)}
 
   watchtower:
-    image: ghcr.io/nickfedor/watchtower:latest # поддерживаемый форк (containrrr архивирован)
+    image: ghcr.io/nicholas-fedor/watchtower:latest # поддерживаемый форк (containrrr архивирован)
     restart: unless-stopped
     environment:
       WATCHTOWER_LABEL_ENABLE: "true" # следить ТОЛЬКО за помеченными сервисами (app)

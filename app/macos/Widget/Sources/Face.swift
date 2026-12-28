@@ -90,7 +90,7 @@ struct Face: View {
     if now.text == "paused" {
       pause = Line(title: words.tr("Не включать", "Keep it off"), order: Order("off"))
     } else if !now.off {
-      pause = Line(title: words.tr("Пауза 15 минут", "Pause 15 minutes"), order: Order("pause"))
+      pause = Line(title: words.pause(now.pause ?? 15), order: Order("pause"))
     }
     let room = pause == nil ? 3 : 2  // next to "Auto"
     var shown = Array(now.cities.prefix(room))

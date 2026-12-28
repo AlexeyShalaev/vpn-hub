@@ -407,7 +407,7 @@ void main() {
     await tap(tester, find.text('15 минут'));
     final end = model.status.pause!;
     expect(end.difference(DateTime.now()).inSeconds, inInclusiveRange(890, 900));
-    expect(find.text('Пауза до ${clock(end)}'), findsOneWidget);
+    expect(find.text('Пауза ${untilText(end)}'), findsOneWidget);
     expect(find.text('Потом VPN включится сам'), findsOneWidget);
     expect(tester.getRect(find.widgetWithText(BigButton, 'Включить сейчас')), button);
 

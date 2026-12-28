@@ -281,15 +281,20 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		look(t, "VPN выключен") // choosing does not switch
 	})
 
-	// pausing turns the VPN off for a while in the app. It gives the end of the pause.
-	pausing := func(t *testing.T, name string) time.Time {
+	// lengths opens the choice of a pause in the app
+	lengths := func(t *testing.T) {
 		t.Helper()
-		ready(t)
 		openApp(t)
 		if button, _ := find(10*time.Second, "Пауза"); button == nil {
 			press("BACK") // another screen was open
 		}
 		tap(t, "Пауза")
+	}
+	// pausing turns the VPN off for a while in the app. It gives the end of the pause.
+	pausing := func(t *testing.T, name string) time.Time {
+		t.Helper()
+		ready(t)
+		lengths(t)
 		look(t, "1 час")
 		if name != "" {
 			photo(t, name+"-choose")
@@ -317,9 +322,18 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 
 	t.Run("a pause from the notification", func(t *testing.T) {
 		ready(t)
+		lengths(t)
+		tap(t, "Своё время…")
+		tap(t, "Часы: больше")
+		tap(t, "Поставить на паузу")
+		look(t, "Пауза до")
+		tap(t, "Включить сейчас")
+		look(t, "VPN включён")
+		press("HOME")
+		through(t, amsterdam)
 		touch(t, home(t, "Осло"))
 		look(t, "Нет ответа")
-		button := notifications(t, "Пауза 15 минут")
+		button := notifications(t, "Пауза 1:30 ч") // the length that the person has set last
 		photo(t, "pause-notification")
 		touch(t, button)
 		end := time.Now().Add(pauseOfTheTrial)
@@ -401,7 +415,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		restart(t)
 		through(t, amsterdam) // Android has turned it on
 		told(t, "VPN включён")
-		if strings.Contains(messages(), "Пауза 15 минут") {
+		if strings.Contains(messages(), "Пауза 1") {
 			t.Error("the notification offers a pause")
 		}
 		// nor for the seconds when it connects: every one since the start of the phone had two buttons

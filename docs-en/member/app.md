@@ -105,7 +105,7 @@ on a USB stick.
 
 1. Open VPN Hub on the TV. A large code and a number appear on the screen.
 2. Point the camera of a phone that already has the app at the code. It did not open? In the app on the phone, at the
-   bottom of "Settings", press **"Connect a television"**.
+   bottom of "Settings", press **"Connect a TV"**.
 3. Compare the number, sign in to the hub and press **"Connect"**.
 4. The TV asks whether to connect it to your hub. Press **"OK"** on the remote and turn the VPN on.
 
@@ -320,7 +320,7 @@ The VPN goes off, and when the time is up, it comes back by itself: you do not h
 says how long the pause lasts.
 
 Need another time? Press **"Another time…"** and set the hours and minutes, from a minute to a day. The app remembers it,
-and next time it is in the list next to the usual ones.
+and next time it is in the list next to the usual ones. The notification on Android and the widget on a Mac offer it too.
 
 - **"Turn on now"** ends the pause early.
 - **"Keep it off"** leaves the VPN off.

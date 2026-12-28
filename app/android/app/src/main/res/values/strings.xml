@@ -14,6 +14,10 @@
     <string name="connecting">Connecting…</string>
     <string name="switch_off">Turn off</string>
     <string name="pause">Pause 15 min</string>
+    <string name="pause_own">Pause %s</string>
+    <string name="hours">%s h</string>
+    <string name="minutes">%d min</string>
+    <string name="tomorrow">%s tomorrow</string>
     <string name="paused">The VPN is paused until %s</string>
     <string name="paused_short">Paused until %s</string>
     <string name="paused_about">It comes back by itself</string>

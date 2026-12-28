@@ -35,6 +35,9 @@ func TestWidgetSeesAndDoesOnlyItsOwn(t *testing.T) {
 	}
 
 	view := look()
+	if view.Pause != 15 {
+		t.Errorf("a pause of %d minutes", view.Pause)
+	}
 	if view.Look != "off" || !view.Off || view.Text != "off" || view.City != "" || view.Language != "en" || view.Theme != "dark" || view.Hub != "h1" ||
 		len(view.Cities) != 2 || view.Cities[0] != (widgetCity{"s2", "B"}) || view.Cities[1] != (widgetCity{"s1", "A"}) {
 		t.Errorf("%+v", view)
@@ -87,6 +90,14 @@ func TestWidgetSeesAndDoesOnlyItsOwn(t *testing.T) {
 	v.mu.Unlock()
 	if view := look(); view.Text != "paused" || view.Until < time.Now().UnixMilli() {
 		t.Errorf("%+v", view)
+	}
+	for own, want := range map[string]int{"90": 90, "1440": 1440, "0": 15, "-5": 15, "1441": 15, "99999999999999": 15} {
+		if err := v.store.Write("state", strings.TrimSuffix(text, "}")+`, "pause": `+own+`}`); err != nil {
+			t.Fatal(err)
+		}
+		if view := look(); view.Pause != want || v.offeredPause() != time.Duration(want)*time.Minute {
+			t.Errorf("%s: %d", own, view.Pause)
+		}
 	}
 	v.closed.Store(true)
 	if view := look(); view.Look != "trouble" || !view.Off || view.Text != "closed" {

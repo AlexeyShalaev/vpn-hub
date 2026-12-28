@@ -32,7 +32,9 @@ def shape(page: Path) -> dict[str, list[str]]:
         "code blocks": [
             block.split("\n", 1)[0].strip().split(" title=")[0] for block in (m[0] for m in code.finditer(text))
         ],
-        "links and pictures": sorted(re.findall(r"\]\(([^)\s]+)", prose)),
+        "links and pictures": sorted(
+            re.findall(r"\]\(([^)\s]+)", prose.replace("amnezia.org/ru/", "amnezia.org/"))
+        ),  # both languages there
         "notes and tabs": re.findall(r'^[ \t]*(?:(?:!!!|\?\?\?\+?) \w+|===(?= "))', prose, re.M),
         "table rows": [str(len(re.findall(r"^[ \t]*\|", prose, re.M)))],
     }
