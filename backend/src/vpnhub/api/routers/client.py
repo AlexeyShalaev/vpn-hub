@@ -22,6 +22,7 @@ from vpnhub.services.auth import Identity
 from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppIdentity, AppInfo, ClientAppService
 from vpnhub.services.direct_sites import DirectSiteService
 from vpnhub.services.help import TEXT, HelpService
+from vpnhub.services.route_choices import RouteChoiceService
 
 router = APIRouter(prefix="/api/v1/client", tags=["client"])
 links_router = APIRouter(tags=["client"])
@@ -87,6 +88,17 @@ class HelpIn(BaseModel):
     kind: str = Field("", max_length=16)
     text: str = Field("", max_length=TEXT)
     seen: dict[str, Any] = Field(default_factory=dict)
+
+
+class RuleIn(BaseModel):
+    id: str = Field(max_length=253)  # a service or a site
+    way: str | None = Field(None, max_length=8)  # vpn | direct | auto, without it the line is removed
+    ago: float = Field(0, ge=0, allow_inf_nan=False)  # seconds since the person has chosen it
+
+
+class RulesIn(BaseModel):
+    on: bool | None = None
+    items: list[RuleIn] = Field(default_factory=list, max_length=2000)
 
 
 class SitesIn(BaseModel):
@@ -234,6 +246,31 @@ async def close_help(
 ) -> dict:
     await svc.close_own(ident.device_id)
     return {"ok": True}
+
+
+@router.get("/rules")
+async def rules(
+    request: Request,
+    ident: AppIdentity = Depends(require_app),
+    svc: RouteChoiceService = Depends(service(RouteChoiceService)),
+) -> Response:
+    """What the person sends past the VPN, for all their devices."""
+    body = await svc.current(ident.user_id)
+    etag = f'"{body["revision"]}"'
+    if etag in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers={"ETag": etag, **_PRIVATE})
+    return JSONResponse(body, headers={"ETag": etag, **_PRIVATE})
+
+
+@router.put("/rules", dependencies=[Depends(rate_limit("client-rules", 120, 300))])
+async def put_rules(
+    body: RulesIn,
+    ident: AppIdentity = Depends(require_app),
+    svc: RouteChoiceService = Depends(service(RouteChoiceService)),
+) -> Response:
+    """Adds the changes of one device to the common choice and answers with all of it."""
+    result = await svc.change(ident.user_id, [(i.id, i.way, i.ago) for i in body.items], on=body.on)
+    return JSONResponse(result, headers={"ETag": f'"{result["revision"]}"', **_PRIVATE})
 
 
 @router.get("/direct-sites")

@@ -469,6 +469,20 @@ class DevicePairing(BaseTable):
     expires_at: Mapped[float] = mapped_column(index=True)
 
 
+class RouteChoice(BaseTable):
+    """What the person sends through the VPN and what past it, the same on all their devices.
+
+    No row: nobody has shared a choice yet. `data` is encrypted, it names the services the person uses. Without `data`
+    the person has switched the common choice off, and the hub keeps nothing.
+    """
+
+    __tablename__ = "route_choices"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[str | None] = mapped_column(Text, nullable=True)
+    changed_at: Mapped[float] = mapped_column()  # epoch seconds
+
+
 class DirectSite(BaseTable):
     """Site the Hub administrator suggests opening without the VPN: a domain, an address or a subnet."""
 
