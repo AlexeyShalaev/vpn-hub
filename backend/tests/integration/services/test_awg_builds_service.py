@@ -36,7 +36,7 @@ from vpnhub.services.sync_logic import ProtocolObservation
 pytestmark = pytest.mark.integration
 
 DEFAULT = awg_builds.default("awg")
-NEWER = awg_builds.get("awg2-3.1.20261221")
+OTHER = awg_builds.get("awg2-2.0.0")
 _PARAMS = {"jc": "4", "jmin": "10", "jmax": "50", "s1": "72", "s2": "56", "s3": "32", "s4": "16"} | {
     f"h{i}": f"{i}00000000-{i}99999999" for i in range(1, 5)
 }
@@ -110,16 +110,16 @@ async def test_install_validates_the_chosen_build(uow, settings, session_maker, 
     svc = ServerService(uow, settings)
     for build, protos, experimental, key in (
         ("nope", ["awg"], False, "awg.unknown_build"),
-        (NEWER.id, ["awg"], False, "awg.experimental_confirmation_required"),
-        (NEWER.id, ["awg_legacy"], True, "awg.build_not_selected"),
+        (OTHER.id, ["awg"], False, "awg.experimental_confirmation_required"),
+        (OTHER.id, ["awg_legacy"], True, "awg.build_not_selected"),
     ):
         with pytest.raises(BadRequest) as error:
             await svc.vpn_op(owner, sid, "amnezia", "install", protos, awg_build=build, experimental=experimental)
         assert error.value.key == key
     assert queued == []
-    await svc.vpn_op(owner, sid, "amnezia", "install", ["awg"], awg_build=NEWER.id, experimental=True)
+    await svc.vpn_op(owner, sid, "amnezia", "install", ["awg"], awg_build=OTHER.id, experimental=True)
     await svc.vpn_op(owner, sid, "amnezia", "install", ["awg"])
-    assert queued == [{"awg": NEWER.id}, None]
+    assert queued == [{"awg": OTHER.id}, None]
 
 
 async def test_install_records_the_build(uow, settings, session_maker, monkeypatch) -> None:
@@ -135,10 +135,10 @@ async def test_install_records_the_build(uow, settings, session_maker, monkeypat
     prov = ProvisioningService(uow, settings)
     async with uow.query() as tx:
         server = await tx.servers.get(sid)
-    await prov._install_one(sid, "awg", prov.creds(server), server.ip, server.name, build=NEWER)
+    await prov._install_one(sid, "awg", prov.creds(server), server.ip, server.name, build=OTHER)
     sp = await _sp(uow, sid)
-    assert used == [NEWER.id]
-    assert (sp.build_id, sp.build_image, sp.observed_image) == (NEWER.id, NEWER.image, None)
+    assert used == [OTHER.id]
+    assert (sp.build_id, sp.build_image, sp.observed_image) == (OTHER.id, OTHER.image, None)
 
 
 async def test_update_requires_preview_confirmation_and_respects_protection(uow, settings, session_maker, monkeypatch):
@@ -149,8 +149,8 @@ async def test_update_requires_preview_confirmation_and_respects_protection(uow,
     )
     svc = ServerService(uow, settings)
     for kwargs, key in (
-        ({"awgBuild": NEWER.id}, "awg.update_confirm_required"),
-        ({"awgBuild": NEWER.id, "confirmed": True}, "awg.experimental_confirmation_required"),
+        ({"awgBuild": OTHER.id}, "awg.update_confirm_required"),
+        ({"awgBuild": OTHER.id, "confirmed": True}, "awg.experimental_confirmation_required"),
         ({"awgBuild": "legacy-20231003", "confirmed": True}, "awg.cross_profile"),
         ({"awgBuild": DEFAULT.id, "confirmed": True}, "awg.already_on_build"),
     ):
@@ -159,10 +159,10 @@ async def test_update_requires_preview_confirmation_and_respects_protection(uow,
         assert error.value.key == key
     assert queued == []
     result = await svc.protocol_op(
-        owner, sid, "awg", "update", {"awgBuild": NEWER.id, "confirmed": True, "experimental": True}
+        owner, sid, "awg", "update", {"awgBuild": OTHER.id, "confirmed": True, "experimental": True}
     )
     assert next(p for p in result["protocols"] if p["proto"] == "awg")["state"] == "installing"
-    assert queued == [("awg", NEWER.id)]
+    assert queued == [("awg", OTHER.id)]
     async with uow.query() as tx:  # the refused attempts left no trace; the accepted one is on the timeline
         notes = (
             await tx.session.scalars(
@@ -173,7 +173,7 @@ async def test_update_requires_preview_confirmation_and_respects_protection(uow,
         ).all()
     assert notes == ["awg"]
     with pytest.raises(BadRequest) as error:  # the same lock: no second rebuild while one runs
-        await svc.protocol_op(owner, sid, "awg", "update", {"awgBuild": NEWER.id, "confirmed": True})
+        await svc.protocol_op(owner, sid, "awg", "update", {"awgBuild": OTHER.id, "confirmed": True})
     assert error.value.key == "awg.update_in_progress"
 
 
@@ -182,7 +182,7 @@ async def test_update_is_refused_on_protected_servers(uow, settings, session_mak
     owner, sid = await _server(session_maker, settings, mode=mode)
     with pytest.raises(DomainError) as error:
         await ServerService(uow, settings).protocol_op(
-            owner, sid, "awg", "update", {"awgBuild": NEWER.id, "confirmed": True, "experimental": True}
+            owner, sid, "awg", "update", {"awgBuild": OTHER.id, "confirmed": True, "experimental": True}
         )
     assert error.value.code == "SERVER_PROTECTED"
     assert (await _sp(uow, sid)).state == "installed"
@@ -197,16 +197,16 @@ async def test_rebuild_records_the_new_build_and_keeps_old_on_failure(uow, setti
         seen.append((self.build.id, port))
 
     async def observe(self, ssh):
-        return NEWER.image, False
+        return OTHER.image, False
 
     monkeypatch.setattr(AwgProvisioner, "rebuild", ok)
     monkeypatch.setattr(AwgProvisioner, "observe", observe)
     prov = ProvisioningService(uow, settings)
-    await prov._rebuild_one(sid, "awg", NEWER.id, revision=0)
+    await prov._rebuild_one(sid, "awg", OTHER.id, revision=0)
     sp = await _sp(uow, sid)
-    assert seen == [(NEWER.id, "55424")]
+    assert seen == [(OTHER.id, "55424")]
     assert (sp.state, sp.installed, sp.running) == ("installed", True, True)
-    assert (sp.build_id, sp.build_image, sp.observed_image) == (NEWER.id, NEWER.image, NEWER.image)
+    assert (sp.build_id, sp.build_image, sp.observed_image) == (OTHER.id, OTHER.image, OTHER.image)
     assert json.loads(sp.params_json) == _PARAMS  # the same params
 
     async def failed_build(self, ssh, ip, port):
@@ -216,7 +216,7 @@ async def test_rebuild_records_the_new_build_and_keeps_old_on_failure(uow, setti
     await prov._rebuild_one(sid, "awg", DEFAULT.id, revision=0)
     sp = await _sp(uow, sid)
     assert (sp.state, sp.error_code, sp.installed, sp.running) == ("error", "docker_failed", True, True)
-    assert sp.build_id == NEWER.id  # the record still names what runs
+    assert sp.build_id == OTHER.id  # the record still names what runs
     async with uow.query() as tx:
         reasons = (
             await tx.session.execute(select(m.ServerObservation.result).where(m.ServerObservation.server_id == sid))
@@ -240,7 +240,7 @@ async def test_previews_report_consequences(uow, settings, session_maker) -> Non
             )
         )
     access = ServerAccessService(uow, settings)
-    update = await access.awg_update_preview(owner, sid, "awg", NEWER.id)
+    update = await access.awg_update_preview(owner, sid, "awg", OTHER.id)
     assert update["blocked"] is None and update["changes"]["peers"] == 1
     assert update["rollback"] == {"possible": True, "buildId": DEFAULT.id}
     migration = await access.awg_migration_preview(owner, sid, "awg")
@@ -254,7 +254,7 @@ async def test_vpn_advanced_shows_recorded_vs_observed_and_hides_3_1_params(uow,
     owner, sid = await _server(session_maker, settings)
     async with seed(session_maker) as s:
         sp = (await s.execute(select(m.ServerProtocol).where(m.ServerProtocol.server_id == sid))).scalar_one()
-        sp.observed_image = NEWER.image
+        sp.observed_image = OTHER.image
         s.add(
             m.ServerProtocol(
                 server_id=sid,
@@ -267,7 +267,7 @@ async def test_vpn_advanced_shows_recorded_vs_observed_and_hides_3_1_params(uow,
     result = await ServerAccessService(uow, settings).vpn_advanced(owner, sid, "amnezia")
     by_proto = {p["proto"]: p for p in result["protocols"]}
     build = by_proto["awg"]["awgCompatibility"]["build"]
-    assert (build["recordedId"], build["observedId"], build["match"]) == (DEFAULT.id, NEWER.id, False)
+    assert (build["recordedId"], build["observedId"], build["match"]) == (DEFAULT.id, OTHER.id, False)
     legacy = by_proto["awg_legacy"]
     assert legacy["params"] is None and legacy["awgCompatibility"]["savedProfile"] == "unsupported"
     assert legacy["awgCompatibility"]["build"]["recorded"] is None  # no record → unknown
@@ -281,7 +281,7 @@ async def test_sync_marks_refused_3_1_takeover_and_stores_observed_image(uow, se
         "/opt/amnezia/awg/awg0.conf": "[Interface]\nJc = 4\nHeaderProtectionKey = synthetic\n",
         "/opt/amnezia/awg/wireguard_server_public_key.key": "PUB",
     }
-    _FakeSsh.outputs = {"label {{": f"label {NEWER.repo}:{NEWER.tag}|{NEWER.index_digest}"}
+    _FakeSsh.outputs = {"label {{": f"label {OTHER.repo}:{OTHER.tag}|{OTHER.index_digest}"}
     monkeypatch.setattr(sync_mod, "SshClient", _FakeSsh)
 
     async def containers(_ssh):
@@ -296,7 +296,7 @@ async def test_sync_marks_refused_3_1_takeover_and_stores_observed_image(uow, se
     sp = await _sp(uow, srv.id)
     assert (sp.state, sp.error_code, sp.installed) == ("error", "awg_unsupported", True)
     assert sp.material_encrypted is None and sp.params_json is None  # nothing adopted
-    assert sp.observed_image == NEWER.image and sp.build_id is None
+    assert sp.observed_image == OTHER.image and sp.build_id is None
     assert "synthetic" not in (sp.error or "")
 
 
@@ -376,7 +376,7 @@ async def test_rebuild_reapplies_suspended_and_paused_clients(uow, settings, ses
         return None
 
     async def observe(self, ssh):
-        return NEWER.image, False
+        return OTHER.image, False
 
     async def suspend(self, ssh, material):
         held.append(material.client_id)
@@ -384,7 +384,7 @@ async def test_rebuild_reapplies_suspended_and_paused_clients(uow, settings, ses
     monkeypatch.setattr(AwgProvisioner, "rebuild", ok)
     monkeypatch.setattr(AwgProvisioner, "observe", observe)
     monkeypatch.setattr(AwgProvisioner, "suspend_client", suspend)
-    await ProvisioningService(uow, settings)._rebuild_one(sid, "awg", NEWER.id, revision=0)
+    await ProvisioningService(uow, settings)._rebuild_one(sid, "awg", OTHER.id, revision=0)
     assert sorted(held) == ["held-limit", "held-owner"]
     assert (await _sp(uow, sid)).state == "installed"
 
@@ -398,7 +398,7 @@ async def test_rebuild_failure_is_not_intact_unless_proven(uow, settings, sessio
 
     monkeypatch.setattr(AwgProvisioner, "rebuild", unexpected)
     prov = ProvisioningService(uow, settings)
-    await prov._rebuild_one(sid, "awg", NEWER.id, revision=0)
+    await prov._rebuild_one(sid, "awg", OTHER.id, revision=0)
     sp = await _sp(uow, sid)
     assert (sp.state, sp.installed, sp.running) == ("error", False, False)
 
@@ -410,7 +410,7 @@ async def test_rebuild_failure_is_not_intact_unless_proven(uow, settings, sessio
         row = (await s.execute(select(m.ServerProtocol).where(m.ServerProtocol.server_id == sid))).scalar_one()
         row.installed = row.running = True
     monkeypatch.setattr(prov_mod, "SshClient", _Unreachable)
-    await prov._rebuild_one(sid, "awg", NEWER.id, revision=0)
+    await prov._rebuild_one(sid, "awg", OTHER.id, revision=0)
     sp = await _sp(uow, sid)
     assert (sp.state, sp.error_code, sp.installed, sp.running) == ("error", "ssh", True, True)  # nothing ran
 
@@ -451,7 +451,7 @@ class _Race:
             race.peers = copied
 
         async def observe(self, ssh):
-            return NEWER.image, False
+            return OTHER.image, False
 
         async def add(self, ssh, ip, port, name):
             await race.hold()
@@ -515,7 +515,7 @@ async def test_rebuild_waits_for_a_config_being_issued(uow, settings, session_ma
     race = _Race(monkeypatch, settings)
     await race.overlap(
         ConfigService(uow, settings)._generate_provisioned("amnezia", owner, sid, device.id, "AmneziaWG", "ios"),
-        ProvisioningService(uow, settings)._rebuild_one(sid, "awg", NEWER.id, revision=0),
+        ProvisioningService(uow, settings)._rebuild_one(sid, "awg", OTHER.id, revision=0),
     )
     assert race.log == ["added", "rebuild"]
     assert race.peers == {"NEWPUB"}
@@ -533,7 +533,7 @@ async def test_rebuild_waits_for_a_revoke_and_a_pause(uow, settings, session_mak
     # the pause is saved before the swap, so the rebuild re-applies it in the new container
     result = await race.overlap(
         ServerAccessService(uow, settings).set_paused_many(owner, sid, [cfg_id], pause=True),
-        prov._rebuild_one(sid, "awg", NEWER.id, revision=0),
+        prov._rebuild_one(sid, "awg", OTHER.id, revision=0),
     )
     assert result["applied"] == [cfg_id]
     assert race.log == ["held pk", "rebuild", "held pk"]
@@ -542,7 +542,7 @@ async def test_rebuild_waits_for_a_revoke_and_a_pause(uow, settings, session_mak
     race.entered.clear()
     race.release.clear()
     failed = await race.overlap(
-        prov.revoke_on_servers([(sid, "AmneziaWG", "pk")]), prov._rebuild_one(sid, "awg", NEWER.id, revision=0)
+        prov.revoke_on_servers([(sid, "AmneziaWG", "pk")]), prov._rebuild_one(sid, "awg", OTHER.id, revision=0)
     )
     assert failed == set()
     assert race.log[:2] == ["revoked", "rebuild"]
@@ -554,7 +554,7 @@ async def test_rebuild_gives_up_when_operations_do_not_finish(uow, settings, ses
     monkeypatch.setattr(prov_mod, "SshClient", _NoSsh)
     monkeypatch.setattr(prov_mod, "container_swap", partial(client_gate.container_swap, timeout=0.01))
     with client_gate.client_operation(sid, ["awg"]):
-        await ProvisioningService(uow, settings)._rebuild_one(sid, "awg", NEWER.id, revision=0)
+        await ProvisioningService(uow, settings)._rebuild_one(sid, "awg", OTHER.id, revision=0)
     sp = await _sp(uow, sid)
     assert (sp.state, sp.error_code, sp.installed, sp.running) == ("error", "awg_clients_busy", True, True)
     assert sp.build_id == DEFAULT.id
