@@ -47,6 +47,7 @@ func runs(home, profileJSON, settingsJSON string) {
 	atWork.home, atWork.profile, atWork.settings = home, profileJSON, settingsJSON
 	sights.runs(profileJSON)
 	picks.runs(home, settingsJSON)
+	CountUsage(home, settingsJSON)
 }
 
 // fetchByOthers loads a page through servers that the VPN may not use now: the person has chosen one, it is dead, and only
@@ -156,9 +157,23 @@ func ask(client *http.Client, limit time.Duration, url, headersJSON string) (*An
 	return &Answer{Code: answer.StatusCode, Body: string(body), Etag: answer.Header.Get("ETag")}, nil
 }
 
-type dialFunc = func(context.Context, *C.Metadata) (C.Conn, error)
+type (
+	dialFunc    = func(context.Context, *C.Metadata) (C.Conn, error)
+	dialContext = func(ctx context.Context, network, address string) (net.Conn, error)
+)
 
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+// connector makes the connections of the app itself out of dial, for HTTP.
+func connector(dial dialFunc) dialContext {
+	return func(ctx context.Context, _, address string) (net.Conn, error) {
+		target := &C.Metadata{NetWork: C.TCP, Type: C.INNER} // not a program, see usage.go
+		if err := target.SetRemoteAddress(address); err != nil {
+			return nil, err
+		}
+		return dial(ctx, target)
+	}
+}
 
 // through makes a client that connects with dial. It does not follow redirects: headers with a token are
 // meant for one address only.
@@ -166,14 +181,7 @@ func through(dial dialFunc) *http.Client {
 	return &http.Client{
 		CheckRedirect: noRedirect,
 		Transport: &http.Transport{
-			DisableKeepAlives: true,
-			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-				target := &C.Metadata{NetWork: C.TCP}
-				if err := target.SetRemoteAddress(addr); err != nil {
-					return nil, err
-				}
-				return dial(ctx, target)
-			},
+			DisableKeepAlives: true, DialContext: connector(dial),
 		},
 	}
 }

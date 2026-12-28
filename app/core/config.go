@@ -64,6 +64,7 @@ type Settings struct {
 	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
 	Own      []Own    `json:"own"`      // WireGuard files of the person, see own.go
 	Ways     []Way    `json:"ways"`     // sites and programs with a server of their own, see ways.go
+	Usage    bool     `json:"usage"`    // count what takes the traffic, see usage.go
 	Tuning
 
 	// Order and Skipped again, for the protocols of one server, by its id.

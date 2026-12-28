@@ -81,6 +81,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	} // a computer keeps its interface, or everything would go past the VPN until the next one is ready
 	old := tunnel.Proxies()
 	cfg.Proxies[groupTop] = newEntrance(cfg.Proxies[groupTop])
+	countWays(cfg.Proxies)
 	kept := running && tun.Equal(listener.LastTunConf)
 	if !kept {
 		freeRoutes()
@@ -168,6 +169,7 @@ func stop() {
 	shutDoor()
 	note("stopped")
 	closeConnections()
+	usage.save()
 	executor.Shutdown()
 	forgetInterface()
 	closeProxies(forgetProxies())
