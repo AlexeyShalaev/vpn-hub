@@ -145,9 +145,7 @@ func (b *passedBook) keep(home, place, what string, one passedOne) {
 	dropOldest(b.places[place], pastSites, func(one passedOne) time.Time { return one.At })
 	dropOldest(b.places, pastPlaces, last)
 	text, _ := json.Marshal(b.places)
-	if err := os.WriteFile(b.file+".new", text, 0o600); err == nil {
-		_ = os.Rename(b.file+".new", b.file)
-	}
+	_ = WriteFile(b.file, text)
 }
 
 func dropOldest[T any](list map[string]T, most int, at func(T) time.Time) {

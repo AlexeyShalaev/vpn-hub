@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core"
 )
 
 // Store keeps files. `state` is written by the interface (hubs, tokens, choices), `profile-<hub id>` only by Client.
@@ -63,10 +65,7 @@ func (s *Store) Write(name, text string) error {
 			return err
 		}
 	}
-	if err := os.WriteFile(path+".part", sealed, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".part", path)
+	return core.WriteFile(path, sealed)
 }
 
 // Delete is fine with a file that does not exist.

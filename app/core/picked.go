@@ -95,9 +95,7 @@ func (b *pickBook) save() {
 		return
 	}
 	text, _ := json.Marshal(b.places)
-	if err := os.WriteFile(b.file+".new", text, 0o600); err == nil {
-		_ = os.Rename(b.file+".new", b.file)
-	}
+	_ = WriteFile(b.file, text)
 }
 
 // find gives what has worked here. After a week it is only the first thing to try when the usual settings fail.
