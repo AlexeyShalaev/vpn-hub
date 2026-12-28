@@ -141,6 +141,8 @@ export const answerHelp = (device: string, text: string, offer: HelpOffer | null
   http.post(`/help/${device}/answer`, { text, do: offer });
 export const closeHelp = (device: string) => http.post(`/help/${device}/close`);
 export const syncServer = (id: string) => http.post<Server & { syncSucceeded?: boolean }>(`/servers/${id}/sync`);
+export const renewServerPassword = (id: string, password: string) =>
+  http.post<Server>(`/servers/${id}/password`, { password });
 export const serverSystem = (id: string, action: "check" | "protect" | "update") =>
   http.post<Server>(`/servers/${id}/system/${action}`, action === "update" ? { confirmed: true } : undefined);
 export const telegramProxy = (id: string) => http.get<TelegramProxy>(`/servers/${id}/telegram`);

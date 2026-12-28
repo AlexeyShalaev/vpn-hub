@@ -250,10 +250,8 @@ REMEDIATIONS: tuple[Remediation, ...] = (
             "сервер пускает панель, но не выполняет её команды."
         ),
         manual_steps=(
-            "Откройте терминал и войдите на сервер: ssh <логин>@<адрес сервера>",
-            "Введите пароль из письма, затем дважды новый. При вводе он не виден.",
-            "Впишите новый пароль в настройках сервера в панели.",
-            "Повторите установку.",
+            "Нажмите «Задать новый пароль» вверху страницы сервера и повторите установку.",
+            "Если Hub входит по ключу, смените пароль в терминале: ssh <логин>@<адрес сервера>",
         ),
     ),
     # ---- неисправимо / только диагностика (kind="none") ----
@@ -433,10 +431,8 @@ _EN: dict[str, tuple[str, str, str | None, tuple[str, ...]]] = {
         "the server lets the panel in, but does not run its commands.",
         None,
         (
-            "Open a terminal and log in to the server: ssh <login>@<server address>",
-            "Enter the password from the letter, then a new one twice. It is not shown while you type.",
-            "Put the new password into the server settings in the panel.",
-            "Repeat the installation.",
+            "Press Set a new password at the top of the server page and repeat the installation.",
+            "If Hub logs in with a key, change the password in a terminal: ssh <login>@<server address>",
         ),
     ),
     "package_manager_not_found": (

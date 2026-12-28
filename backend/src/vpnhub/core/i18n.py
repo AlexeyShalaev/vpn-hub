@@ -397,6 +397,34 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "en": "Failed to apply Reality parameters on the server: {error}",
     },
     "server.fix_failed": {"ru": "Не удалось выполнить исправление: {error}", "en": "Failed to apply the fix: {error}"},
+    "server.password_rules": {
+        "ru": "Пароль: от 12 до 64 знаков, латинские буквы, цифры и знаки без пробелов",
+        "en": "The password: 12 to 64 characters, Latin letters, digits and signs without spaces",
+    },
+    "server.password_same": {
+        "ru": "Новый пароль должен отличаться от прежнего",
+        "en": "The new password must differ from the old one",
+    },
+    "server.password_by_key": {
+        "ru": "Hub входит на этот сервер по ключу. Смените пароль в терминале",
+        "en": "Hub logs in to this server with a key. Change the password in a terminal",
+    },
+    "server.password_not_expired": {
+        "ru": "Сервер больше не просит сменить пароль",
+        "en": "The server no longer asks for a new password",
+    },
+    "server.password_failed": {
+        "ru": "Пароль не изменён: {error}",
+        "en": "The password was not changed: {error}",
+    },
+    "server.password_refused": {
+        "ru": "Сервер не принял этот пароль: {error}",
+        "en": "The server did not accept this password: {error}",
+    },
+    "server.password_unclear": {
+        "ru": "Не удалось понять, принял ли сервер новый пароль. Запишите его и повторите через минуту",
+        "en": "It is not clear whether the server took the new password. Write it down and repeat in a minute",
+    },
     "server.fix_not_automatic": {
         "ru": "Эту ошибку нельзя исправить автоматически",
         "en": "This error cannot be fixed automatically",

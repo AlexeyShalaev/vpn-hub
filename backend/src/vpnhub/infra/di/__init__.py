@@ -36,6 +36,7 @@ from vpnhub.services.passkeys import PasskeyService
 from vpnhub.services.pools import PoolService
 from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.server_address import ServerAddressService
+from vpnhub.services.server_password import ServerPasswordService
 from vpnhub.services.server_system import ServerSystemService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.sync import SyncService
@@ -83,6 +84,10 @@ class AppProvider(Provider):
     @provide
     def server_system(self, uow: Uow, settings: Settings, bus: EventBus) -> ServerSystemService:
         return ServerSystemService(uow, settings, bus)
+
+    @provide
+    def server_password(self, uow: Uow, settings: Settings, bus: EventBus) -> ServerPasswordService:
+        return ServerPasswordService(uow, settings, bus)
 
     @provide
     def telegram_proxy(self, uow: Uow, settings: Settings, bus: EventBus) -> TelegramProxyService:

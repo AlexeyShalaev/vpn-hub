@@ -87,6 +87,7 @@ export interface Server {
   sshPort: string;
   auth: "key" | "password";
   secret: string;
+  passwordExpired?: boolean; // сервер ждёт нового пароля и не выполняет команды
   location: string;
   status: "online" | "offline" | "unknown";
   latency: string | null;

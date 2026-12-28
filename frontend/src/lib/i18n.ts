@@ -165,6 +165,8 @@ const ru = {
   "overview.more": "Другие разделы",
   "attention.down": "{name} не отвечает",
   "attention.downSub": "Хаб не может к нему подключиться. Приложения в режиме «Авто» сами перейдут на другой.",
+  "attention.password": "{name} ждёт нового пароля",
+  "attention.passwordSub": "Пока пароль не сменить, на сервер ничего не поставить",
   "attention.shaky": "{name} отвечает хабу через раз",
   "attention.shakySub": "Проверок без потерь: {n} из {of}. Сервер работает, ключи у людей могут быть в порядке.",
   "attention.proto": "{name}: не работает {proto}",
@@ -1476,6 +1478,19 @@ const ru = {
   "srvDetail.archived": "Сервер «{name}» в архиве",
   "srvDetail.archivedBannerBody":
     "С {date}. Проверки, синхронизация и операции на сервере отключены, участники его не видят. История сохранена.",
+  "srvPassword.title": "Сервер просит сменить пароль",
+  "srvPassword.what":
+    "Провайдер выдал одноразовый пароль. Пока его не сменить, сервер отвечает, но ничего не выполняет: ни установку, ни проверки.",
+  "srvPassword.byKey": "Hub входит на этот сервер по ключу, поэтому смените пароль сами в терминале:",
+  "srvPassword.set": "Задать новый пароль",
+  "srvPassword.how": "Hub сменит пароль на сервере и запомнит новый. Можно оставить готовый или вписать свой.",
+  "srvPassword.field": "Новый пароль",
+  "srvPassword.keep":
+    "Сохраните его и у себя: пригодится, если будете входить на сервер сами. Прежний пароль перестанет действовать.",
+  "srvPassword.copied": "Пароль скопирован",
+  "srvPassword.save": "Сменить пароль",
+  "srvPassword.saving": "Меняем пароль…",
+  "srvPassword.done": "Пароль сменён. Можно ставить VPN",
   "srvDetail.archivedBannerTitle": "Сервер в архиве",
   "srvDetail.deleteServerBody": "Сервер пропадёт из пулов и групповых доступов. Действие необратимо.",
   "srvDetail.deleteServerTitle": "Удалить сервер?",
@@ -2623,6 +2638,8 @@ const en = {
   "overview.more": "Other sections",
   "attention.down": "{name} is not responding",
   "attention.downSub": "The hub cannot reach it. Apps in the automatic mode switch to another one by themselves.",
+  "attention.password": "{name} waits for a new password",
+  "attention.passwordSub": "Nothing can be installed on the server until the password is changed",
   "attention.shaky": "{name} answers the hub only now and then",
   "attention.shakySub": "Checks without losses: {n} of {of}. The server works, and people's keys may be fine.",
   "attention.proto": "{name}: {proto} is not working",
@@ -3934,6 +3951,20 @@ const en = {
   "srvDetail.archived": 'Server "{name}" archived',
   "srvDetail.archivedBannerBody":
     "Since {date}. Checks, sync and host operations are off, and members don't see it. History is kept.",
+  "srvPassword.title": "The server asks for a new password",
+  "srvPassword.what":
+    "The provider gave a one-time password. Until it is changed, the server answers but does nothing: no installation, no checks.",
+  "srvPassword.byKey": "Hub logs in to this server with a key, so change the password yourself in a terminal:",
+  "srvPassword.set": "Set a new password",
+  "srvPassword.how":
+    "Hub will change the password on the server and remember the new one. Keep the ready one or type your own.",
+  "srvPassword.field": "New password",
+  "srvPassword.keep":
+    "Save it for yourself too: you will need it to log in to the server on your own. The old password will stop working.",
+  "srvPassword.copied": "Password copied",
+  "srvPassword.save": "Change the password",
+  "srvPassword.saving": "Changing the password…",
+  "srvPassword.done": "The password is changed. You can install the VPN",
   "srvDetail.archivedBannerTitle": "This server is archived",
   "srvDetail.deleteServerBody": "The server will be removed from pools and group access. This action is irreversible.",
   "srvDetail.deleteServerTitle": "Delete server?",
