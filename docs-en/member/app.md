@@ -235,7 +235,26 @@ nothing before you agree. This question comes once a week at most, and you can f
 
 **What is remembered.** Only the service, the way and how much went through in a day. No times, no addresses of pages and
 no parts of sites. The numbers are kept for 30 days on this device and never go to the hub. You can clear the counting or
-turn it off in the same place, in the line "Counting". The list "Open now" is not remembered at all.
+turn it off in the same place, in the line "Counting and the common choice". The list "Open now" is not remembered at all.
+
+### One choice on all devices {#shared}
+
+You sent Steam direct on your laptop, and on your phone it goes direct too: the hub keeps the choice of ways. Another
+device takes it when you open the app there, or within ten minutes if it is open. Did you change the same thing on two
+devices? What you chose last stays. If the hub does not answer, what is saved on the device works.
+
+- **One device with a way of its own**: turn on "Only on this device" on the page of the service.
+- **No choice on the hub**: "What uses the VPN" → "Counting and the common choice" → turn off "One choice on all devices".
+  The hub forgets it, and every device keeps its own copy.
+- **Move the sites you added earlier**: in the same place, "Move the older lists". The sites from "Direct" become common for
+  all devices.
+- **Several hubs**: the first one keeps the choice. You can pick another in the same place, in the line "Where to keep it".
+
+The hub keeps only the choice itself, such as "Steam, direct", and it is encrypted. It is neither in the panel nor in the
+event log. But technically the owner of the hub can read it. The hub does not know how much you load and when you open
+something.
+
+The hub needs a version newer than 0.32 for this. With an older hub the choice stays on the device.
 
 **What the app does not know.** The check opens the main pages of a service, not everything inside it. If something in it
 does not work after you chose "Direct" or "By itself", give the service "In the VPN" back. Shared servers that many sites

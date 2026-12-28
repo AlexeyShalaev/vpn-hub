@@ -114,10 +114,10 @@ class _NeedsScreenState extends State<NeedsScreen> {
         subtitle: tr('Сайты, которые открыты в эту минуту', 'The sites that are open this minute'),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TrafficScreen())),
       ),
-      if (model.usage)
+      if (model.usage || model.hubs.isNotEmpty)
         RowTile(
-          tr('Учёт', 'Counting'),
-          subtitle: tr('Выключить или очистить', 'Turn it off or clear it'),
+          settingsTitle,
+          subtitle: tr('Что помнит это устройство и что хаб', 'What this device remembers and what the hub does'),
           onTap: () async {
             await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CountingScreen()));
             await _load();
@@ -467,6 +467,25 @@ class _ServiceScreenState extends State<ServiceScreen> {
               ),
           ],
         ),
+        if (!_led && model.sharedHub != null)
+          Rows([
+            if (model.shared.on)
+              SwitchTile(
+                tr('Только на этом устройстве', 'Only on this device'),
+                subtitle: tr(
+                  'Не менять путь на других ваших устройствах',
+                  'Do not change the way on your other devices',
+                ),
+                on: model.shared.alone.contains(id),
+                onChanged: (on) => model.keepAlone(id, alone: on),
+              )
+            else
+              RowTile(
+                tr('Только на этом устройстве', 'Only on this device'),
+                subtitle: tr('Общий выбор выключен в настройках', 'The common choice is off in the settings'),
+                color: context.c.text2,
+              ),
+          ]),
         if (sites.length > 1)
           Rows([
             RowTile(
@@ -546,7 +565,9 @@ class PastTile extends StatelessWidget {
   }
 }
 
-/// The switch of the counting and the button that clears it.
+String get settingsTitle => tr('Учёт и общий выбор', 'Counting and the common choice');
+
+/// What this device remembers, and what the hub keeps for all devices of the person.
 class CountingScreen extends StatelessWidget {
   const CountingScreen({super.key});
 
@@ -554,9 +575,10 @@ class CountingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = context.model;
     return Page2(
-      title: tr('Учёт', 'Counting'),
+      title: settingsTitle,
       children: [
         Rows(
+          title: tr('На этом устройстве', 'On this device'),
           note: model.usage
               ? countedText
               : tr('Пока учёт выключен, советов не будет.', 'There is no advice while the counting is off.'),
@@ -585,8 +607,137 @@ class CountingScreen extends StatelessWidget {
               ),
           ],
         ),
+        if (model.sharedHub case final hub?) ..._common(context, model, hub),
       ],
     );
+  }
+
+  static List<Widget> _common(BuildContext context, AppModel model, Hub hub) {
+    final c = context.c, on = model.shared.on, movable = model.movable.length;
+    Widget keeps(String title, String about, {required bool yes}) => RowTile(
+      title,
+      subtitle: about,
+      leading: Icon(yes ? Icons.check_rounded : Icons.close_rounded, color: yes ? c.ok : c.text2),
+    );
+    return [
+      Rows(
+        title: tr('Между вашими устройствами', 'Between your devices'),
+        note: switch (model.sharedTrouble) {
+          'old' => tr(
+            'Хаб «${hub.name}» пока так не умеет: ему нужна версия поновее. До тех пор выбор остаётся здесь.',
+            'The hub "${hub.name}" cannot do this yet: it needs a newer version. Until then the choice stays here.',
+          ),
+          'answer' => tr(
+            'Хаб сейчас не отвечает. Работает то, что сохранено здесь, остальное дойдёт позже.',
+            'The hub does not answer now. What is saved here works, and the rest follows later.',
+          ),
+          _ => on ? null : tr('Каждое устройство живёт со своим выбором.', 'Every device has a choice of its own.'),
+        },
+        [
+          SwitchTile(
+            tr('Один выбор на всех устройствах', 'One choice on all devices'),
+            subtitle: tr('Куда пускать каждый сервис', 'Which way every service goes'),
+            on: on,
+            onChanged: (on) => _switchCommon(context, model, on),
+          ),
+          if (on && model.hubs.length > 1)
+            RowTile(tr('Где хранить', 'Where to keep it'), value: hub.name, onTap: () => _pickHub(context, model, hub)),
+          if (on && movable > 0)
+            RowTile(
+              tr('Перенести прежние списки', 'Move the older lists'),
+              subtitle: tr('Сайты из «Напрямую»: $movable', 'Sites from "Direct": $movable'),
+              onTap: () => _moveLists(context, model, movable),
+            ),
+        ],
+      ),
+      if (on && model.sharedTrouble != 'old')
+        Rows(
+          title: tr('Что хранит хаб «${hub.name}»', 'What the hub "${hub.name}" keeps'),
+          note: tr(
+            'Выбор лежит зашифрованным, и панель его не показывает. Но технически владелец хаба может его прочитать.',
+            'The choice is encrypted, and the panel does not show it. But technically the owner of the hub can read it.',
+          ),
+          [
+            keeps(
+              tr('Ваш выбор', 'Your choice'),
+              tr(
+                'Сервис или сайт и его путь. Например: Steam, напрямую',
+                'A service or a site and its way. Such as: Steam, direct',
+              ),
+              yes: true,
+            ),
+            keeps(
+              tr('Сколько вы скачали', 'How much you have loaded'),
+              tr('Не хранит', 'Does not keep it'),
+              yes: false,
+            ),
+            keeps(
+              tr('Время и адреса страниц', 'Times and addresses of pages'),
+              tr('Не хранит. Этого не помнит и само устройство', 'Does not keep them. Neither does this device'),
+              yes: false,
+            ),
+          ],
+        ),
+    ];
+  }
+
+  static Future<void> _switchCommon(BuildContext context, AppModel model, bool on) async {
+    if (!on &&
+        !await confirm(
+          context,
+          title: tr('Выключить общий выбор?', 'Turn the common choice off?'),
+          text: tr(
+            'Хаб его забудет. На каждом устройстве останется то, что есть сейчас, и дальше они будут меняться отдельно.',
+            'The hub forgets it. Every device keeps what it has now, and from then on they change apart.',
+          ),
+          action: turnOffText,
+        )) {
+      return;
+    }
+    final done = await model.switchCommon(on: on);
+    if (!done && context.mounted) {
+      say(context, tr('Хаб не ответил, ничего не изменилось', 'The hub did not answer, nothing has changed'));
+    }
+  }
+
+  static void _pickHub(BuildContext context, AppModel model, Hub hub) => chooseOne(
+    context,
+    tr('Где хранить', 'Where to keep it'),
+    {for (final h in model.hubs) h: h.name},
+    hub,
+    (next) async {
+      if (next == hub ||
+          !await confirm(
+            context,
+            title: tr('Хранить в «${next.name}»?', 'Keep it in "${next.name}"?'),
+            text: tr(
+              '«${hub.name}» ваш выбор забудет. На других устройствах выберите «${next.name}» тоже.',
+              '"${hub.name}" forgets your choice. Pick "${next.name}" on your other devices too.',
+            ),
+            action: tr('Перенести', 'Move'),
+            danger: false,
+          )) {
+        return;
+      }
+      await model.moveCommon(next);
+    },
+  );
+
+  static Future<void> _moveLists(BuildContext context, AppModel model, int count) async {
+    if (!await confirm(
+      context,
+      title: tr('Перенести прежние списки?', 'Move the older lists?'),
+      text: tr(
+        'Сайты, которые вы добавили сами ($count), станут общими для всех ваших устройств. Искать их теперь надо в «$needsTitle». Подсети останутся на месте.',
+        'The sites you have added yourself ($count) become common for all your devices. From now on they are in "$needsTitle". Networks stay where they are.',
+      ),
+      action: tr('Перенести', 'Move'),
+      danger: false,
+    )) {
+      return;
+    }
+    await model.moveLists();
+    if (context.mounted) say(context, tr('Списки перенесены', 'The lists have moved'));
   }
 
   static String get turnOffText => tr('Выключить', 'Turn off');

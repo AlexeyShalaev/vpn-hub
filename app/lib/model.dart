@@ -14,6 +14,7 @@ import 'i18n.dart';
 import 'native.dart';
 import 'others.dart';
 import 'needs.dart';
+import 'shared.dart';
 import 'own.dart';
 import 'update.dart';
 import 'ways.dart';
@@ -455,6 +456,7 @@ class AppModel extends ChangeNotifier {
   Set<String> _led = const {}; // of [sites], because an own way comes first
   final inside = <String>[]; // in the VPN although a list says otherwise
   final needs = <String, Need>{}; // whole services, or sites that are in none, see core/needs.go
+  final shared = Shared(); // the same choice on all devices of the person
   bool usage = false; // this device counts what takes the traffic, see core/usage.go
   Advice? advice; // the last one, also when it is answered
   final quiet = <String>[]; // services that the person wants to hear nothing about
@@ -699,6 +701,7 @@ class AppModel extends ChangeNotifier {
         for (final MapEntry(:key, :value) in ((j['services'] as Map?) ?? const {}).entries)
           key as String: ?Need.of(value),
       });
+    shared.take(j['shared']);
     fill(allowed, 'allowed');
     fill(leftVpns, 'leftVpns');
     autoStart = j['autoStart'] != false;
@@ -744,6 +747,7 @@ class AppModel extends ChangeNotifier {
     if (advice != null) 'advice': advice!.toJson(),
     if (quiet.isNotEmpty) 'quiet': quiet,
     if (needs.isNotEmpty) 'services': {for (final MapEntry(:key, :value) in needs.entries) key: value.id},
+    if (!shared.isUsual) 'shared': shared.toJson(),
     'allowed': allowed,
     'autoStart': autoStart,
     'lock': lock,
@@ -803,8 +807,116 @@ class AppModel extends ChangeNotifier {
 
   /// Null goes back to what the other settings say.
   Future<void> need(String id, Need? way) async {
-    await guard(() => way == null ? needs.remove(id) : needs[id] = way);
+    await guard(() {
+      way == null ? needs.remove(id) : needs[id] = way;
+      shared.touch(id);
+    });
+    unawaited(shareChoice());
     await lookPast();
+  }
+
+  // --- the same choice on all devices ---
+
+  /// The hub that keeps it. With several hubs it is the first one, until the person picks another.
+  Hub? get sharedHub => hubs.where((h) => h.id == shared.home).firstOrNull ?? hubs.firstOrNull;
+
+  /// Why the hub does not have the last changes: it is 'old' or did not 'answer'. Empty when all is well.
+  String sharedTrouble = '';
+  Future<void> _sharing = Future.value();
+  bool _shareSoon = false;
+
+  /// Tells the hub what this device has changed and takes what the others have. Nothing of it needs a new connection.
+  Future<void> shareChoice() {
+    if (_shareSoon) return _sharing; // it has not begun yet and takes everything along
+    _shareSoon = true;
+    return _oneByOne(() async {
+      _shareSoon = false;
+      final hub = sharedHub;
+      if (hub == null || profile(hub)?.revoked == true) return;
+      if (!shared.on && shared.hub != hub.id) return; // switched off, and that holds for a new hub too
+      await _shareWith(hub);
+    });
+  }
+
+  Future<void> _oneByOne(Future<void> Function() job) => _sharing = _sharing
+      .then((_) => job())
+      .catchError((Object e) => debugPrint('shared: $e')); // the next one must still come
+
+  Future<void> _shareWith(Hub hub, {bool? on}) async {
+    var trouble = '';
+    try {
+      var common = await Api.choice(hub);
+      final lines = common == null ? null : shared.news(needs, hub.id, common, start: on == true);
+      final sent = {for (final line in lines ?? const []) line['id'] as String: shared.at[line['id']]};
+      if (common != null && (on != null || common.on && lines!.isNotEmpty)) {
+        common = await Api.choice(hub, lines: on == false ? const [] : lines, on: on);
+      }
+      if (common == null) {
+        trouble = 'old';
+      } else {
+        await _takeCommon(hub, common, sent);
+      }
+    } on ApiError {
+      trouble = 'answer';
+    }
+    if (trouble == sharedTrouble) return;
+    sharedTrouble = trouble;
+    notifyListeners();
+  }
+
+  Future<void> _takeCommon(Hub hub, Common common, Map<String, int?> sent) async {
+    final before = jsonEncode(shared.toJson()), ways = {...needs};
+    void edit() => shared.merge(needs, hub.id, common, sent);
+    edit();
+    if (!mapEquals(ways, needs)) {
+      await guard(edit);
+      await lookPast();
+    } else if (jsonEncode(shared.toJson()) != before) {
+      await change(edit, reconnect: false);
+    }
+  }
+
+  /// For all devices of the person at once. Switched off, the hub forgets it, and every device goes on with its own copy.
+  /// False when the hub could not be told: then nothing has changed.
+  Future<bool> switchCommon({required bool on}) async {
+    final hub = sharedHub;
+    if (hub == null) return false;
+    await _oneByOne(() => _shareWith(hub, on: on));
+    return sharedTrouble.isEmpty && shared.on == on;
+  }
+
+  /// Another hub keeps it from now on, and the one before forgets it.
+  Future<void> moveCommon(Hub to) async {
+    final from = sharedHub;
+    if (from == null || from.id == to.id) return;
+    await change(() => shared.home = to.id, reconnect: false);
+    unawaited(Api.choice(from, on: false).then((_) {}, onError: (_) {}));
+    await shareChoice();
+  }
+
+  /// This device keeps its own way for [id], whatever the others choose. Or it no longer does, and they take its way.
+  Future<void> keepAlone(String id, {required bool alone}) async {
+    await change(() => alone ? shared.alone.add(id) : (shared..touch(id)).alone.remove(id), reconnect: false);
+    if (!alone) unawaited(shareChoice());
+  }
+
+  /// Single sites of the older lists that can join the common choice. An address or a whole zone cannot.
+  List<String> get movable => [
+    for (final site in {...sites, ...inside})
+      if (site.contains('.') && !site.contains('/') && !needs.containsKey(site)) site,
+  ];
+
+  Future<void> moveLists() async {
+    final moving = movable;
+    await change(() {
+      for (final site in moving) {
+        needs[site] = inside.contains(site) ? Need.vpn : Need.direct;
+        shared.touch(site);
+      }
+      sites.removeWhere(moving.contains);
+      inside.removeWhere(moving.contains);
+    });
+    unawaited(shareChoice());
   }
 
   Future<void> lookPast() async {

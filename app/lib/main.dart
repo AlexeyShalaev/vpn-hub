@@ -173,6 +173,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     model.refreshAll();
     if (looksForUpdates) model.checkUpdate();
     model.seekAdvice();
+    model.shareChoice();
   }
 
   String _tray = '', _widget = '', _trouble = '', _hotkey = '';
@@ -305,6 +306,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (_ticks % 20 == 0 && model.needs.containsValue(Need.auto)) model.lookPast();
     if (looksForUpdates && _ticks % 5 == 0) model.checkUpdate(); // it knows itself when to ask
     if (_ticks % 60 == 0) model.seekAdvice(); // it does too
+    if (_ticks % 600 == 0) model.shareChoice(); // another device may have chosen something
     if (model.hotkeyState == 'taken' && _ticks % 60 == 0) model.takeHotkey(); // the other program may be gone
     for (final hub in [...model.hubs]) {
       final profile = model.profile(hub);
