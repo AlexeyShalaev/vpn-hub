@@ -164,7 +164,8 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Open a network at work or school with your WireGuard file, without turning the VPN off | ["Settings" → "Your own connections"](#own) |
 | Find out why it does not work, repair it with one button or [write to the owner](#help) | "Help me" on the main screen when the VPN does not work, and always in "Settings" |
 | Check which ways work in this network | "Settings" → "Check the connection" |
-| See which sites are open and which way they go, and change the way | "Settings" → "What uses the VPN" |
+| See how much every service takes and [let what may do without the VPN go past it](#needs) | "Settings" → "What uses the VPN" |
+| See which sites are open and which way they go, and change the way | In the same place → "Open now" |
 | Keep you off [fraud sites and remove ads](#guard) | "Settings" → "Ads and fraud" |
 | Stay on after a restart | "Settings" → "Keep the VPN on", on a computer "Turn on with the computer" |
 | Not let programs go to the internet past the VPN if it breaks off | ["Settings" → "No internet without the VPN"](#lock), only on a computer. On Android this is a system setting: "Keep the VPN on" |
@@ -190,8 +191,8 @@ Press the orange caption on the main screen to change this:
 - **take one app back**: open "Apps" and clear its mark;
 - **add a site or an app of your own**: the button "Add" or the list of apps.
 
-A Russian site did not open? It may have been blocked recently. Open "Settings" → "What uses the VPN", press the site and
-choose **"In the VPN"**.
+A Russian site did not open? It may have been blocked recently. Open "Settings" → "What uses the VPN" → "Open now", press
+the site and choose **"In the VPN"**.
 
 !!! note "The lists do not know everything"
     They are updated together with the app. Small Russian sites on `.com` and `.net`, rare apps and sites blocked in the
@@ -206,6 +207,39 @@ programs may reach the internet directly. This is how Android itself works, the 
 
 If "Block connections without VPN" is on in the Android settings, the phone lets nothing go past the VPN. Russian apps then
 go through the VPN: otherwise they would have no internet at all.
+
+## What may do without the VPN {#needs}
+
+Games, videos and updates take much of the VPN, although some of them open without it. The app helps to find such
+services, and you decide.
+
+Open "Settings" → "What uses the VPN" and press **"Count the traffic of services"**. Until you do, the app counts nothing.
+In a day or two there is a list: how much every service has taken in 30 days and which way it went. Press a service and
+choose:
+
+- **"In the VPN"**: always through the VPN;
+- **"Direct"**: always past the VPN;
+- **"By itself"**: direct where the service opens without the VPN, and through the VPN in all other networks. The app
+  checks every new network by itself, and once a day it checks again;
+- **"As in the general settings"**: take your choice back.
+
+All sites of a service change their way together. The choice works at once, and the VPN does not break off.
+
+**Advice on the main screen.** If one service has taken a notable part of the VPN, the app asks: "Does it need the VPN?"
+Press the line, then "Check". Does the service open without the VPN? The app offers to let it go direct and changes
+nothing before you agree. This question comes once a week at most, and you can forbid it for a service altogether.
+
+!!! warning "Direct means without the protection of the VPN"
+    The site sees your usual address, and the provider sees the name of the site and how much you load. The check does the
+    same: it goes past the VPN. The service may ask you to sign in again, because your address has changed for it.
+
+**What is remembered.** Only the service, the way and how much went through in a day. No times, no addresses of pages and
+no parts of sites. The numbers are kept for 30 days on this device and never go to the hub. You can clear the counting or
+turn it off in the same place, in the line "Counting". The list "Open now" is not remembered at all.
+
+**What the app does not know.** The check opens the main pages of a service, not everything inside it. If something in it
+does not work after you chose "Direct" or "By itself", give the service "In the VPN" back. Shared servers that many sites
+use, programs without the name of a site, and small things are in "Everything else": there is no choice for them.
 
 ## Ads and fraud {#guard}
 
