@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -111,6 +112,24 @@ void main() {
     await model.need('steam', null);
     await settle(tester);
     expect(keeper.ways, isEmpty);
+  });
+
+  testWidgets('a second thought in the same second is not lost', (tester) async {
+    device({});
+    final model = await open(tester);
+    final usual = Native.service;
+    var second = true;
+    Native.service = (method, args) async {
+      final answer = await usual(method, args);
+      if (method == 'web' && (args! as Map)['method'] == 'PUT' && second) {
+        second = false;
+        unawaited(model.need('steam', Need.auto)); // while the hub is still answering about the first one
+      }
+      return answer;
+    };
+    await model.need('steam', Need.direct);
+    await settle(tester);
+    expect((model.needs['steam'], keeper.ways['steam']), (Need.auto, 'auto'));
   });
 
   testWidgets('without the hub the choice works here and is sent later', (tester) async {

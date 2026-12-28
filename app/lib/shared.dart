@@ -29,7 +29,8 @@ class Shared {
 
   /// The person has chosen another way for [id], or none.
   void touch(String id) {
-    at[id] = now;
+    final last = at[id] ?? 0;
+    at[id] = now > last ? now : last + 1; // two changes in one second must differ, see [merge]
     unsent.add(id);
   }
 
