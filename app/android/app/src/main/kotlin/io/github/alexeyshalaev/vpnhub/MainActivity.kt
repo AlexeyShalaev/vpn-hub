@@ -43,6 +43,9 @@ class MainActivity : FlutterActivity() {
     private var screen: String? = null
     private var waiting: MethodChannel.Result? = null // the answer of another screen of the phone
     private var fileText = ""
+    private var installing: MethodChannel.Result? = null
+    private var asked = false // whether to install, by Android
+    private val unanswered = Runnable { if (asked) installed(null) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -72,6 +75,22 @@ class MainActivity : FlutterActivity() {
         getSystemService(NotificationManager::class.java).cancel(HubApi.ANSWER_NOTE) // the main screen tells it now
         Pause.goOn(this) // if Android has closed the service
         HubWidget.update(this) // the permission may have changed in the settings of the phone
+    }
+
+    // A touch beside the question of Android closes it, and up to Android 11 nobody hears that. After a real "yes" this
+    // app ends sooner than the time is over.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        main.removeCallbacks(unanswered)
+        if (hasFocus && asked) main.postDelayed(unanswered, 15_000)
+    }
+
+    /** Null when the person said no. Only the first answer counts. */
+    private fun installed(done: Boolean?) {
+        val result = installing ?: return
+        installing = null
+        asked = false
+        if (done == false) result.error("failed", "install", null) else result.success(done ?: false)
     }
 
     override fun onStop() {
@@ -197,8 +216,10 @@ class MainActivity : FlutterActivity() {
             "update" -> inBackground(result) {
                 AppUpdate.load(applicationContext, (call.arguments as List<*>).filterIsInstance<String>())
             }
-            "install" -> AppUpdate.install(this, ask = { open(it) }) { done ->
-                if (done == false) result.error("failed", "install", null) else result.success(done ?: false)
+            "install" -> {
+                installed(null)
+                installing = result
+                AppUpdate.install(this, ask = { asked = open(it) }) { if (installing === result) installed(it) }
             }
             "exportFile" -> {
                 fileText = call.argument<String>("text")!!
