@@ -141,8 +141,11 @@ func openPage(t *testing.T, button, page string) {
 	t.Helper()
 	tap(t, button)
 	if found, _ := find(5*time.Second, page); found == nil {
-		t.Logf("%q has not opened, once more", button)
-		tap(t, button)
+		// a slow phone may open it right now, and then the button is gone
+		if again, _ := find(time.Second, button); again != nil {
+			t.Logf("%q has not opened, once more", button)
+			touch(t, *again)
+		}
 	}
 	look(t, page)
 }
