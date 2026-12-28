@@ -19,6 +19,7 @@ const ERRORS = [
   "docker_pull_rate_limit",
   "server_busy",
   "ssh",
+  "password_expired",
   "SERVER_PROTECTED",
 ] as const;
 

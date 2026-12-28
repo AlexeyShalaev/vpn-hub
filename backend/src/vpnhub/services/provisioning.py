@@ -475,7 +475,7 @@ class ProvisioningService:
             async with SshClient(self.creds(server)) as ssh:
                 out = (await ssh.run_script(templates.load_shared(fx.script))).output
         except SshError as e:
-            raise errors.make("ssh", str(e)) from e
+            raise errors.from_ssh(e) from e
         if fx.ok_marker not in out:
             raise errors.make("internal", fx.fail_hint)
 

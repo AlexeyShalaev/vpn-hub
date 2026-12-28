@@ -23,10 +23,30 @@ from typing import Any
 import asyncssh
 
 from vpnhub.infra.dial import dial
+from vpnhub.infra.provisioning.errors import MESSAGES
 
 
 class SshError(Exception):
     """Ошибка SSH-транспорта (подключение/канал), не бизнес-ошибка provisioning."""
+
+    code = "ssh"  # key of errors.MESSAGES and of the hints in remediation
+
+
+class PasswordExpiredError(SshError):
+    """The server lets Hub in, but runs nothing until its owner sets a new password."""
+
+    code = "password_expired"
+
+    def __init__(self) -> None:
+        super().__init__(MESSAGES[self.code])
+
+
+# What sshd (PAM) and sudo say in place of running the command. New servers of some providers start like this.
+_EXPIRED = (
+    "Password change required but no TTY available",
+    "You are required to change your password immediately",
+    "Account or password is expired, reset your password",
+)
 
 
 @dataclass(frozen=True)
@@ -173,11 +193,14 @@ class SshClient:
             r = await self._c.run(command, check=False, input=stdin)
         except asyncssh.Error as e:
             raise SshError(f"Ошибка выполнения команды: {e}") from e
-        return SshResult(
+        res = SshResult(
             stdout=r.stdout if isinstance(r.stdout, str) else (r.stdout or b"").decode(errors="replace"),
             stderr=r.stderr if isinstance(r.stderr, str) else (r.stderr or b"").decode(errors="replace"),
             exit_status=r.exit_status if isinstance(r.exit_status, int) else -1,
         )
+        if res.exit_status != 0 and any(text in res.stderr for text in _EXPIRED):
+            raise PasswordExpiredError
+        return res
 
     # Amnezia runScript == выполнение всего скрипта (строки склеены через `\`).
     run_script = run

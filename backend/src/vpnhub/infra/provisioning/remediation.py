@@ -241,6 +241,21 @@ REMEDIATIONS: tuple[Remediation, ...] = (
             "Проверьте firewall/security-group на SSH-порт.",
         ),
     ),
+    Remediation(
+        code="password_expired",
+        kind="manual",
+        title="Сервер требует сменить пароль",
+        explanation=(
+            "Так провайдеры выдают новые серверы: пароль из письма одноразовый. Пока его не сменили, "
+            "сервер пускает панель, но не выполняет её команды."
+        ),
+        manual_steps=(
+            "Откройте терминал и войдите на сервер: ssh <логин>@<адрес сервера>",
+            "Введите пароль из письма, затем дважды новый. При вводе он не виден.",
+            "Впишите новый пароль в настройках сервера в панели.",
+            "Повторите установку.",
+        ),
+    ),
     # ---- неисправимо / только диагностика (kind="none") ----
     Remediation(
         code="package_manager_not_found",
@@ -410,6 +425,18 @@ _EN: dict[str, tuple[str, str, str | None, tuple[str, ...]]] = {
             "Check that host:port is reachable: nc -vz <host> <port>",
             "Check the login, the port and the key or password in the server settings.",
             "Check the firewall/security group for the SSH port.",
+        ),
+    ),
+    "password_expired": (
+        "The server wants a new password",
+        "Providers hand out new servers like this: the password from the letter works once. Until it is changed, "
+        "the server lets the panel in, but does not run its commands.",
+        None,
+        (
+            "Open a terminal and log in to the server: ssh <login>@<server address>",
+            "Enter the password from the letter, then a new one twice. It is not shown while you type.",
+            "Put the new password into the server settings in the panel.",
+            "Repeat the installation.",
         ),
     ),
     "package_manager_not_found": (
