@@ -527,7 +527,7 @@ class ConfigService:
     @staticmethod
     def client_name(user: m.User | None, device: m.Device) -> str:
         uname = (user.name if user and user.name else "").strip()
-        dname = (device.name or "").strip() or "устройство"
+        dname = (device.name or "").strip() or device.platform
         return f"{uname} · {dname}" if uname else dname
 
     async def _owned_server(self, tx: UowTransaction, server_id: str) -> m.Server:

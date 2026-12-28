@@ -341,14 +341,19 @@ async def test__reconcile_owner__stopped_container_does_not_stop_the_rest(svc, s
         owner = await make_user(s, phone="+79002220201")
         srv = await make_server(s, owner_id=owner.id)
         for proto in ("xray", "xray_xhttp"):
-            await make_server_protocol(s, server_id=srv.id, proto=proto, container=f"amnezia-{proto}", installed=True)
+            await make_server_protocol(
+                s, server_id=srv.id, proto=proto, container=f"amnezia-{proto}", installed=True, running=True
+            )
+        await make_server_protocol(
+            s, server_id=srv.id, proto="hysteria2", container="amnezia-hysteria2", installed=True, running=False
+        )
 
     asked: list[str] = []
 
     async def stopped_first(spec, ssh):
         asked.append(spec.id)
         if len(asked) == 1:
-            raise ProvisioningError("xray_read", "the container is not running")
+            raise ProvisioningError("container_stopped", "stopped after the last check")
         return True
 
     monkeypatch.setattr(hm, "SshClient", _FakeSshCM)
@@ -356,7 +361,17 @@ async def test__reconcile_owner__stopped_container_does_not_stop_the_rest(svc, s
     svc.settings.stats_auto_enable = True
 
     await svc._reconcile_owner(owner.id)
-    assert sorted(asked) == ["xray", "xray_xhttp"]
+    assert sorted(asked) == ["xray", "xray_xhttp"]  # nobody asks the container that is known to be stopped
+
+
+async def test__heal_stats__failure_does_not_stop_the_collection(svc, monkeypatch):
+    async def refuse(spec, ssh):
+        raise ProvisioningError("xray_read", "unreadable")
+
+    monkeypatch.setattr(hm, "enable_stats", refuse)
+    svc.settings.stats_auto_enable = True
+    hm._STATS_HEAL_ATTEMPTS.clear()
+    assert await svc._maybe_heal_stats(None, "srv", hm.pc.spec_by_id("xray"), 1e9) is False
 
 
 async def test__kick_reconcile__throttled_per_owner(svc, monkeypatch):

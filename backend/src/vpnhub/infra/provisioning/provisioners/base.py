@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import json
+import shlex
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Protocol, runtime_checkable
 
+import structlog
+
 from vpnhub.infra.provisioning import constants as c
 from vpnhub.infra.provisioning.ssh import SshClient
+
+log = structlog.get_logger(__name__)
 
 
 @dataclass
@@ -116,16 +121,7 @@ def _now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
-async def read_clients_table(ssh: SshClient, spec: c.ProtoSpec) -> list[dict]:
-    """Прочитать clientsTable (JSON-массив) из контейнера. [] если пусто/нет файла."""
-    path = c.clients_table_path(spec)
-    try:
-        raw = await ssh.read_container_text(spec.container, path)
-    except Exception:
-        return []
-    raw = raw.strip()
-    if not raw:
-        return []
+def _parse_rows(raw: str) -> list[dict]:
     try:
         data = json.loads(raw)
     except json.JSONDecodeError:
@@ -133,19 +129,44 @@ async def read_clients_table(ssh: SshClient, spec: c.ProtoSpec) -> list[dict]:
     return data if isinstance(data, list) else []
 
 
+async def read_clients_table(ssh: SshClient, spec: c.ProtoSpec) -> list[dict]:
+    """Прочитать clientsTable (JSON-массив) из контейнера. [] если пусто/нет файла."""
+    try:
+        return _parse_rows(await ssh.read_container_text(spec.container, c.clients_table_path(spec)))
+    except Exception:
+        return []
+
+
 async def write_clients_table(ssh: SshClient, spec: c.ProtoSpec, rows: list[dict]) -> None:
     path = c.clients_table_path(spec)
     await ssh.upload_to_container(spec.container, json.dumps(rows), path, append=False)
 
 
+async def _rows_to_change(ssh: SshClient, spec: c.ProtoSpec) -> list[dict] | None:
+    """The table before a rewrite. None — it could not be read: that is not an empty table, leave it alone.
+
+    The table only gives names to clients, access does not depend on it, so the operation itself goes on.
+    """
+    path = c.clients_table_path(spec)
+    raw = await ssh.read_container_text(spec.container, path)
+    if not raw:
+        empty = await ssh.run(f"sudo docker exec {spec.container} test ! -s {shlex.quote(path)}")
+        if empty.exit_status != 0:
+            log.warning("clients table is not readable, left as it is", container=spec.container)
+            return None
+    return _parse_rows(raw)
+
+
 async def append_client_row(ssh: SshClient, spec: c.ProtoSpec, client_id: str, client_name: str) -> None:
-    rows = await read_clients_table(ssh, spec)
+    rows = await _rows_to_change(ssh, spec)
+    if rows is None:
+        return
     rows = [r for r in rows if r.get("clientId") != client_id]
     rows.append({"clientId": client_id, "userData": {"clientName": client_name, "creationDate": _now_iso()}})
     await write_clients_table(ssh, spec, rows)
 
 
 async def remove_client_row(ssh: SshClient, spec: c.ProtoSpec, client_id: str) -> None:
-    rows = await read_clients_table(ssh, spec)
-    rows = [r for r in rows if r.get("clientId") != client_id]
-    await write_clients_table(ssh, spec, rows)
+    rows = await _rows_to_change(ssh, spec)
+    if rows is not None:
+        await write_clients_table(ssh, spec, [r for r in rows if r.get("clientId") != client_id])

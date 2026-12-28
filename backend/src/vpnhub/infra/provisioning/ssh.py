@@ -42,6 +42,8 @@ class PasswordExpiredError(SshError):
         super().__init__(MESSAGES[self.code])
 
 
+DROPPED = "Соединение оборвалось, пока сервер выполнял команду"
+
 # What sshd (PAM) and sudo say in place of running the command. New servers of some providers start like this.
 _EXPIRED = (
     "Password change required but no TTY available",
@@ -203,6 +205,10 @@ class SshClient:
             r = await self._c.run(command, check=False, input=stdin)
         except asyncssh.Error as e:
             raise SshError(f"Ошибка выполнения команды: {e}") from e
+        # No status and no signal: the channel closed before the command ended. What came so far is a part of
+        # the answer, and a part must not pass for the whole: a cut list reads as "the rest is gone".
+        if r.exit_status is None and r.exit_signal is None:
+            raise SshError(DROPPED)
         res = SshResult(
             stdout=r.stdout if isinstance(r.stdout, str) else (r.stdout or b"").decode(errors="replace"),
             stderr=r.stderr if isinstance(r.stderr, str) else (r.stderr or b"").decode(errors="replace"),

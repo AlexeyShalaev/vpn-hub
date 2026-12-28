@@ -32,6 +32,7 @@ MESSAGES: dict[str, str] = {
     "kernel_too_old": "Слишком старое ядро Linux для AmneziaWG",
     "port_in_use": "Порт уже занят на сервере",
     "container_missing": "Контейнер не найден на сервере",
+    "container_stopped": "Контейнер не запущен",
     "openvpn_sign_failed": "Не удалось подписать клиентский сертификат OpenVPN на сервере",
     "ssh": "Ошибка SSH-подключения к серверу",
     "password_expired": "Сервер требует сменить пароль и до этого не выполняет команды",
@@ -68,6 +69,7 @@ _EN: dict[str, str] = {
     MESSAGES["kernel_too_old"]: "The Linux kernel is too old for AmneziaWG",
     MESSAGES["port_in_use"]: "The port is already in use on the server",
     MESSAGES["container_missing"]: "The container was not found on the server",
+    MESSAGES["container_stopped"]: "The container is not running",
     MESSAGES["openvpn_sign_failed"]: "Could not sign the OpenVPN client certificate on the server",
     MESSAGES["ssh"]: "SSH connection to the server failed",
     MESSAGES["password_expired"]: "The server wants a new password and runs no commands until it is set",
@@ -124,6 +126,7 @@ _EN: dict[str, str] = {
     "не удался (rc=": "failed (rc=",
     "вызван для не-AWG протокола": "was called for a protocol that is not AWG",
     "вызван для не-Xray протокола": "was called for a protocol that is not Xray",
+    "Соединение оборвалось, пока сервер выполнял команду": "The connection broke while the server ran a command",
     # Xray
     "Контейнер недоступен или занят. Проверьте каталог .hub-edit": (
         "The container is unavailable or busy. Check the .hub-edit folder"
@@ -141,7 +144,7 @@ _EN: dict[str, str] = {
     "Состояние Xray неизвестно. Проверьте процесс и каталог .hub-edit": (
         "The state of Xray is unknown. Check the process and the .hub-edit folder"
     ),
-    "Не удалось прочитать конфигурацию Xray в пределах 4 МиБ": ("Could not read the Xray configuration within 4 MiB"),
+    "Не удалось прочитать конфигурацию Xray": "Could not read the Xray configuration",
     "Повреждён JSON конфигурации Xray": "The JSON of the Xray configuration is damaged",
     "Ожидался объект server.json": "server.json must be an object",
     "Повреждена таблица клиентов Xray": "The Xray client table is damaged",
