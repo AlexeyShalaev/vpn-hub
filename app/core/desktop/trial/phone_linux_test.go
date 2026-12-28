@@ -222,7 +222,7 @@ func visit(site string) (code, address string) { return visitAs("", site) }
 func visitAs(who, site string) (code, address string) {
 	out := output("adb", "shell", who+" env SSL_CERT_DIR=/system/etc/security/cacerts "+visitor+" "+site)
 	code, address, _ = strings.Cut(strings.TrimSpace(out), " ")
-	return code, address
+	return answered(site, code), address
 }
 
 func TestPhone(t *testing.T) {
