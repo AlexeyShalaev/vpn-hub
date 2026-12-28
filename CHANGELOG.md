@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.31.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.0...v0.31.1) - 2026-12-28
+
+- If the provider wants the one-time password changed, the panel says so and shows the steps. It used to say that there is no AmneziaWG image for the server
+- The links to AmneziaWG, the OpenWrt guide and Clash Mi open the right pages again, and the English panel leads to the English ones
+- Updating the panel by the button in Docker Compose works again on new installations: the Watchtower program has moved to another address
+
 ## [0.31.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.30.0...v0.31.0) - 2026-12-27
 
 - The page of a server shows what helped to get past a block: which protocol, with which settings, in which network and on how many devices

@@ -27,6 +27,24 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.31.1",
+        "date": "2026-12-28",
+        "notes": [
+            {
+                "ru": "Если провайдер требует сменить одноразовый пароль, панель так и говорит и показывает шаги. Раньше она писала, что для сервера нет образа AmneziaWG",  # noqa: E501
+                "en": "If the provider wants the one-time password changed, the panel says so and shows the steps. It used to say that there is no AmneziaWG image for the server",  # noqa: E501
+            },
+            {
+                "ru": "Ссылки на AmneziaWG, инструкцию для OpenWrt и Clash Mi снова открывают нужные страницы, а из английской панели ведут на английские",  # noqa: E501
+                "en": "The links to AmneziaWG, the OpenWrt guide and Clash Mi open the right pages again, and the English panel leads to the English ones",  # noqa: E501
+            },
+            {
+                "ru": "Обновление панели кнопкой в Docker Compose снова работает на новых установках: программа Watchtower переехала на другой адрес",  # noqa: E501
+                "en": "Updating the panel by the button in Docker Compose works again on new installations: the Watchtower program has moved to another address",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.31.0",
         "date": "2026-12-27",
         "notes": [
