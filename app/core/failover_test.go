@@ -509,3 +509,32 @@ func hysteria(t *testing.T) (map[string]any, *atomic.Bool) {
 	return map[string]any{"type": "hysteria2", "server": "127.0.0.1", "port": near.LocalAddr().(*net.UDPAddr).Port,
 		"password": "x", "sni": "example.com", "fingerprint": fingerprint}, lost
 }
+
+// A program opens a connection and says its first word a moment later. A look that falls between the two must not take
+// this for silence and rest for five seconds: with a dead server the program would wait that much longer.
+func TestALookBetweenOpeningAndTheFirstWord(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	oldURL, oldURLs := checkURL, probeURLs
+	checkURL, probeURLs = site.URL, []string{site.URL}
+	t.Cleanup(func() { site.Close(); checkURL, probeURLs = oldURL, oldURLs })
+	target := &C.Metadata{NetWork: C.TCP}
+	if err := target.SetRemoteAddress(site.Listener.Addr().String()); err != nil {
+		t.Fatal(err)
+	}
+
+	p := newPerson(t, 2, time.Hour)
+	k := newKeeper(p.proxies) // looks only when told to
+	k.entrance = newEntrance(p.proxies[groupTop].(*entrance).Proxy)
+	k.swept, k.every = time.Now(), time.Hour
+	if wait := k.look(t.Context()); wait != firstWait {
+		t.Fatalf("nothing is going on, but the next look is in %s", wait)
+	}
+	conn, err := k.DialContext(t.Context(), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if wait := k.look(t.Context()); wait > time.Second {
+		t.Errorf("a connection has just been opened, but the next look is in %s", wait)
+	}
+}
