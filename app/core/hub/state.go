@@ -48,7 +48,7 @@ type State struct {
 	Own       []core.Own `json:"own"`   // WireGuard files, with their keys
 	Ways      []core.Way `json:"ways"`  // sites and programs with a server of their own
 	Usage     bool       `json:"usage"` // the device counts what takes the traffic, see core/usage.go
-	// a service or a site → "vpn" or "direct", see core/needs.go
+	// a service or a site → "vpn", "direct" or "auto", see core/needs.go
 	Services  map[string]string `json:"services"`
 	Lock      bool              `json:"lock"` // no internet without the VPN, see desktop/lock.go
 	AutoStart *bool             `json:"autoStart"`

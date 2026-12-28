@@ -15,7 +15,7 @@ Ready-made lists of the app. In the lists of sites `+.` means "with subdomains".
 Re-filter knows 23,000 blocked names in the Russian zones, most of them abandoned or of tiny firms. `blocked.txt` has only
 those that people really open, by the [counts of Chrome](https://github.com/zakird/crux-top-lists) (CC BY-SA 4.0), and all that
 the two sources have added by hand. So a rarely visited or a newly blocked site is missing until the next version of the app.
-A person can send such a site through the VPN in "What uses the VPN".
+A person can send such a site through the VPN in "What uses the VPN" → "Open now".
 
 ## Services
 

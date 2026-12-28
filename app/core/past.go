@@ -84,6 +84,7 @@ func OpensPast(home, what string) string {
 	}
 	if one.Result != pastUnsure && place != "" {
 		passed.keep(home, place, id, one)
+		lookAgain()
 	}
 	one.ID = id
 	text, _ := json.Marshal(one)

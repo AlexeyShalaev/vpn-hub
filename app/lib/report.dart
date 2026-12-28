@@ -53,6 +53,7 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     'Ads: ${model.noAds}, closed ${status.closed('ads')} times. Fraud: ${model.fraud}, closed ${status.closed('fraud')} times. '
         'Lists of the hub: ${[for (final MapEntry(:key, :value) in (profile?.lists ?? const {}).entries) '$key ${value.count} of ${value.at}'].join(', ')}, '
         'allowed: ${model.allowed.length}',
+    'Counting: ${model.usage}, chosen for services: ${[for (final n in Need.values) '${model.needs.values.where((v) => v == n).length} ${n.id}'].join(', ')}',
     if (model.own.isNotEmpty)
       'Own connections: ${model.own.length}, on: ${model.own.where((o) => o.on).length}, '
           'for the whole internet: ${model.own.where((o) => o.whole).length}, silent: ${model.own.where(model.ownSilent).length}',

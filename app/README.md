@@ -19,7 +19,11 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 - **Ads and fraud**: names from two lists are refused on the device itself, and the person can let a name through. The hub
   loads the lists once a day (`backend/src/vpnhub/infra/blocklists.py`), the app takes a new one without a new start of the
   VPN (`core/guard.go`). A hub without lists leaves only the list of ads inside the app.
-- **What uses the VPN**: the sites open now with the way they go; a tap changes the way of a site.
+- **What uses the VPN**: how much every service has taken in 30 days (`core/usage.go`, `core/services.go`; off until the
+  person turns it on, and the numbers stay on the device), and its way: in the VPN, direct, or by itself, which means
+  direct wherever it opens without the VPN (`core/past.go`, `core/needs.go`). The app advises on the largest one, once a
+  week at most (`lib/needs.dart`). The hub keeps the choice, encrypted, for all devices of the person (`lib/shared.dart`,
+  `backend/src/vpnhub/services/route_choices.py`). The sites open now are there too; a tap changes the way of a site.
 - **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
 - **Television**: the same APK on Android TV. The television shows a code, a phone takes it to the page of the hub and
   hands the answer over the home network, sealed with the key from the code (`lib/tv.dart`), or the television fetches it

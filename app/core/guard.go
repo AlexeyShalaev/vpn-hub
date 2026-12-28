@@ -175,6 +175,7 @@ func fitGuard() {
 	}
 	guardWork.loaded = loaded
 	guarding.Store(next)
+	lookAgain()
 }
 
 func (set Settings) guards(list string) bool {

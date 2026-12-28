@@ -16,7 +16,8 @@ typedef Closed = ({String site, bool fraud, int count, DateTime at});
 /// Which way a person sends a whole service.
 enum Need {
   vpn('vpn'),
-  direct('direct');
+  direct('direct'),
+  auto('auto'); // past the VPN in the networks where it opens without it
 
   const Need(this.id);
   final String id;
@@ -28,6 +29,9 @@ enum Need {
 /// What took the traffic in some days: a service of the catalogue, or a "site", a "program", "noname" and "rest". A
 /// service of the kind "cdn" carries sites of everybody and must never be offered to go another way.
 typedef Used = ({String id, String kind, String name, int vpn, int direct});
+
+/// A service of the catalogue with all its names, or one site of the kind "site".
+typedef Service = ({String id, String kind, String name, List<String> sites});
 
 /// Whether something opens in this network without the VPN: "opens", "closed", "refuses" people from here, or "unsure".
 typedef Past = ({String result, String why, DateTime at});
@@ -175,6 +179,19 @@ class Native {
             direct: i['direct'] as int,
           ),
       ],
+    );
+  }
+
+  /// What a site belongs to, or the service with this id. Null for what is not a name.
+  static Future<Service?> aboutService(String what) async {
+    final text = await _call<String>('service', what) ?? '';
+    if (text.isEmpty) return null;
+    final j = jsonDecode(text) as Map<String, dynamic>;
+    return (
+      id: j['id'] as String,
+      kind: j['kind'] as String,
+      name: j['name'] as String,
+      sites: (j['sites'] as List).cast<String>(),
     );
   }
 

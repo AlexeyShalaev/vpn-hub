@@ -3,6 +3,7 @@ package core
 import (
 	"cmp"
 	_ "embed"
+	"encoding/json"
 	"net/netip"
 	"strings"
 	"sync"
@@ -88,4 +89,37 @@ func serviceAtAddress(ip netip.Addr) string {
 		}
 	}
 	return ""
+}
+
+// AboutService tells the interface as JSON what a site belongs to: {"id": "youtube", "kind": "video", "name": "YouTube",
+// "sites": ["youtube.com", …]}. It takes the id of a service too. What is in no service is a whole site of the kind "site",
+// and what is not a name at all gives nothing.
+func AboutService(what string) string {
+	about := struct {
+		ID    string   `json:"id"`
+		Kind  string   `json:"kind"`
+		Name  string   `json:"name"`
+		Sites []string `json:"sites"`
+	}{Sites: []string{}}
+	one, known := services()[what]
+	if !known {
+		name, err := NormalizeSite(what)
+		if err != nil || strings.Contains(name, "/") {
+			return ""
+		}
+		if one, known = services()[serviceOf(name)]; !known {
+			name = site(name)
+			about.ID, about.Kind, about.Name, about.Sites = name, "site", name, []string{name}
+		}
+	}
+	if known {
+		about.ID, about.Kind, about.Name = one.ID, one.Kind, one.Name
+		for line := range strings.Lines(serviceNames) {
+			if name, id, _ := strings.Cut(strings.TrimSpace(line), " "); id == one.ID {
+				about.Sites = append(about.Sites, name)
+			}
+		}
+	}
+	text, _ := json.Marshal(about)
+	return string(text)
 }

@@ -128,6 +128,7 @@ func ForgetUsage(home string) {
 		usage.forget()
 	}
 	passed.forget(home)
+	lookAgain() // what goes past the VPN by itself has to be asked about once more
 }
 
 // Usage lists as JSON what took the traffic in the last days, today included, the largest first. The kind is that of a

@@ -65,7 +65,7 @@ type Settings struct {
 	Own      []Own    `json:"own"`      // WireGuard files of the person, see own.go
 	Ways     []Way    `json:"ways"`     // sites and programs with a server of their own, see ways.go
 	Usage    bool     `json:"usage"`    // count what takes the traffic, see usage.go
-	// a service of the catalogue, or a site → "vpn" or "direct", see needs.go
+	// a service of the catalogue, or a site → "vpn", "direct" or "auto", see needs.go
 	Services map[string]string `json:"services"`
 	Tuning
 
