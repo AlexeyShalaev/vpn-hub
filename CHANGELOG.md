@@ -5,22 +5,11 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.32.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.1...v0.32.0) (2026-12-28)
+## [0.32.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.1...v0.32.0) - 2026-12-28
 
-
-### Features
-
-* **servers:** set the first password of a new server from the panel ([182fddb](https://github.com/AlexeyShalaev/vpn-hub/commit/182fddb23ebb559c5c18ad07effb5dbe889eacca))
-* **servers:** set the first password of a new server from the panel ([d5e80ad](https://github.com/AlexeyShalaev/vpn-hub/commit/d5e80ad14f4d1466c6a50c99abf86e57b00ecf6a))
-
-
-### Bug Fixes
-
-* **docker:** write the health check without a shell ([8eec966](https://github.com/AlexeyShalaev/vpn-hub/commit/8eec966fce890164e11b1e00fdf273b215ec16cb))
-* **docker:** write the health check without a shell ([5444e27](https://github.com/AlexeyShalaev/vpn-hub/commit/5444e27bd05fa8b562d99d9322d11324cf80d95b))
-* **servers:** a new server without Docker is not a failed one ([90a6cf5](https://github.com/AlexeyShalaev/vpn-hub/commit/90a6cf5e4e93ccbf4c7a40f7ef7f10c5c6b926e2))
-* **servers:** a new server without Docker is not a failed one ([059819f](https://github.com/AlexeyShalaev/vpn-hub/commit/059819f3562ab37719a0578c3959b9cb44efff7f))
-* **users:** generate passwords with the secure random source ([5e216cf](https://github.com/AlexeyShalaev/vpn-hub/commit/5e216cf2c5990de313c459133751bd0d5fa6fb54))
+- The one-time password of a new server is changed by the button Set a new password right in the panel. It makes up a strong password, sets it on the server and remembers it
+- A new server with nothing installed yet is no longer shown as failed: its system and load are visible at once
+- The passwords that the panel makes up for people are stronger
 
 ## [0.31.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.0...v0.31.1) - 2026-12-28
 
