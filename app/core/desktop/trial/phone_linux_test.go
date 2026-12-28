@@ -290,8 +290,7 @@ func TestPhone(t *testing.T) {
 	adb(t, "shell", "am start -a android.intent.action.VIEW -d '"+link+"'")
 	look(t, "Connect this hub?")
 	photo(t, "2-link")
-	tap(t, "Connect")
-	look(t, "The servers are ready")
+	openPage(t, "Connect", "The servers are ready") // a phone that has just started may drop a touch
 	tap(t, "Continue")
 	look(t, "VPN is off")
 	tap(t, "Turn the VPN on")

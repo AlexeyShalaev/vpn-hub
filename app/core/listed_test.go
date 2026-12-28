@@ -127,8 +127,13 @@ func TestServersAreLeftAloneWhileOnlyPermittedSitesOpen(t *testing.T) {
 			}
 		}
 	}
-	_ = p.visit()
-	wait("it is not noticed", 15*time.Second, Listed)
+	asked := time.Time{}
+	wait("it is not noticed", 15*time.Second, func() bool {
+		if time.Since(asked) > time.Second { // a program asks again: one question may fall into a change of the server
+			_, asked = p.visit(), time.Now()
+		}
+		return Listed()
+	})
 	time.Sleep(time.Second)
 	if others := p.candidates("s1/p"); len(others) > 0 {
 		t.Error("still tried: ", others)
