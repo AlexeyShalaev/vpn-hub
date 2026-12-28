@@ -5,16 +5,11 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.31.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.0...v0.31.1) (2026-12-28)
+## [0.31.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.0...v0.31.1) - 2026-12-28
 
-
-### Bug Fixes
-
-* offer the person's own pause outside the window, and mend dead links ([b26f246](https://github.com/AlexeyShalaev/vpn-hub/commit/b26f2462dd5649ed59a1132cb096acb73df7c64c))
-* offer the person's own pause outside the window, and mend dead links ([b869ea9](https://github.com/AlexeyShalaev/vpn-hub/commit/b869ea91e8823b19fd3186335ddec598ef61bf7a))
-* **panel:** the link to Clash Mi opens the app, not a search ([9941f1b](https://github.com/AlexeyShalaev/vpn-hub/commit/9941f1bb15a3ab2e0b661e2a9ee22b807c82e4bf))
-* **servers:** say that the server wants a new password instead of blaming the image ([f8b54ff](https://github.com/AlexeyShalaev/vpn-hub/commit/f8b54ff0b15d76b0ee4afc2aedb616fb8a2e2485))
-* **servers:** say that the server wants a new password instead of blaming the image ([e0b1df0](https://github.com/AlexeyShalaev/vpn-hub/commit/e0b1df0dde8bd13beb34487dd22546296dff8d4c))
+- If the provider wants the one-time password changed, the panel says so and shows the steps. It used to say that there is no AmneziaWG image for the server
+- The links to AmneziaWG, the OpenWrt guide and Clash Mi open the right pages again, and the English panel leads to the English ones
+- Updating the panel by the button in Docker Compose works again on new installations: the Watchtower program has moved to another address
 
 ## [0.31.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.30.0...v0.31.0) - 2026-12-27
 
