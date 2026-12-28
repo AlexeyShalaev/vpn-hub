@@ -12,7 +12,7 @@ from vpnhub.infra.provisioning import constants as c
 from vpnhub.infra.provisioning.awg_params import AwgParams, generate
 from vpnhub.infra.provisioning.errors import ProvisioningError
 from vpnhub.infra.provisioning.provisioners.awg import AwgProvisioner
-from vpnhub.infra.provisioning.provisioners.base import ServerMaterial
+from vpnhub.infra.provisioning.provisioners.base import ClientMaterial, ServerMaterial
 from vpnhub.infra.provisioning.ssh import SshResult
 
 pytestmark = pytest.mark.unit
@@ -304,3 +304,19 @@ async def test_observe_does_not_decide_3_1_from_an_unreadable_config() -> None:
     assert (await _prov().observe(host))[1] is True  # type: ignore[arg-type]
     host.containers[_AWG.container]["files"][_CONF] = ""  # failed docker exec reads as empty
     assert (await _prov().observe(host))[1] is None  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("proto", ["awg", "awg_legacy"])
+def test_the_conf_file_has_no_fields_awg_quick_refuses(proto: str) -> None:
+    spec = c.spec_by_id(proto)
+    prov = AwgProvisioner(
+        spec, generate(spec.is_awg2, random.Random(1)), ServerMaterial(server_public_key="PUB", psk="PSK")
+    )
+    client = ClientMaterial(client_id="C", client_private_key="PRIV", client_public_key="C", client_ip="10.8.1.1")
+    conf = prov.build_artifact(server_ip="192.0.2.1", port="55424", server_name="s", client=client).conf_text
+    fields = [line for line in conf.splitlines() if "=" in line]
+    assert all(line.partition("=")[2].strip() for line in fields)
+    names = [line.partition(" =")[0] for line in fields]
+    assert {"PrivateKey", "Jc", "S1", "H4", "I1", "PublicKey", "PresharedKey", "Endpoint"} <= set(names)
+    assert "I2" not in names
+    assert "\n\n[Peer]\n" in conf

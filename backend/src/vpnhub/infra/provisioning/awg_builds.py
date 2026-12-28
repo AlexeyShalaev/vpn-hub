@@ -86,8 +86,9 @@ BUILDS: tuple[AwgBuild, ...] = (
         verified_at="2026-12-21",
         evidence=(
             "Docker Hub index and platform list read on 2026-12-21; it was `latest` when Hub pinned it. "
-            "The 2.0 profile runs on this 3.1.x-tagged amneziawg-go image. Covered by synthetic tests only; "
-            "no stand run on real devices is recorded. https://hub.docker.com/r/amneziavpn/amneziawg-go/tags"
+            "The 2.0 profile runs on this 3.1.x-tagged amneziawg-go image. Stand run on 2026-12-28 (Ubuntu 24.04, "
+            "amd64 emulated): install, three keys, traffic from the VPN Hub app core and awg-quick, a rebuild to "
+            "another build and back with the same keys. AmneziaVPN was not a part of it. https://hub.docker.com/r/amneziavpn/amneziawg-go/tags"
         ),
     ),
     AwgBuild(
@@ -98,12 +99,15 @@ BUILDS: tuple[AwgBuild, ...] = (
         tag="3.1.20261221",
         index_digest="sha256:aaefcfbc0f730dfa06b38117034ed751a4ac8f0703fc840a2af7821729f5862d",
         platforms=(("linux/amd64", "sha256:ccc2ce87ff4593e50bb4292f6d02362ac8f72f0155401256279deb044398a67f"),),
-        status="unverified",
-        verified_at="2026-12-21",
+        status="verified",
+        verified_at="2026-12-28",
         evidence=(
-            "Registry digest only: pushed 2026-12-21, also tagged `latest`. Image history shows the same layout as "
-            "the default (Alpine 3.19, awg and awg-quick built from amneziawg-tools). Hub has not built or run it."
+            "Pushed 2026-12-21, also tagged `latest`, the same layout as the default. Stand run on 2026-12-28 "
+            "(Ubuntu 24.04, amd64 emulated): a rebuild from the default and back with the same keys, a new key, "
+            "a revoked and a paused one, a container restart, traffic from the VPN Hub app core and awg-quick at "
+            "the speed of the default. AmneziaVPN was not a part of it."
         ),
+        missing=(),
     ),
     AwgBuild(
         id="awg2-2.0.0",

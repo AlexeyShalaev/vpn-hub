@@ -25,6 +25,8 @@ from vpnhub.infra.provisioning.ssh import SshClient, SshError, SshResult
 
 _PEER_KEY_RE = re.compile(r"PublicKey\s*=\s*(\S+)")
 # a section header glued to the end of the previous line: "AllowedIPs = 10.8.1.3/32[Peer]"
+# `I2 =` with nothing after it: AmneziaVPN writes such lines itself and reads them, awg-quick refuses the whole file
+_EMPTY_FIELD_RE = re.compile(r"^\w+[ \t]*=[ \t]*\n", re.MULTILINE)
 _GLUED_HEADER_RE = re.compile(r"(?<=\S)\[(Interface|Peer)\]")
 _MACHINE_RE = re.compile(r"[A-Za-z0-9_.-]{1,32}")
 # Hub runs one process. Changes to one server config are read-modify-write of the whole file: two
@@ -468,7 +470,7 @@ class AwgProvisioner:
             psk=self.material.psk,
         )
         return ConfigArtifact(
-            conf_text=conf_text,
+            conf_text=_EMPTY_FIELD_RE.sub("", conf_text),
             vpn_url=vpn_uri.encode_vpn_url(native),
             filename=f"{server_name or 'server'}-{self.spec.id}.conf",
             hint="Импортируйте .conf в AmneziaWG/WireGuard или откройте vpn:// в AmneziaVPN → «+» → из буфера.",
