@@ -108,6 +108,7 @@ _EN: dict[str, str] = {
     "сервер не выполняет команды": "the server does not run commands",
     "SFTP upload не удался": "SFTP upload failed",
     "Не удалось получить список контейнеров": "Could not get the list of containers",
+    "На сервере нет Docker": "There is no Docker on the server",
     "Неизвестный формат списка контейнеров": "The list of containers has an unknown format",
     "нет fuser/cat для проверки блокировки": "there is no fuser/cat to check the lock",
     "Не хватает данных для подключения": "Some connection data is missing",

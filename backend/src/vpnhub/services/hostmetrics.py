@@ -213,7 +213,9 @@ class HostMetricsService:
         try:
             async with SshClient(creds, connect_timeout=self.settings.monitor_timeout) as ssh:
                 metrics = await collect_host_metrics(ssh)
-                containers = await list_known_containers(ssh)
+                # a new server has no Docker yet, its load is worth seeing all the same
+                installed = any(sp.installed for sp in server.protocols)
+                containers = await list_known_containers(ssh) if installed else {}
                 results = await self._collect_protocols(ssh, server, containers, now)
         except (SshError, OSError) as e:
             log.info("host_metrics collect skipped", server=server.id, error=str(e))

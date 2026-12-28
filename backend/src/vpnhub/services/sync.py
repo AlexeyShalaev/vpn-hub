@@ -36,7 +36,7 @@ from vpnhub.infra.provisioning.provisioners.hysteria2 import HysteriaProvisioner
 from vpnhub.infra.provisioning.provisioners.openvpn import OpenVpnProvisioner
 from vpnhub.infra.provisioning.provisioners.outline import OutlineProvisioner
 from vpnhub.infra.provisioning.provisioners.xray import XrayProvisioner
-from vpnhub.infra.provisioning.script_runner import list_known_containers
+from vpnhub.infra.provisioning.script_runner import DockerMissingError, list_known_containers
 from vpnhub.infra.provisioning.ssh import PasswordExpiredError, SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
 from vpnhub.infra.security import encrypt_secret
@@ -156,6 +156,7 @@ class SyncService:
             # Для остальных stats-протоколов sync доводит мониторинг (включает точную статистику), чтобы
             # усыновлённые/внешне поставленные протоколы не остались без метрик (см. _ensure_monitoring).
             stats_ok = {p.proto for p in server.protocols if p.traffic_status == "ok"}
+            empty = not any(p.installed for p in server.protocols)
 
         # ── фаза 2: чтение реального состояния сервера по SSH (best-effort) ──
         adopted: dict[str, tuple[dict, str | None]] = {}
@@ -211,6 +212,9 @@ class SyncService:
                             drained_by_proto[pid] = drained
                             obs.client_ids -= drained  # снятые не считаем external в этом же тике
         except (SshError, OSError) as e:
+            if empty and isinstance(e, DockerMissingError):  # a new server: nothing to compare, and that is fine
+                await self._note_password(server_id, False)
+                return {"server": server_id, "reachable": True}
             log.info("sync: server unreachable", server=server_id, error=str(e))
             if isinstance(e, PasswordExpiredError):
                 await self._note_password(server_id, True)
