@@ -92,6 +92,11 @@ async def _reencrypt_all(uow: Uow, old_secret: str, new_secret: str) -> int:
             if plain:
                 link.secret_encrypted = encrypt_secret(new_secret, plain)
                 n += 1
+        for choice in (await tx.session.scalars(select(m.RouteChoice))).all():
+            plain = decrypt_secret(old_secret, choice.data) if choice.data else ""
+            if plain:
+                choice.data = encrypt_secret(new_secret, plain)
+                n += 1
     return n
 
 
