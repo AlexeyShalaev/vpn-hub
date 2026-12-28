@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.32.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.32.0...v0.32.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **awg:** give a .conf that awg-quick accepts ([5512874](https://github.com/AlexeyShalaev/vpn-hub/commit/551287485a784bff6c12f69939c5e957d8b285de))
+* **awg:** give a .conf that awg-quick accepts ([88c19fd](https://github.com/AlexeyShalaev/vpn-hub/commit/88c19fda4c96dcd03f975279deb8713eb5a0d649))
+* **servers:** a dropped connection is not a complete answer ([fb9ec60](https://github.com/AlexeyShalaev/vpn-hub/commit/fb9ec6076d04b962f2021c61d6a843d6e0b404dc))
+* **servers:** a dropped connection is not a complete answer ([fd3c132](https://github.com/AlexeyShalaev/vpn-hub/commit/fd3c132b9a5ab86f8e58c90f46ad38a210189589))
+
 ## [0.32.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.1...v0.32.0) - 2026-12-28
 
 - The one-time password of a new server is changed by the button Set a new password right in the panel. It makes up a strong password, sets it on the server and remembers it
