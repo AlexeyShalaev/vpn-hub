@@ -107,6 +107,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	var ctx context.Context
 	ctx, watched = context.WithCancel(context.Background())
 	go watch(ctx)
+	go watchNeeds(ctx)
 	keepDNS(ctx, tun)
 	return nil
 }
@@ -207,6 +208,8 @@ func NetworkChanged(servers string) {
 	defer mu.Unlock()
 	setSystemDNS(dnsServers(servers))
 	networks.Add(1)
+	opensHere.Store(&map[string]bool{}) // that was in another network
+	lookAgain()
 	if !running {
 		return
 	}

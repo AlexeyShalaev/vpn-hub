@@ -370,6 +370,8 @@ func (p *Phone) call(method, args string) (any, error) {
 		return nil, nil
 	case "opensPast": // a service or a site, see core/past.go
 		return core.OpensPast(p.home(), text), nil
+	case "service":
+		return core.AboutService(text), nil
 	case "openedPast":
 		return core.OpenedPast(p.home()), nil
 	case "closed":

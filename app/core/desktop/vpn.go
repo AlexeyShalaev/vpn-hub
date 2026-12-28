@@ -601,6 +601,8 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		return nil, nil
 	case "opensPast": // a service or a site, see core/past.go
 		return core.OpensPast(v.home, text), nil
+	case "service":
+		return core.AboutService(text), nil
 	case "openedPast":
 		return core.OpenedPast(v.home), nil
 	case "probe":
