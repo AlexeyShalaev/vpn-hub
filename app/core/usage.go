@@ -112,7 +112,8 @@ func removeUsage(file string) {
 	_ = os.Remove(file + ".new")
 }
 
-// ForgetUsage is for the button that clears it all. The counting goes on from there.
+// ForgetUsage is for the button that clears it all, the answers of OpensPast included: they name sites too. The counting
+// goes on from there.
 func ForgetUsage(home string) {
 	usage.saving.Lock()
 	defer usage.saving.Unlock()
@@ -126,6 +127,7 @@ func ForgetUsage(home string) {
 		}
 		usage.forget()
 	}
+	passed.forget(home)
 }
 
 // Usage lists as JSON what took the traffic in the last days, today included, the largest first. The kind is that of a

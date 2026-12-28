@@ -338,6 +338,7 @@ func TestForgetUsage(t *testing.T) {
 	tcp, _, _ := echoes(t)
 	end := says(t, program(C.TCP, tcp, "www.youtube.com", ""), 1000)
 	usage.save()
+	passed.keep(home, "place", "example.com", passedOne{Result: pastOpens, At: clock()})
 	ForgetUsage(home)
 	if left, _ := filepath.Glob(filepath.Join(home, "*")); len(left) > 0 || len(usedNow(t, home, 30)) > 0 {
 		t.Error(left, Usage(home, 30))
