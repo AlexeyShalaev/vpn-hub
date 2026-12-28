@@ -5,6 +5,7 @@ import { PhoneField } from "../components/PhoneField";
 import { Btn, Empty, Field, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
 import { ApiError } from "../lib/api";
 import { useT } from "../lib/i18n";
+import { generatePassword } from "../lib/password";
 import * as q from "../lib/queries";
 import type { AdminUser } from "../lib/types";
 import { useStore } from "../store";
@@ -27,10 +28,6 @@ const STATUS_OPTIONS: UserStatus[] = ["active", "pending", "blocked"];
 
 function mono(name: string) {
   return (name || "?").slice(0, 2).toUpperCase();
-}
-
-function genPassword() {
-  return Math.random().toString(36).slice(2, 8) + Math.floor(Math.random() * 90 + 10);
 }
 
 function StatusBadge({ status }: { status: UserStatus }) {
@@ -255,7 +252,7 @@ function EditUserModal({ user, onClose }: { user: AdminUser; onClose: () => void
               />
               <Btn
                 onClick={() => {
-                  setNewPassword(genPassword());
+                  setNewPassword(generatePassword());
                   toast(t("users.passwordGenerated"));
                 }}
               >
