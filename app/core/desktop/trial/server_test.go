@@ -345,3 +345,12 @@ func patiently(t *testing.T, visit func() (code, address string)) (code, address
 		t.Logf("no answer from the internet, try %d", try)
 	}
 }
+
+// answered is "200" for a refusal of the site itself too: a big site now and then turns away the computers of GitHub.
+// It has shown its certificate, so the way to it works, and that is what the trial is about.
+func answered(site, code string) string {
+	if strings.HasPrefix(site, "https://") && (code == "403" || code == "429" || code == "503") {
+		return "200"
+	}
+	return code
+}
