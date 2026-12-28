@@ -27,6 +27,24 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.32.0",
+        "date": "2026-12-28",
+        "notes": [
+            {
+                "ru": "Одноразовый пароль нового сервера меняется кнопкой «Задать новый пароль» прямо в панели. Она придумает стойкий пароль, задаст его на сервере и запомнит",  # noqa: E501
+                "en": "The one-time password of a new server is changed by the button Set a new password right in the panel. It makes up a strong password, sets it on the server and remembers it",  # noqa: E501
+            },
+            {
+                "ru": "Новый сервер, на котором ещё ничего не установлено, больше не считается неисправным: его система и нагрузка видны сразу",  # noqa: E501
+                "en": "A new server with nothing installed yet is no longer shown as failed: its system and load are visible at once",  # noqa: E501
+            },
+            {
+                "ru": "Пароли, которые панель придумывает для людей, стали более стойкими",
+                "en": "The passwords that the panel makes up for people are stronger",
+            },
+        ],
+    },
+    {
         "v": "0.31.1",
         "date": "2026-12-28",
         "notes": [

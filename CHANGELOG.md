@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.32.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.1...v0.32.0) - 2026-12-28
+
+- The one-time password of a new server is changed by the button Set a new password right in the panel. It makes up a strong password, sets it on the server and remembers it
+- A new server with nothing installed yet is no longer shown as failed: its system and load are visible at once
+- The passwords that the panel makes up for people are stronger
+
 ## [0.31.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.0...v0.31.1) - 2026-12-28
 
 - If the provider wants the one-time password changed, the panel says so and shows the steps. It used to say that there is no AmneziaWG image for the server
