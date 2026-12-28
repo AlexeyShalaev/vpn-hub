@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.32.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.32.0...v0.32.1) - 2026-12-28
+
+- When the connection to a server breaks in the middle of a command, the panel no longer takes a part of the answer for the whole. This matters for servers that it reaches only now and then
+- The .conf file for AmneziaWG suits the awg-quick program. It used to refuse the file because of empty lines: download it again
+- If a protocol is stopped on the server, the panel says so and tells what to do
+
 ## [0.32.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.1...v0.32.0) - 2026-12-28
 
 - The one-time password of a new server is changed by the button Set a new password right in the panel. It makes up a strong password, sets it on the server and remembers it

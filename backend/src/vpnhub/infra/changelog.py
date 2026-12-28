@@ -27,6 +27,24 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.32.1",
+        "date": "2026-12-28",
+        "notes": [
+            {
+                "ru": "Если связь с сервером рвётся посреди команды, панель больше не принимает кусок ответа за полный. Это важно для серверов, до которых она достаёт через раз",  # noqa: E501
+                "en": "When the connection to a server breaks in the middle of a command, the panel no longer takes a part of the answer for the whole. This matters for servers that it reaches only now and then",  # noqa: E501
+            },
+            {
+                "ru": "Файл .conf для AmneziaWG подходит программе awg-quick. Раньше она отвергала его из-за пустых строк: скачайте файл ещё раз",  # noqa: E501
+                "en": "The .conf file for AmneziaWG suits the awg-quick program. It used to refuse the file because of empty lines: download it again",  # noqa: E501
+            },
+            {
+                "ru": "Если протокол на сервере остановлен, панель так и пишет и подсказывает, что делать",
+                "en": "If a protocol is stopped on the server, the panel says so and tells what to do",
+            },
+        ],
+    },
+    {
         "v": "0.32.0",
         "date": "2026-12-28",
         "notes": [
