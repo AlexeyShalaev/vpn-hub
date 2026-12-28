@@ -121,9 +121,13 @@ class AwgProvisioner:
     async def preflight(self, ssh: SshClient) -> str:
         """Host architecture → Docker platform of the build; fail before any pull if there is none."""
         try:
-            machine = (await ssh.run("uname -m")).stdout.strip()
+            res = await ssh.run("uname -m")
         except SshError as e:
-            raise errors.make("ssh", str(e)) from e
+            raise errors.from_ssh(e) from e
+        machine = res.stdout.strip()
+        if not machine:  # not an unknown architecture: the command did not run at all
+            said = " ".join(res.stderr.split())[-200:]
+            raise errors.make("ssh", f"сервер не выполняет команды ({said})" if said else "сервер не выполняет команды")
         platform = awg_builds.platform_for(machine)
         if platform is None or platform not in self.build.platform_names:
             shown = machine if _MACHINE_RE.fullmatch(machine) else "?"

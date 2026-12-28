@@ -34,6 +34,7 @@ MESSAGES: dict[str, str] = {
     "container_missing": "Контейнер не найден на сервере",
     "openvpn_sign_failed": "Не удалось подписать клиентский сертификат OpenVPN на сервере",
     "ssh": "Ошибка SSH-подключения к серверу",
+    "password_expired": "Сервер требует сменить пароль и до этого не выполняет команды",
     "invalid_params": "Некорректные параметры обфускации",
     "invalid_reality": "Некорректные параметры Reality (shortId/SNI)",
     "awg_unsupported": "Профиль AWG содержит неподдерживаемые параметры 3.1",
@@ -69,6 +70,7 @@ _EN: dict[str, str] = {
     MESSAGES["container_missing"]: "The container was not found on the server",
     MESSAGES["openvpn_sign_failed"]: "Could not sign the OpenVPN client certificate on the server",
     MESSAGES["ssh"]: "SSH connection to the server failed",
+    MESSAGES["password_expired"]: "The server wants a new password and runs no commands until it is set",
     MESSAGES["invalid_params"]: "Wrong obfuscation parameters",
     MESSAGES["invalid_reality"]: "Wrong Reality parameters (shortId/SNI)",
     MESSAGES["awg_unsupported"]: "The AWG profile has 3.1 parameters that are not supported",
@@ -103,6 +105,7 @@ _EN: dict[str, str] = {
     "Не удалось подключиться к": "Could not connect to",
     "SSH-соединение не установлено": "There is no SSH connection",
     "Ошибка выполнения команды": "The command failed",
+    "сервер не выполняет команды": "the server does not run commands",
     "SFTP upload не удался": "SFTP upload failed",
     "Не удалось получить список контейнеров": "Could not get the list of containers",
     "Неизвестный формат списка контейнеров": "The list of containers has an unknown format",
@@ -182,6 +185,12 @@ def make(code: str, detail: str = "") -> ProvisioningError:
     if detail:
         msg = f"{msg}: {detail}"
     return ProvisioningError(code, msg)
+
+
+def from_ssh(e: Exception) -> ProvisioningError:
+    """A transport error as a provisioning one; a cause that has its own code keeps it."""
+    code = getattr(e, "code", "ssh")
+    return make("ssh", str(e)) if code == "ssh" else ProvisioningError(code, str(e))
 
 
 def localize(text: str | None, lang: Lang) -> str | None:

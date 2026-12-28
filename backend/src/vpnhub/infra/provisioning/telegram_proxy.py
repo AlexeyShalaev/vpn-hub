@@ -143,7 +143,7 @@ async def prepare(ssh: SshClient, port: int | None, taken: Collection[int], site
         if res.exit_status != 0 and "server returned error" not in res.output:
             raise errors.make("telegram_site", site)
     except SshError as e:
-        raise errors.make("ssh", str(e)) from e
+        raise errors.from_ssh(e) from e
     return port
 
 
@@ -155,7 +155,7 @@ async def start(ssh: SshClient, port: int) -> None:
         await script_runner._run_container(ssh, _SPEC, _variables(port))
         await script_runner._setup_firewall(ssh, _variables(port))
     except SshError as e:
-        raise errors.make("ssh", str(e)) from e
+        raise errors.from_ssh(e) from e
 
 
 def _variables(port: int) -> dict[str, str]:

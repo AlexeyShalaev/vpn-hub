@@ -205,6 +205,14 @@ async def test_install_fails_on_unsupported_arch_before_any_docker_command() -> 
     assert host.ops == [] and host.dockerfile == ""
 
 
+async def test_a_server_that_runs_no_commands_is_not_an_unknown_architecture() -> None:
+    host = FakeHost("")
+    with pytest.raises(ProvisioningError) as error:
+        await _prov().install(host, "192.0.2.1", "55424")  # type: ignore[arg-type]
+    assert error.value.code == "ssh" and "не выполняет команды" in error.value.message
+    assert host.ops == []
+
+
 async def test_rebuild_builds_first_then_backs_up_and_keeps_keys_and_peers() -> None:
     target = next(b for b in awg_builds.for_proto("awg") if b.status == "unverified")
     host = FakeHost()

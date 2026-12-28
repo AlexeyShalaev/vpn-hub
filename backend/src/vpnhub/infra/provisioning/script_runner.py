@@ -231,7 +231,7 @@ async def setup_container(
         await _setup_firewall(ssh, script_vars)
         await _startup_container(ssh, spec, script_vars)
     except SshError as e:
-        raise errors.make("ssh", str(e)) from e
+        raise errors.from_ssh(e) from e
 
 
 class RebuildError(errors.ProvisioningError):
@@ -249,7 +249,7 @@ def rebuild_error(e: Exception, *, intact: bool) -> RebuildError:
     if isinstance(e, errors.ProvisioningError):
         return RebuildError(e, intact=intact)
     if isinstance(e, SshError):
-        return RebuildError(errors.make("ssh", str(e)), intact=intact)
+        return RebuildError(errors.from_ssh(e), intact=intact)
     code = getattr(e, "code", None)
     error = errors.ProvisioningError(code if isinstance(code, str) and code else "internal", str(e) or type(e).__name__)
     return RebuildError(error, intact=intact)
@@ -326,4 +326,4 @@ async def remove_container(ssh: SshClient, script_vars: dict[str, str]) -> None:
     try:
         await _remove_container(ssh, script_vars)
     except SshError as e:
-        raise errors.make("ssh", str(e)) from e
+        raise errors.from_ssh(e) from e

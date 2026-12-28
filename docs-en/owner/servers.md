@@ -127,6 +127,11 @@ and checks at once whether it can be reached.
     The panel installs the VPN in Docker containers and edits system files, so the account
     needs `root` or `sudo` rights. For real use, access with an SSH key is preferable.
 
+!!! warning "The provider asks for a new password at the first login"
+    Some providers, HOSTKEY for example, give a one-time password. Until it is changed, the server
+    answers, but does not run the commands of the panel. Log in from a terminal (`ssh root@address`), enter
+    the password from the letter, then a new one twice, and put the new password into the panel.
+
 !!! info "Where SSH access is kept"
     The password or key is stored **encrypted** with the
     [master key](../admin/backups.md#master-key). That is why it is so important to set a strong master key

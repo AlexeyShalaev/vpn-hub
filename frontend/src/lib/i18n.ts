@@ -2439,6 +2439,8 @@ const ru = {
   "telegram.error.docker_pull_rate_limit": "Docker Hub временно не отдаёт образы этому серверу. Повторите через час.",
   "telegram.error.server_busy": "Сервер сейчас ставит обновления. Повторите через несколько минут.",
   "telegram.error.ssh": "Связь с сервером прервалась. Повторите.",
+  "telegram.error.password_expired":
+    "Сервер требует сменить пароль. Войдите на него по SSH, задайте новый пароль и впишите его в настройках сервера.",
   "telegram.error.SERVER_PROTECTED": "Изменения на сервере запрещены его защитой.",
   "telegram.error.other": "Установка не удалась.",
 
@@ -4909,6 +4911,8 @@ const en = {
   "telegram.error.docker_pull_rate_limit": "Docker Hub does not give images to this server for now. Repeat in an hour.",
   "telegram.error.server_busy": "The server is installing updates right now. Repeat in a few minutes.",
   "telegram.error.ssh": "The connection to the server was lost. Repeat.",
+  "telegram.error.password_expired":
+    "The server wants a new password. Log in to it over SSH, set a new password and put it into the server settings.",
   "telegram.error.SERVER_PROTECTED": "The protection of the server forbids changes.",
   "telegram.error.other": "The installation failed.",
 
