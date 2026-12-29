@@ -299,6 +299,15 @@ func TestOwnWaysAreMadeInATerminal(t *testing.T) {
 	if got := pc.run(0, "ways"); strings.Count(got, "\n") != 2 || strings.Contains(got, "two.example") {
 		t.Error(got)
 	}
+	pc.expect(pc.run(0, "ways", "add", "spotify", "four.example", "--to", "s2"), "Spotify: Варшава", "three.example, four.example: ")
+	pc.run(0, "ways", "add", "five.example", "--to", "s2")
+	if got := pc.core.settings.Ways; !slices.Contains(got[2].Sites, "scdn.co") || slices.Contains(got[2].Sites, "five.example") {
+		t.Errorf("a service with its sites: %+v", got)
+	}
+	pc.run(0, "ways", "remove", "spotify")
+	if got := pc.run(0, "ways"); strings.Contains(got, "Spotify") || !strings.Contains(got, "five.example") {
+		t.Error(got)
+	}
 	pc.run(1, "ways", "remove", "none.example")
 	pc.run(2, "ways", "add", "youtube")
 	pc.run(2, "ways", "add", "youtube", "--to", "луна")

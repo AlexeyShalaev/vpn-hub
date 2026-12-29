@@ -227,7 +227,8 @@ $ vpnhub ways add example.com example.org --to амстердам --protocol xra
 $ vpnhub ways remove youtube
 ```
 
-Готовые наборы: `youtube`, `telegram` и `ai` (ChatGPT, Claude, Gemini). Программе путь даёт `--app`:
+Вместо сайтов можно назвать сервис, например `youtube` или `spotify`: он пойдёт со всеми своими адресами. `ai` — это ChatGPT, Claude,
+Gemini и другие ИИ-сервисы сразу. Программе путь даёт `--app`:
 `vpnhub ways add --app firefox --to варшава`. Вместо города подойдёт
 [свой файл на весь интернет](#own). Свой путь важнее списка сайтов мимо VPN. `vpnhub` показывает его под состоянием VPN:
 
@@ -413,7 +414,7 @@ $ ssh node1.cluster.local
 | `lookingForSettings` | `true`, пока приложение подбирает настройки для этой сети |
 | `foundSettings` | Что подобрано: вид Xray `firefox`, `safari` или `chrome`, начало AmneziaWG `quic`, `noise` или `plain`, маленькие пакеты `small`. `null`, если работают обычные |
 | `own` | [Свои файлы WireGuard](#own): `id`, `name`, `on`, `city` (`true`, если файл для всего интернета), `networks`, `names`, `health` (`ok`, `down` или `null`, если туда давно никто не обращался) |
-| `ways` | [Свой путь](app.md#ways) сайтов и программ: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `city`, `protocol` (`null`, если выбирается сам), `state` (`ok`; `usual`, если город молчит и сайты идут обычным путём; `closed`, если молчит свой файл; `null`, если туда давно никто не обращался) |
+| `ways` | [Свой путь](app.md#ways) сайтов и программ: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `title` (имя сервиса или программы), `city`, `protocol` (`null`, если выбирается сам), `state` (`ok`; `usual`, если город молчит и сайты идут обычным путём; `closed`, если молчит свой файл; `null`, если туда давно никто не обращался) |
 
 | `problem` | Причина |
 |---|---|

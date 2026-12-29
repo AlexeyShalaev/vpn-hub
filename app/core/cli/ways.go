@@ -10,7 +10,7 @@ import (
 type ownWay struct {
 	Sites  []string
 	App    string
-	Title  string // of the program
+	Title  string // of the program, or of the service that the sites belong to
 	Set    string // youtube, telegram, ai
 	Server string // or a file of the person
 	Proto  string
@@ -21,6 +21,7 @@ type wayJSON struct {
 	Sites    []string  `json:"sites"`
 	App      string    `json:"app"`
 	Set      string    `json:"set"`
+	Title    string    `json:"title"` // of the program or the service
 	City     *cityJSON `json:"city"`
 	Protocol *string   `json:"protocol"` // null for the automatic choice
 	State    *string   `json:"state"`    // ok, usual, closed, or null when nothing went there lately
@@ -58,7 +59,7 @@ func (a *app) wayState(w *ownWay) string {
 func (a *app) wayList() []wayJSON {
 	out := []wayJSON{}
 	for _, w := range a.Ways {
-		one := wayJSON{Sites: append([]string{}, w.Sites...), App: w.App, Set: w.Set, City: cityOf(a.active().server(w.Server))}
+		one := wayJSON{Sites: append([]string{}, w.Sites...), App: w.App, Set: w.Set, Title: w.Title, City: cityOf(a.active().server(w.Server))}
 		if one.City == nil {
 			one.City = &cityJSON{ID: w.Server, Name: w.Name}
 		}
@@ -82,7 +83,7 @@ func (c *cli) wayLine(a *app, w *ownWay) string {
 		what = "Telegram"
 	case w.Set == "ai":
 		what = c.tr("ИИ-сервисы", "AI services")
-	case len(w.Sites) > 0:
+	case len(w.Sites) > 0 && what == "":
 		names := []string{}
 		for _, site := range w.Sites {
 			names = append(names, shown(site))

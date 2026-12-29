@@ -228,7 +228,8 @@ $ vpnhub ways add example.com example.org --to amsterdam --protocol xray
 $ vpnhub ways remove youtube
 ```
 
-The ready sets are `youtube`, `telegram` and `ai` (ChatGPT, Claude, Gemini). `--app` gives a way to a program:
+Instead of sites you can name a service, such as `youtube` or `spotify`: it goes with all its addresses. `ai` stands for ChatGPT,
+Claude, Gemini and other AI services at once. `--app` gives a way to a program:
 `vpnhub ways add --app firefox --to warsaw`. Instead of a city you can name
 [a file of your own for the whole internet](#own). An own way comes before the list of sites past the VPN. `vpnhub` shows
 it below the state of the VPN:
@@ -417,7 +418,7 @@ contain no tokens, keys or passwords.
 | `lookingForSettings` | `true` while the app is finding settings for this network |
 | `foundSettings` | What was found: the look of Xray `firefox`, `safari` or `chrome`, the start of AmneziaWG `quic`, `noise` or `plain`, small packets `small`. `null` if the usual ones work |
 | `own` | [WireGuard files of your own](#own): `id`, `name`, `on`, `city` (`true` if the file is for the whole internet), `networks`, `names`, `health` (`ok`, `down`, or `null` if nobody has used it for a long time) |
-| `ways` | [Ways of their own](app.md#ways) for sites and programs: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `city`, `protocol` (`null` if it is chosen automatically), `state` (`ok`; `usual` if the city does not answer and the sites go the usual way; `closed` if your own file does not answer; `null` if nobody has used it for a long time) |
+| `ways` | [Ways of their own](app.md#ways) for sites and programs: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `title` (the name of the service or the program), `city`, `protocol` (`null` if it is chosen automatically), `state` (`ok`; `usual` if the city does not answer and the sites go the usual way; `closed` if your own file does not answer; `null` if nobody has used it for a long time) |
 
 | `problem` | Reason |
 |---|---|
