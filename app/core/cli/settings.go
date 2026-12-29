@@ -148,6 +148,7 @@ func settings() []setting {
 		yesNo("block-ads", "noAds", false, atOnce, "закрывать рекламу и слежку", "close advertising and tracking"),
 		yesNo("block-fraud", "fraud", true, atOnce, "закрывать сайты мошенников, если у хаба есть их список", "close sites of fraud when the hub has the list"),
 		yesNo("only-chosen", "onlySites", false, again, "через VPN идут только сайты из vpnhub only, остальные напрямую", "only the sites of vpnhub only use the VPN, all others go direct"),
+		yesNo("only-programs", "onlyApps", false, again, "через VPN идут только программы из vpnhub programs, остальные напрямую", "only the programs of vpnhub programs use the VPN, all others go direct"),
 		readyList("direct-russian", "ru", "российские сайты идут напрямую", "Russian sites go direct"),
 		readyList("direct-banks", "banks", "российские банки идут напрямую", "Russian banks go direct"),
 		readyList("direct-government", "gov", "госуслуги и госсайты идут напрямую", "Russian government sites go direct"),

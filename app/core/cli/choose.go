@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/programs"
 )
 
 func chooseCommands() []command {
@@ -27,11 +28,11 @@ func chooseCommands() []command {
 			examples: []string{"vpnhub through", "vpnhub through варшава", "vpnhub through off"}, run: (*cli).entry,
 		},
 		{
-			name: "ways", args: "[add|remove <what>...]", flags: []string{"--to", "--protocol"}, about: [2]string{"свой город для отдельных сайтов и сервисов", "a city of its own for some sites and services"},
+			name: "ways", args: "[add|remove <what>...]", flags: []string{"--to", "--protocol", "--app"}, about: [2]string{"свой город для отдельных сайтов и сервисов", "a city of its own for some sites and services"},
 			more: [2]string{
-				"Что: сайты или готовый набор — youtube, telegram, ai. --to называет город или свой файл на весь интернет, --protocol — способ. Остальное идёт как обычно. Если город молчит, его сайты идут обычным путём, а если молчит свой файл — закрыты.",
-				"What: sites, or a ready set, which is youtube, telegram or ai. --to names the city, or a file of your own for the whole internet, --protocol the protocol. Everything else goes as usual. When the city is silent its sites go the usual way, when it is your own file they are closed."},
-			examples: []string{"vpnhub ways", "vpnhub ways add youtube --to варшава", "vpnhub ways add example.com example.org --to амстердам --protocol xray", "vpnhub ways remove youtube"}, run: (*cli).ways,
+				"Что: сайты или готовый набор — youtube, telegram, ai. --to называет город или свой файл на весь интернет, --protocol — способ, а --app — программу вместо сайтов. Остальное идёт как обычно. Если город молчит, его сайты идут обычным путём, а если молчит свой файл — закрыты.",
+				"What: sites, or a ready set, which is youtube, telegram or ai. --to names the city, or a file of your own for the whole internet, --protocol the protocol, and --app a program instead of sites. Everything else goes as usual. When the city is silent its sites go the usual way, when it is your own file they are closed."},
+			examples: []string{"vpnhub ways", "vpnhub ways add youtube --to варшава", "vpnhub ways add example.com example.org --to амстердам --protocol xray", "vpnhub ways add --app firefox --to варшава", "vpnhub ways remove youtube"}, run: (*cli).ways,
 		},
 	}
 }
@@ -226,9 +227,9 @@ func (c *cli) ways(args []string) error {
 	}
 	if len(args) > 0 {
 		switch {
-		case args[0] == "add" && len(args) > 1 && c.has("--to"):
+		case args[0] == "add" && (len(args) > 1 || c.has("--app")) && c.has("--to"):
 			err = c.addWay(a, args[1:])
-		case args[0] == "remove" && len(args) > 1 && !c.has("--to") && !c.has("--protocol"):
+		case args[0] == "remove" && len(args) > 1 && !c.has("--to") && !c.has("--protocol") && !c.has("--app"):
 			err = c.removeWays(a, args[1:])
 		default:
 			err = c.misused(c.tr("так не получится. Например: vpnhub ways add youtube --to варшава, vpnhub ways remove youtube",
@@ -304,6 +305,16 @@ func (c *cli) addWay(a *app, what []string) error {
 	if err != nil {
 		return err
 	}
+	program := programs.Program{}
+	if text, given := c.flags["--app"]; given {
+		all, err := Installed()
+		if err != nil {
+			return err
+		}
+		if program, err = c.findProgram(all, text); err != nil {
+			return err
+		}
+	}
 	return c.edit(again, func(state map[string]any) {
 		ways := leadElsewhere(waysIn(state), sites)
 		next := func(way map[string]any) {
@@ -317,6 +328,10 @@ func (c *cli) addWay(a *app, what []string) error {
 		for _, set := range sets {
 			ways = slices.DeleteFunc(ways, func(way map[string]any) bool { return way["set"] == set })
 			next(map[string]any{"set": set})
+		}
+		if program.ID != "" {
+			ways = slices.DeleteFunc(ways, func(way map[string]any) bool { return way["app"] == program.ID })
+			next(map[string]any{"app": program.ID, "title": plain(program.Name)})
 		}
 		if len(sites) > 0 {
 			// one line for one place, like a person would do it in the window

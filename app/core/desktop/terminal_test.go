@@ -40,6 +40,7 @@ type fakeCore struct {
 	ways     map[string]string
 	first    string // the server before the city
 	listed   bool
+	others   []map[string]any
 	picking  bool
 	picked   string
 	proxy    string
@@ -77,7 +78,7 @@ func (f *fakeCore) status() string {
 	name := f.city() + "/outline"
 	text, _ := json.Marshal(map[string]any{
 		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed, "picking": f.picking, "picked": f.picked, "ways": f.ways,
-		"entry": f.first, "entryDown": f.first != "" && f.silent,
+		"others": f.others, "entry": f.first, "entryDown": f.first != "" && f.silent,
 		"upTotal": 10, "downTotal": 20,
 	})
 	return string(text)

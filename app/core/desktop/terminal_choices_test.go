@@ -3,6 +3,7 @@ package desktop
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"regexp"
 	"slices"
@@ -46,9 +47,9 @@ func TestTheTerminalKnowsEveryChoiceOfTheWindow(t *testing.T) {
 	// a choice that a command of its own changes, or why there is none
 	other := map[string]string{
 		"hubs": "connect, city, auto, through, protocols", "active": "city", "sites": "direct", "inside": "direct", "vpnSites": "only",
-		"allowed": "allow", "services": "need", "shared": "need", "ways": "ways", "own": "import, own", "advice": "settings count-traffic",
+		"allowed": "allow", "services": "need", "shared": "shared", "ways": "ways", "own": "import, own", "advice": "advice",
 		"ruApps": "only on a phone", "appsInside": "only on a phone", "news": "a message in the window",
-		"apps": "not yet", "vpnApps": "not yet", "onlyApps": "not yet", "leftVpns": "not yet", "quiet": "not yet",
+		"apps": "programs", "vpnApps": "programs", "leftVpns": "others", "quiet": "advice",
 	}
 	pc := newComputer(t)
 	changed := map[string]bool{}
@@ -136,6 +137,7 @@ func TestTheProxyFromATerminal(t *testing.T) {
 
 func TestServicesFromATerminal(t *testing.T) {
 	pc := newComputer(t)
+	pc.at(http.NewServeMux()) // an old hub: the lines wait for a newer one
 	pc.run(0, "on")
 	starts := pc.core.starts
 	pc.expect(pc.run(0, "need", "https://www.youtube.com/watch", "direct"), "YouTube: direct", "not checked yet")

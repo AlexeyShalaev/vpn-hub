@@ -1,7 +1,7 @@
 # Приложение в терминале
 
-Вместе с приложением на Windows, macOS и Linux ставится команда `vpnhub`. Она делает то же, что окно: включает VPN,
-меняет город, показывает, работает ли связь. Удобно, если вы и так сидите в терминале, работаете на компьютере по SSH
+Вместе с приложением на Windows, macOS и Linux ставится команда `vpnhub`. Она умеет всё, что умеет окно: включает VPN,
+меняет город и любую настройку, показывает, работает ли связь. Удобно, если вы и так сидите в терминале, работаете на компьютере по SSH
 или хотите включать VPN из скрипта.
 
 Окно для неё не нужно. Если оно открыто, изменения из терминала появятся в нём через секунду, и наоборот.
@@ -72,16 +72,24 @@ $ vpnhub off
 | `vpnhub ways` | Показывает [свой путь](#ways) сайтов и сервисов. `add` и `remove` меняют его |
 | `vpnhub direct` | Показывает сайты, которые идут [мимо VPN](#direct). `add` и `remove` меняют список |
 | `vpnhub only` | Показывает сайты, которые [одни идут через VPN](#only). `add` и `remove` меняют список |
+| `vpnhub programs` | Показывает программы, которые идут [мимо VPN](#programs). `add` и `remove` меняют список, `all` показывает все |
 | `vpnhub need <сервис>` | Показывает, [нужен ли сервису VPN](#need). `vpn`, `direct`, `auto` и `usual` меняют это, `check` проверяет |
 | `vpnhub traffic <дней>` | Показывает, какой сервис [сколько занял](#need). `forget` стирает числа |
+| `vpnhub advice` | Показывает совет, [чему VPN не нужен](#need). `yes`, `later` и `never` отвечают на него |
+| `vpnhub shared` | Показывает, [общий ли выбор](#shared) у ваших устройств. `sync`, `on`, `off` и другие слова меняют это |
 | `vpnhub connections` | Показывает, какие сайты открыты сейчас и каким путём |
 | `vpnhub blocked` | Показывает, что закрыли списки рекламы и мошенников |
 | `vpnhub allow` | Показывает сайты, которые открыты, что бы ни говорили эти списки. `add` и `remove` меняют их |
 | `vpnhub settings` | Показывает и меняет [остальные настройки](#settings) |
+| `vpnhub proxy` | Показывает прокси для программ. `on`, `off` и `new-password` меняют его |
+| `vpnhub others` | Показывает [другие VPN](#others) на компьютере. `off`, `leave` и `ask` решают, что с ними делать |
+| `vpnhub backup` | [Сохраняет настройки в файл](#backup), берёт их из файла или возвращает исходные |
 | `vpnhub check` | Пробует каждый способ подключения. С адресом сайта говорит, каким путём он идёт |
 | `vpnhub connect <ссылка или адрес>` | Подключает хаб |
+| `vpnhub hubs` | Показывает [подключённые хабы](#hubs). `use`, `rename`, `refresh` и `remove` меняют их |
+| `vpnhub ask <сообщение>` | [Пишет владельцу хаба](#ask), что VPN не работает. Без сообщения показывает ответ |
 | `vpnhub import <файл или ключ>` | Добавляет [свой файл WireGuard или ключ `vless://`](#own) |
-| `vpnhub own` | Показывает свои файлы. `on`, `off` и `remove` включают, выключают и удаляют |
+| `vpnhub own` | Показывает свои файлы. `on`, `off`, `rename` и `remove` включают, выключают, переименовывают и удаляют |
 | `vpnhub run -- <команда>` | Выполняет одну команду через VPN |
 | `vpnhub logs` | Показывает последние события, с `-f` ждёт новых |
 | `vpnhub update` | Ставит новую версию приложения. Запущенные команды `vpnhub` на Windows при этом закроются |
@@ -148,6 +156,29 @@ $ vpnhub settings only-chosen on
 
 Вернуть как было: `vpnhub settings only-chosen off`. Список при этом сохранится.
 
+### Много сайтов сразу {#many}
+
+Вместо сайтов можно написать `-`, тогда `direct`, `only` и `allow` прочитают их со стандартного ввода: по одному в строке
+или файл, который сохраняет Amnezia. Строки, где сайта нет, пропускаются.
+
+```console
+$ vpnhub direct add - < sites.txt
+```
+
+## Программы мимо VPN {#programs}
+
+```console
+$ vpnhub programs all
+$ vpnhub programs add firefox
+$ vpnhub programs remove firefox
+```
+
+Хватит начала названия или его части. `vpnhub programs all` ищет программы несколько секунд и показывает ещё и имя, по
+которому их знает VPN: его тоже можно писать.
+
+После `vpnhub settings only-programs on` действует другой список: через VPN идут только программы из него, а остальные
+напрямую.
+
 ## Каким сервисам нужен VPN {#need}
 
 `vpnhub need` выбирает путь сразу для всего сервиса, со всеми его адресами. Подойдёт и любой его сайт.
@@ -164,10 +195,21 @@ Spotify: само, сейчас напрямую. Без VPN в этой сет�
 - `auto` ведёт его напрямую в тех сетях, где он открывается без VPN, а в остальных через VPN.
 - `usual` убирает выбор, и сервис идёт как все.
 
-VPN при этом не переподключается. Выбор [общий для ваших устройств](app.md#needs): хабу его передаёт окно приложения, когда оно запущено.
+VPN при этом не переподключается. Проверка идёт мимо VPN, поэтому провайдер увидит имя сайта.
 
 Что занимает больше всего, покажет `vpnhub traffic`. Считать приложение начинает после
-`vpnhub settings count-traffic on`. Числа остаются на этом компьютере, `vpnhub traffic forget` стирает их.
+`vpnhub settings count-traffic on`. Числа остаются на этом компьютере, `vpnhub traffic forget` стирает их. Если окно
+запущено, приложение само заметит сервис, которому VPN, похоже, не нужен. Этот совет покажет `vpnhub advice`.
+
+### Общий выбор для ваших устройств {#shared}
+
+Выбор [общий для ваших устройств](app.md#needs), его хранит хаб. Команда сразу передаёт ему изменения.
+
+- `vpnhub shared sync` спрашивает у хаба, что выбрали на других устройствах. Открытое окно делает это само.
+- `vpnhub shared alone youtube` оставляет выбор для сервиса только на этом компьютере, `together` снова делает его общим.
+- `vpnhub shared lists` делает общими отдельные сайты из `vpnhub direct`.
+- `vpnhub shared hub Дача` переносит хранение на другой ваш хаб.
+- `vpnhub shared off` просит хаб всё забыть, и у каждого устройства остаётся своё. `on` включает общий выбор снова.
 
 ## Свой путь {#ways}
 
@@ -181,7 +223,8 @@ $ vpnhub ways add example.com example.org --to амстердам --protocol xra
 $ vpnhub ways remove youtube
 ```
 
-Готовые наборы: `youtube`, `telegram` и `ai` (ChatGPT, Claude, Gemini). Вместо города подойдёт
+Готовые наборы: `youtube`, `telegram` и `ai` (ChatGPT, Claude, Gemini). Программе путь даёт `--app`:
+`vpnhub ways add --app firefox --to варшава`. Вместо города подойдёт
 [свой файл на весь интернет](#own). Свой путь важнее списка сайтов мимо VPN. `vpnhub` показывает его под состоянием VPN:
 
 ```console
@@ -209,6 +252,7 @@ $ vpnhub settings dns usual
 | `home-network` | Принтер и роутер доступны при включённом VPN | `on`, `off` |
 | `block-ads`, `block-fraud` | Закрывают рекламу со слежкой и сайты мошенников | `on`, `off` |
 | `only-chosen` | Через VPN идут [только выбранные сайты](#only) | `on`, `off` |
+| `only-programs` | Через VPN идут [только выбранные программы](#programs) | `on`, `off` |
 | `direct-russian`, `direct-banks`, `direct-government`, `direct-hub` | Готовые списки [мимо VPN](#direct): российские сайты, банки, госсайты, список хаба | `on`, `off` |
 | `count-traffic` | Считает, [какой сервис сколько занял](#need) | `on`, `off` |
 | `dns` | Свой DNS-сервер | адрес, `tls://…`, `https://…` |
@@ -222,6 +266,25 @@ $ vpnhub settings dns usual
 | `own-pause` | Своя длина паузы в окне | от 1 до 1440 минут |
 | `hotkey` | Клавиши, которые включают VPN, пока открыто приложение | `ctrl+alt+v`, `off` |
 | `theme`, `language` | Вид и язык окна | `system`, `light`, `dark`; `system`, `ru`, `en` |
+
+### Сохранить настройки {#backup}
+
+```console
+$ vpnhub backup save vpn-hub-settings.json
+$ vpnhub backup load vpn-hub-settings.json
+```
+
+Это тот же файл, что в окне: списки сайтов, свой путь, DNS и вид. Хабов, ключей и паролей в нём нет. Он годится и для
+другого компьютера, но списки программ переносятся только на такую же систему. `vpnhub backup reset` возвращает исходные
+настройки: списки сотрутся, а хабы, свои файлы и ключи останутся.
+
+## Другие VPN {#others}
+
+Пока VPN Hub включён, `vpnhub others` показывает, какие ещё VPN работают на компьютере и мешают ли они ему.
+
+- `vpnhub others off wireguard` выключает тот, который мешает, если это под силу приложению. Рабочий VPN без вашего
+  согласия или `--yes` не выключится.
+- `vpnhub others leave wireguard` оставляет его как есть, и окно больше о нём не спрашивает. `ask` отменяет это.
 
 ## Если интернет закрыт {#closed}
 
@@ -245,6 +308,29 @@ $ vpnhub settings dns usual
 - **По ссылке из панели:** `vpnhub connect 'https://hub.example.com/pair#ABCD2345'`. Кавычки нужны. Команда покажет,
   чей это хаб, и спросит согласия, `--yes` отвечает заранее.
 
+### Несколько хабов {#hubs}
+
+`vpnhub hubs` показывает подключённые хабы, звёздочка стоит у того, через который работает VPN.
+
+- `vpnhub hubs use Дача` переводит VPN на другой хаб.
+- `vpnhub hubs rename Дача --name Дом` меняет название, его видно только здесь.
+- `vpnhub hubs refresh` спрашивает у хабов, что нового.
+- `vpnhub hubs remove Дача` отключает компьютер от хаба и стирает ключи. Чтобы вернуться, понадобится новый код.
+
+## Написать владельцу хаба {#ask}
+
+```console
+$ vpnhub ask 'с утра всё медленно' --about slow
+$ vpnhub ask
+$ vpnhub ask done
+```
+
+Команда пробует каждый способ подключения и показывает, что уйдёт вместе с сообщением: работает ли VPN, какой город
+выбран, какие серверы отвечают. Сайтов и адресов там нет. Без вашего согласия или `--yes` ничего не отправится.
+
+`--about` уточняет, что случилось: `nothing` (ничего не открывается), `site` (не открывается один сайт), `slow`
+(медленно), `breaks` (обрывается). `vpnhub ask` без сообщения показывает ответ, `done` закрывает вопрос.
+
 ## Свой файл WireGuard {#own}
 
 ```console
@@ -264,6 +350,7 @@ $ ssh node1.cluster.local
   заменяет весь список.
 - Сети совпали с другим включённым файлом? `import` добавит новый выключенным, а `own on` спросит. С `--yes` включится
   новый, а прежний выключится.
+- `vpnhub own rename Кластер --name Работа` меняет название.
 - `vpnhub own remove` стирает и ключи.
 
 ## Одна команда через VPN {#run}
@@ -272,8 +359,8 @@ $ ssh node1.cluster.local
 должен быть включён.
 
 Команда получает адрес «Прокси для программ» в переменных `http_proxy`, `https_proxy` и `all_proxy`. Если этот прокси
-выключен, `vpnhub` спросит, можно ли его включить. Он останется включённым, выключит его
-`vpnhub settings proxy off`.
+выключен, `vpnhub` спросит, можно ли его включить. Он останется включённым, выключит его `vpnhub proxy off`. Пароль прокси
+терминал не показывает, он виден в окне. `vpnhub proxy new-password` меняет его.
 
 - **Понимают эти переменные:** git по `https`, curl, wget, pip, npm, cargo, go.
 - **Не понимают:** ssh и git по `ssh`, ping, dig, многие программы на Node.js и почти все программы с окнами. Они пойдут
@@ -346,16 +433,24 @@ $ ssh node1.cluster.local
 | `ways` | Список `ways`, как у `status` |
 | `only` | `on` (через VPN идёт только этот список), `sites` |
 | `need` | Список `needs`. С именем сервиса — один ответ: `id`, `kind`, `name`, `sites`, `way` (`vpn`, `direct`, `auto` или `null`), `now` (куда это ведёт сейчас), `withoutVpn` (`null` или `result`: `opens`, `refuses`, `closed`, `unsure`, и ещё `why`, `at`) |
+| `programs` | `onlyChosenInVpn` (через VPN идут только отмеченные) и список `programs`: `id`, `name`, `marked`. С `all` в нём все программы |
+| `advice` | `advice` (`null` или `id`, `name`, `vpnBytes`, `allBytes`, `at`), `quiet` (про что больше не советовать) |
+| `shared` | `on`, `hub`, `unsent` (о чём хаб ещё не знает), `alone` (только на этом компьютере) |
 | `traffic` | `counting`, `days`, `from` (первый день, о котором что-то известно) и список `items`: `id`, `kind`, `name`, `vpnBytes`, `directBytes` |
 | `connections` | Список `connections`: `site`, `way` (`vpn`, `direct`, `own`, `blocked`), `city`, `protocol`, `own`, `bytes` |
 | `blocked` | `ads` и `fraud` (включены ли списки), `allowed` и список `closed`: `site`, `list` (`ads`, `fraud`), `count`, `at` |
 | `allow` | `sites` |
 | `settings` | Список `settings`: `name`, `value`, `usual`, `values` (`null`, если подходит не только слово из списка), `about`. С именем — одна настройка |
+| `proxy` | `on`, `address`, `user`, `state` (`open`, `busy` или `null`) |
+| `others` | Список `others`: `id`, `name`, `clashes` (мешает), `canTurnOff`, `work` (похож на рабочий), `left` (оставлен как есть) |
+| `backup` | `done`. `backup save -` печатает сам файл |
+| `hubs` | Список `hubs`: `id`, `name`, `url`, `account`, `active`, `disconnected` (хаб отключил этот компьютер) |
+| `ask` | `request`: `null` или `at`, `about`, `text`, `state` (`waiting`, `answered`, `closed`), `answer`, `offer` (что советует владелец) |
 | `check` | `works`, `hubAnswers`, `hub` и список `connections`: `city`, `protocol`, `ms`, `problem` |
 | `check <сайт>` | `site`, `opens`, `ms`, `way` (`vpn`, `direct`, `own`, `blocked`, `unknown`), `city`, `protocol`, `own` (имя своего файла) |
 | `connect` | `hub` и список `cities`: `id`, `name`, `location`, `ready` |
 | `import`, `own on` | Поля файла, как в `own` у `status`, и ещё `answers` (сервер ответил), `sameAsHome` (такие же адреса вокруг компьютера), `ignored` (пропущенные строки) |
-| `own`, `own off`, `own remove` | Список `own`. `own names` отвечает полями одного файла |
+| `own`, `own off`, `own rename`, `own remove` | Список `own`. `own names` отвечает полями одного файла |
 | `logs` | Список `lines`, с `-f` — по одному ответу `{"line": "…"}` на строку |
 | `update` | `version`, `available`, `installing` |
 | `version` | `version`, `service`, `system` |

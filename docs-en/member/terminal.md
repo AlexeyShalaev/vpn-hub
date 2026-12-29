@@ -1,7 +1,7 @@
 # The app in the terminal
 
-The app for Windows, macOS and Linux comes with the command `vpnhub`. It does the same as the window: turns the VPN on,
-changes the city, shows whether the connection works. It is handy if you live in the terminal anyway, work on a computer
+The app for Windows, macOS and Linux comes with the command `vpnhub`. It can do everything that the window can: it turns
+the VPN on, changes the city and any setting, shows whether the connection works. It is handy if you live in the terminal anyway, work on a computer
 over SSH, or want to turn the VPN on from a script.
 
 It does not need the window. If the window is open, changes made in the terminal show up there within a second, and the
@@ -73,16 +73,24 @@ command asks you to write more letters.
 | `vpnhub ways` | Shows the [own ways](#ways) of sites and services. `add` and `remove` change them |
 | `vpnhub direct` | Shows the sites that go [past the VPN](#direct). `add` and `remove` change the list |
 | `vpnhub only` | Shows the sites that are [the only ones in the VPN](#only). `add` and `remove` change the list |
+| `vpnhub programs` | Shows the programs that go [past the VPN](#programs). `add` and `remove` change the list, `all` shows all programs |
 | `vpnhub need <service>` | Shows whether a service [needs the VPN](#need). `vpn`, `direct`, `auto` and `usual` change this, `check` finds out |
 | `vpnhub traffic <days>` | Shows [how much every service has taken](#need). `forget` erases the numbers |
+| `vpnhub advice` | Shows the advice about [what may do without the VPN](#need). `yes`, `later` and `never` answer it |
+| `vpnhub shared` | Shows whether your devices [have the same choice](#shared). `sync`, `on`, `off` and other words change this |
 | `vpnhub connections` | Shows which sites are open now, and which way they go |
 | `vpnhub blocked` | Shows what the lists of advertising and fraud have closed |
 | `vpnhub allow` | Shows the sites that stay open whatever these lists say. `add` and `remove` change them |
 | `vpnhub settings` | Shows and changes [all other settings](#settings) |
+| `vpnhub proxy` | Shows the proxy for programs. `on`, `off` and `new-password` change it |
+| `vpnhub others` | Shows [other VPNs](#others) on the computer. `off`, `leave` and `ask` decide what to do about them |
+| `vpnhub backup` | [Saves the settings to a file](#backup), takes them from a file or goes back to the defaults |
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
+| `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `refresh` and `remove` change them |
+| `vpnhub ask <message>` | [Tells the owner of the hub](#ask) that the VPN does not work. Without a message, shows the answer |
 | `vpnhub import <file or key>` | Adds [a WireGuard file or a `vless://` key of your own](#own) |
-| `vpnhub own` | Shows your own files. `on`, `off` and `remove` turn them on, turn them off and remove them |
+| `vpnhub own` | Shows your own files. `on`, `off`, `rename` and `remove` turn them on, turn them off, rename and remove them |
 | `vpnhub run -- <command>` | Runs one command through the VPN |
 | `vpnhub logs` | Shows the last events, with `-f` waits for new ones |
 | `vpnhub update` | Installs a new version of the app. On Windows, running `vpnhub` commands are closed when this happens |
@@ -149,6 +157,29 @@ $ vpnhub settings only-chosen on
 
 To go back: `vpnhub settings only-chosen off`. The list is kept.
 
+### Many sites at once {#many}
+
+Write `-` instead of the sites, and `direct`, `only` and `allow` read them from the standard input: one on a line, or the
+file that Amnezia saves. Lines without a site are left out.
+
+```console
+$ vpnhub direct add - < sites.txt
+```
+
+## Programs past the VPN {#programs}
+
+```console
+$ vpnhub programs all
+$ vpnhub programs add firefox
+$ vpnhub programs remove firefox
+```
+
+A part of the name is enough. `vpnhub programs all` looks for programs for a few seconds. It also shows the name that the
+VPN knows them by, and you can write that one too.
+
+After `vpnhub settings only-programs on` another list is in use: only the programs in it use the VPN, and all others go
+direct.
+
 ## Which services need the VPN {#need}
 
 `vpnhub need` chooses the way of a whole service, with all its addresses. Any site of it will do too.
@@ -165,11 +196,21 @@ Spotify: by itself, now direct. Without the VPN in this network: opens
 - `auto` leads it direct in the networks where it opens without the VPN, and through the VPN in all others.
 - `usual` takes the choice away, and the service goes like everything else.
 
-The VPN does not connect again for this. The choice is [the same on all your devices](app.md#needs): the window of the app
-passes it on to the hub while it runs.
+The VPN does not connect again for this. The check goes past the VPN, so the provider sees the name of the site.
 
 `vpnhub traffic` shows what takes the most. The app starts counting after `vpnhub settings count-traffic on`. The numbers
-stay on this computer, `vpnhub traffic forget` erases them.
+stay on this computer, `vpnhub traffic forget` erases them. While the window runs, the app also notices a service that seems
+to need no VPN. `vpnhub advice` shows this advice.
+
+### The same choice on your devices {#shared}
+
+The choice is [the same on all your devices](app.md#needs), and a hub keeps it. The command passes changes on at once.
+
+- `vpnhub shared sync` asks the hub what your other devices have chosen. An open window does this by itself.
+- `vpnhub shared alone youtube` keeps the choice about a service on this computer only, `together` makes it common again.
+- `vpnhub shared lists` makes the single sites of `vpnhub direct` common.
+- `vpnhub shared hub Cottage` lets another hub of yours keep it.
+- `vpnhub shared off` asks the hub to forget everything, and every device keeps its own. `on` turns it on again.
 
 ## Own ways {#ways}
 
@@ -183,7 +224,8 @@ $ vpnhub ways add example.com example.org --to amsterdam --protocol xray
 $ vpnhub ways remove youtube
 ```
 
-The ready sets are `youtube`, `telegram` and `ai` (ChatGPT, Claude, Gemini). Instead of a city you can name
+The ready sets are `youtube`, `telegram` and `ai` (ChatGPT, Claude, Gemini). `--app` gives a way to a program:
+`vpnhub ways add --app firefox --to warsaw`. Instead of a city you can name
 [a file of your own for the whole internet](#own). An own way comes before the list of sites past the VPN. `vpnhub` shows
 it below the state of the VPN:
 
@@ -212,6 +254,7 @@ on takes the change by itself, one that is off stays off.
 | `home-network` | The printer and the router stay reachable while the VPN is on | `on`, `off` |
 | `block-ads`, `block-fraud` | Close advertising with tracking, and sites of fraud | `on`, `off` |
 | `only-chosen` | [Only the chosen sites](#only) use the VPN | `on`, `off` |
+| `only-programs` | [Only the chosen programs](#programs) use the VPN | `on`, `off` |
 | `direct-russian`, `direct-banks`, `direct-government`, `direct-hub` | The ready-made lists [past the VPN](#direct): Russian sites, banks, government sites, the list of the hub | `on`, `off` |
 | `count-traffic` | Counts [how much every service takes](#need) | `on`, `off` |
 | `dns` | A DNS server of your own | an address, `tls://…`, `https://…` |
@@ -225,6 +268,25 @@ on takes the change by itself, one that is off stays off.
 | `own-pause` | Your own length of a pause in the window | from 1 to 1440 minutes |
 | `hotkey` | The keys that turn the VPN on while the app is open | `ctrl+alt+v`, `off` |
 | `theme`, `language` | The look and the language of the window | `system`, `light`, `dark`; `system`, `ru`, `en` |
+
+### Save the settings {#backup}
+
+```console
+$ vpnhub backup save vpn-hub-settings.json
+$ vpnhub backup load vpn-hub-settings.json
+```
+
+This is the same file as in the window: the lists of sites, own ways, DNS and the look. It has no hubs, keys or passwords.
+Another computer may take it too, but the lists of programs move only to the same system. `vpnhub backup reset` goes back to
+the default settings: the lists are erased, while hubs, your own files and keys stay.
+
+## Other VPNs {#others}
+
+While VPN Hub is on, `vpnhub others` shows which other VPNs run on the computer and whether they are in its way.
+
+- `vpnhub others off wireguard` turns off the one that is in the way, if the app is able to. The VPN of a company does not go
+  off unless you agree or add `--yes`.
+- `vpnhub others leave wireguard` lets it be, and the window asks no more about it. `ask` undoes this.
 
 ## If the internet is closed {#closed}
 
@@ -249,6 +311,29 @@ administrator rights:
 - **With a link from the panel:** `vpnhub connect 'https://hub.example.com/pair#ABCD2345'`. The quotes are needed. The
   command shows whose hub it is and asks you to agree, `--yes` answers in advance.
 
+### Several hubs {#hubs}
+
+`vpnhub hubs` shows the connected hubs, and the star marks the one that the VPN uses.
+
+- `vpnhub hubs use Cottage` moves the VPN to another hub.
+- `vpnhub hubs rename Cottage --name Home` changes the name, which is seen only here.
+- `vpnhub hubs refresh` asks the hubs for news.
+- `vpnhub hubs remove Cottage` disconnects the computer from the hub and erases the keys. To come back you need a new code.
+
+## Write to the owner of the hub {#ask}
+
+```console
+$ vpnhub ask 'everything is slow since this morning' --about slow
+$ vpnhub ask
+$ vpnhub ask done
+```
+
+The command tries every way of connecting and shows what goes along with the message: whether the VPN works, which city is
+chosen, which servers answer. Never sites or addresses. Nothing is sent unless you agree or add `--yes`.
+
+`--about` tells what has happened: `nothing` (nothing opens), `site` (one site does not open), `slow`, `breaks` (it keeps
+breaking). `vpnhub ask` without a message shows the answer, `done` closes the question.
+
 ## A WireGuard file of your own {#own}
 
 ```console
@@ -269,6 +354,7 @@ Only the networks from its `AllowedIPs` go through the file, and with `0.0.0.0/0
   it replaces the whole list.
 - The networks are the same as in another file that is on? `import` adds the new file turned off, and `own on` asks you.
   With `--yes`, the new one is turned on and the previous one is turned off.
+- `vpnhub own rename Cluster --name Work` changes the name.
 - `vpnhub own remove` erases the keys too.
 
 ## One command through the VPN {#run}
@@ -277,8 +363,8 @@ Only the networks from its `AllowedIPs` go through the file, and with `0.0.0.0/0
 through. The VPN has to be on.
 
 The command gets the address of the "Proxy for programs" in the variables `http_proxy`, `https_proxy` and `all_proxy`. If
-this proxy is off, `vpnhub` asks whether it may turn it on. It stays on, and
-`vpnhub settings proxy off` turns it off.
+this proxy is off, `vpnhub` asks whether it may turn it on. It stays on, and `vpnhub proxy off` turns it off. The terminal
+does not show the password of the proxy, the window does. `vpnhub proxy new-password` changes it.
 
 - **These understand the variables:** git over `https`, curl, wget, pip, npm, cargo, go.
 - **These do not:** ssh and git over `ssh`, ping, dig, many Node.js programs and almost all programs with windows. They go
@@ -351,16 +437,24 @@ The other commands:
 | `ways` | The list `ways`, as in `status` |
 | `only` | `on` (only this list uses the VPN), `sites` |
 | `need` | The list `needs`. With the name of a service, one answer: `id`, `kind`, `name`, `sites`, `way` (`vpn`, `direct`, `auto` or `null`), `now` (where that leads now), `withoutVpn` (`null`, or `result`: `opens`, `refuses`, `closed`, `unsure`, and also `why`, `at`) |
+| `programs` | `onlyChosenInVpn` (only the marked ones use the VPN) and the list `programs`: `id`, `name`, `marked`. With `all`, every program is in it |
+| `advice` | `advice` (`null`, or `id`, `name`, `vpnBytes`, `allBytes`, `at`), `quiet` (what no more advice is wanted about) |
+| `shared` | `on`, `hub`, `unsent` (what the hub does not know yet), `alone` (only on this computer) |
 | `traffic` | `counting`, `days`, `from` (the first day that anything is known about) and the list `items`: `id`, `kind`, `name`, `vpnBytes`, `directBytes` |
 | `connections` | The list `connections`: `site`, `way` (`vpn`, `direct`, `own`, `blocked`), `city`, `protocol`, `own`, `bytes` |
 | `blocked` | `ads` and `fraud` (whether the lists are on), `allowed` and the list `closed`: `site`, `list` (`ads`, `fraud`), `count`, `at` |
 | `allow` | `sites` |
 | `settings` | The list `settings`: `name`, `value`, `usual`, `values` (`null` when more than the words of a list will do), `about`. With a name, one setting |
+| `proxy` | `on`, `address`, `user`, `state` (`open`, `busy` or `null`) |
+| `others` | The list `others`: `id`, `name`, `clashes` (it is in the way), `canTurnOff`, `work` (it looks like the VPN of a company), `left` (it is left as it is) |
+| `backup` | `done`. `backup save -` prints the file itself |
+| `hubs` | The list `hubs`: `id`, `name`, `url`, `account`, `active`, `disconnected` (the hub has disconnected this computer) |
+| `ask` | `request`: `null`, or `at`, `about`, `text`, `state` (`waiting`, `answered`, `closed`), `answer`, `offer` (what the owner advises) |
 | `check` | `works`, `hubAnswers`, `hub` and the list `connections`: `city`, `protocol`, `ms`, `problem` |
 | `check <site>` | `site`, `opens`, `ms`, `way` (`vpn`, `direct`, `own`, `blocked`, `unknown`), `city`, `protocol`, `own` (the name of your own file) |
 | `connect` | `hub` and the list `cities`: `id`, `name`, `location`, `ready` |
 | `import`, `own on` | The fields of the file, as in `own` of `status`, and also `answers` (the server has answered), `sameAsHome` (the same addresses exist around the computer), `ignored` (lines that were left out) |
-| `own`, `own off`, `own remove` | The list `own`. `own names` answers with the fields of one file |
+| `own`, `own off`, `own rename`, `own remove` | The list `own`. `own names` answers with the fields of one file |
 | `logs` | The list `lines`, with `-f` one answer `{"line": "…"}` per line |
 | `update` | `version`, `available`, `installing` |
 | `version` | `version`, `service`, `system` |

@@ -21,12 +21,9 @@ type status struct {
 	Lock   string // the internet past the VPN is "closed", or could not be: "failed"; see desktop/lock.go
 	Update *int   // percent of a new version
 	Core   struct {
-		Health        string // ok, down, checking
-		Proxy, Beside string
-		Others        []struct { // the other VPNs, see core.OtherVPN
-			Name, Tunnel string
-			Clashes      bool
-		}
+		Health             string // ok, down, checking
+		Proxy, Beside      string
+		Others             []otherVPN
 		Entry              string // the server that stands before the city, and its protocol
 		EntryDown          bool
 		Chain              []string
@@ -51,6 +48,7 @@ type choices struct {
 	Lists     []string
 	Services  map[string]string // which way a service or a site goes: vpn, direct, auto
 	Usage     bool
+	LeftVPNs  []string `json:"leftVpns"`
 	Own       []*ownFile
 	Ways      []*ownWay
 	Proxy     struct {
@@ -62,14 +60,17 @@ type choices struct {
 
 type hub struct {
 	ID, URL, Name, Token, Server, Through string
+	User                                  string // whose device this is
 	HubSites                              bool
 	Protocols                             map[string]string
 	Order, Skipped                        []string // of the automatic choice
 	ProtocolOrder, ProtocolSkipped        map[string][]string
 
-	revoked bool
-	sites   []string
-	servers []*server
+	revoked   bool
+	takesHelp bool
+	request   *helpRequest // to the owner
+	sites     []string
+	servers   []*server
 }
 
 // uses tells whether the person lets the VPN use this protocol of the server.
@@ -161,11 +162,18 @@ func (c *cli) loadHub(h *hub) error {
 		Revoked bool
 		Profile struct {
 			DirectSites []string
+			Help        *struct{ Request json.RawMessage }
 			Servers     []json.RawMessage
 		}
 	}
 	if err := json.Unmarshal([]byte(text), &saved); err != nil {
 		return err
+	}
+	if help := saved.Profile.Help; help != nil {
+		h.takesHelp = true
+		if json.Unmarshal(help.Request, &h.request) != nil { // a newer hub may say it in a way that this version does not know
+			h.request = nil
+		}
 	}
 	h.revoked, h.sites, h.servers = saved.Revoked, saved.Profile.DirectSites, []*server{}
 	for _, text := range saved.Profile.Servers {

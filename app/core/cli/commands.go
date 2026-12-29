@@ -67,8 +67,9 @@ func commands() []command {
 				"A site comes with its subdomains. A link, an address or a network is fine too. remove also takes a site of a ready-made list back into the VPN, a Russian one for example."},
 			examples: []string{"vpnhub direct", "vpnhub direct add example.com", "vpnhub direct remove example.com"}, run: (*cli).direct,
 		},
+		programsCommand(),
 	}, needCommands(), blockedCommands(), []command{
-		settingsCommand(),
+		settingsCommand(), proxyCommand(), sharedCommand(), othersCommand(),
 		{
 			name: "check", args: "[<site>]", about: [2]string{"проверить соединение или путь одного сайта", "check the connection, or the way of one site"},
 			more: [2]string{
@@ -83,6 +84,7 @@ func commands() []command {
 				`The link and the code are in the panel: "My VPN" → "Add a device" → "VPN Hub app". With only the address of the hub a browser opens, sign in there.`},
 			examples: []string{"vpnhub connect hub.example.com", "vpnhub connect hub.example.com --code ABCD2345", "vpnhub connect 'https://hub.example.com/pair#ABCD2345' --yes"}, run: (*cli).connect,
 		},
+		hubsCommand(), askCommand(),
 		{
 			name: "run", args: "-- <command>", flags: []string{"--yes"}, about: [2]string{"выполнить одну команду через VPN, мимо всех исключений", "run one command through the VPN, whatever goes past it"},
 			more: [2]string{
@@ -96,6 +98,7 @@ func commands() []command {
 			examples: []string{"vpnhub logs", "vpnhub logs -f"}, run: (*cli).logs,
 		},
 		ownCommands()[0], ownCommands()[1],
+		backupCommand(),
 		{name: "update", about: [2]string{"поставить новую версию приложения", "install a new version of the app"}, examples: []string{"vpnhub update"}, run: (*cli).update},
 		{name: "version", about: [2]string{"версия", "the version"}, examples: []string{"vpnhub version"}, run: (*cli).showVersion},
 		{
@@ -155,7 +158,8 @@ func (c *cli) arguments(one command) string {
 		return ""
 	}
 	words := strings.NewReplacer("<name>", "<город>", "<site>", "<сайт>", "<link|address>", "<ссылка|адрес>", "<command>", "<команда>", "<shell>", "<оболочка>", "<file>", "<файл>", "<file or key>", "<файл или ключ>", "<time>", "<время>",
-		"<setting>", "<настройка>", "<value>", "<значение>", "<service|site>", "<сервис|сайт>", "<days>", "<дней>", "<city>", "<город>", "<what>", "<что>", "<protocol>", "<способ>")
+		"<setting>", "<настройка>", "<value>", "<значение>", "<service|site>", "<сервис|сайт>", "<days>", "<дней>", "<city>", "<город>", "<what>", "<что>", "<protocol>", "<способ>",
+		"<program>", "<программа>", "<vpn>", "<vpn>", "<hub|service>", "<хаб|сервис>", "<hub>", "<хаб>", "<message>", "<сообщение>")
 	return " " + c.tr(words.Replace(one.args), one.args)
 }
 
@@ -555,18 +559,9 @@ func (c *cli) direct(args []string) error {
 	if len(args) == 1 {
 		return c.misused(c.tr("какой сайт? Например: vpnhub direct ", "which site? For example: vpnhub direct ") + args[0] + " example.com")
 	}
-	sites := []string{}
-	for _, text := range args[1:] {
-		var clean *string
-		if err := c.ask("site", text, &clean); err != nil {
-			return err
-		}
-		if clean == nil {
-			return c.misused(c.tr("это не похоже на сайт: ", "this does not look like a site: ") + text)
-		}
-		if !slices.Contains(sites, *clean) {
-			sites = append(sites, *clean)
-		}
+	sites, err := c.sitesOf(args[1:])
+	if err != nil {
+		return err
 	}
 	if a.OnlySites {
 		return c.failed("only_chosen", "сейчас через VPN идут только выбранные сайты, остальные и так напрямую. Их список: vpnhub only. Пустить через VPN всё: vpnhub settings only-chosen off",
@@ -771,40 +766,13 @@ func (c *cli) check(args []string) error {
 		h = a.Hubs[0]
 	}
 	c.note(c.tr("Пробуем каждый способ подключения, это занимает до минуты…", "Trying every way to connect, this takes up to a minute…"))
-	type one struct {
-		City     *cityJSON `json:"city"`
-		Protocol string    `json:"protocol"`
-		MS       *int      `json:"ms"`
-		Problem  *string   `json:"problem"`
-		usable   bool
-	}
-	found := make([][]one, len(h.servers))
-	var all sync.WaitGroup
-	hubAnswers := false
-	all.Go(func() { _, err := c.api(http.MethodGet, h.URL+"/api/v1/client/info", nil, ""); hubAnswers = err == nil })
-	for i, s := range h.servers {
-		all.Go(func() { // the ways of one server in turn: they compete for the same line
-			for _, way := range s.Connections {
-				next := one{City: cityOf(s), Protocol: way.Proto}
-				if way.State != "ready" {
-					next.Problem = &way.State
-					found[i] = append(found[i], next)
-					continue
-				}
-				next.MS, next.Problem = c.probe(s, way.Proto)
-				next.usable = next.MS != nil && (h.Server == "" && s.own == nil || h.Server == s.ID) && h.uses(s.ID, way.Proto)
-				found[i] = append(found[i], next)
-			}
-		})
-	}
-	all.Wait()
-	ways := slices.Concat(found...)
-	works := slices.ContainsFunc(ways, func(w one) bool { return w.usable })
+	ways, hubAnswers := c.tryAll(h)
+	works := slices.ContainsFunc(ways, func(w tried) bool { return w.usable })
 	if !works {
 		c.exit = failed
 	}
 	if c.json {
-		return c.print(map[string]any{"works": works, "hubAnswers": hubAnswers, "hub": hubOf(h), "connections": append([]one{}, ways...)})
+		return c.print(map[string]any{"works": works, "hubAnswers": hubAnswers, "hub": hubOf(h), "connections": append([]tried{}, ways...)})
 	}
 	rows := [][]string{}
 	for _, way := range ways {
@@ -825,7 +793,7 @@ func (c *cli) check(args []string) error {
 	if !hubAnswers {
 		c.say(c.tr("Хаб не отвечает. VPN работает и без него", "The hub does not answer. The VPN works without it"))
 	}
-	switch any := slices.ContainsFunc(ways, func(w one) bool { return w.MS != nil }); {
+	switch any := slices.ContainsFunc(ways, func(w tried) bool { return w.MS != nil }); {
 	case works:
 		c.say(c.tr("VPN работает", "The VPN works"))
 	case any:
@@ -836,6 +804,42 @@ func (c *cli) check(args []string) error {
 		c.say(c.tr("Ни один способ не сработал. Попробуйте другую сеть, например раздайте интернет с телефона", "Nothing worked. Try another network, for example the one of your phone"))
 	}
 	return nil
+}
+
+// tried is one way to connect after the check.
+type tried struct {
+	City     *cityJSON `json:"city"`
+	Protocol string    `json:"protocol"`
+	MS       *int      `json:"ms"`
+	Problem  *string   `json:"problem"`
+	server   *server
+	untried  bool // it is not ready
+	usable   bool // the person lets the VPN use it
+}
+
+// tryAll tries every way to connect of a hub, and the hub itself.
+func (c *cli) tryAll(h *hub) (ways []tried, hubAnswers bool) {
+	found := make([][]tried, len(h.servers))
+	var all sync.WaitGroup
+	all.Go(func() { _, err := c.api(http.MethodGet, h.URL+"/api/v1/client/info", nil, ""); hubAnswers = err == nil })
+	for i, s := range h.servers {
+		all.Go(func() { // the ways of one server in turn: they compete for the same line
+			for _, way := range s.Connections {
+				next := tried{City: cityOf(s), Protocol: way.Proto, server: s}
+				if way.State != "ready" {
+					next.Problem, next.untried = &way.State, true
+					found[i] = append(found[i], next)
+					continue
+				}
+				next.MS, next.Problem = c.probe(s, way.Proto)
+				chosen := h.Server == s.ID || h.Server == "" && s.own == nil && !slices.Contains(h.Skipped, s.ID)
+				next.usable = next.MS != nil && chosen && h.uses(s.ID, way.Proto)
+				found[i] = append(found[i], next)
+			}
+		})
+	}
+	all.Wait()
+	return slices.Concat(found...), hubAnswers
 }
 
 func protocolName(id string) string {
