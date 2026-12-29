@@ -45,6 +45,7 @@ func opened(t *testing.T, address string) *VPN {
 
 // the window → the helper → the service and back
 func TestWindowTalksToTheService(t *testing.T) {
+	client.Path = fmt.Sprintf(`\\.\pipe\vpnhub-test-%d`, time.Now().UnixNano()) // the app may run on this computer
 	if runtime.GOOS != "windows" {
 		client.Path = filepath.Join(t.TempDir(), "s")
 	}

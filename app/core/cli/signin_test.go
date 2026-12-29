@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -31,6 +33,9 @@ func TestSigningInWithTheBrowser(t *testing.T) {
 		client.Path = filepath.Join(dir, "s")
 	}
 	listener, err := desktop.Listen()
+	if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1307)) { // ERROR_INVALID_OWNER
+		t.Skip("only an administrator can open a pipe for the system")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
