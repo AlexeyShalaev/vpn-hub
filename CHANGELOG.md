@@ -5,20 +5,10 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.33.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.32.1...v0.33.0) (2026-12-29)
+## [0.33.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.32.1...v0.33.0) - 2026-12-29
 
-
-### Features
-
-* **app:** one choice of what goes past the VPN on all devices of a person ([cf291fb](https://github.com/AlexeyShalaev/vpn-hub/commit/cf291fbe2f6e3911d2b6bd38483f035cc5f4b790))
-* **app:** what uses the VPN, by service, with advice and one choice on all devices ([4f7ec2c](https://github.com/AlexeyShalaev/vpn-hub/commit/4f7ec2c61bf761eba059d3d821c804e64820e34d))
-* the hub keeps one choice of what goes past the VPN for all devices of a person ([f64606e](https://github.com/AlexeyShalaev/vpn-hub/commit/f64606ec719280c99cd15e3fd22b840b96bb1a72))
-* the hub keeps one choice of what goes past the VPN for all devices of a person ([5fde122](https://github.com/AlexeyShalaev/vpn-hub/commit/5fde122ae6265134d401d4cf207920362268af22))
-
-
-### Bug Fixes
-
-* **app:** notice a dead server when a program has not said its first word yet ([d6f69b1](https://github.com/AlexeyShalaev/vpn-hub/commit/d6f69b1ae2e7711c7c470b6628d89f281099142e))
+- One choice on all devices: which services go through the VPN and which go direct. Choose it in the app on a laptop, and the phone does the same. It needs the app 0.23.0 or newer
+- The hub keeps only the choice itself, encrypted, and the panel does not show it. The hub does not learn what a person loads or how much. The common choice can be switched off in the app, and then the hub forgets it
 
 ## [0.32.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.32.0...v0.32.1) - 2026-12-28
 

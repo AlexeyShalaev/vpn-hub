@@ -27,6 +27,20 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.33.0",
+        "date": "2026-12-29",
+        "notes": [
+            {
+                "ru": "Один выбор на всех устройствах: какие сервисы идут через VPN, а какие напрямую. Выбрали в приложении на ноутбуке, и на телефоне будет так же. Нужно приложение 0.23.0 или новее",  # noqa: E501
+                "en": "One choice on all devices: which services go through the VPN and which go direct. Choose it in the app on a laptop, and the phone does the same. It needs the app 0.23.0 or newer",  # noqa: E501
+            },
+            {
+                "ru": "Хаб хранит только сам выбор, в зашифрованном виде, и в панели его не показывает. Сколько и что человек скачал, хаб не узнаёт. Общий выбор можно выключить в приложении, тогда хаб его забудет",  # noqa: E501
+                "en": "The hub keeps only the choice itself, encrypted, and the panel does not show it. The hub does not learn what a person loads or how much. The common choice can be switched off in the app, and then the hub forgets it",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.32.1",
         "date": "2026-12-28",
         "notes": [
