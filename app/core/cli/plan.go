@@ -134,6 +134,20 @@ func wordsOf(line string) (words []string, whole bool) {
 	return words, quote == 0
 }
 
+// inBlocks takes the blocks of code out of the answer of a chat. A text without them is only commands.
+func inBlocks(text string) string {
+	parts := strings.Split(text, "```")
+	if len(parts) < 3 {
+		return text
+	}
+	out := ""
+	for i := 1; i < len(parts); i += 2 {
+		_, inside, _ := strings.Cut(parts[i], "\n") // the name of the language stands first
+		out += inside + "\n"
+	}
+	return out
+}
+
 const mostSteps = 200
 
 func (c *cli) steps(args []string) ([]string, error) {
@@ -142,7 +156,7 @@ func (c *cli) steps(args []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		args = strings.Split(string(text), "\n")
+		args = strings.Split(inBlocks(string(text)), "\n")
 	}
 	steps := []string{}
 	for _, line := range args {

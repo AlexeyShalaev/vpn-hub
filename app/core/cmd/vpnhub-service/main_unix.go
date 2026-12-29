@@ -28,7 +28,7 @@ func main() {
 	case "run":
 		err = run()
 	case "bridge":
-		desktop.Bridge(os.Stdin, os.Stdout)
+		desktop.Bridge(os.Stdin, os.Stdout, version)
 	case "open":
 		err = withDir(desktop.OpenInternet)
 	case "lock":

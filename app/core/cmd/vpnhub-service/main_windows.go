@@ -29,7 +29,7 @@ func main() {
 	case "run":
 		err = svc.Run(name, service{})
 	case "bridge":
-		desktop.Bridge(os.Stdin, os.Stdout)
+		desktop.Bridge(os.Stdin, os.Stdout, version)
 	case "install":
 		err = install()
 	case "leave":

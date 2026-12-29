@@ -1,4 +1,4 @@
-package cli
+package cli_test
 
 import (
 	"crypto/sha256"
@@ -15,8 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/cli"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
@@ -66,10 +66,8 @@ func TestSigningInWithTheBrowser(t *testing.T) {
 	hub := httptest.NewServer(routes)
 	defer hub.Close()
 
-	defer func(open func(string) error, ask time.Duration) { openURL, askKeys = open, ask }(openURL, askKeys)
-	askKeys = 10 * time.Millisecond
-	for back, want := range map[string]int{hub.URL: fine, "https://another.example": failed} {
-		openURL = func(page string) error {
+	for back, want := range map[string]int{hub.URL: 0, "https://another.example": 1} {
+		undo := cli.OpenPages(func(page string) error {
 			u, _ := url.Parse(page)
 			shown, _ := url.ParseQuery(u.Fragment)
 			challenge = shown.Get("challenge")
@@ -79,11 +77,12 @@ func TestSigningInWithTheBrowser(t *testing.T) {
 				t.Error("nobody waits for the browser:", taken, err)
 			}
 			return nil
-		}
+		})
 		var out strings.Builder
-		code := Run([]string{"connect", hub.URL}, "1", IO{
+		code := cli.Run([]string{"connect", hub.URL}, "1", cli.IO{
 			Out: &out, Err: &out, Reads: true, Terminal: true, Env: func(name string) string { return map[string]string{"DISPLAY": ":0"}[name] },
 		})
+		undo()
 		t.Log(out.String())
 		if code != want || strings.Contains(out.String(), "secret-token") {
 			t.Errorf("%s: %d", back, code)

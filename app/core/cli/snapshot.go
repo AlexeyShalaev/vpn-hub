@@ -9,10 +9,10 @@ import (
 func aiCommands() []command {
 	return []command{
 		{
-			name: "ai", about: [2]string{"инструкция для ИИ-помощника, который настроит VPN за вас", "instructions for an AI assistant that sets the VPN up for you"},
+			name: "ai", flags: []string{"--chat"}, about: [2]string{"инструкция для ИИ-помощника, который настроит VPN за вас", "instructions for an AI assistant that sets the VPN up for you"},
 			more: [2]string{
-				"Скажите помощнику, который умеет выполнять команды: «Выполни vpnhub ai и помоги мне с VPN». Подойдут Claude Code, Codex, opencode и другие. Он увидит города, правила и названия сайтов. Ключи, пароли и адреса серверов команды не показывают.",
-				`Tell an assistant that can run commands: "Run vpnhub ai and help me with the VPN". Claude Code, Codex, opencode and others will do. It sees the cities, the rules and the names of sites. The commands never show keys, passwords or addresses of servers.`},
+				"Скажите помощнику, который умеет выполнять команды: «Выполни vpnhub ai и помоги мне с VPN». Подойдут Claude Code, Codex, opencode и другие. Он увидит города, правила и названия сайтов. Ключи, пароли и адреса серверов команды не показывают. --chat готовит текст для чата, который команд не выполняет: инструкцию вместе со снимком. Ответ чата понимает vpnhub plan -.",
+				`Tell an assistant that can run commands: "Run vpnhub ai and help me with the VPN". Claude Code, Codex, opencode and others will do. It sees the cities, the rules and the names of sites. The commands never show keys, passwords or addresses of servers. --chat makes a text for a chat that runs no commands: the instructions together with a snapshot. vpnhub plan - understands the answer of the chat.`},
 			examples: []string{"vpnhub ai"}, run: (*cli).ai,
 		},
 		{
@@ -22,7 +22,7 @@ func aiCommands() []command {
 				"It is JSON: the state, the cities, the rules, the settings, the traffic of services and sites, what is open and what is closed. It has names of sites that you have opened, so show it only to those whom you trust. There are no keys, passwords or addresses of the hub and the servers."},
 			examples: []string{"vpnhub snapshot", "vpnhub snapshot --json"}, run: (*cli).snapshot,
 		},
-		mcpCommand(),
+		assistantsCommand(), mcpCommand(),
 	}
 }
 
@@ -50,13 +50,28 @@ func (c *cli) snapshot(args []string) error {
 	if err := c.nothingMore(args); err != nil {
 		return err
 	}
-	a, err := c.load()
+	out, err := c.everything()
 	if err != nil {
 		return err
 	}
+	if c.json || !c.Terminal {
+		return c.print(out)
+	}
+	text, err := json.MarshalIndent(out, "", " ")
+	if err == nil {
+		_, err = c.Out.Write(append(text, '\n'))
+	}
+	return err
+}
+
+func (c *cli) everything() (map[string]any, error) {
+	a, err := c.load()
+	if err != nil {
+		return nil, err
+	}
 	state, err := c.state()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	out := map[string]any{"version": c.version, "system": systemInFile(), "text": c.view(a).all()}
 	for _, name := range []string{"status", "cities", "need", "direct", "allow", "ways", "traffic", "connections", "blocked", "advice"} {
@@ -64,7 +79,7 @@ func (c *cli) snapshot(args []string) error {
 			continue
 		}
 		if out[name], err = c.jsonOf(name); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	each := func(name, list string, do func(one map[string]any)) {
@@ -98,7 +113,7 @@ func (c *cli) snapshot(args []string) error {
 	cut("blocked", "closed", mostOpen)
 	known, what := map[string]past{}, []string{}
 	if err := c.askJSON("openedPast", nil, &known); err != nil {
-		return err
+		return nil, err
 	}
 	question := func(one map[string]any) string {
 		id, _ := one["id"].(string)
@@ -111,7 +126,7 @@ func (c *cli) snapshot(args []string) error {
 	each("connections", "connections", func(one map[string]any) { what = append(what, one["site"].(string)) })
 	reasons, err := c.reasons("", what)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	explain := func(one map[string]any, r reason) {
 		if r.What == "" {
@@ -142,12 +157,5 @@ func (c *cli) snapshot(args []string) error {
 		apps = texts(state["vpnApps"])
 	}
 	out["settings"], out["programs"] = values, map[string]any{"onlyChosenInVpn": a.OnlyApps, "programs": apps}
-	if c.json || !c.Terminal {
-		return c.print(out)
-	}
-	text, err := json.MarshalIndent(out, "", " ")
-	if err == nil {
-		_, err = c.Out.Write(append(text, '\n'))
-	}
-	return err
+	return out, nil
 }

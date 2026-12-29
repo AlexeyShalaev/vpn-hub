@@ -57,7 +57,7 @@ func TestWindowTalksToTheService(t *testing.T) {
 	go func() { _ = v.Serve(listener) }()
 	in, write := io.Pipe()
 	read, out := io.Pipe()
-	go Bridge(in, out)
+	go Bridge(in, out, "1.2.3")
 	answers := bufio.NewScanner(read)
 	id := 0
 	ask := func(method string, args any) client.Response {

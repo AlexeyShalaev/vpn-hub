@@ -137,6 +137,15 @@ func (l *Link) Ask(method string, args json.RawMessage) (json.RawMessage, error)
 	return got.Result, nil
 }
 
+// Close ends the connection when somebody has asked. Another question opens it again.
+func (l *Link) Close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.conn != nil {
+		l.conn.Close()
+	}
+}
+
 func (l *Link) listen(conn net.Conn) {
 	lines := bufio.NewScanner(conn)
 	lines.Buffer(make([]byte, 64<<10), LineLimit)

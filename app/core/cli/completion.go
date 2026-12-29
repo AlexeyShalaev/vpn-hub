@@ -59,7 +59,7 @@ func (c *cli) completion(args []string) error {
 var nextWords = map[string][]string{
 	"programs": {"all", "add", "remove"}, "others": {"off", "leave", "ask"}, "hubs": {"use", "rename", "remove", "refresh"},
 	"shared": {"on", "off", "sync", "hub", "alone", "together", "lists"}, "backup": {"save", "load", "reset"}, "proxy": {"on", "off", "new-password"},
-	"advice": {"yes", "later", "never"}, "ask": {"done"},
+	"advice": {"yes", "later", "never"}, "ask": {"done"}, "assistants": {"connect", "disconnect"},
 }
 
 // complete is silent when something is wrong: the person is only typing.
@@ -119,6 +119,10 @@ func (c *cli) complete(args []string) {
 		found = append(slices.Clone(needWays), usual, "check")
 	case before[0] == "traffic" && len(before) == 1:
 		found = []string{"forget"}
+	case len(before) == 2 && before[0] == "assistants":
+		for _, one := range allAssistants {
+			found = append(found, one.id)
+		}
 	case len(before) == 1 && nextWords[before[0]] != nil:
 		found = nextWords[before[0]]
 	case len(before) > 1 && before[0] == "hubs", len(before) == 2 && before[0] == "shared" && before[1] == "hub":

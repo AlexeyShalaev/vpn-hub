@@ -284,3 +284,45 @@ func TestAnOlderMCPClient(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestAChatThatRunsNothing(t *testing.T) {
+	pc := newComputer(t)
+	pc.io.Language = "ru"
+	text := pc.json(0, "ai", "--chat")["guide"].(string)
+	pc.expect(text, "Команды выполнять ты здесь не можешь", "vpnhub plan", "```json\n{", "Амстердам", "old.example")
+	if strings.Contains(text, "hub.example.com") || strings.Contains(text, "192.0.2") {
+		t.Error("it tells an address")
+	}
+	pc.io.In = strings.NewReader("Вот что я советую:\r\n\r\n```\r\nneed youtube direct\r\nvpnhub city warsaw\r\n```\r\n")
+	pc.expect(pc.run(0, "plan", "-"), "need youtube direct", "city warsaw")
+}
+
+// The window makes its plans with the command line, which its helper carries out.
+func TestTheWindowUsesTheCommandLine(t *testing.T) {
+	pc := newComputer(t)
+	ask := func(in string, args ...string) (out map[string]any) {
+		t.Helper()
+		text, _ := json.Marshal(map[string]any{"args": args, "in": in, "language": "ru"})
+		got, err := terminal(text, "1.2.3")
+		if err == nil {
+			err = json.Unmarshal(got, &out)
+		}
+		if err != nil {
+			t.Fatal(string(got), err)
+		}
+		return out
+	}
+	if got := ask("```\nneed youtube direct\n```", "plan", "-"); len(got["commands"].([]any)) != 1 || got["reconnects"] != false {
+		t.Error(got)
+	}
+	if got := ask("hello", "plan", "-"); !strings.Contains(got["error"].(map[string]any)["message"].(string), "в план входят только") {
+		t.Error(got)
+	}
+	if got := ask("need youtube direct", "apply", "-", "--yes"); got["applied"] != true {
+		t.Error(got)
+	}
+	pc.expect(pc.state(), `"youtube":"direct"`)
+	if got := ask("", "undo"); len(got["undone"].([]any)) != 1 {
+		t.Error(got)
+	}
+}
