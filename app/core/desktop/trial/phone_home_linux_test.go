@@ -92,13 +92,17 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 			}
 		}
 	}
-	language := func(t *testing.T, settings, row, name string) {
+	language := func(t *testing.T, settings, part, row, name string) {
 		t.Helper()
 		openApp(t)
-		if first, _ := find(15*time.Second, settings); first == nil { // it is where it was left, not still starting
-			press("BACK")
+		for range 3 {
+			if first, _ := find(15*time.Second, settings); first != nil {
+				break
+			}
+			press("BACK") // it is where it was left, not still starting
 		}
 		tap(t, settings)
+		tap(t, part)
 		touch(t, scroll(t, down, row))
 		tap(t, name)
 	}
@@ -209,7 +213,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	open(t, "CITIES")
 	look(t, "Хельсинки") // the hub has sent the new servers
 	press("BACK")
-	language(t, "Settings", "Language", "Русский")
+	language(t, "Settings", "The app", "Language", "Русский")
 	for _, kind := range []string{"Большой", "Маленький", "Широкий"} {
 		touch(t, scroll(t, down, "Виджет на экран телефона"))
 		tap(t, kind)
@@ -525,7 +529,8 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 	touch(t, home(t, "Авто"))
 	look(t, "Авто, выбран")
 	hub.more.Store("")
-	language(t, "Настройки", "Язык", "Как в системе")
+	language(t, "Настройки", "Приложение", "Язык", "Как в системе")
+	press("BACK")
 	press("BACK")
 	look(t, "VPN is on")
 	home(t, "The VPN is on")

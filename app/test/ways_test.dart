@@ -233,7 +233,8 @@ void main() {
   testWidgets('where it does not work there is nothing to choose', (tester) async {
     phone([way('one', 's2', set: 'youtube')]);
     onIPhone = true;
-    await open(tester, const SettingsScreen());
+    await open(tester, const PartScreen(Part.ways));
+    expect(find.text('Напрямую'), findsOneWidget);
     expect(find.text('Свой путь'), findsNothing);
     expect(find.textContaining('YouTube'), findsNothing);
   });

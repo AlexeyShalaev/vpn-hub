@@ -349,9 +349,8 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("the list of open sites", func(t *testing.T) {
-		openPage(t, "Settings", "Help me")
-		adb(t, "shell", "input swipe 540 1700 540 900 400") // it is further down
-		time.Sleep(time.Second)
+		openPage(t, "Settings", "What goes where")
+		openPage(t, "What goes where", "What uses the VPN")
 		tap(t, "What uses the VPN")
 		tap(t, "Count the traffic of services")
 		look(t, "Counting")
@@ -375,9 +374,9 @@ func TestPhone(t *testing.T) {
 		photo(t, "5-change")
 		tap(t, "Cancel")
 		<-done
-		adb(t, "shell", "input", "keyevent", "BACK") // the open sites, the services and the settings
-		adb(t, "shell", "input", "keyevent", "BACK")
-		adb(t, "shell", "input", "keyevent", "BACK")
+		for range 4 { // the open sites, the services, their part of the settings and the settings
+			adb(t, "shell", "input", "keyevent", "BACK")
+		}
 		look(t, "VPN is on")
 	})
 
@@ -475,8 +474,9 @@ func TestPhone(t *testing.T) {
 
 	t.Run("the report", func(t *testing.T) {
 		openApp(t)
-		openPage(t, "Settings", "Check the connection")
+		openPage(t, "Settings", "Protection")
 		photo(t, "7-settings")
+		openPage(t, "Help", "Check the connection")
 		tap(t, "Check the connection")
 		look(t, "Everything works")
 		photo(t, "7-check")
@@ -497,8 +497,9 @@ func TestPhone(t *testing.T) {
 				t.Error("in the report:", secret)
 			}
 		}
-		adb(t, "shell", "input", "keyevent", "BACK")
-		adb(t, "shell", "input", "keyevent", "BACK")
+		for range 3 {
+			adb(t, "shell", "input", "keyevent", "BACK")
+		}
 	})
 
 	t.Run("the home screen", func(t *testing.T) { homeScreen(t, android, hub, server, openApp) })

@@ -104,8 +104,8 @@ on a USB stick.
 **Connect.** There is nothing to type with the remote:
 
 1. Open VPN Hub on the TV. A large code and a number appear on the screen.
-2. Point the camera of a phone that already has the app at the code. It did not open? In the app on the phone, at the
-   bottom of "Settings", press **"Connect a TV"**.
+2. Point the camera of a phone that already has the app at the code. It did not open? In the app on the phone, open
+   "Settings" → "Hubs" and press **"Connect a TV"**.
 3. Compare the number, sign in to the hub and press **"Connect"**.
 4. The TV asks whether to connect it to your hub. Press **"OK"** on the remote and turn the VPN on.
 
@@ -115,7 +115,7 @@ This needs a panel of version 0.27 or newer; with an older one, enter a code fro
 
 **Use.** Everything works with the arrows, "OK" and "Back". A TV has no widgets, no scanner and lacks a few more settings:
 you need a phone for them. Russian apps, including the video services Kinopoisk, Okko and Wink, go past the VPN, as on a
-phone. After a restart the VPN turns on by itself if it was on; you can switch this off in "Settings".
+phone. After a restart the VPN turns on by itself if it was on; you can switch this off in "Settings" → "Connection".
 
 !!! warning "Guests see the code on the screen too"
     A person who scans it can only offer the TV a hub of their own. Refuse if an address you do not know appears on the
@@ -159,21 +159,22 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Decide for each city which ways to try first and which not to use | The same place → "Order for 'Automatic'" |
 | Go to a city [through another server](#through) | City → "Through another server", except on iPhone |
 | Decide what goes [direct, past the VPN](#direct): Russian services, your own sites and apps. Or the other way round: only what you chose goes through the VPN | Press the orange caption on the main screen |
-| Give YouTube, single sites or a program [a city of their own](#ways), while the rest goes as usual | "Settings" → "Own ways", except on iPhone |
+| Give YouTube, single sites or a program [a city of their own](#ways), while the rest goes as usual | "Settings" → "What goes where" → "Own ways", except on iPhone |
 | Connect several hubs | "Settings" → "Hubs" |
-| Open a network at work or school with your WireGuard file, without turning the VPN off | ["Settings" → "Your own connections"](#own) |
-| Find out why it does not work, repair it with one button or [write to the owner](#help) | "Help me" on the main screen when the VPN does not work, and always in "Settings" |
-| Check which ways work in this network | "Settings" → "Check the connection" |
-| See how much every service takes and [let what may do without the VPN go past it](#needs) | "Settings" → "What uses the VPN" |
+| Open a network at work or school with your WireGuard file, without turning the VPN off | ["Settings" → "Connection" → "Your own connections"](#own) |
+| Find out why it does not work, repair it with one button or [write to the owner](#help) | "Help me" on the main screen when the VPN does not work, and always in "Settings" → "Help" |
+| Check which ways work in this network | "Settings" → "Help" → "Check the connection" |
+| See how much every service takes and [let what may do without the VPN go past it](#needs) | "Settings" → "What goes where" → "What uses the VPN" |
 | See which sites are open and which way they go, and change the way | In the same place → "Open now" |
-| Keep you off [fraud sites and remove ads](#guard) | "Settings" → "Ads and fraud" |
-| Stay on after a restart | "Settings" → "Keep the VPN on", on a computer "Turn on with the computer" |
-| Not let programs go to the internet past the VPN if it breaks off | ["Settings" → "No internet without the VPN"](#lock), only on a computer. On Android this is a system setting: "Keep the VPN on" |
-| Repair a slow or breaking connection in one network | "Settings" → "Fine tuning": the way of connecting, the packet size, the look of Xray, the speed for Hysteria2 |
-| Lead one program of the computer through the VPN | "Settings" → "Fine tuning" → "Proxy for programs". Enter the login and password in the settings of the program itself |
+| Keep you off [fraud sites and remove ads](#guard) | "Settings" → "Protection" |
+| Stay on after a restart | "Settings" → "Protection" → "Keep the VPN on", on a computer "Connection" → "Turn on with the computer" |
+| Not let programs go to the internet past the VPN if it breaks off | ["Settings" → "Protection" → "No internet without the VPN"](#lock), only on a computer. On Android this is a system setting: "Keep the VPN on" |
+| Repair a slow or breaking connection in one network | "Settings" → "Connection" → "For bad networks": the way of connecting, the packet size, the look of Xray, the speed for Hysteria2 |
+| Lead one program of the computer through the VPN | "Settings" → "Connection" → "Proxy for programs". Enter the login and password in the settings of the program itself |
 | Turn the VPN on, change the city and check the connection with commands, in a script or over SSH | The command `vpnhub`: [the app in the terminal](terminal.md) |
-| Update without you. If you do not want to wait, press the green arrow at the top of the main screen | "Settings" → "Update automatically" |
-| Move your settings to another device | "Settings" → "Moving the settings" |
+| Update without you. If you do not want to wait, press the green arrow at the top of the main screen | "Settings" → "The app" → "Update automatically" |
+| Find any setting by a word: "bank", "slow", "printer" | The search at the top of "Settings", except on a TV |
+| Move your settings to another device | "Settings" → "The app" → "Moving and reset" |
 
 ## What goes direct {#direct}
 
@@ -191,7 +192,7 @@ Press the orange caption on the main screen to change this:
 - **take one app back**: open "Apps" and clear its mark;
 - **add a site or an app of your own**: the button "Add" or the list of apps.
 
-A Russian site did not open? It may have been blocked recently. Open "Settings" → "What uses the VPN" → "Open now", press
+A Russian site did not open? It may have been blocked recently. Open "Settings" → "What goes where" → "What uses the VPN" → "Open now", press
 the site and choose **"In the VPN"**.
 
 !!! note "The lists do not know everything"
@@ -213,7 +214,7 @@ go through the VPN: otherwise they would have no internet at all.
 Games, videos and updates take much of the VPN, although some of them open without it. The app helps to find such
 services, and you decide.
 
-Open "Settings" → "What uses the VPN" and press **"Count the traffic of services"**. Until you do, the app counts nothing.
+Open "Settings" → "What goes where" → "What uses the VPN" and press **"Count the traffic of services"**. Until you do, the app counts nothing.
 In a day or two there is a list: how much every service has taken in 30 days and which way it went. Press a service and
 choose:
 
@@ -267,7 +268,7 @@ banks, pyramid schemes and sites with viruses. It also checks Russian sites that
 site does not respond, and the app explains why: you get a notification, and the line "A fraud site was closed" appears on
 the main screen.
 
-**Ad blocking** is off until you turn it on in "Settings" → "Ads and fraud". It closes ad networks and visit counters. Ads
+**Ad blocking** is off until you turn it on in "Settings" → "Protection". It closes ad networks and visit counters. Ads
 that a site shows by itself, for example on YouTube, stay.
 
 **Something you need was closed?** The same place has the list "Closed since the VPN is on". Find the name in it, press
@@ -337,7 +338,7 @@ There is no such thing on iPhone: the system gives a VPN too little memory.
 You can lead different things through the VPN in different ways at the same time. For example, YouTube through Helsinki,
 the network at work through [a WireGuard file](#own), and everything else as usual.
 
-**"Settings" → "Own ways" → "Add".** First choose what to lead:
+**"Settings" → "What goes where" → "Own ways" → "Add".** First choose what to lead:
 
 - **a ready-made set**: YouTube, Telegram or AI services (ChatGPT, Claude, Gemini and others);
 - **sites**: type them in yourself, their subdomains are included;
@@ -396,7 +397,7 @@ On a phone it can be different:
 
 ## Without opening the app: Android {#widgets}
 
-**The widget.** "Settings" → "Widget for the home screen", choose the look and agree when the phone asks. Tap the round
+**The widget.** "Settings" → "The app" → "Widget for the home screen", choose the look and agree when the phone asks. Tap the round
 icon, and the VPN turns on or off. The rest of the widget opens the app.
 
 - **The small one** shows the city and whether the VPN is on.
@@ -420,7 +421,7 @@ there. Not all cities fit? The rest are under the line **"More…"**.
 
 **The hotkey** turns the VPN on and off from any program: on Windows it is `Ctrl+Alt+Shift+V`, on a Mac
 `Control+Option+V`, on Linux `Ctrl+Alt+V`. A short message tells you what happened. You can change or remove it in
-"Settings" → "Hotkey".
+"Settings" → "The app" → "Hotkey".
 
 - It says "These keys are taken"? Another program already uses them, choose others. A Mac does not always say so: if two
   programs react to the same keys, choose others too.
@@ -489,7 +490,7 @@ app names it and shows a line on the main screen, for example **"What to do abou
   off. Is this server already in the hub? The app says so and does not make a copy.
 - **Leave it.** The app does not ask about this VPN again.
 
-"Settings" → "Other VPNs" lists every VPN that is on, as long as VPN Hub is on. The app looks only at those that are running
+"Settings" → "Connection" → "Other VPNs" lists every VPN that is on, as long as VPN Hub is on. The app looks only at those that are running
 now, not at the list of programs, and does not read the keys of others. The hub does not learn about these VPNs. The program
 could not be recognized? Then it just says "Another VPN".
 
@@ -512,7 +513,7 @@ iPhone does not tell about other VPNs. If another one turns on by itself, switch
 Were you given a WireGuard file at work, at school or for a home server, for example `cluster.conf`? Add it to the app, and
 the internal network opens together with your usual VPN. You need no second program and no switching.
 
-**"Settings" → "Your own connections" → "Add".** Choose the file or paste its text; on a phone you can also scan a QR code.
+**"Settings" → "Connection" → "Your own connections" → "Add".** Choose the file or paste its text; on a phone you can also scan a QR code.
 You can have several files, each with its own switch. You need a connected hub and the VPN turned on. There is no such
 section on iPhone yet.
 
@@ -554,7 +555,7 @@ not in the list.
 | "The network around the computer has the same addresses" | Your home or a café has the same addresses as the file. On a computer they open in the local network, and on Android through the file. Connect to another network |
 | On Android one app does not see the internal network | It goes [past the VPN](#direct). Take it back into the VPN |
 
-The keys from the file are kept only on this device, encrypted. They are neither in "Moving the settings" nor in a problem
+The keys from the file are kept only on this device, encrypted. They are neither in "Moving and reset" nor in a problem
 report. Remove the connection, and the keys are erased. The app does not run commands from the file, such as `PostUp`.
 
 ## No internet without the VPN {#lock}
@@ -610,7 +611,7 @@ When you move the settings to another device, this switch is not moved. Turn it 
 
 ## Help me {#help}
 
-Something does not open? Press **"Help me"**: on the main screen when the VPN does not work, or in "Settings". The app looks
+Something does not open? Press **"Help me"**: on the main screen when the VPN does not work, or in "Settings" → "Help". The app looks
 for the reason by itself, tells you in words and offers one button: go to another city, connect another way, update the app,
 check again.
 
@@ -667,7 +668,7 @@ sometimes shorter.
 
 The search does not always help. It cannot open a server whose address is blocked as a whole, and it cannot get around a list
 of permitted sites. There is nothing to change for Hysteria2, Outline and OpenVPN. The app does not touch what you have set in
-"Fine tuning" yourself. You can turn the search off in the same place.
+"Connection" yourself. You can turn the search off in the same place.
 
 ### What the app tells the hub {#reports}
 
@@ -686,7 +687,7 @@ its address, and you do not have to write to anybody.
   only if a server has stopped responding or responds again. It does not check servers just for this.
 - The hub keeps the last word about each server and ignores anything older than a day.
 
-You do not want this? Turn off **"Settings" → "Tell the hub which servers do not answer"**. The VPN does not change because of
+You do not want this? Turn off **"Settings" → "Hubs" → "Tell the hub which servers do not answer"**. The VPN does not change because of
 it.
 
 On a computer, calls and downloads that began before the VPN was turned on finish directly. To make them go through the VPN

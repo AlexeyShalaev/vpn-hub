@@ -12,6 +12,7 @@ import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
 import 'package:vpnhub/screens/connect.dart';
 import 'package:vpnhub/screens/servers.dart';
+import 'package:vpnhub/screens/settings.dart';
 import 'package:vpnhub/screens/sites.dart';
 import 'package:vpnhub/screens/tuning.dart';
 import 'package:vpnhub/transfer.dart';
@@ -282,6 +283,7 @@ void main() {
     await tester.pump();
     expect(find.text('Подбираем настройки для этой сети'), findsNothing);
     await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Помощь'));
     await tap(tester, find.text('Проверить соединение'));
     expect(find.text('Подобраны настройки для этой сети'), findsOneWidget);
     expect(find.text('Амстердам, Xray Reality: похож на Safari'), findsOneWidget);
@@ -293,7 +295,7 @@ void main() {
     navigator.currentState!.popUntil((r) => r.isFirst);
     await tester.pump(const Duration(seconds: 1));
     await tap(tester, find.byIcon(Icons.tune_rounded));
-    await tap(tester, find.text('Тонкая настройка'));
+    await tap(tester, find.text('Подключение'));
     await tap(tester, find.text('Подбирать настройки'));
     await tester.pump(const Duration(seconds: 1));
     expect(phone.state!['pick'], false);
@@ -1099,6 +1101,7 @@ void main() {
           ];
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Что куда идёт'));
     await tap(tester, find.text('Что идёт через VPN'));
     await tap(tester, find.text('Открыто сейчас'));
     expect(find.text('Через VPN: Амстердам, Xray Reality'), findsOneWidget);
@@ -1159,6 +1162,7 @@ void main() {
           ];
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Что куда идёт'));
     await tap(tester, find.text('Что идёт через VPN'));
     await tap(tester, find.text('Открыто сейчас'));
     await tap(tester, find.text('shop.com'));
@@ -1216,6 +1220,8 @@ void main() {
     );
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Приложение'));
+    await tap(tester, find.text('Перенос и сброс'));
     await tap(tester, find.text('Сохранить в файл'));
     final file = phone.saved!;
     expect(file, isNot(contains('t-a')));
@@ -1279,13 +1285,13 @@ void main() {
     )..status = {'state': 'on', 'hub': 'a', 'core': <String, dynamic>{}};
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
-    await tap(tester, find.text('Тонкая настройка'));
+    await tap(tester, find.text('Подключение'));
     expect(find.text('Прокси для программ'), findsNothing); // only on a computer
     await tap(tester, find.text('Размер пакета'));
     await tap(tester, find.text('1100'));
     await tap(tester, find.text('Похож на браузер'));
     await tap(tester, find.text('Firefox'));
-    await tap(tester, find.text('Скачивание'));
+    await tap(tester, find.text('Скорость скачивания'));
     await tester.enterText(find.byType(TextField), '10,5');
     await tap(tester, find.text('Сохранить'));
     expect(find.textContaining('Нужно целое число'), findsOneWidget);
@@ -1333,7 +1339,7 @@ void main() {
     await open(tester, phone);
     addTearDown(() => onComputer = false);
     onComputer = true;
-    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const TuningScreen()));
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const ProxyScreen()));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.scrollUntilVisible(find.text('Сменить пароль'), 200, scrollable: find.byType(Scrollable).last);
@@ -1512,7 +1518,10 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pump();
     await tap(tester, find.byTooltip('Настройки'));
+    await tap(tester, find.text('Подключение'));
     expect(find.text('Включать вместе с компьютером'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pump(const Duration(seconds: 1));
     await tap(tester, find.text('Хабы'));
     await tap(tester, find.text('Добавить хаб'));
     expect(find.text('Сканировать код'), findsNothing);
@@ -1532,8 +1541,9 @@ void main() {
     );
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Защита'));
     expect(find.text('Без VPN интернета нет'), findsNothing, reason: 'a phone has its own setting');
-    navigator.currentState!.pop();
+    navigator.currentState!.popUntil((r) => r.isFirst);
     final usual = Native.service;
     addTearDown(() => Native.service = usual);
     Native.service = const MethodChannel('vpnhub').invokeMethod;
@@ -1541,9 +1551,10 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tap(tester, find.byIcon(Icons.tune_rounded));
     expect(model.lock, isFalse);
+    await tap(tester, find.text('Защита'));
     await tap(tester, find.text('Без VPN интернета нет'));
     expect(phone.state!['lock'], isTrue);
-    navigator.currentState!.pop();
+    navigator.currentState!.popUntil((r) => r.isFirst);
 
     // the VPN looks for a server: nobody gets out, and the button tells what it does
     phone.status = {'state': 'on', 'hub': 'a', 'lock': 'closed', 'core': <String, dynamic>{}};
@@ -1676,15 +1687,18 @@ void main() {
         await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
         await tester.pump(const Duration(seconds: 1));
         navigator.currentState!.popUntil((r) => r.isFirst);
-        await tester.pump(const Duration(seconds: 1));
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(seconds: 1)); // the settings leave, and their texts with them
+        }
       }
       await tap(tester, find.byIcon(Icons.tune_rounded));
-      await tap(tester, find.text(tr('Тонкая настройка', 'Fine tuning')));
+      await tap(tester, find.text(tr('Подключение', 'Connection')));
       await tap(tester, find.text(tr('Похож на браузер', 'Looks like the browser')));
       await tap(tester, find.text('Safari').last);
       navigator.currentState!.popUntil((r) => r.isFirst);
       await tester.pump(const Duration(seconds: 1));
       await tap(tester, find.byIcon(Icons.tune_rounded));
+      await tap(tester, find.text(tr('Что куда идёт', 'What goes where')));
       await tap(tester, find.text(tr('Что идёт через VPN', 'What uses the VPN')));
       await tap(tester, find.text(tr('Открыто сейчас', 'Open now')));
       navigator.currentState!.popUntil((r) => r.isFirst);
@@ -1919,6 +1933,7 @@ void main() {
     final model = await open(tester, phone);
     expect(model.autoUpdate, isTrue);
     await tap(tester, find.byTooltip('Настройки'));
+    await tap(tester, find.text('Приложение'));
     await tap(tester, find.text('Обновлять автоматически'));
     expect(phone.state!['autoUpdate'], isFalse);
   });
@@ -1936,6 +1951,7 @@ void main() {
     final model = await open(tester, phone);
     expect(model.reports, isTrue);
     await tap(tester, find.byTooltip('Настройки'));
+    await tap(tester, find.text('Хабы'));
     await tap(tester, find.text('Сообщать хабу, какие серверы не отвечают'));
     expect(phone.state!['reports'], isFalse);
     expect(phone.calls, isNot(contains('restart')));
@@ -2008,9 +2024,16 @@ void main() {
     );
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Защита'));
     expect(find.text('Держать VPN включённым'), findsNothing);
     expect(find.text('VPN остаётся включённым'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Приложение'));
     expect(find.text('Обновлять автоматически', skipOffstage: false), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Что куда идёт'));
     await tap(tester, find.text('Напрямую'));
     expect(find.text('Приложения'), findsNothing);
     expect(
@@ -2020,7 +2043,10 @@ void main() {
     );
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Тонкая настройка'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Подключение'));
+    await tap(tester, find.text('Способ подключения'));
     await tap(tester, find.text('Амстердам'));
     expect(find.text('На iPhone пока не работает'), findsOneWidget); // one way of two
     navigator.currentState!.popUntil((r) => r.isFirst);
@@ -2050,6 +2076,7 @@ void main() {
     );
     await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Помощь'));
     await tap(tester, find.text('Проверить соединение'));
     await tap(tester, find.text('Сохранить отчёт'));
     await tap(tester, find.text('Сохранить'));
@@ -2165,6 +2192,7 @@ void main() {
     final phone = twoHubs();
     await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Приложение'));
     await tap(tester, find.text('Виджет на экран телефона'));
     await tap(tester, find.text('Большой: кнопка и список городов'));
     expect(phone.widget, 'large');
@@ -2173,6 +2201,52 @@ void main() {
     await tap(tester, find.text('Виджет на экран телефона'));
     await tap(tester, find.text('Маленький: кнопка и город'));
     expect(find.textContaining('Добавьте его сами'), findsOneWidget);
+  });
+
+  testWidgets('the search finds a setting by its name and by other words, and it works right there', (tester) async {
+    final phone = twoHubs();
+    final model = await open(tester, phone);
+    await tap(tester, find.byTooltip('Настройки'));
+    Future<List<String>> search(String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+      return [for (final row in tester.widgetList<RowTile>(find.byType(RowTile))) row.title];
+    }
+
+    expect(await search('банки'), containsAll(['Что куда идёт', 'Напрямую']));
+    expect(await search('тонкая настройка'), contains('Размер пакета'), reason: 'the name it had before');
+    expect((await search('dark')).first, 'Тема');
+    expect(await search('РЕКЛАМУ'), contains('Блокировать рекламу'));
+    await tap(tester, find.text('Блокировать рекламу'));
+    expect(phone.state!['noAds'], isTrue);
+    expect(model.noAds, isTrue);
+    expect(await search('zzz'), isEmpty);
+    expect(find.textContaining('Ничего не нашлось'), findsOneWidget);
+    await tap(tester, find.byTooltip('Стереть'));
+    expect(find.text('Что куда идёт'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('what a setting does is told on demand', (tester) async {
+    await open(tester, twoHubs());
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const PartScreen(Part.connection)));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final about = find.textContaining('Принтер, телевизор');
+    expect(about, findsNothing);
+    final button = find.descendant(
+      of: find.widgetWithText(RowTile, 'Доступ к домашней сети'),
+      matching: find.byTooltip('Что это'),
+    );
+    expect(
+      tester.getSemantics(find.text('Доступ к домашней сети')).hint,
+      contains('Принтер'),
+      reason: 'a screen reader needs no button',
+    );
+    await tap(tester, button);
+    expect(about, findsOneWidget);
+    await tap(tester, button);
+    expect(about, findsNothing);
   });
 
   testWidgets('a link from the browser that nobody waits for connects nothing', (tester) async {

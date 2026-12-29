@@ -152,6 +152,7 @@ void main() {
   testWidgets('nothing is counted before the person agrees', (tester) async {
     final net = Net(more: const {});
     final model = await open(tester, const SettingsScreen());
+    await tap(tester, find.text('Что куда идёт'));
     await tap(tester, find.text('Что идёт через VPN'));
     expect(net.phone.calls, isNot(contains('used')));
     expect(find.text('Steam'), findsNothing);

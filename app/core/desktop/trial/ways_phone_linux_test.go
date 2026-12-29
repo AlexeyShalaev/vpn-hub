@@ -94,7 +94,8 @@ func ownWays(t *testing.T, android int, first *vpnServer, address string, hub *f
 		}
 		t.Error(what, "does not go its way:", code)
 	}
-	openPage(t, "Settings", "Own ways")
+	openPage(t, "Settings", "What goes where")
+	openPage(t, "What goes where", "Own ways")
 	tap(t, "Own ways")
 	tap(t, "Add")
 	look(t, "What gets a way of its own")
@@ -135,7 +136,7 @@ func ownWays(t *testing.T, android int, first *vpnServer, address string, hub *f
 		look(t, "Listed app\nThrough Осло")
 		count++
 	}
-	back(2)
+	back(3)
 	look(t, "Own way: YouTube, cluster and ") // one line, as everything works
 	photo(t, "5-ways-home")
 
@@ -171,13 +172,14 @@ func ownWays(t *testing.T, android int, first *vpnServer, address string, hub *f
 		_, err := s.open(addresses[s])
 		must(t, err)
 	}
-	openPage(t, "Settings", "Own ways")
+	openPage(t, "Settings", "What goes where")
+	openPage(t, "What goes where", "Own ways")
 	tap(t, "Own ways")
 	for range count {
 		tap(t, "YouTube\n", "python.org\n", "Listed app\n")
 		tap(t, "Remove this way")
 		time.Sleep(2 * time.Second)
 	}
-	back(2)
+	back(3)
 	look(t, "VPN is on")
 }

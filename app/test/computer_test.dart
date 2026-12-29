@@ -347,6 +347,7 @@ void main() {
     final phone = computer(2);
     final model = await open(tester, phone);
     await tap(tester, find.byTooltip('Настройки'));
+    await tap(tester, find.text('Приложение'));
     expect(find.text('Ctrl+Alt+V'), findsOneWidget);
     await tap(tester, find.text('Горячая клавиша'));
     expect(phone.hotkeys.last, '', reason: 'the old keys must not switch the VPN now');
@@ -387,6 +388,7 @@ void main() {
     final phone = computer(2)..hotkey = 'no';
     await open(tester, phone);
     await tap(tester, find.byTooltip('Настройки'));
+    await tap(tester, find.text('Приложение'));
     expect(find.textContaining('Wayland'), findsOneWidget);
     await tap(tester, find.text('Горячая клавиша'));
     expect(find.text('Сохранить'), findsNothing);

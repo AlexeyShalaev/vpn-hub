@@ -115,6 +115,7 @@ void main() {
     expect(model.rival, isNull);
     await tester.tap(find.byIcon(Icons.tune_rounded));
     await wait(tester);
+    await tap(tester, 'Подключение');
     await tap(tester, 'Другие VPN');
     expect(find.text('Работают вместе'), findsOneWidget);
     for (final button in ['Выключить', 'Перенести сюда', 'Оставить как есть']) {
@@ -235,6 +236,7 @@ void main() {
     await wait(tester, 2);
     await tester.tap(find.byIcon(Icons.tune_rounded));
     await wait(tester);
+    await tap(tester, 'Подключение');
     await tap(tester, 'Другие VPN');
     await tap(tester, 'Оставлен как есть');
     expect(phone.state!.containsKey('leftVpns'), isFalse);
@@ -363,6 +365,7 @@ void main() {
     await open(tester, phone);
     await tester.tap(find.byIcon(Icons.tune_rounded));
     await wait(tester);
+    await tap(tester, 'Подключение');
     await tester.scrollUntilVisible(find.text('Другой VPN'), 200, scrollable: find.byType(Scrollable).last);
     expect(phone.calls, isNot(contains('otherVpn')));
   });

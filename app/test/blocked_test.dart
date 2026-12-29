@@ -73,7 +73,8 @@ void main() {
 
   Future<void> openBlocked(WidgetTester tester) async {
     await tap(tester, find.byIcon(Icons.tune_rounded));
-    await tap(tester, find.text('Реклама и мошенники'));
+    await tap(tester, find.text('Защита'));
+    await tap(tester, find.text('Закрытые и разрешённые сайты'));
   }
 
   Finder allow(int i) => find.text('Разрешить').at(i);
@@ -202,6 +203,7 @@ void main() {
     closes(it, [('ads.example', 'ads')]);
     await open(tester, it);
     await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Что куда идёт'));
     await tap(tester, find.text('Что идёт через VPN'));
     await tap(tester, find.text('Открыто сейчас'));
     await tap(tester, find.text('lost.example'));
