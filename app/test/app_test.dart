@@ -109,6 +109,8 @@ class Phone {
       case 'hotkey':
         hotkeys.add(call.arguments as String);
         return hotkey;
+      case 'look': // Windows is asked itself, see Native.look
+        return TestWidgetsFlutterBinding.instance.lifecycleState?.name;
       case 'site':
         final text = call.arguments as String;
         return text.contains('.') ? text.toLowerCase() : null;
