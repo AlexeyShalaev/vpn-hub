@@ -217,6 +217,14 @@ export interface VpnAdvancedProtocol {
   externalClients: number;
   params: Record<string, string> | null;
   keys: Record<string, string>;
+  reality: { sni: string; shortId: string } | null;
+}
+
+export interface RealityCheck {
+  ok: boolean;
+  tls13: boolean;
+  x25519: boolean;
+  detail: string;
 }
 
 export interface VpnAdvancedClient {

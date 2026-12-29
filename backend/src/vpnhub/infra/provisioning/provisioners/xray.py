@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from typing import Any, cast
 
 from vpnhub.infra.provisioning import constants as c
@@ -115,6 +116,73 @@ class XrayProvisioner:
         return ServerMaterial(
             xray_public_key=pub, short_id=short, bootstrap_uuid=boot, site=site, xhttp_path=xhttp_path
         )
+
+    # -------------------------------------------------- reality management ---
+
+    def _reality(self, doc: dict) -> dict:
+        return cast("dict[Any, Any]", doc["inbounds"][0]["streamSettings"]["realitySettings"])
+
+    async def rotate_short_id(self, ssh: SshClient) -> str:
+        """Заменить shortId Reality на новый: server.json (realitySettings.shortIds=[new]) + снимок-файл.
+
+        Жёсткая ротация — старые клиентские ссылки (sid=<old>) перестают подключаться. Синхронно
+        обновляем xray_short_id.key, чтобы adopt()/sync читали то же значение, что и в server.json.
+        Возвращает новый shortId (16 hex). Требует последующего рестарта — делает _write_and_restart.
+        """
+        new_id = keys.gen_short_id()
+        doc = await self._read_server_json(ssh)
+        self._reality(doc)["shortIds"] = [new_id]
+        await ssh.upload_to_container(self.spec.container, new_id, self.spec.xray_short_id_path, append=False)
+        await self._write_and_restart(ssh, doc)
+        return new_id
+
+    async def set_reality_dest(self, ssh: SshClient, sni: str, dest: str = "") -> tuple[str, str]:
+        """Сменить маскировочный домен Reality: serverNames=[sni] и dest (по умолчанию sni:443).
+
+        Возвращает (sni, dest). dest допускает host:port; иначе собирается из sni. Требует рестарта
+        (делает _write_and_restart) — активные сессии оборвутся, старые sni в ссылках устареют.
+        """
+        sni = sni.strip()
+        dest = dest.strip() or f"{sni}:443"
+        doc = await self._read_server_json(ssh)
+        reality = self._reality(doc)
+        reality["serverNames"] = [sni]
+        reality["dest"] = dest
+        await self._write_and_restart(ssh, doc)
+        return sni, dest
+
+    async def check_dest(self, ssh: SshClient, sni: str, dest: str = "") -> dict:
+        """Проверить пригодность маскировочного домена для Reality — openssl s_client С САМОГО сервера.
+
+        Годность = успешное рукопожатие + TLSv1.3 + группа X25519. Неоднозначный вывод (нет openssl,
+        старый openssl без -groups/-tls1_3, таймаут) трактуем как «проверка недоступна», а не «домен плох».
+        Возвращает {ok, tls13, x25519, detail}. Не мутирует контейнер.
+        """
+        sni = sni.strip()
+        dest = dest.strip() or f"{sni}:443"
+        cmd = (
+            f"echo | timeout 12 openssl s_client -connect {shlex.quote(dest)} "
+            f"-servername {shlex.quote(sni)} -tls1_3 -groups X25519 2>&1"
+        )
+        res = await ssh.run(cmd)
+        out = res.output
+        low = out.lower()
+        # openssl отсутствует / не поддерживает флаги → проверка недоступна (не приговор домену)
+        unavailable = (
+            "command not found" in low
+            or "not found" in low
+            or "unknown option" in low
+            or "usage:" in low
+            or out.strip() == ""
+        )
+        tls13 = "tlsv1.3" in low or "protocol  : tlsv1.3" in low or "new, tlsv1.3" in low
+        x25519 = "x25519" in low
+        handshake_ok = "ssl handshake has read" in low or "verify return code" in low or "cipher    :" in low
+        if unavailable:
+            return {"ok": False, "tls13": False, "x25519": False, "detail": "проверка недоступна (нет openssl?)"}
+        ok = bool(tls13 and handshake_ok)
+        detail = "домен пригоден для Reality" if ok else "домен не отвечает по TLS 1.3"
+        return {"ok": ok, "tls13": tls13, "x25519": x25519, "detail": detail}
 
     async def status(self, ssh: SshClient) -> bool:
         res = await ssh.run(f"sudo docker inspect -f '{{{{.State.Running}}}}' {self.spec.container}")

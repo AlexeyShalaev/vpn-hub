@@ -174,6 +174,19 @@ async def set_protocol_params(
     return await svc.set_protocol_params(ident.id, sid, proto, preset, values)
 
 
+@router.post("/servers/{sid}/protocols/{proto}/reality")
+async def reality_op(
+    sid: str,
+    proto: str,
+    body: dict[str, Any] = Body(default={}),
+    ident: Identity = Depends(require_user),
+    svc: ServerService = Depends(service(ServerService)),
+) -> dict:
+    # body: {action: "roll_short_id"} | {action: "dest", sni, dest?} | {action: "check", sni, dest?}
+    # роут объявлен ДО catch-all /{op}, иначе op="reality" перехватит protocol_op
+    return await svc.reality_op(ident.id, sid, proto, body if isinstance(body, dict) else {})
+
+
 @router.post("/servers/{sid}/protocols/{proto}/{op}")
 async def protocol_op(
     sid: str,

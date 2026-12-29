@@ -129,13 +129,18 @@ class ServerAccessService:
                     except Exception:
                         params = None
                 keys: dict[str, str] = {}
+                reality: dict[str, str] | None = None
+                spec = pc.spec_by_id(p.proto)
                 if p.material_encrypted:
                     try:
                         mat = json.loads(decrypt_secret(self.settings.secret_key, p.material_encrypted))
                         keys = {k: mat[k] for k in _PUBLIC_MATERIAL if mat.get(k)}
+                        # Reality: только публичные значения (sni/shortId); приватный ключ не отдаём
+                        if spec.kind == "xray":
+                            reality = {"sni": mat.get("site", ""), "shortId": mat.get("short_id", "")}
                     except Exception:
                         keys = {}
-                spec = pc.spec_by_id(p.proto)
+                        reality = None
                 protocols.append(
                     {
                         "proto": p.proto,
@@ -149,6 +154,7 @@ class ServerAccessService:
                         "externalClients": p.external_clients,
                         "params": params,
                         "keys": keys,
+                        "reality": reality,
                     }
                 )
 

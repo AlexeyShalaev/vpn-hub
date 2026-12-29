@@ -864,3 +864,146 @@ def test__hysteria2_install_vars__cover_script_tokens_and_render_config() -> Non
     assert "$HYSTERIA_OBFS" in conf  # шелл-переменная контейнера (не install-токен)
     start = templates.replace_vars(templates.load_protocol(spec.script_folder, "start.sh"), variables)
     assert "-p udp --dport 443 -j ACCEPT" in start
+
+
+# ----------------------------------------------------- xray reality management ---
+
+
+class _RealitySsh:
+    """Фейк ssh для reality-операций: read/upload server.json + run() (restart / openssl s_client)."""
+
+    def __init__(self, files: dict[str, str], run_output: str = "") -> None:
+        self.files = dict(files)
+        self.uploads: list[tuple[str, str, bool]] = []
+        self.run_commands: list[str] = []
+        self._run_output = run_output
+
+    async def read_container_text(self, container: str, path: str) -> str:
+        return self.files.get(path, "")
+
+    async def upload_to_container(self, container: str, text: str, path: str, append: bool = False) -> None:
+        self.uploads.append((path, text, append))
+        self.files[path] = (self.files.get(path, "") + text) if append else text
+
+    async def run(self, cmd: str) -> SshResult:
+        self.run_commands.append(cmd)
+        return SshResult(stdout=self._run_output, stderr="", exit_status=0)
+
+
+def _server_json(short_id: str = "OLD_SID", sni: str = "www.bing.com") -> str:
+    doc = {
+        "inbounds": [
+            {
+                "settings": {"clients": []},
+                "streamSettings": {
+                    "realitySettings": {
+                        "dest": f"{sni}:443",
+                        "serverNames": [sni],
+                        "shortIds": [short_id],
+                        "privateKey": "PRIVATE_MUST_NOT_LEAK",
+                    }
+                },
+            }
+        ]
+    }
+    return json.dumps(doc)
+
+
+def _xray_reality_prov() -> XrayProvisioner:
+    spec = c.spec_by_id("xray")
+    return XrayProvisioner(
+        spec, material=ServerMaterial(xray_public_key="PBK", short_id="OLD_SID", site="www.bing.com")
+    )
+
+
+async def test__rotate_short_id__replaces_shortids_and_writes_key_and_restarts() -> None:
+    """rotate_short_id: shortIds=[new], new != old; xray_short_id.key переписан; был docker restart."""
+    # Arrange
+    prov = _xray_reality_prov()
+    spec = prov.spec
+    ssh = _RealitySsh({"/opt/amnezia/xray/server.json": _server_json("OLD_SID")})
+    # Act
+    new_id = await prov.rotate_short_id(ssh)
+    # Assert
+    doc = json.loads(ssh.files["/opt/amnezia/xray/server.json"])
+    assert doc["inbounds"][0]["streamSettings"]["realitySettings"]["shortIds"] == [new_id]
+    assert new_id != "OLD_SID" and len(new_id) == 16
+    assert ssh.files[spec.xray_short_id_path] == new_id  # снимок-файл синхронизирован
+    assert any("docker restart" in c for c in ssh.run_commands)
+
+
+async def test__set_reality_dest__updates_servernames_and_dest_default_port() -> None:
+    """set_reality_dest(sni): serverNames=[sni], dest=sni:443 по умолчанию; рестарт."""
+    # Arrange
+    prov = _xray_reality_prov()
+    ssh = _RealitySsh({"/opt/amnezia/xray/server.json": _server_json(sni="www.bing.com")})
+    # Act
+    sni, dest = await prov.set_reality_dest(ssh, "www.microsoft.com")
+    # Assert
+    reality = json.loads(ssh.files["/opt/amnezia/xray/server.json"])["inbounds"][0]["streamSettings"]["realitySettings"]
+    assert reality["serverNames"] == ["www.microsoft.com"]
+    assert reality["dest"] == "www.microsoft.com:443"
+    assert (sni, dest) == ("www.microsoft.com", "www.microsoft.com:443")
+    assert any("docker restart" in c for c in ssh.run_commands)
+
+
+async def test__set_reality_dest__explicit_dest_host_port_kept() -> None:
+    """set_reality_dest(sni, dest=host:port): явный dest не переписывается на sni:443."""
+    # Arrange
+    prov = _xray_reality_prov()
+    ssh = _RealitySsh({"/opt/amnezia/xray/server.json": _server_json()})
+    # Act
+    _sni, dest = await prov.set_reality_dest(ssh, "www.microsoft.com", "cdn.example.com:8443")
+    # Assert
+    assert dest == "cdn.example.com:8443"
+    reality = json.loads(ssh.files["/opt/amnezia/xray/server.json"])["inbounds"][0]["streamSettings"]["realitySettings"]
+    assert reality["dest"] == "cdn.example.com:8443"
+    assert reality["serverNames"] == ["www.microsoft.com"]
+
+
+async def test__check_dest__tls13_handshake__returns_ok() -> None:
+    """check_dest: вывод с TLSv1.3 + успешным handshake → {ok:True, tls13:True, x25519:True}."""
+    # Arrange
+    prov = _xray_reality_prov()
+    out = "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384\nServer Temp Key: X25519\nVerify return code: 0 (ok)\n"
+    ssh = _RealitySsh({"/opt/amnezia/xray/server.json": _server_json()}, run_output=out)
+    # Act
+    result = await prov.check_dest(ssh, "www.microsoft.com")
+    # Assert
+    assert result["ok"] is True and result["tls13"] is True and result["x25519"] is True
+
+
+async def test__check_dest__tls12_only__returns_not_ok() -> None:
+    """check_dest: только TLSv1.2 (нет 1.3) → ok:False, tls13:False."""
+    # Arrange
+    prov = _xray_reality_prov()
+    out = "New, TLSv1.2, Cipher is ECDHE-RSA-AES256-GCM-SHA384\nVerify return code: 0 (ok)\n"
+    ssh = _RealitySsh({"/opt/amnezia/xray/server.json": _server_json()}, run_output=out)
+    # Act
+    result = await prov.check_dest(ssh, "old.example.com")
+    # Assert
+    assert result["ok"] is False and result["tls13"] is False
+
+
+async def test__check_dest__no_openssl__reported_unavailable_not_bad() -> None:
+    """check_dest: openssl отсутствует → ok:False, но detail «недоступна» (не приговор домену)."""
+    # Arrange
+    prov = _xray_reality_prov()
+    ssh = _RealitySsh({"/opt/amnezia/xray/server.json": _server_json()}, run_output="openssl: command not found")
+    # Act
+    result = await prov.check_dest(ssh, "www.microsoft.com")
+    # Assert
+    assert result["ok"] is False and "недоступна" in result["detail"]
+
+
+def test__build_artifact_after_rotation__link_has_new_sid_and_sni() -> None:
+    """После ротации build_artifact собирает vless-ссылку с новым sid=/sni= из обновлённого material."""
+    # Arrange
+    spec = c.spec_by_id("xray")
+    prov = XrayProvisioner(spec, material=ServerMaterial(xray_public_key="PBK", short_id="NEWSID", site="new.host"))
+    # Act
+    art = prov.build_artifact(
+        server_ip="203.0.113.9", port="443", server_name="srv", client=ClientMaterial(client_id="U")
+    )
+    # Assert
+    assert "sid=NEWSID" in art.vless_url and "sni=new.host" in art.vless_url

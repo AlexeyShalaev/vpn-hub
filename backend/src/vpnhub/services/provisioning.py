@@ -289,6 +289,36 @@ class ProvisioningService:
                 raise errors.make("internal", "set_protocol_params вызван для не-AWG протокола")
             await prov.set_params(ssh, new_params)
 
+    def _xray_prov(self, sp: m.ServerProtocol) -> XrayProvisioner:
+        prov = self.loaded_provisioner(sp)
+        if not isinstance(prov, XrayProvisioner):
+            raise errors.make("internal", "reality-операция вызвана для не-xray протокола")
+        return prov
+
+    def material_with(self, sp: m.ServerProtocol, **updates: str) -> str:
+        """Зашифрованный material с обновлёнными полями (merge — не затирая xray_public_key/bootstrap_uuid)."""
+        return self._enc({**self._dec(sp.material_encrypted), **updates})
+
+    async def reality_rotate(self, server: m.Server, sp: m.ServerProtocol) -> str:
+        """Ротировать shortId Reality на сервере. Возвращает новый shortId (перенос в material — у вызывающего)."""
+        prov = self._xray_prov(sp)
+        async with SshClient(self.creds(server)) as ssh:
+            return await prov.rotate_short_id(ssh)
+
+    async def reality_set_dest(
+        self, server: m.Server, sp: m.ServerProtocol, sni: str, dest: str = ""
+    ) -> tuple[str, str]:
+        """Сменить SNI/dest Reality на сервере. Возвращает (sni, dest); перенос site в material — у вызывающего."""
+        prov = self._xray_prov(sp)
+        async with SshClient(self.creds(server)) as ssh:
+            return await prov.set_reality_dest(ssh, sni, dest)
+
+    async def reality_check(self, server: m.Server, sp: m.ServerProtocol, sni: str, dest: str = "") -> dict:
+        """Проверить пригодность домена Reality с сервера (openssl s_client). Ничего не мутирует."""
+        prov = self._xray_prov(sp)
+        async with SshClient(self.creds(server)) as ssh:
+            return await prov.check_dest(ssh, sni, dest)
+
     async def check_server(self, server: m.Server) -> tuple[bool, int | None, dict[str, str]]:
         """Реальная проверка: (online, latency_ms, {container: port}) через docker ps по SSH."""
         creds = self.creds(server)

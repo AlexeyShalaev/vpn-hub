@@ -292,3 +292,184 @@ async def test__protocol_op__stop_then_start__flips_only_that_protocol_running(
     # Assert — xray снова работает
     sp_xray = await _fetch_sp(uow, server.id, "xray")
     assert sp_xray.installed and sp_xray.running
+
+
+# ---- reality_op ----------------------------------------------------------
+
+
+def _xray_server_json(short_id: str = "OLD", sni: str = "www.bing.com") -> str:
+    import json as _json
+
+    return _json.dumps(
+        {
+            "inbounds": [
+                {
+                    "settings": {"clients": []},
+                    "streamSettings": {
+                        "realitySettings": {
+                            "dest": f"{sni}:443",
+                            "serverNames": [sni],
+                            "shortIds": [short_id],
+                            "privateKey": "PRIV",
+                        }
+                    },
+                }
+            ]
+        }
+    )
+
+
+class _RealityStore:
+    files: dict[str, str] = {"/opt/amnezia/xray/server.json": _xray_server_json()}
+    run_output: str = ""
+
+
+class _RealitySsh:
+    """Stateful fake SSH для reality-операций — общий стор между вызовами SshClient()."""
+
+    def __init__(self, creds, *, connect_timeout=20.0):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def read_container_text(self, container, path):
+        return _RealityStore.files.get(path, "")
+
+    async def upload_to_container(self, container, text, path, append=False):
+        _RealityStore.files[path] = (_RealityStore.files.get(path, "") + text) if append else text
+
+    async def run(self, cmd):
+        return SshResult(stdout=_RealityStore.run_output, stderr="", exit_status=0)
+
+
+async def _seed_xray_online(session_maker, uow, settings, *, installed=True, status="online"):
+    from tests.factories.orm import make_server_protocol
+    from vpnhub.services.provisioning import ProvisioningService
+
+    material = ProvisioningService(uow, settings)._enc(
+        {"xray_public_key": "PBK", "short_id": "OLD", "site": "www.bing.com"}
+    )
+    async with seed(session_maker) as s:
+        owner = await make_user(s)
+        server = await make_server(s, owner_id=owner.id, status=status)
+        await make_server_protocol(
+            s,
+            server_id=server.id,
+            proto="xray",
+            vendor="amnezia",
+            container="amnezia-xray",
+            state="installed" if installed else "absent",
+            installed=installed,
+            running=installed,
+            material_encrypted=material,
+        )
+    return owner, server
+
+
+async def test__reality_op__roll_short_id__changes_material_short_id(uow, settings, session_maker, monkeypatch):
+    """roll_short_id меняет shortIds в server.json и material.short_id в БД (новое значение)."""
+    import json as _json
+
+    from vpnhub.infra.security import decrypt_secret
+    from vpnhub.services.servers import ServerService
+
+    _RealityStore.files = {"/opt/amnezia/xray/server.json": _xray_server_json("OLD")}
+    owner, server = await _seed_xray_online(session_maker, uow, settings)
+    monkeypatch.setattr(prov_mod, "SshClient", _RealitySsh)
+    svc = ServerService(uow, settings)
+
+    await svc.reality_op(owner.id, server.id, "xray", {"action": "roll_short_id"})
+
+    sp = await _fetch_sp(uow, server.id, "xray")
+    mat = _json.loads(decrypt_secret(settings.secret_key, sp.material_encrypted))
+    assert mat["short_id"] != "OLD" and len(mat["short_id"]) == 16
+    assert mat["xray_public_key"] == "PBK"  # merge не затёр публичный ключ
+    doc = _json.loads(_RealityStore.files["/opt/amnezia/xray/server.json"])
+    assert doc["inbounds"][0]["streamSettings"]["realitySettings"]["shortIds"] == [mat["short_id"]]
+
+
+async def test__reality_op__dest__changes_material_site(uow, settings, session_maker, monkeypatch):
+    """action=dest со sni меняет material.site и serverNames в server.json."""
+    import json as _json
+
+    from vpnhub.infra.security import decrypt_secret
+    from vpnhub.services.servers import ServerService
+
+    _RealityStore.files = {"/opt/amnezia/xray/server.json": _xray_server_json(sni="www.bing.com")}
+    owner, server = await _seed_xray_online(session_maker, uow, settings)
+    monkeypatch.setattr(prov_mod, "SshClient", _RealitySsh)
+    svc = ServerService(uow, settings)
+
+    await svc.reality_op(owner.id, server.id, "xray", {"action": "dest", "sni": "www.microsoft.com"})
+
+    sp = await _fetch_sp(uow, server.id, "xray")
+    mat = _json.loads(decrypt_secret(settings.secret_key, sp.material_encrypted))
+    assert mat["site"] == "www.microsoft.com"
+    doc = _json.loads(_RealityStore.files["/opt/amnezia/xray/server.json"])
+    assert doc["inbounds"][0]["streamSettings"]["realitySettings"]["serverNames"] == ["www.microsoft.com"]
+
+
+async def test__reality_op__check__returns_status_without_mutation(uow, settings, session_maker, monkeypatch):
+    """action=check не мутирует material; возвращает {ok, tls13, x25519, detail}."""
+    import json as _json
+
+    from vpnhub.infra.security import decrypt_secret
+    from vpnhub.services.servers import ServerService
+
+    _RealityStore.files = {"/opt/amnezia/xray/server.json": _xray_server_json()}
+    _RealityStore.run_output = (
+        "New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384\nServer Temp Key: X25519\nVerify return code: 0 (ok)\n"
+    )
+    owner, server = await _seed_xray_online(session_maker, uow, settings)
+    monkeypatch.setattr(prov_mod, "SshClient", _RealitySsh)
+    svc = ServerService(uow, settings)
+
+    res = await svc.reality_op(owner.id, server.id, "xray", {"action": "check", "sni": "www.microsoft.com"})
+    _RealityStore.run_output = ""
+
+    assert res["ok"] is True and res["tls13"] is True
+    sp = await _fetch_sp(uow, server.id, "xray")
+    mat = _json.loads(decrypt_secret(settings.secret_key, sp.material_encrypted))
+    assert mat["site"] == "www.bing.com"  # не изменилось
+
+
+async def test__reality_op__non_xray_proto__bad_request(uow, settings, session_maker, monkeypatch):
+    """Не-xray протокол → BadRequest."""
+    from vpnhub.core.errors import BadRequest
+    from vpnhub.services.servers import ServerService
+
+    async with seed(session_maker) as s:
+        owner = await make_user(s)
+        server = await make_server(s, owner_id=owner.id, status="online")
+    svc = ServerService(uow, settings)
+
+    with pytest.raises(BadRequest):
+        await svc.reality_op(owner.id, server.id, "awg", {"action": "roll_short_id"})
+
+
+async def test__reality_op__offline_server__bad_request(uow, settings, session_maker, monkeypatch):
+    """Оффлайн-сервер → BadRequest."""
+    from vpnhub.core.errors import BadRequest
+    from vpnhub.services.servers import ServerService
+
+    owner, server = await _seed_xray_online(session_maker, uow, settings, status="offline")
+    svc = ServerService(uow, settings)
+
+    with pytest.raises(BadRequest):
+        await svc.reality_op(owner.id, server.id, "xray", {"action": "roll_short_id"})
+
+
+async def test__reality_op__not_installed__bad_request(uow, settings, session_maker, monkeypatch):
+    """Не установленный протокол → BadRequest."""
+    from vpnhub.core.errors import BadRequest
+    from vpnhub.services.servers import ServerService
+
+    owner, server = await _seed_xray_online(session_maker, uow, settings, installed=False)
+    svc = ServerService(uow, settings)
+
+    with pytest.raises(BadRequest):
+        await svc.reality_op(owner.id, server.id, "xray", {"action": "roll_short_id"})

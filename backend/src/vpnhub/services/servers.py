@@ -480,6 +480,65 @@ class ServerService:
             await tx.session.refresh(s)
             return server_to_dict(s, self._secret(s))
 
+    async def reality_op(self, owner_id: str, sid: str, proto_id: str, body: dict) -> dict:
+        """Управление Reality одного xray-протокола: roll_short_id | dest | check.
+
+        roll_short_id — жёсткая ротация shortId (старые ссылки перестают работать); dest — смена SNI/dest;
+        check — проверка домена с сервера (без мутаций). Порядок как в set_protocol_params: сначала
+        SSH-применение, затем запись material в БД (при SSH-ошибке БД не меняется — нет рассинхрона).
+        """
+        if proto_id not in pc.PROTOCOLS:
+            raise BadRequest("Неизвестный протокол")
+        spec = pc.spec_by_id(proto_id)
+        if spec.kind != "xray":
+            raise BadRequest("Управление Reality доступно только для Xray-протоколов")
+        action = str(body.get("action") or "")
+        if action not in ("roll_short_id", "dest", "check"):
+            raise BadRequest("Неизвестное действие Reality")
+
+        prov = ProvisioningService(self.uow, self.settings)
+        async with self.uow.query() as tx:
+            s = await self._owned(tx, owner_id, sid)
+            if s.status != "online":
+                raise BadRequest("Сервер должен быть онлайн")
+            sp = next((p for p in s.protocols if p.proto == proto_id), None)
+            if not sp or not sp.installed:
+                raise BadRequest("Протокол не установлен")
+
+        if action == "check":
+            sni = str(body.get("sni") or "").strip()
+            if not sni:
+                raise BadRequest("Укажите домен (SNI) для проверки")
+            try:
+                return await prov.reality_check(s, sp, sni, str(body.get("dest") or ""))
+            except (SshError, ProvisioningError) as e:
+                raise BadRequest(f"Не удалось проверить домен на сервере: {e}") from e
+
+        if action == "roll_short_id":
+            try:
+                new_id = await prov.reality_rotate(s, sp)
+            except (SshError, ProvisioningError) as e:
+                raise BadRequest(f"Не удалось ротировать shortId на сервере: {e}") from e
+            updates = {"short_id": new_id}
+        else:  # dest
+            sni = str(body.get("sni") or "").strip()
+            if not sni:
+                raise BadRequest("Укажите домен (SNI)")
+            try:
+                new_sni, _dest = await prov.reality_set_dest(s, sp, sni, str(body.get("dest") or ""))
+            except (SshError, ProvisioningError) as e:
+                raise BadRequest(f"Не удалось сменить домен на сервере: {e}") from e
+            updates = {"site": new_sni}
+
+        async with self.uow.transaction() as tx:
+            s = await self._owned(tx, owner_id, sid)
+            sp2 = next((p for p in s.protocols if p.proto == proto_id), None)
+            if sp2 is not None:
+                sp2.material_encrypted = prov.material_with(sp2, **updates)
+            await tx.session.flush()
+            await tx.session.refresh(s)
+            return server_to_dict(s, self._secret(s))
+
     async def remove_protocol(self, owner_id: str, sid: str, proto_id: str) -> dict:
         """Снять ОДИН протокол: снести контейнер + отозвать (удалить) выданные конфиги этого протокола.
 

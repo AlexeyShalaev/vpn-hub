@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Btn, Field, Icon, Modal, Spinner } from "../components/ui";
 import { ApiError } from "../lib/api";
 import * as q from "../lib/queries";
-import type { VpnAdvancedProtocol, VpnType } from "../lib/types";
+import type { RealityCheck, VpnAdvancedProtocol, VpnType } from "../lib/types";
 import { VPN_LABEL } from "../lib/types";
 import { copyText, useStore } from "../store";
 
@@ -102,6 +102,120 @@ function ObfuscationForm({
         >
           Применить вручную
         </Btn>
+      </div>
+    </details>
+  );
+}
+
+// Reality-блок для xray/xray_xhttp: показывает текущие sni/shortId, ротация shortId и смена домена с проверкой.
+function RealityForm({
+  serverId,
+  vtype,
+  proto,
+}: {
+  serverId: string;
+  vtype: VpnType;
+  proto: VpnAdvancedProtocol;
+}) {
+  const toast = useStore((s) => s.toast);
+  const qc = useQueryClient();
+  const reality = proto.reality;
+  const [sni, setSni] = useState(reality?.sni ?? "");
+  const [check, setCheck] = useState<RealityCheck | null>(null);
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ["vpn-advanced", serverId, vtype] });
+    qc.invalidateQueries({ queryKey: ["server", serverId] });
+  };
+
+  const rollMut = useMutation({
+    mutationFn: () => q.realityOp(serverId, proto.proto, { action: "roll_short_id" }),
+    onSuccess: () => {
+      invalidate();
+      toast("shortId ротирован — старые ссылки больше не работают");
+    },
+    onError: (e) => toast(e instanceof ApiError ? e.message : "Ошибка"),
+  });
+  const destMut = useMutation({
+    mutationFn: () => q.realityOp(serverId, proto.proto, { action: "dest", sni: sni.trim() }),
+    onSuccess: () => {
+      invalidate();
+      toast("Маскировочный домен обновлён");
+    },
+    onError: (e) => toast(e instanceof ApiError ? e.message : "Ошибка"),
+  });
+  const checkMut = useMutation({
+    mutationFn: () => q.realityOp(serverId, proto.proto, { action: "check", sni: sni.trim() }),
+    onSuccess: (res) => setCheck(res as RealityCheck),
+    onError: (e) => {
+      setCheck(null);
+      toast(e instanceof ApiError ? e.message : "Ошибка");
+    },
+  });
+
+  const busy = rollMut.isPending || destMut.isPending || checkMut.isPending || !proto.running;
+
+  return (
+    <details>
+      <summary style={{ cursor: "pointer", fontSize: 12.5, color: "var(--text-2)" }}>Reality (маскировка)</summary>
+      <div className="stack" style={{ marginTop: 8, gap: 10 }}>
+        <div
+          style={{
+            fontSize: 12,
+            color: "var(--danger)",
+            border: "1px solid var(--danger)",
+            borderRadius: 8,
+            padding: "7px 9px",
+            background: "color-mix(in srgb, var(--danger) 8%, transparent)",
+          }}
+        >
+          Ротация shortId и смена домена делают уже выданные ссылки нерабочими — пользователям нужно заново получить
+          конфиг.
+        </div>
+        {!proto.running && (
+          <div className="muted-3" style={{ fontSize: 12 }}>
+            Протокол остановлен или сервер офлайн — управление Reality недоступно.
+          </div>
+        )}
+        <div className="rowflex" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+          <div className="mono muted-3" style={{ fontSize: 11.5, wordBreak: "break-all", minWidth: 0 }}>
+            SNI: {reality?.sni || "—"} · shortId: {reality?.shortId || "—"}
+          </div>
+          <Btn sm disabled={busy} onClick={() => rollMut.mutate()}>
+            Ротировать shortId
+          </Btn>
+        </div>
+        <Field label="Маскировочный домен (SNI)">
+          <input
+            className="input"
+            value={sni}
+            placeholder="www.microsoft.com"
+            disabled={busy}
+            onChange={(e) => {
+              setSni(e.target.value);
+              setCheck(null);
+            }}
+          />
+        </Field>
+        {check && (
+          <div
+            className={`badge ${check.ok ? "ok" : "danger"}`}
+            style={{ alignSelf: "flex-start", fontSize: 12 }}
+            title={check.detail}
+          >
+            {check.ok ? "✓ домен пригоден" : "✗ "}
+            {check.detail}
+            {` · TLS1.3: ${check.tls13 ? "да" : "нет"} · X25519: ${check.x25519 ? "да" : "нет"}`}
+          </div>
+        )}
+        <div className="rowflex" style={{ gap: 6, flexWrap: "wrap" }}>
+          <Btn sm disabled={busy || !sni.trim()} onClick={() => checkMut.mutate()}>
+            Проверить домен
+          </Btn>
+          <Btn sm disabled={busy || !sni.trim()} onClick={() => destMut.mutate()}>
+            Сменить домен
+          </Btn>
+        </div>
       </div>
     </details>
   );
@@ -266,6 +380,9 @@ export function VpnAdvancedModal({
                           </div>
                         </details>
                       ))}
+                    {p.reality && (p.proto === "xray" || p.proto === "xray_xhttp") && (
+                      <RealityForm serverId={serverId} vtype={vtype} proto={p} />
+                    )}
                     {showExternal && p.externalClients > 0 && (
                       <div style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
                         <div className="muted-3" style={{ fontSize: 11.5, marginBottom: 6 }}>

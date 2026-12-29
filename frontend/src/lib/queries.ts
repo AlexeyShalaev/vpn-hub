@@ -12,6 +12,7 @@ import type {
   MetricsOverview,
   Pool,
   Provider,
+  RealityCheck,
   Server,
   ServerAccess,
   Session,
@@ -79,6 +80,16 @@ export const setProtocolParams = (
   proto: string,
   body: { preset?: string; values?: Record<string, string> },
 ) => http.patch<Server>(`/servers/${id}/protocols/${proto}/params`, body);
+// Reality (xray/xray_xhttp): roll_short_id — жёсткая ротация shortId (старые ссылки перестанут работать);
+// dest — смена маскировочного домена (serverNames/dest); check — проверка домена с сервера (без мутаций).
+export const realityOp = (
+  id: string,
+  proto: string,
+  body:
+    | { action: "roll_short_id" }
+    | { action: "dest"; sni: string; dest?: string }
+    | { action: "check"; sni: string; dest?: string },
+) => http.post<Server | RealityCheck>(`/servers/${id}/protocols/${proto}/reality`, body);
 export const listProviders = () => http.get<Provider[]>("/providers");
 
 // server access overview (владелец: пулы/группы/пользователи+конфиги этого сервера)
