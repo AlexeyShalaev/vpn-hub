@@ -950,6 +950,11 @@ void main() {
     navigator.currentState!.pop();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
+    expect(
+      find.bySemanticsLabel(RegExp('^Всё остальное')),
+      findsOneWidget,
+      reason: 'the name comes first, not the icon',
+    );
     await tap(tester, find.text('Всё остальное'));
     await tap(tester, find.text('Напрямую').last);
     expect(find.text('news.com'), findsOneWidget);

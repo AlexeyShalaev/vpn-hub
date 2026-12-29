@@ -136,7 +136,7 @@ class _RoutesScreenState extends State<RoutesScreen> {
             RowTile(
               tr('Всё остальное', 'Everything else'),
               subtitle: tr('Чего нет в списке', 'What is not in the list'),
-              leading: wayIcon(context, past: usesOnlyChosen(model)),
+              leading: ExcludeSemantics(child: wayIcon(context, past: usesOnlyChosen(model))), // the value says it
               value: needText(usesOnlyChosen(model) ? Need.direct : Need.vpn),
               onTap: () => _chooseRest(context, model),
             ),
