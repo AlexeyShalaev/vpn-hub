@@ -85,6 +85,22 @@ $ vpnhub why example.com
 example.com: direct. example.com is in the list of vpnhub direct
 ```
 
+## Where a site opens {#compare}
+
+Some sites do not serve people from another country, others know the addresses of some servers. Instead of trying the cities one by one:
+
+```console
+$ vpnhub compare example.com
+example.com:
+Way              Result
+Without the VPN  opens, but stands still
+Warsaw           opens, 210 ms
+Amsterdam        opens, but does not let you in
+```
+
+The command changes nothing. To give the site a city of its own: `vpnhub ways add example.com --to warsaw`. One of the checks goes past
+the VPN, so the provider sees the name of the site.
+
 ## What the assistant sees {#privacy}
 
 The command `vpnhub snapshot` gives it everything in one answer: the state, the cities, your rules and settings, the traffic of services

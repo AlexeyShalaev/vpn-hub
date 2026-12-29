@@ -41,6 +41,13 @@ func (c *cli) jsonOf(args ...string) (map[string]any, error) {
 	return out, reader.Decode(&out)
 }
 
+// hideHub leaves out the address of the hub: an assistant has no use for it.
+func hideHub(one map[string]any) {
+	if hub, ok := one["hub"].(map[string]any); ok {
+		delete(hub, "url")
+	}
+}
+
 const (
 	mostUsed = 60 // lines of the traffic in a snapshot; the rest is only counted
 	mostOpen = 40
@@ -97,16 +104,9 @@ func (c *cli) everything() (map[string]any, error) {
 			part[list], part["more"] = all[:most], len(all)-most
 		}
 	}
-	// the address of the hub is nobody's business, and the names of a service are many
-	if hub, ok := out["status"].(map[string]any)["hub"].(map[string]any); ok {
-		delete(hub, "url")
-	}
-	each("cities", "cities", func(one map[string]any) {
-		if hub, ok := one["hub"].(map[string]any); ok {
-			delete(hub, "url")
-		}
-	})
-	each("need", "needs", func(one map[string]any) { delete(one, "sites") })
+	hideHub(out["status"].(map[string]any))
+	each("cities", "cities", hideHub)
+	each("need", "needs", func(one map[string]any) { delete(one, "sites") }) // they are many
 
 	cut("traffic", "items", mostUsed)
 	cut("connections", "connections", mostOpen)

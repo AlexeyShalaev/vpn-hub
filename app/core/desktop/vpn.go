@@ -249,7 +249,8 @@ func (v *VPN) connect() {
 
 // Tests have no VPN and replace these.
 var (
-	coreStatus, coreConnections, coreProbe = core.Status, core.Connections, core.Probe
+	coreStatus, coreConnections, coreProbe, coreOpens = core.Status, core.Connections, core.Probe, core.OpensThrough
+	corePast                                          = core.OpensPast
 
 	startDesktop = core.StartDesktop
 	awaitOldCard = core.AwaitOldCard
@@ -600,15 +601,15 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		core.ForgetUsage(v.home)
 		return nil, nil
 	case "opensPast": // a service or a site, see core/past.go
-		return core.OpensPast(v.home, text), nil
+		return corePast(v.home, text), nil
 	case "service":
 		return core.AboutService(text), nil
 	case "services":
 		return core.FindServices(text), nil
 	case "openedPast":
 		return core.OpenedPast(v.home), nil
-	case "probe":
-		var ask struct{ Hub, Name string }
+	case "probe", "opensThrough": // the second one opens a site or a service through this connection
+		var ask struct{ Hub, Name, What string }
 		if err := json.Unmarshal(args, &ask); err != nil {
 			return nil, err
 		}
@@ -621,7 +622,11 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 			return nil, err
 		}
 		tuning, _ := json.Marshal(chosen.Tuning)
-		return coreProbe(filepath.Join(filepath.Dir(v.home), "probe"), string(last.Profile), string(tuning), ask.Name), nil
+		home := filepath.Join(filepath.Dir(v.home), "probe")
+		if method == "opensThrough" {
+			return coreOpens(home, string(last.Profile), string(tuning), ask.Name, ask.What), nil
+		}
+		return coreProbe(home, string(last.Profile), string(tuning), ask.Name), nil
 	case "site":
 		if clean, err := core.NormalizeSite(text); err == nil {
 			return clean, nil

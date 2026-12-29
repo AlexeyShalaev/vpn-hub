@@ -82,6 +82,7 @@ command asks you to write more letters.
 | `vpnhub blocked` | Shows what the lists of advertising and fraud have closed |
 | `vpnhub allow` | Shows the sites that stay open whatever these lists say. `add` and `remove` change them |
 | `vpnhub why <site>` | Tells which way a site goes [and why](ai.md#plan). Opens nothing |
+| `vpnhub compare <site>` | Opens a site without the VPN and through every city and tells [where it opens](ai.md#compare) |
 | `vpnhub plan`, `apply`, `undo` | Shows what several commands would change, [carries them out at once](ai.md#plan) and takes them back |
 | `vpnhub ai` | Prints the instructions for an [AI assistant](ai.md), with `--chat` it makes a text for a chat that runs no commands |
 | `vpnhub assistants` | [Connects](ai.md#programs) Claude Desktop, LM Studio, Cursor or Jan |
@@ -451,6 +452,7 @@ The other commands:
 | `blocked` | `ads` and `fraud` (whether the lists are on), `allowed` and the list `closed`: `site`, `list` (`ads`, `fraud`), `count`, `at` |
 | `allow` | `sites` |
 | `why` | `onlyPrograms` (the rules are only for the marked programs) and the list `sites`: `site`, `way` (`vpn`, `direct`, `city`, `own`, `blocked`), `city`, `own`, `rule` (`own`, `fraud`, `way`, `program`, `service`, `inside`, `only`, `site`, `hub`, `home`, `ads`, `list`, `rest`), `by` (the line that decides) |
+| `compare` | `id`, `name`, `withoutVpn` and the list `cities`, the best first: `city`, `protocol`, `result` (`opens`, `refuses`, `closed`, `unsure`), `why`, `ms` |
 | `plan`, `apply` | The list `commands`: `command`, `changes` (`false` when it is like that already). `reconnects`, `days`, `vpnBytesBefore`, `vpnBytesAfter` and the list `moves`: `id`, `kind`, `name`, `bytes`, `from` and `to` with the fields of `why`. `apply` also has `applied` |
 | `undo` | `undone`: the commands that were taken back |
 | `ai` | `guide`: the text, `version` |

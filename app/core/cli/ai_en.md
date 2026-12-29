@@ -33,6 +33,7 @@ The first line that fits decides:
 10. all the rest: through the VPN, or direct with `settings only-chosen on`, and then only the list `only` uses the VPN.
 
 `vpnhub why <site>` names the line that decides. `vpnhub check <site>` opens the site and tells what really happens.
+`vpnhub compare <site>` opens it without the VPN and through every city, and changes nothing.
 
 "Direct" means that the site sees the usual address of the person, and the provider sees the name of the site. Say so before you
 propose it for something private: mail, messengers, health, dating, politics.
@@ -67,8 +68,9 @@ it takes up to 30 seconds. The check goes past the VPN, so the provider sees the
 
 **A site does not open.** `vpnhub check <site>`, then `vpnhub why <site>`. Blocked as advertising: `allow add <site>`. Blocked as fraud:
 warn the person and do not open it. Goes direct and does not open: `need <site> vpn`. Goes through the VPN and does not open: banks, shops and
-government sites often refuse foreign addresses, so try `need <site> direct`; others may work from another city:
-`ways add <site> --to <city>`.
+government sites often refuse foreign addresses. `vpnhub compare <site>` shows where it opens: without the VPN, then propose
+`need <site> direct`; through another city, then `ways add <site> --to <city>`. One of the checks goes past the VPN, so ask first about
+something private.
 
 **It is slow.** `vpnhub cities --json` has the delay of every city, `vpnhub check` tries all ways to connect in up to a minute. Propose
 `city auto` or a city with a smaller delay, and let large things that open without the VPN go past it.

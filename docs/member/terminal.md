@@ -81,6 +81,7 @@ $ vpnhub off
 | `vpnhub blocked` | Показывает, что закрыли списки рекламы и мошенников |
 | `vpnhub allow` | Показывает сайты, которые открыты, что бы ни говорили эти списки. `add` и `remove` меняют их |
 | `vpnhub why <сайт>` | Говорит, каким путём идёт сайт [и почему](ai.md#plan). Ничего не открывает |
+| `vpnhub compare <сайт>` | Открывает сайт без VPN и через каждый город и говорит, [где он открывается](ai.md#compare) |
 | `vpnhub plan`, `apply`, `undo` | Показывает, что изменят несколько команд, [выполняет их разом](ai.md#plan) и отменяет |
 | `vpnhub ai` | Печатает инструкцию для [ИИ-помощника](ai.md), с `--chat` готовит текст для чата, который команд не выполняет |
 | `vpnhub assistants` | [Подключает](ai.md#programs) Claude Desktop, LM Studio, Cursor или Jan |
@@ -447,6 +448,7 @@ $ ssh node1.cluster.local
 | `blocked` | `ads` и `fraud` (включены ли списки), `allowed` и список `closed`: `site`, `list` (`ads`, `fraud`), `count`, `at` |
 | `allow` | `sites` |
 | `why` | `onlyPrograms` (правила только для отмеченных программ) и список `sites`: `site`, `way` (`vpn`, `direct`, `city`, `own`, `blocked`), `city`, `own`, `rule` (`own`, `fraud`, `way`, `program`, `service`, `inside`, `only`, `site`, `hub`, `home`, `ads`, `list`, `rest`), `by` (строка, которая решила) |
+| `compare` | `id`, `name`, `withoutVpn` и список `cities`, лучшие первыми: `city`, `protocol`, `result` (`opens`, `refuses`, `closed`, `unsure`), `why`, `ms` |
 | `plan`, `apply` | Список `commands`: `command`, `changes` (`false`, если уже так). `reconnects`, `days`, `vpnBytesBefore`, `vpnBytesAfter` и список `moves`: `id`, `kind`, `name`, `bytes`, `from` и `to` с полями, как у `why`. У `apply` ещё `applied` |
 | `undo` | `undone`: отменённые команды |
 | `ai` | `guide`: текст, `version` |

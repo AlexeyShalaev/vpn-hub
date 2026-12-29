@@ -86,6 +86,10 @@ func mcpTools() []mcpTool {
 			run: func(c *cli, given []string) (any, error) { return c.jsonOf("need", given[0], "check") },
 		},
 		{
+			name: "compare", title: [2]string{"Сравнить пути сайта", "Compare the ways of a site"}, takes: "what", outside: true, run: runs("compare"),
+			hint: "A service or a site, such as example.com", about: "Opens a site without the VPN and through every city at once and tells where it opens and how fast. Changes nothing. Takes up to a minute. The provider sees the name of the site, so ask the person before you check something private.",
+		},
+		{
 			name: "plan", title: [2]string{"Показать, что изменится", "Show what would change"}, takes: "commands", list: true, run: runs("plan"),
 			hint: `Commands without the word vpnhub, such as "need youtube auto" or "direct add example.com"`, about: "Shows what some commands would change and how much traffic would go another way. Changes nothing.",
 		},
@@ -104,10 +108,15 @@ func mcpTools() []mcpTool {
 			name: "switch", title: [2]string{"Включить или выключить VPN", "Turn the VPN on or off"}, takes: "to", changes: true,
 			hint: `"on", "off", or a time after which it comes back by itself, such as "15m" or "1h"`, about: "Turns the VPN on, off, or off for some time. Only when the person asks for exactly that.",
 			run: func(c *cli, given []string) (any, error) {
+				words := []string{"pause", given[0]}
 				if given[0] == yes || given[0] == no {
-					return c.jsonOf(given[0])
+					words = given
 				}
-				return c.jsonOf("pause", given[0])
+				out, err := c.jsonOf(words...)
+				if err == nil {
+					hideHub(out)
+				}
+				return out, err
 			},
 		},
 		{

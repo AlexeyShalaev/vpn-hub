@@ -154,6 +154,10 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	terminal(t, 0, "city", "auto")
 	goes("the automatic choice", plain, true, false)
 	terminal(t, 0, "cities")
+	compared := terminalJSON(t, 0, "compare", site)
+	if cities, _ := compared["cities"].([]any); len(cities) != 2 || cities[0].(map[string]any)["result"] != "opens" || cities[1].(map[string]any)["result"] != "opens" {
+		t.Error("through both cities:", compared)
+	}
 	terminal(t, 0, "check")
 	terminal(t, 0, "version")
 	if lines := terminalJSON(t, 0, "logs")["lines"].([]any); len(lines) < 5 {

@@ -236,7 +236,7 @@ func TestTheMCPServer(t *testing.T) {
 	if d := result("d"); fmt.Sprint(d["supportedVersions"]) != "[2026-07-28]" || d["resultType"] != "complete" || d["cacheScope"] != "private" || d["ttlMs"] == nil {
 		t.Error(got["d"])
 	}
-	if tools := result("1")["tools"].([]any); len(tools) != 10 {
+	if tools := result("1")["tools"].([]any); len(tools) != 11 {
 		t.Error(tools)
 	}
 	pc.expect(text("2"), `"rule":"site"`)
@@ -245,6 +245,9 @@ func TestTheMCPServer(t *testing.T) {
 	pc.expect(text("5"), "bad_plan")
 	pc.expect(text("9"), `"block-ads":"on"`)
 	pc.expect(text("10"), "vpnhub why <site>")
+	if strings.Contains(fmt.Sprint(got), "hub.example.com") {
+		t.Error("the tools tell the address of the hub")
+	}
 	for id, wrong := range map[string]bool{"2": false, "4": false, "5": true, "6": true, "7": true, "9": false, "11": false} {
 		if result(id)["isError"] != wrong || result(id)["resultType"] != "complete" {
 			t.Error(got[id])
@@ -324,5 +327,31 @@ func TestTheWindowUsesTheCommandLine(t *testing.T) {
 	pc.expect(pc.state(), `"youtube":"direct"`)
 	if got := ask("", "undo"); len(got["undone"].([]any)) != 1 {
 		t.Error(got)
+	}
+}
+
+func TestWhereASiteOpens(t *testing.T) {
+	pc := newComputer(t)
+	before := pc.state()
+	pc.core.opens = map[string]string{"-": `"result": "closed", "why": "frozen"`, "s1/outline": `"result": "refuses", "ms": 30`, "s2/outline": `"result": "opens", "ms": 210`}
+	text := pc.run(0, "compare", "bank.example")
+	pc.expect(text, "bank.example:", "Without the VPN\topens, but stands still", "Варшава\topens, 210 ms", "Амстердам\topens, but does not let you in")
+	if strings.Index(text, "Варшава") > strings.Index(text, "Амстердам") || strings.Contains(text, "Вена") {
+		t.Error("the best comes first, and only what is ready:", text)
+	}
+	got := pc.json(0, "compare", "youtube")
+	if got["id"] != "youtube" || got["withoutVpn"].(map[string]any)["why"] != "frozen" || got["cities"].([]any)[0].(map[string]any)["protocol"] != "outline" {
+		t.Error(got)
+	}
+	pc.core.opens["s2/outline"] = `"result": "unsure", "why": "network"`
+	pc.expect(pc.run(1, "compare", "bank.example"), "Варшава\tthe city does not answer")
+	pc.io.Terminal = true
+	pc.core.opens["-"] = `"result": "opens", "ms": 5`
+	pc.expect(pc.run(0, "compare", "bank.example"), "vpnhub need bank.example auto")
+	pc.run(2, "compare")
+	pc.run(2, "compare", "akamai")
+	pc.run(2, "compare", "nonsense")
+	if pc.state() != before {
+		t.Error("something has changed")
 	}
 }

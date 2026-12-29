@@ -111,7 +111,7 @@ func (c *cli) complete(args []string) {
 		found = []string{"add", "remove"}
 	case before[0] == "ways":
 		found = readySets
-	case before[0] == "need" && len(before) == 1:
+	case len(before) == 1 && (before[0] == "need" || before[0] == "compare"):
 		if a, err := c.load(); err == nil {
 			found = slices.Sorted(maps.Keys(a.Services))
 		}

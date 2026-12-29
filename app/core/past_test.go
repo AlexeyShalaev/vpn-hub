@@ -332,3 +332,30 @@ func (w seenWay) DialContext(ctx context.Context, to *C.Metadata) (C.Conn, error
 	}
 	return outbound.NewConn(conn, w.Proxy), nil
 }
+
+// A server of the hub opens other sites than the provider does.
+func TestOpensThroughAServer(t *testing.T) {
+	in := newInternet(t)
+	far := pastDial // the internet as the server sees it
+	pastDial = func(context.Context, string, string) (net.Conn, error) {
+		t.Error("asked past the VPN")
+		return nil, os.ErrPermission
+	}
+	for what, want := range map[string]string{"big.example": pastOpens, "refuses.example": pastRefuses, "frozen.example": pastCloses, "youtube": pastOpens, "nonsense": pastUnsure} {
+		if one := lookThrough(far, what); one.Result != want || want == pastOpens && one.MS == 0 {
+			t.Errorf("%s: %+v", what, one)
+		}
+	}
+	in.down.Store(true)
+	if one := lookThrough(far, "big.example"); one.Result != pastUnsure || one.Why != "network" {
+		t.Error(one)
+	}
+	dead := `{"servers": [{"id": "s", "connections": [{"proto": "p", "state": "ready", "core":
+		{"type": "ss", "server": "127.0.0.1", "port": 1, "cipher": "chacha20-ietf-poly1305", "password": "x"}}]}]}`
+	for _, name := range []string{"s/p", "s/another"} {
+		var one passedOne
+		if err := json.Unmarshal([]byte(OpensThrough(t.TempDir(), dead, "{}", name, "big.example")), &one); err != nil || one.Result != pastUnsure || one.Why != "network" {
+			t.Error(name, one, err)
+		}
+	}
+}
