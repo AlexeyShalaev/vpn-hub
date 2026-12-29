@@ -48,6 +48,10 @@ _DPKG_BUSY_ATTEMPTS = 30
 _DPKG_BUSY_DELAY = 10.0  # сек
 
 
+class DockerMissingError(SshError):
+    """The server works, but there is no Docker on it: a new one before the first installation."""
+
+
 async def already_installed_containers(ssh: SshClient) -> dict[str, str]:
     """{имя_контейнера: опубликованный_порт} для запущенных amnezia-* контейнеров."""
     res = await ssh.run("sudo docker ps --format '{{.Names}} {{.Ports}}'")
@@ -67,6 +71,8 @@ async def list_known_containers(ssh: SshClient) -> dict[str, bool]:
     res = await ssh.run("sudo docker ps -a --format '{{.Names}}|{{.State}}'")
     # Ошибка чтения не доказывает отсутствие контейнеров: sync мог бы отозвать все конфиги.
     if res.exit_status != 0:
+        if re.search(r"docker: (command )?not found", res.stderr):
+            raise DockerMissingError("На сервере нет Docker")
         raise SshError("Не удалось получить список контейнеров")
     out: dict[str, bool] = {}
     for raw in res.stdout.splitlines():

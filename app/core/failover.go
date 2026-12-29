@@ -180,7 +180,7 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 		k.backThrough()
 	}
 	k.loadHere(ctx)
-	if loading || waiting {
+	if loading || waiting || k.justOpened() { // a program that has said nothing yet is about to
 		return time.Second
 	}
 	if busy {

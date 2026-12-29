@@ -124,7 +124,7 @@ func working(s status) bool { return s.State == "on" && s.Error == "" && s.Core.
 func curl(site string, more ...string) (code, address string) {
 	out, _ := exec.Command("curl", append(more, "-4", "-s", "-m", "12", "-o", os.DevNull, "-w", "%{http_code} %{remote_ip}", site)...).Output()
 	code, address, _ = strings.Cut(strings.TrimSpace(string(out)), " ")
-	return code, address
+	return answered(site, code), address
 }
 
 // own is the same from this program, always over a new connection.
@@ -135,7 +135,7 @@ func own(site string) string {
 		return err.Error()
 	}
 	answer.Body.Close()
-	return fmt.Sprint(answer.StatusCode)
+	return answered(site, fmt.Sprint(answer.StatusCode))
 }
 
 // reaches tells whether something answers there. A connection alone proves nothing: the VPN accepts it itself.
@@ -771,8 +771,11 @@ func TestInstalledApp(t *testing.T) {
 		w.t = t
 		t.Logf("after: %s", w.ask("device", nil))
 		w.until("on again", working)
+		before := server.count("example.com")
 		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
-			t.Error(code, ip, serviceLog())
+			seen, state := server.count("example.com")-before, network()
+			code2, ip2 := curl("https://example.com")
+			t.Error(code, ip, "through the VPN:", seen, "again:", code2, ip2, serviceLog(), state)
 		}
 		terminal(t, 0)
 		startWindow(t)

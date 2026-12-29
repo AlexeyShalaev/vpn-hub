@@ -27,6 +27,74 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.33.0",
+        "date": "2026-12-29",
+        "notes": [
+            {
+                "ru": "Один выбор на всех устройствах: какие сервисы идут через VPN, а какие напрямую. Выбрали в приложении на ноутбуке, и на телефоне будет так же. Нужно приложение 0.23.0 или новее",  # noqa: E501
+                "en": "One choice on all devices: which services go through the VPN and which go direct. Choose it in the app on a laptop, and the phone does the same. It needs the app 0.23.0 or newer",  # noqa: E501
+            },
+            {
+                "ru": "Хаб хранит только сам выбор, в зашифрованном виде, и в панели его не показывает. Сколько и что человек скачал, хаб не узнаёт. Общий выбор можно выключить в приложении, тогда хаб его забудет",  # noqa: E501
+                "en": "The hub keeps only the choice itself, encrypted, and the panel does not show it. The hub does not learn what a person loads or how much. The common choice can be switched off in the app, and then the hub forgets it",  # noqa: E501
+            },
+        ],
+    },
+    {
+        "v": "0.32.1",
+        "date": "2026-12-28",
+        "notes": [
+            {
+                "ru": "Если связь с сервером рвётся посреди команды, панель больше не принимает кусок ответа за полный. Это важно для серверов, до которых она достаёт через раз",  # noqa: E501
+                "en": "When the connection to a server breaks in the middle of a command, the panel no longer takes a part of the answer for the whole. This matters for servers that it reaches only now and then",  # noqa: E501
+            },
+            {
+                "ru": "Файл .conf для AmneziaWG подходит программе awg-quick. Раньше она отвергала его из-за пустых строк: скачайте файл ещё раз",  # noqa: E501
+                "en": "The .conf file for AmneziaWG suits the awg-quick program. It used to refuse the file because of empty lines: download it again",  # noqa: E501
+            },
+            {
+                "ru": "Если протокол на сервере остановлен, панель так и пишет и подсказывает, что делать",
+                "en": "If a protocol is stopped on the server, the panel says so and tells what to do",
+            },
+        ],
+    },
+    {
+        "v": "0.32.0",
+        "date": "2026-12-28",
+        "notes": [
+            {
+                "ru": "Одноразовый пароль нового сервера меняется кнопкой «Задать новый пароль» прямо в панели. Она придумает стойкий пароль, задаст его на сервере и запомнит",  # noqa: E501
+                "en": "The one-time password of a new server is changed by the button Set a new password right in the panel. It makes up a strong password, sets it on the server and remembers it",  # noqa: E501
+            },
+            {
+                "ru": "Новый сервер, на котором ещё ничего не установлено, больше не считается неисправным: его система и нагрузка видны сразу",  # noqa: E501
+                "en": "A new server with nothing installed yet is no longer shown as failed: its system and load are visible at once",  # noqa: E501
+            },
+            {
+                "ru": "Пароли, которые панель придумывает для людей, стали более стойкими",
+                "en": "The passwords that the panel makes up for people are stronger",
+            },
+        ],
+    },
+    {
+        "v": "0.31.1",
+        "date": "2026-12-28",
+        "notes": [
+            {
+                "ru": "Если провайдер требует сменить одноразовый пароль, панель так и говорит и показывает шаги. Раньше она писала, что для сервера нет образа AmneziaWG",  # noqa: E501
+                "en": "If the provider wants the one-time password changed, the panel says so and shows the steps. It used to say that there is no AmneziaWG image for the server",  # noqa: E501
+            },
+            {
+                "ru": "Ссылки на AmneziaWG, инструкцию для OpenWrt и Clash Mi снова открывают нужные страницы, а из английской панели ведут на английские",  # noqa: E501
+                "en": "The links to AmneziaWG, the OpenWrt guide and Clash Mi open the right pages again, and the English panel leads to the English ones",  # noqa: E501
+            },
+            {
+                "ru": "Обновление панели кнопкой в Docker Compose снова работает на новых установках: программа Watchtower переехала на другой адрес",  # noqa: E501
+                "en": "Updating the panel by the button in Docker Compose works again on new installations: the Watchtower program has moved to another address",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.31.0",
         "date": "2026-12-27",
         "notes": [

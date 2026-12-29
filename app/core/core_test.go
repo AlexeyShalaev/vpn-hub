@@ -85,7 +85,9 @@ func built(t *testing.T, settings string) (groups map[string][]string, rules []s
 		t.Error(out.Rules)
 	}
 	// the lists of ads and of fraud are always asked, see guard_test.go
-	return groups, slices.DeleteFunc(out.Rules[2:], func(rule string) bool { return rule == "RULE-SET,fraud,REJECT" || rule == "RULE-SET,ads,REJECT" })
+	return groups, slices.DeleteFunc(out.Rules[2:], func(rule string) bool {
+		return rule == "RULE-SET,fraud,REJECT" || rule == "RULE-SET,ads,REJECT" || strings.Contains(rule, "RULE-SET,needs-") // always there
+	})
 }
 
 func TestAutomaticChoiceUsesEverythingReady(t *testing.T) {

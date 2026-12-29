@@ -13,7 +13,7 @@ from pathlib import Path
 from weakref import WeakValueDictionary
 
 from vpnhub.infra.provisioning.constants import ProtoSpec
-from vpnhub.infra.provisioning.errors import ProvisioningError
+from vpnhub.infra.provisioning.errors import ProvisioningError, from_ssh, make
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 
 _LOCKS: WeakValueDictionary[tuple[str, int, str], asyncio.Lock] = WeakValueDictionary()
@@ -34,14 +34,23 @@ async def _read(ssh: SshClient, container: str, file: str) -> tuple[str, str]:
         "cd /opt/amnezia/xray; test ! -e .hub-edit || exit 40; "
         f"test -e {file} || exit 46; head -c {_MAX_BYTES + 1} {file}"
     )
-    result = await ssh.run(f"sudo -n docker exec {shlex.quote(container)} sh -ec {shlex.quote(cmd)}")
+    try:
+        result = await ssh.run(f"sudo -n docker exec {shlex.quote(container)} sh -ec {shlex.quote(cmd)}")
+    except SshError as e:  # nothing is changed yet, so the state of Xray is not in doubt
+        raise from_ssh(e) from e
     if result.exit_status == 46 and file == "clientsTable":
         return "[]", "missing"
     if result.exit_status == 40:
         raise ProvisioningError("xray_busy", _FAILURES[40])
     raw = result.stdout.encode()
-    if result.exit_status or len(raw) > _MAX_BYTES:
-        raise ProvisioningError("xray_read", "Не удалось прочитать конфигурацию Xray в пределах 4 МиБ")
+    if result.exit_status:
+        if "is not running" in result.stderr:
+            raise make("container_stopped")
+        if "No such container" in result.stderr:
+            raise make("container_missing")
+        raise ProvisioningError("xray_read", "Не удалось прочитать конфигурацию Xray")
+    if len(raw) > _MAX_BYTES:
+        raise ProvisioningError("xray_size", "Файл конфигурации Xray превышает 4 МиБ")
     return result.stdout, hashlib.sha256(raw).hexdigest()
 
 

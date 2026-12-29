@@ -7,7 +7,7 @@
 #   menu.ps1 screen NAME        saves a picture of the screen and tells which window is in front
 #   menu.ps1 loud               lets messages appear: a fresh Windows 11 is told not to disturb
 #   menu.ps1 quiet              stops that: other messages would lie over the window in the big trial
-param([string]$What, [string]$Name, [string]$Text)
+param([string]$What, [string]$Name, [string]$Text, [int]$Again = 0)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 Add-Type @'
@@ -45,6 +45,9 @@ function Screen([string]$Name) {
 function Click([int]$X, [int]$Y, [uint32]$Down = 2) {
   [void][M]::SetCursorPos($X, $Y)
   Start-Sleep -Milliseconds 300
+  Press $Down
+}
+function Press([uint32]$Down = 2) {
   [M]::mouse_event($Down, 0, 0, 0, [UIntPtr]::Zero)
   [M]::mouse_event($Down * 2, 0, 0, 0, [UIntPtr]::Zero)
 }
@@ -198,6 +201,10 @@ switch ($What) {
     [void][M]::SetCursorPos(($place.Left + $place.Right) / 2, ($place.Top + $place.Bottom) / 2)
     Start-Sleep -Milliseconds 400
     Screen $Name
-    Click (($place.Left + $place.Right) / 2) (($place.Top + $place.Bottom) / 2)
+    if ([M]::IsWindowVisible($menu)) { Press; exit }
+    # a window of the machine itself has taken the focus meanwhile: the ones of GitHub ask to update its Linux again and again
+    if ($Again -ge 3) { throw 'other windows close the menu' }
+    'another window has closed the menu, once more'
+    & $PSCommandPath $What $Name $Text ($Again + 1)
   }
 }

@@ -13,6 +13,29 @@ import 'tray.dart';
 /// A name in a list of ads or fraud that somebody wanted to open.
 typedef Closed = ({String site, bool fraud, int count, DateTime at});
 
+/// Which way a person sends a whole service.
+enum Need {
+  vpn('vpn'),
+  direct('direct'),
+  auto('auto'); // past the VPN in the networks where it opens without it
+
+  const Need(this.id);
+  final String id;
+
+  /// Null for what a newer app has: the service goes the usual way then.
+  static Need? of(Object? id) => values.where((n) => n.id == id).firstOrNull;
+}
+
+/// What took the traffic in some days: a service of the catalogue, or a "site", a "program", "noname" and "rest". A
+/// service of the kind "cdn" carries sites of everybody and must never be offered to go another way.
+typedef Used = ({String id, String kind, String name, int vpn, int direct});
+
+/// A service of the catalogue with all its names, or one site of the kind "site".
+typedef Service = ({String id, String kind, String name, List<String> sites});
+
+/// Whether something opens in this network without the VPN: "opens", "closed", "refuses" people from here, or "unsure".
+typedef Past = ({String result, String why, DateTime at});
+
 /// A computer has a service for the VPN, a phone has it inside the app.
 bool onComputer = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
@@ -141,7 +164,57 @@ class Native {
       (id: c['id'] as String, site: c['site'] as String, way: c['way'] as String, bytes: c['bytes'] as num),
   ];
 
-  /// Gives new choices about ads, fraud and allowed names to a running VPN, without a new connection.
+  /// What took the traffic in the last [days], the largest first, and the first day that is known.
+  static Future<({DateTime? from, List<Used> items})> used(int days) async {
+    final j = jsonDecode((await _call<String>('used', days))!) as Map<String, dynamic>;
+    return (
+      from: DateTime.tryParse(j['from'] as String),
+      items: [
+        for (final i in (j['items'] as List).cast<Map<String, dynamic>>())
+          (
+            id: i['id'] as String,
+            kind: i['kind'] as String,
+            name: i['name'] as String,
+            vpn: i['vpn'] as int,
+            direct: i['direct'] as int,
+          ),
+      ],
+    );
+  }
+
+  /// What a site belongs to, or the service with this id. Null for what is not a name.
+  static Future<Service?> aboutService(String what) async {
+    final text = await _call<String>('service', what) ?? '';
+    if (text.isEmpty) return null;
+    final j = jsonDecode(text) as Map<String, dynamic>;
+    return (
+      id: j['id'] as String,
+      kind: j['kind'] as String,
+      name: j['name'] as String,
+      sites: (j['sites'] as List).cast<String>(),
+    );
+  }
+
+  /// Clears what was counted, and what [opensPast] has found.
+  static Future<void> forgetUsed() => _call('forgetUsed');
+
+  /// Opens a service or a site without the VPN, so the provider sees its name. It may take half a minute: one at a time.
+  static Future<Past> opensPast(String what) async => _past(jsonDecode((await _call<String>('opensPast', what))!));
+
+  /// What is known about this network, nobody is asked.
+  static Future<Map<String, Past>> openedPast() async => {
+    for (final MapEntry(:key, :value)
+        in (jsonDecode((await _call<String>('openedPast'))!) as Map<String, dynamic>).entries)
+      key: _past(value),
+  };
+
+  static Past _past(Object? j) {
+    final one = j as Map<String, dynamic>;
+    return (result: one['result'] as String, why: one['why'] as String? ?? '', at: DateTime.parse(one['at'] as String));
+  }
+
+  /// Gives new choices about ads, fraud, allowed names, counting and whole services to a running VPN, without a new
+  /// connection.
   static Future<void> guard() => _call('guard');
 
   /// What was closed since the VPN is on, the last first.

@@ -5,6 +5,7 @@ import { type ChartLine, LineChart } from "../components/chart";
 import { DiagnosticsCard } from "../components/DiagnosticsCard";
 import { HistoryCard } from "../components/HistoryCard";
 import { ReachCard } from "../components/ReachCard";
+import { ServerPasswordNotice } from "../components/ServerPasswordNotice";
 import { ServerSystemCard } from "../components/ServerSystemCard";
 import { TelegramProxyCard } from "../components/TelegramProxyCard";
 import { Btn, Field, Icon, Modal, ScreenHeader, Segmented, Spinner, StatusBadge } from "../components/ui";
@@ -1251,6 +1252,8 @@ export function ServerDetailScreen() {
           </Btn>
         </div>
       )}
+
+      {!archived && <ServerPasswordNotice server={server} disabled={locked} />}
 
       {/* Статус */}
       <div className="card">

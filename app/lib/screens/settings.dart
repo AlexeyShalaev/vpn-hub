@@ -19,7 +19,7 @@ import 'hotkey.dart';
 import 'others.dart';
 import 'own.dart';
 import 'sites.dart';
-import 'traffic.dart';
+import 'needs.dart';
 import 'tv.dart';
 import 'tuning.dart';
 import 'ways.dart';
@@ -168,9 +168,12 @@ class SettingsScreen extends StatelessWidget {
           ),
           RowTile(tr('Проверить соединение', 'Check the connection'), onTap: () => open(const CheckScreen())),
           RowTile(
-            tr('Что идёт через VPN', 'What uses the VPN'),
-            subtitle: tr('Открытые сейчас сайты и их путь', 'The sites open now and the way they go'),
-            onTap: () => open(const TrafficScreen()),
+            needsTitle,
+            subtitle: tr(
+              'Сколько занял каждый сервис и куда его пускать',
+              'How much every service takes and which way it goes',
+            ),
+            onTap: () => open(const NeedsScreen()),
           ),
           SwitchTile(
             tr('Сообщать хабу, какие серверы не отвечают', 'Tell the hub which servers do not answer'),

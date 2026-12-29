@@ -44,19 +44,26 @@ func newEntrance(group C.Proxy) *entrance {
 }
 
 func (e *entrance) DialContext(ctx context.Context, target *C.Metadata) (C.Conn, error) {
-	conn, err := opened(e, ctx, func(ctx context.Context) (C.Conn, error) { return e.Proxy.DialContext(ctx, target) })
-	if err != nil {
-		return nil, err
-	}
-	return statistic.NewTCPTracker(conn, e.traffic, target, nil, 0, 0, true), nil
+	return opened(e, ctx, func(ctx context.Context) (C.Conn, error) {
+		conn, err := e.Proxy.DialContext(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+		return usage.conn(statistic.NewTCPTracker(conn, e.traffic, target, nil, 0, 0, true), false), nil
+	})
 }
 
 func (e *entrance) ListenPacketContext(ctx context.Context, target *C.Metadata) (C.PacketConn, error) {
-	conn, err := opened(e, ctx, func(ctx context.Context) (C.PacketConn, error) { return e.Proxy.ListenPacketContext(ctx, target) })
+	conn, err := opened(e, ctx, func(ctx context.Context) (C.PacketConn, error) {
+		conn, err := e.Proxy.ListenPacketContext(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+		return usage.packets(statistic.NewUDPTracker(conn, e.traffic, target, nil, 0, 0, true), false), nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	conn = statistic.NewUDPTracker(conn, e.traffic, target, nil, 0, 0, true)
 	if e.exits != nil {
 		conn = wholePackets{conn}
 	}
@@ -64,7 +71,8 @@ func (e *entrance) ListenPacketContext(ctx context.Context, target *C.Metadata) 
 }
 
 // opened opens a connection. When the server does not answer, the program waits a little longer and gets a connection
-// through the next server instead of an error.
+// through the next server instead of an error. What open gives must be seen in e.traffic already: a look between the two
+// would find that nothing is going on.
 func opened[T any](e *entrance, ctx context.Context, open func(context.Context) (T, error)) (T, error) {
 	if e.holds.Load() {
 		if !e.released(ctx) {

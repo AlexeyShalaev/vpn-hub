@@ -14,6 +14,9 @@ String settingsFile(AppModel model, {String? system}) {
     ..remove('own') // WireGuard files have keys
     ..remove('proxy') // it has a password
     ..remove('news')
+    ..remove('advice') // it tells how much this device has loaded
+    ..remove('usage')
+    ..remove('shared') // it is about this device and its hub
     ..remove('leftVpns') // VPNs of this computer
     ..remove('lock') // on another computer it would leave a person without the internet and without a reason
     ..remove('active');
@@ -58,6 +61,7 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
     if (known && way.server.isNotEmpty) ways.add(_here(model, way).toJson());
   }
   await model.change(() {
+    final before = {...model.needs};
     model.restore({
       ...model.toJson(),
       'ways': ways,
@@ -80,12 +84,18 @@ Future<bool> takeSettings(AppModel model, String text, {String? system}) async {
       'lan': file['lan'] != false,
       'noAds': file['noAds'] == true,
       'fraud': file['fraud'] != false,
+      'usage': model.usage,
+      'quiet': strings('quiet'),
+      'services': file['services'] is Map ? file['services'] : const <String, dynamic>{},
       'allowed': allowed,
       'dns': dns ?? '',
       ...Tuning.fromJson(file).toJson(),
       'theme': among('theme', ['system', 'light', 'dark']),
       'language': among('language', ['system', 'ru', 'en']),
     });
+    for (final id in {...before.keys, ...model.needs.keys}) {
+      if (before[id] != model.needs[id]) model.shared.touch(id); // the other devices follow
+    }
   });
   return true;
 }
@@ -100,10 +110,11 @@ Way _here(AppModel model, Way way) {
   return way..server = same ?? way.server;
 }
 
-/// Everything as in a new app, but the hubs and the WireGuard files stay, and so does what the hub may hear.
+/// Everything as in a new app, but the hubs and the WireGuard files stay, and so does what the hub may hear. The common choice
+/// belongs to all devices, so it comes back from the hub.
 Future<void> resetSettings(AppModel model) => model.change(() {
   final all = model.toJson();
   model.restore({
-    for (final key in const ['hubs', 'active', 'own', 'reports']) key: all[key],
+    for (final key in const ['hubs', 'active', 'own', 'reports', 'usage']) key: all[key],
   });
 });

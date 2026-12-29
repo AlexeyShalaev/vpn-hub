@@ -5,6 +5,29 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.33.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.32.1...v0.33.0) - 2026-12-29
+
+- One choice on all devices: which services go through the VPN and which go direct. Choose it in the app on a laptop, and the phone does the same. It needs the app 0.23.0 or newer
+- The hub keeps only the choice itself, encrypted, and the panel does not show it. The hub does not learn what a person loads or how much. The common choice can be switched off in the app, and then the hub forgets it
+
+## [0.32.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.32.0...v0.32.1) - 2026-12-28
+
+- When the connection to a server breaks in the middle of a command, the panel no longer takes a part of the answer for the whole. This matters for servers that it reaches only now and then
+- The .conf file for AmneziaWG suits the awg-quick program. It used to refuse the file because of empty lines: download it again
+- If a protocol is stopped on the server, the panel says so and tells what to do
+
+## [0.32.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.1...v0.32.0) - 2026-12-28
+
+- The one-time password of a new server is changed by the button Set a new password right in the panel. It makes up a strong password, sets it on the server and remembers it
+- A new server with nothing installed yet is no longer shown as failed: its system and load are visible at once
+- The passwords that the panel makes up for people are stronger
+
+## [0.31.1](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.31.0...v0.31.1) - 2026-12-28
+
+- If the provider wants the one-time password changed, the panel says so and shows the steps. It used to say that there is no AmneziaWG image for the server
+- The links to AmneziaWG, the OpenWrt guide and Clash Mi open the right pages again, and the English panel leads to the English ones
+- Updating the panel by the button in Docker Compose works again on new installations: the Watchtower program has moved to another address
+
 ## [0.31.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.30.0...v0.31.0) - 2026-12-27
 
 - The page of a server shows what helped to get past a block: which protocol, with which settings, in which network and on how many devices

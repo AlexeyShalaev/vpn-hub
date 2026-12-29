@@ -205,8 +205,10 @@ a status:
 | verified | Has passed installation, import into a client, issuing again and restoring on a test stand |
 | unverified | There is only a digest from the registry. You can choose it only by ticking the box for the experimental build |
 
-At the moment no build has the "verified" status. The default builds have been checked with synthetic
-tests, but not on a stand with real devices.
+The build `3.1.20261221` is verified. On 28 December 2026 the panel rebuilt the protocol to it on a clean Ubuntu 24.04
+and then back. The old keys worked, a revoked one and a paused one did not. The clients were the core of the
+VPN Hub app and `awg-quick`, the speed was the same as with the default build. AmneziaVPN was not a part of this
+check. There is no reason to update the servers: the new build differs only by a feature that the panel does not use.
 
 The `FROM` line in `scripts/awg/Dockerfile` and `scripts/awg_legacy/Dockerfile` is filled in from the
 manifest at every installation. Labels with the name of the base image and the id of the build are written there too.

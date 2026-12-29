@@ -164,6 +164,7 @@ func newWorld(t *testing.T, rests time.Duration, settings map[string]any, cities
 	}
 	w.others = &strangers{ProxyAdapter: cfg.Proxies["REJECT"].Adapter()}
 	cfg.Proxies["DIRECT"] = adapter.NewProxy(w.others)
+	countWays(cfg.Proxies)
 	executor.ApplyConfig(cfg, true)
 	ctx, stop := context.WithCancel(context.Background())
 	w.keeper = newKeeper(cfg.Proxies)

@@ -7,11 +7,13 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../needs.dart';
 import '../own.dart';
 import '../ui.dart';
 import '../ways.dart';
 import '../words.dart';
 import 'blocked.dart';
+import 'needs.dart';
 import 'own.dart';
 import 'ways.dart';
 
@@ -84,14 +86,14 @@ class _TrafficScreenState extends State<TrafficScreen> {
   Widget build(BuildContext context) {
     final model = context.model;
     return Page2(
-      title: tr('Что идёт через VPN', 'What uses the VPN'),
+      title: tr('Открыто сейчас', 'Open now'),
       intro: model.status.off
           ? tr('Включите VPN, и здесь появятся открытые сайты.', 'Turn the VPN on to see the open sites here.')
           : _visits.isEmpty
           ? tr('Откройте сайт или приложение, и оно появится здесь.', 'Open a site or an app and it appears here.')
           : trDevice(
-              'Нажмите на сайт, чтобы изменить его путь. Список виден только сейчас и нигде не сохраняется.',
-              'Tap a site to change its way. The list is visible only now and is not saved anywhere.',
+              'Нажмите на сайт, чтобы изменить его путь. Этот список телефон не запоминает.',
+              'Tap a site to change its way. The phone does not remember this list.',
             ),
       children: [
         if (!model.status.off) Rows([RowTile(tr('За сеанс', 'This session'), value: bytes(model.status.total))]),
@@ -154,6 +156,12 @@ class _TrafficScreenState extends State<TrafficScreen> {
         await Navigator.push(context, MaterialPageRoute(builder: (_) => const BlockedScreen()));
         return;
       }
+    }
+    // a whole service changes its way at once, and so does a site that the person has already chosen a way for
+    final service = await Native.aboutService(site);
+    if (service != null && canChoose(service.kind) && (service.kind != 'site' || model.needs.containsKey(service.id))) {
+      if (context.mounted) await openService(context, service.id, service.name);
+      return;
     }
     if (!context.mounted) return;
     final past = v.way == 'DIRECT', own = model.onlySites ? model.vpnSites : model.sites;

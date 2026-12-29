@@ -64,6 +64,9 @@ type Settings struct {
 	OnlyApps bool     `json:"onlyApps"` // true: only these use the VPN
 	Own      []Own    `json:"own"`      // WireGuard files of the person, see own.go
 	Ways     []Way    `json:"ways"`     // sites and programs with a server of their own, see ways.go
+	Usage    bool     `json:"usage"`    // count what takes the traffic, see usage.go
+	// a service of the catalogue, or a site → "vpn", "direct" or "auto", see needs.go
+	Services map[string]string `json:"services"`
 	Tuning
 
 	// Order and Skipped again, for the protocols of one server, by its id.
@@ -159,6 +162,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	rules = append(rules, ways.sites...)
 	rules = append(rules, ways.programs...)
 	rules = append(rules, appRules(set.Apps, set.OnlyApps)...)
+	rules = append(rules, needRulesOf()...)
 	target, rest := "DIRECT", groupTop
 	sites := set.Sites
 	if set.OnlySites {
@@ -192,6 +196,9 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	maps.Copy(providers, ways.sets)
 	for _, list := range guardLists { // guard.go takes their place
 		providers[list] = map[string]any{"type": "inline", "behavior": "domain", "payload": []string{}}
+	}
+	for _, one := range needRules { // and needs.go here
+		providers[one.list] = providers[adNames]
 	}
 	rules = append(rules, "RULE-SET,"+adNames+",REJECT") // the ready lists have whole zones, so it stands before them
 	rules = append(rules, ready...)

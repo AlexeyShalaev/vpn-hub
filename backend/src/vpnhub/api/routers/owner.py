@@ -23,6 +23,7 @@ from vpnhub.services.pools import PoolAction, PoolChange, PoolService
 from vpnhub.services.protection import Mode
 from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.server_address import ServerAddressService
+from vpnhub.services.server_password import ServerPasswordService
 from vpnhub.services.server_system import ServerSystemService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.telegram_proxy import TelegramProxyService
@@ -317,6 +318,24 @@ async def sync_server(
     sid: str, ident: Identity = Depends(require_user), svc: ServerService = Depends(service(ServerService))
 ) -> dict:
     return await svc.sync(ident.id, sid)
+
+
+class NewPassword(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(max_length=200)
+
+
+@router.post("/servers/{sid}/password")
+async def renew_server_password(
+    sid: str,
+    body: NewPassword,
+    ident: Identity = Depends(require_user),
+    svc: ServerPasswordService = Depends(service(ServerPasswordService)),
+) -> dict:
+    """Set a new password on a server whose one-time password has to be changed at the first login."""
+    await svc.renew(ident.id, sid, body.password)
+    await svc.servers.check_and_sync(ident.id, sid)
+    return await svc.servers.get(ident.id, sid)
 
 
 @router.post("/servers/{sid}/system/check")

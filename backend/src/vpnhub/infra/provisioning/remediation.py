@@ -97,6 +97,17 @@ REMEDIATIONS: tuple[Remediation, ...] = (
     ),
     # ---- инструкция пользователю (kind="manual") ----
     Remediation(
+        code="container_stopped",
+        kind="manual",
+        title="Протокол остановлен",
+        explanation="Его контейнер есть на сервере, но не запущен, поэтому изменить настройки нельзя.",
+        manual_steps=(
+            "Нажмите «Запустить» у этого протокола.",
+            "Если он не запускается, его порт, скорее всего, занят другой программой: переустановите протокол "
+            "на другом порту или удалите его.",
+        ),
+    ),
+    Remediation(
         code="server_busy",
         kind="manual",
         title="Менеджер пакетов сервера занят",
@@ -250,10 +261,8 @@ REMEDIATIONS: tuple[Remediation, ...] = (
             "сервер пускает панель, но не выполняет её команды."
         ),
         manual_steps=(
-            "Откройте терминал и войдите на сервер: ssh <логин>@<адрес сервера>",
-            "Введите пароль из письма, затем дважды новый. При вводе он не виден.",
-            "Впишите новый пароль в настройках сервера в панели.",
-            "Повторите установку.",
+            "Нажмите «Задать новый пароль» вверху страницы сервера и повторите установку.",
+            "Если Hub входит по ключу, смените пароль в терминале: ssh <логин>@<адрес сервера>",
         ),
     ),
     # ---- неисправимо / только диагностика (kind="none") ----
@@ -298,6 +307,16 @@ _EN: dict[str, tuple[str, str, str | None, tuple[str, ...]]] = {
         "The container was not created or stopped at once. A clean reinstall of the protocol will help.",
         "Reinstall",
         (),
+    ),
+    "container_stopped": (
+        "The protocol is stopped",
+        "Its container is on the server, but it does not run, so the settings cannot be changed.",
+        None,
+        (
+            "Press Start next to this protocol.",
+            "If it does not start, its port is most likely taken by another program: reinstall the protocol "
+            "on another port or remove it.",
+        ),
     ),
     "server_busy": (
         "The package manager of the server is busy",
@@ -433,10 +452,8 @@ _EN: dict[str, tuple[str, str, str | None, tuple[str, ...]]] = {
         "the server lets the panel in, but does not run its commands.",
         None,
         (
-            "Open a terminal and log in to the server: ssh <login>@<server address>",
-            "Enter the password from the letter, then a new one twice. It is not shown while you type.",
-            "Put the new password into the server settings in the panel.",
-            "Repeat the installation.",
+            "Press Set a new password at the top of the server page and repeat the installation.",
+            "If Hub logs in with a key, change the password in a terminal: ssh <login>@<server address>",
         ),
     ),
     "package_manager_not_found": (

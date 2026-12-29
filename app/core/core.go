@@ -81,6 +81,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	} // a computer keeps its interface, or everything would go past the VPN until the next one is ready
 	old := tunnel.Proxies()
 	cfg.Proxies[groupTop] = newEntrance(cfg.Proxies[groupTop])
+	countWays(cfg.Proxies)
 	kept := running && tun.Equal(listener.LastTunConf)
 	if !kept {
 		freeRoutes()
@@ -106,6 +107,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 	var ctx context.Context
 	ctx, watched = context.WithCancel(context.Background())
 	go watch(ctx)
+	go watchNeeds(ctx)
 	keepDNS(ctx, tun)
 	return nil
 }
@@ -168,6 +170,7 @@ func stop() {
 	shutDoor()
 	note("stopped")
 	closeConnections()
+	usage.save()
 	executor.Shutdown()
 	forgetInterface()
 	closeProxies(forgetProxies())
@@ -205,6 +208,8 @@ func NetworkChanged(servers string) {
 	defer mu.Unlock()
 	setSystemDNS(dnsServers(servers))
 	networks.Add(1)
+	opensHere.Store(&map[string]bool{}) // that was in another network
+	lookAgain()
 	if !running {
 		return
 	}
@@ -306,6 +311,9 @@ func parse(home, text string) (*config.Config, error) {
 	}
 	for _, list := range guardLists {
 		cfg.RuleProviders[list] = guardRule{list}
+	}
+	for _, one := range needRules {
+		cfg.RuleProviders[one.list] = one
 	}
 	ways, _ := received[waysPart].([]any)
 	if entry != nil {

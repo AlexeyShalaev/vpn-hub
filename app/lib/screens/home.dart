@@ -15,6 +15,7 @@ import '../words.dart';
 import 'blocked.dart';
 import 'help.dart';
 import 'others.dart';
+import 'needs.dart';
 import 'own.dart';
 import 'pause.dart';
 import 'servers.dart';
@@ -72,6 +73,7 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 6),
         ],
       ],
+      if (model.adviceNow case final advice? when fine) ...[AdviceLine(advice), const SizedBox(height: 6)],
       if (!status.off && model.closedNews != null) ...[
         GuardLine(
           onTap: () {

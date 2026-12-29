@@ -213,7 +213,9 @@ class HostMetricsService:
         try:
             async with SshClient(creds, connect_timeout=self.settings.monitor_timeout) as ssh:
                 metrics = await collect_host_metrics(ssh)
-                containers = await list_known_containers(ssh)
+                # a new server has no Docker yet, its load is worth seeing all the same
+                installed = any(sp.installed for sp in server.protocols)
+                containers = await list_known_containers(ssh) if installed else {}
                 results = await self._collect_protocols(ssh, server, containers, now)
         except (SshError, OSError) as e:
             log.info("host_metrics collect skipped", server=server.id, error=str(e))
@@ -274,7 +276,7 @@ class HostMetricsService:
         _STATS_HEAL_ATTEMPTS[key] = now
         try:
             await enable_stats(spec, ssh)
-        except (SshError, OSError) as e:  # heal best-effort — следующая попытка через TTL
+        except (SshError, OSError, ProvisioningError) as e:  # heal best-effort — следующая попытка через TTL
             log.warning("stats auto-enable failed", server=server_id, proto=spec.id, error=str(e))
             return False
         log.info("stats auto-enabled", server=server_id, proto=spec.id)
@@ -559,6 +561,7 @@ class HostMetricsService:
                             m.Server.archived_at.is_(None),
                             m.Server.protection_mode == "normal",
                             m.ServerProtocol.installed.is_(True),
+                            m.ServerProtocol.running.is_(True),  # there is nothing to ask in a stopped container
                             m.ServerProtocol.proto.in_(STATS_PROTOS),
                             or_(m.ServerProtocol.traffic_status.is_(None), m.ServerProtocol.traffic_status != "ok"),
                         )

@@ -75,8 +75,9 @@ async def test_silence_ends_in_time_after_a_limited_number_of_attempts(port, los
     assert all(s.fileno() == -1 for s in sockets)
 
 
-async def test_a_refusal_is_an_answer(port, lossy) -> None:
+async def test_a_refusal_is_an_answer(port, lossy, monkeypatch) -> None:
     sockets = lossy(0)
+    monkeypatch.setattr(mod, "GAP", 4)  # Windows сообщает об отказе только через 2 секунды
     server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
     closed = server.sockets[0].getsockname()[1]
     server.close()

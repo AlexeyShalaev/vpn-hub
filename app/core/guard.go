@@ -52,6 +52,7 @@ type guard struct {
 	builtin *trie.DomainSet            // of ads
 	lists   map[string]*trie.DomainSet // of the hub, whole names
 	allowed []string                   // by the person, and the hubs themselves
+	needs   map[string]string          // what the person sends through the VPN or past it, see needs.go
 }
 
 var guarding atomic.Pointer[guard]
@@ -140,7 +141,7 @@ func fitGuard() {
 	if err := json.Unmarshal([]byte(guardWork.settings), &set); err != nil {
 		return
 	}
-	next, loaded := &guard{lists: map[string]*trie.DomainSet{}}, map[string]*guardList{}
+	next, loaded := &guard{lists: map[string]*trie.DomainSet{}, needs: set.needs()}, map[string]*guardList{}
 	for _, text := range slices.Concat(set.Allowed, set.Hubs) {
 		if site, err := NormalizeSite(text); err == nil {
 			next.allowed = append(next.allowed, site)
@@ -174,6 +175,7 @@ func fitGuard() {
 	}
 	guardWork.loaded = loaded
 	guarding.Store(next)
+	lookAgain()
 }
 
 func (set Settings) guards(list string) bool {
@@ -325,10 +327,7 @@ func saveList(path string, packed []byte, offered guardHead) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path+".part", append(append(head, '\n'), body.Bytes()...), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".part", path)
+	return WriteFile(path, append(append(head, '\n'), body.Bytes()...))
 }
 
 // isName leaves out what is not a name in small letters, and zones where everybody has sites: com, co.uk, github.io.

@@ -129,8 +129,9 @@ and checks at once whether it can be reached.
 
 !!! warning "The provider asks for a new password at the first login"
     Some providers, HOSTKEY for example, give a one-time password. Until it is changed, the server
-    answers, but does not run the commands of the panel. Log in from a terminal (`ssh root@address`), enter
-    the password from the letter, then a new one twice, and put the new password into the panel.
+    answers, but does not run the commands of the panel. Add the server with the password from the letter and
+    press **"Set a new password"** at the top of its page: the panel changes the password and remembers the
+    new one. If the panel logs in with a key, change the password in a terminal: `ssh root@address`.
 
 !!! info "Where SSH access is kept"
     The password or key is stored **encrypted** with the

@@ -23,6 +23,7 @@ SERVER_UNARCHIVE = "server.unarchive"
 SERVER_GUARD = "server.guard"
 SERVER_UPDATE = "server.update"
 SERVER_ADDRESS = "server.address"
+SERVER_PASSWORD = "server.password"
 DEVICE_CONNECT = "device.connect"
 DEVICE_DISCONNECT = "device.disconnect"
 DIRECT_SITES = "hub.direct_sites"
@@ -47,6 +48,7 @@ LABELS: dict[str, dict[Lang, str]] = {
     SERVER_UNARCHIVE: {"ru": "Сервер возвращён из архива", "en": "Server restored"},
     SERVER_GUARD: {"ru": "Включён фильтр от взлома", "en": "Filter against break-ins turned on"},
     SERVER_UPDATE: {"ru": "Обновление системы сервера", "en": "Server system update"},
+    SERVER_PASSWORD: {"ru": "Задан новый пароль сервера", "en": "New server password set"},
     SERVER_ADDRESS: {"ru": "Изменён адрес сервера", "en": "Server address changed"},
     DEVICE_CONNECT: {"ru": "Подключено приложение", "en": "App connected"},
     DEVICE_DISCONNECT: {"ru": "Отключено приложение", "en": "App disconnected"},

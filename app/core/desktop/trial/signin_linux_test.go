@@ -44,9 +44,14 @@ func TestSignInWithTheBrowser(t *testing.T) {
 			t.Log(output("adb", "logcat", "-d", "-t", "400", "-s", "ActivityTaskManager:*", "chromium:*", "cr_*", "cr_UrlHandler:*", "flutter:*"))
 		}
 	}()
-	button := look(t, "Allow this phone")
-	for range 3 { // a browser drops a touch that comes before it has drawn the page
-		touch(t, button)
+	for try := range 6 { // a browser drops a touch that comes before it has drawn the page
+		button, _ := find(5*time.Second, "Allow this phone")
+		if button == nil { // on the way back
+		} else if try%2 == 0 {
+			touch(t, *button)
+		} else { // the browser of Android 8 has dropped three touches in a row
+			adb(t, "shell", "input keyevent TAB && input keyevent ENTER")
+		}
 		if found, _ := find(15*time.Second, "The servers are ready", "Going back", "VPN is off"); found != nil {
 			break
 		}

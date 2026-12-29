@@ -6,6 +6,7 @@ import 'help.dart';
 import 'i18n.dart';
 import 'model.dart';
 import 'pairing.dart';
+import 'shared.dart';
 import 'web.dart';
 
 /// Has a text for the person.
@@ -118,6 +119,23 @@ class Api {
 
   static Future<void> closeHelp(Hub hub) async {
     await _send('DELETE', '${hub.url}/api/v1/client/help', token: hub.token);
+  }
+
+  /// The common choice of what goes past the VPN. With [lines] or [on] the hub takes the changes first. Null when the hub is
+  /// too old to keep it.
+  static Future<Common?> choice(Hub hub, {List<Map<String, Object?>>? lines, bool? on}) async {
+    final body = lines == null && on == null ? null : {'on': ?on, 'items': lines ?? const []};
+    try {
+      final got = await _send(
+        body == null ? 'GET' : 'PUT',
+        '${hub.url}/api/v1/client/rules',
+        body: body,
+        token: hub.token,
+      );
+      return got['revision'] is int && got['items'] is List ? commonOf(got) : null;
+    } on _NotAHub {
+      return null;
+    }
   }
 
   /// Whether the hub answers at all, for the connection check.

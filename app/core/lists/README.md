@@ -8,13 +8,27 @@ Ready-made lists of the app. In the lists of sites `+.` means "with subdomains".
 | `blocked.txt` | Sites with Russian names that do not open in Russia, or not from there | [Re-filter](https://github.com/1andrevich/Re-filter-lists) (MIT) and the community list of [antifilter](https://github.com/runetfreedom/russia-blocked-geosite) (GPL-3.0) |
 | `apps.txt` | Russian apps for Android; `*` is any end, `-` takes back | Our own, each entry checked in RuStore or Google Play |
 | `sets.txt` | YouTube, Telegram and AI services for "Own ways": the main names, and the networks of Telegram | [domain-list-community](https://github.com/v2fly/domain-list-community) (MIT), [the list of Telegram](https://core.telegram.org/resources/cidr.txt) |
+| `services.txt`, `service_names.txt` | Which service a name belongs to, see below | [domain-list-community](https://github.com/v2fly/domain-list-community) (MIT, © 2018-2019 V2Ray), [the list of Telegram](https://core.telegram.org/resources/cidr.txt), and our own additions |
 
 `tool/site_lists.py` makes `ru.txt`, `networks.txt` and `blocked.txt` anew. Do it before a release and look at the difference.
 
 Re-filter knows 23,000 blocked names in the Russian zones, most of them abandoned or of tiny firms. `blocked.txt` has only
 those that people really open, by the [counts of Chrome](https://github.com/zakird/crux-top-lists) (CC BY-SA 4.0), and all that
 the two sources have added by hand. So a rarely visited or a newly blocked site is missing until the next version of the app.
-A person can send such a site through the VPN in "What uses the VPN".
+A person can send such a site through the VPN in "What uses the VPN" → "Open now".
+
+## Services
+
+`tool/services.py` makes the two files of services out of the table inside it: 149 services that take much traffic or that many
+people use, and 5,400 names. Do it before a release too. The app counts traffic by service (`usage.go`) and looks whether one opens
+without the VPN (`past.go`).
+
+- `services.txt`: `id|kind|name|what to open to see whether it works|networks`. `~` stands before an address that only has to answer.
+- `service_names.txt`: `name id`, sorted, because the app looks a name up in the text itself. A name stands with all its subdomains,
+  and the longest one wins: `play.googleapis.com` is Google Play, the rest of `googleapis.com` is Google.
+- The kind `cdn` is for networks that carry sites of everybody. The app counts them and must never offer to send them another way.
+- Left out are names marked as Chinese only, advertising and telemetry, and rules that are not plain names.
+- An id is written into the file of the person's traffic, and later into rules. Do not rename one.
 
 ## Lists of the hub
 

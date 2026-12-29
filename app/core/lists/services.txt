@@ -1,0 +1,149 @@
+youtube|video|YouTube|www.youtube.com ~redirector.googlevideo.com/report_mapping|
+netflix|video|Netflix|www.netflix.com|
+twitch|video|Twitch|www.twitch.tv|
+kick|video|Kick|kick.com|
+vimeo|video|Vimeo|vimeo.com|
+dailymotion|video|Dailymotion|www.dailymotion.com|
+disney|video|Disney+|www.disneyplus.com|
+hbo|video|HBO Max|www.hbomax.com|
+primevideo|video|Prime Video|www.primevideo.com|
+hulu|video|Hulu|www.hulu.com|
+appletv|video|Apple TV|tv.apple.com|
+discoveryplus|video|discovery+|www.discoveryplus.com|
+crunchyroll|video|Crunchyroll|www.crunchyroll.com|
+dazn|video|DAZN|www.dazn.com|
+pluto|video|Pluto TV|pluto.tv|
+tubi|video|Tubi|tubitv.com|
+plex|video|Plex|www.plex.tv|
+rutube|video|RUTUBE|rutube.ru|
+kinopoisk|video|Кинопоиск|www.kinopoisk.ru|
+okko|video|Okko|okko.tv|
+ivi|video|Иви|www.ivi.ru|
+wink|video|Wink|wink.ru|
+bilibili|video|bilibili|www.bilibili.com|
+iqiyi|video|iQIYI|www.iq.com|
+youku|video|Youku|www.youku.com|
+spotify|music|Spotify|open.spotify.com|
+applemusic|music|Apple Music|music.apple.com|
+soundcloud|music|SoundCloud|soundcloud.com|
+deezer|music|Deezer|www.deezer.com|
+tidal|music|TIDAL|tidal.com|
+bandcamp|music|Bandcamp|bandcamp.com|
+yandexmusic|music|Яндекс Музыка|music.yandex.ru|
+steam|games|Steam|store.steampowered.com steamcdn-a.akamaihd.net/client/installer/SteamSetup.exe|
+epicgames|games|Epic Games|www.fortnite.com ~download.epicgames.com|
+battlenet|games|Battle.net|www.blizzard.com|
+activision|games|Activision|www.activision.com|
+playstation|games|PlayStation|www.playstation.com|
+xbox|games|Xbox|www.xbox.com|
+minecraft|games|Minecraft|www.minecraft.net|
+nintendo|games|Nintendo|www.nintendo.com|
+ea|games|EA|www.ea.com|
+ubisoft|games|Ubisoft|www.ubisoft.com|
+riot|games|Riot Games|www.riotgames.com|
+rockstar|games|Rockstar Games|www.rockstargames.com|
+gog|games|GOG|www.gog.com|
+roblox|games|Roblox|www.roblox.com|
+hoyoverse|games|HoYoverse|www.hoyoverse.com|
+wargaming|games|Wargaming|worldoftanks.eu|
+lesta|games|Леста Игры|tanki.su|
+gaijin|games|Gaijin|warthunder.com|
+supercell|games|Supercell|supercell.com|
+garena|games|Garena|www.garena.com|
+tarkov|games|Escape from Tarkov|www.escapefromtarkov.com|
+pubg|games|PUBG|www.pubg.com|
+faceit|games|FACEIT|www.faceit.com|
+itchio|games|itch.io|itch.io|
+humble|games|Humble Bundle|www.humblebundle.com|
+curseforge|games|CurseForge|www.curseforge.com|
+nexusmods|games|Nexus Mods|www.nexusmods.com|
+appleupdates|updates|Apple updates|gdmf.apple.com/v2/pmv ~swcdn.apple.com|
+appstore|updates|App Store|apps.apple.com|
+googleplay|updates|Google Play|play.google.com ~dl.google.com|
+windowsupdate|updates|Windows Update|www.catalog.update.microsoft.com|
+ubuntu|updates|Ubuntu|archive.ubuntu.com/ubuntu/ls-lR.gz|
+debian|updates|Debian|deb.debian.org/debian/README.mirrors.txt www.debian.org|
+fedora|updates|Fedora|fedoraproject.org|
+archlinux|updates|Arch Linux|archlinux.org|
+flathub|updates|Flathub|flathub.org|
+homebrew|updates|Homebrew|formulae.brew.sh|
+nvidia|updates|NVIDIA|www.nvidia.com|
+xiaomi|updates|Xiaomi|www.mi.com|
+samsung|updates|Samsung|www.samsung.com|
+huawei|updates|Huawei|www.huawei.com|
+icloud|clouds|iCloud|www.icloud.com|
+googledrive|clouds|Google Drive|drive.google.com|
+googlephotos|clouds|Google Photos|photos.google.com|
+onedrive|clouds|OneDrive|onedrive.live.com|
+dropbox|clouds|Dropbox|www.dropbox.com|
+mega|clouds|MEGA|mega.io|
+terabox|clouds|TeraBox|www.terabox.com|
+yandexdisk|clouds|Яндекс Диск|disk.yandex.ru|
+synology|clouds|Synology|www.synology.com|
+facebook|social|Facebook|www.facebook.com|
+instagram|social|Instagram|www.instagram.com|
+threads|social|Threads|www.threads.com|
+twitter|social|X (Twitter)|x.com|
+tiktok|social|TikTok|www.tiktok.com|
+reddit|social|Reddit|www.reddit.com|
+pinterest|social|Pinterest|www.pinterest.com|
+linkedin|social|LinkedIn|www.linkedin.com|
+snapchat|social|Snapchat|www.snapchat.com|
+bluesky|social|Bluesky|bsky.app|
+tumblr|social|Tumblr|www.tumblr.com|
+quora|social|Quora|www.quora.com|
+patreon|social|Patreon|www.patreon.com|
+vk|social|ВКонтакте|vk.com|
+ok|social|Одноклассники|ok.ru|
+dzen|social|Дзен|dzen.ru|
+xiaohongshu|social|Xiaohongshu|www.xiaohongshu.com|
+telegram|messengers|Telegram|telegram.org ~web.telegram.org|91.108.56.0/22 91.108.4.0/22 91.108.8.0/22 91.108.16.0/22 91.108.12.0/22 149.154.160.0/20 91.105.192.0/23 91.108.20.0/22 185.76.151.0/24
+whatsapp|messengers|WhatsApp|www.whatsapp.com ~web.whatsapp.com|
+signal|messengers|Signal|signal.org ~chat.signal.org|
+discord|messengers|Discord|discord.com ~gateway.discord.gg|
+viber|messengers|Viber|www.viber.com|
+line|messengers|LINE|www.line.me|
+kakao|messengers|KakaoTalk|www.kakaocorp.com|
+wechat|messengers|WeChat|www.wechat.com|
+max|messengers|MAX|max.ru|
+zoom|messengers|Zoom|www.zoom.com|
+teams|messengers|Microsoft Teams|teams.microsoft.com|
+slack|messengers|Slack|slack.com|
+googlemeet|messengers|Google Meet|meet.google.com|
+chatgpt|ai|ChatGPT|chatgpt.com|
+claude|ai|Claude|claude.ai|
+gemini|ai|Gemini|gemini.google.com|
+grok|ai|Grok|grok.com|
+perplexity|ai|Perplexity|www.perplexity.ai|
+copilot|ai|Microsoft Copilot|copilot.microsoft.com|
+githubcopilot|ai|GitHub Copilot|github.com/features/copilot|
+cursor|ai|Cursor|cursor.com|
+deepseek|ai|DeepSeek|www.deepseek.com|
+huggingface|ai|Hugging Face|huggingface.co|
+midjourney|ai|Midjourney|www.midjourney.com|
+elevenlabs|ai|ElevenLabs|elevenlabs.io|
+github|work|GitHub|github.com|
+gitlab|work|GitLab|about.gitlab.com|
+docker|work|Docker|www.docker.com ~registry-1.docker.io/v2/|
+npm|work|npm|registry.npmjs.org/react|
+notion|work|Notion|www.notion.com|
+figma|work|Figma|www.figma.com|
+canva|work|Canva|www.canva.com|
+adobe|work|Adobe|www.adobe.com|
+jetbrains|work|JetBrains|www.jetbrains.com|
+wikipedia|work|Wikipedia|www.wikipedia.org|
+akamai|cdn|Akamai||
+cloudflare|cdn|Cloudflare||
+fastly|cdn|Fastly||
+aws|cdn|Amazon Web Services||
+azure|cdn|Microsoft Azure||
+googlecloud|cdn|Google Cloud||
+othercdn|cdn|CDN||
+google|common|Google|www.google.com|
+apple|common|Apple|www.apple.com|
+microsoft|common|Microsoft|www.microsoft.com|
+yandex|common|Яндекс|ya.ru yandex.ru|
+mailru|common|Mail.ru|mail.ru|
+amazon|common|Amazon|www.amazon.com|
+aliexpress|common|AliExpress|www.aliexpress.com|
+yahoo|common|Yahoo|www.yahoo.com|

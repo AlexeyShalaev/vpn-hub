@@ -341,14 +341,19 @@ async def test__reconcile_owner__stopped_container_does_not_stop_the_rest(svc, s
         owner = await make_user(s, phone="+79002220201")
         srv = await make_server(s, owner_id=owner.id)
         for proto in ("xray", "xray_xhttp"):
-            await make_server_protocol(s, server_id=srv.id, proto=proto, container=f"amnezia-{proto}", installed=True)
+            await make_server_protocol(
+                s, server_id=srv.id, proto=proto, container=f"amnezia-{proto}", installed=True, running=True
+            )
+        await make_server_protocol(
+            s, server_id=srv.id, proto="hysteria2", container="amnezia-hysteria2", installed=True, running=False
+        )
 
     asked: list[str] = []
 
     async def stopped_first(spec, ssh):
         asked.append(spec.id)
         if len(asked) == 1:
-            raise ProvisioningError("xray_read", "the container is not running")
+            raise ProvisioningError("container_stopped", "stopped after the last check")
         return True
 
     monkeypatch.setattr(hm, "SshClient", _FakeSshCM)
@@ -356,7 +361,17 @@ async def test__reconcile_owner__stopped_container_does_not_stop_the_rest(svc, s
     svc.settings.stats_auto_enable = True
 
     await svc._reconcile_owner(owner.id)
-    assert sorted(asked) == ["xray", "xray_xhttp"]
+    assert sorted(asked) == ["xray", "xray_xhttp"]  # nobody asks the container that is known to be stopped
+
+
+async def test__heal_stats__failure_does_not_stop_the_collection(svc, monkeypatch):
+    async def refuse(spec, ssh):
+        raise ProvisioningError("xray_read", "unreadable")
+
+    monkeypatch.setattr(hm, "enable_stats", refuse)
+    svc.settings.stats_auto_enable = True
+    hm._STATS_HEAL_ATTEMPTS.clear()
+    assert await svc._maybe_heal_stats(None, "srv", hm.pc.spec_by_id("xray"), 1e9) is False
 
 
 async def test__kick_reconcile__throttled_per_owner(svc, monkeypatch):
@@ -434,3 +449,23 @@ async def test__overview__long_period_reads_hourly(svc, session_maker, uow):
     assert raw["period"] == "24h" and raw["current"]["cpuPct"] == 50.0
     agg = await svc.overview(owner.id, srv.id, period="7d")
     assert agg["period"] == "7d" and agg["current"]["cpuPct"] == 30.0  # avg из hourly
+
+
+async def test__collect_for__new_server_without_docker__shows_its_load(svc, session_maker, uow, monkeypatch):
+    async with seed(session_maker) as s:
+        owner = await make_user(s, phone="+79002220199")
+        srv = await make_server(s, owner_id=owner.id)
+
+    async def fake_host_metrics(ssh: Any) -> HostMetrics:
+        return HostMetrics(cpu_pct=5.0, mem_used=1, mem_total=2, online_clients=None)
+
+    async def no_docker(ssh: Any) -> dict[str, bool]:
+        raise AssertionError("nothing is installed, so Docker is not asked")
+
+    monkeypatch.setattr(hm, "SshClient", _FakeSshCM)
+    monkeypatch.setattr(hm, "collect_host_metrics", fake_host_metrics)
+    monkeypatch.setattr(hm, "list_known_containers", no_docker)
+    async with uow.query() as tx:
+        server = await tx.servers.get(srv.id)
+    assert await svc.collect_for(server) is not None
+    assert (await svc.overview(owner.id, srv.id))["current"]["cpuPct"] == 5.0

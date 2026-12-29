@@ -45,12 +45,13 @@ COPY --from=pydeps /app/.venv /app/.venv
 COPY backend/ /app/
 COPY --from=frontend /fe/dist /app/src/vpnhub/static
 # /data (каталог провайдеров) и /backups создаём и отдаём app:app — иначе примонтированный том
-# создаётся root'ом и приложение (USER app) не может писать providers.yaml / бэкапы.
+# создаётся root'ом и приложение (uid 1000) не может писать providers.yaml / бэкапы.
 RUN chmod +x /app/entrypoint.sh \
     && mkdir -p /var/lib/vpnhub/backups /var/lib/vpnhub/data \
     && chown -R app:app /var/lib/vpnhub
-USER app
+# app:app номером: так пользователя понимает и система, где запущен контейнер
+USER 1000:1000
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --retries=5 \
-    CMD curl -fs http://localhost:8000/healthz || exit 1
+    CMD ["curl", "-fs", "-o", "/dev/null", "http://localhost:8000/healthz"]
 ENTRYPOINT ["/app/entrypoint.sh"]

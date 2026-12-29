@@ -165,6 +165,9 @@ String _russian(AppModel model, String both) => switch ((model.russianSitesPast,
 
 String _capital(String text) => '${text[0].toUpperCase()}${text.substring(1)}';
 
+/// How many services go past the VPN in this network because the person has chosen it, see screens/needs.dart.
+int servicesPast(AppModel model) => model.needs.keys.where((id) => model.needNow(id) == Need.direct).length;
+
 /// What goes past the VPN, short enough for the main screen. Empty when nothing does.
 String directText(AppModel model) {
   final hubList = model.active?.hubSites == true && model.profile(model.active)?.sites.isNotEmpty == true;
@@ -176,6 +179,8 @@ String directText(AppModel model) {
     if (!model.russianSitesPast && model.lists.contains('gov')) tr('госуслуги', 'government sites'),
     if (hubList) tr('список хаба', 'the list of the hub'),
     if (model.sitesPast > 0) count(model.sitesPast, ('сайт', 'сайта', 'сайтов'), ('site', 'sites')),
+    if (servicesPast(model) case final n when n > 0)
+      count(n, ('сервис', 'сервиса', 'сервисов'), ('service', 'services')),
     if (apps > 0) count(apps, ('приложение', 'приложения', 'приложений'), ('app', 'apps')),
   ];
   if (parts.isEmpty) return '';
@@ -201,6 +206,8 @@ String bypassText(AppModel model) {
       text,
     if (lists > 0) count(lists, ('список', 'списка', 'списков'), ('list', 'lists')),
     if (model.sitesPast > 0) count(model.sitesPast, ('сайт', 'сайта', 'сайтов'), ('site', 'sites')),
+    if (servicesPast(model) case final n when n > 0)
+      count(n, ('сервис', 'сервиса', 'сервисов'), ('service', 'services')),
     if (apps > 0) appsText,
   ];
   return parts.isEmpty ? tr('Всё идёт через VPN', 'Everything uses the VPN') : _capital(parts.join(', '));

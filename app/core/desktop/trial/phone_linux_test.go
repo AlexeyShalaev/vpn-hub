@@ -141,8 +141,11 @@ func openPage(t *testing.T, button, page string) {
 	t.Helper()
 	tap(t, button)
 	if found, _ := find(5*time.Second, page); found == nil {
-		t.Logf("%q has not opened, once more", button)
-		tap(t, button)
+		// a slow phone may open it right now, and then the button is gone
+		if again, _ := find(time.Second, button); again != nil {
+			t.Logf("%q has not opened, once more", button)
+			touch(t, *again)
+		}
 	}
 	look(t, page)
 }
@@ -222,7 +225,7 @@ func visit(site string) (code, address string) { return visitAs("", site) }
 func visitAs(who, site string) (code, address string) {
 	out := output("adb", "shell", who+" env SSL_CERT_DIR=/system/etc/security/cacerts "+visitor+" "+site)
 	code, address, _ = strings.Cut(strings.TrimSpace(out), " ")
-	return code, address
+	return answered(site, code), address
 }
 
 func TestPhone(t *testing.T) {
@@ -350,6 +353,10 @@ func TestPhone(t *testing.T) {
 		adb(t, "shell", "input swipe 540 1700 540 900 400") // it is further down
 		time.Sleep(time.Second)
 		tap(t, "What uses the VPN")
+		tap(t, "Count the traffic of services")
+		look(t, "Counting")
+		photo(t, "5-counting")
+		openPage(t, "Open now", "This session") // the first services push it down
 		done := make(chan bool)
 		go func() {
 			visit("https://example.com stay")
@@ -368,6 +375,7 @@ func TestPhone(t *testing.T) {
 		photo(t, "5-change")
 		tap(t, "Cancel")
 		<-done
+		adb(t, "shell", "input", "keyevent", "BACK") // the open sites, the services and the settings
 		adb(t, "shell", "input", "keyevent", "BACK")
 		adb(t, "shell", "input", "keyevent", "BACK")
 		look(t, "VPN is on")
@@ -561,7 +569,24 @@ func TestPhone(t *testing.T) {
 			tap(t, "Update", "Install")
 		})
 		if android < 31 { // an older Android asks every time
-			change(func() { tap(t, "Update", "Install") })
+			change(func() {
+				// the app itself says "Installing…", so the question is known by its words
+				const question = "Do you want to install an update"
+				look(t, question)
+				photo(t, "8-android-asks-again")
+				adb(t, "shell", "input", "tap", "540", "200") // beside it
+				time.Sleep(2 * time.Second)
+				if still, _ := find(3*time.Second, question); still != nil {
+					t.Log("a touch beside the question does not close it")
+				} else {
+					look(t, "VPN is on")
+					tap(t, "Update") // the button is back
+					look(t, "Version 99.0.0")
+					tap(t, "Update")
+					look(t, question)
+				}
+				tap(t, "Update", "Install")
+			})
 			return
 		}
 		change(func() {}) // from now on without questions

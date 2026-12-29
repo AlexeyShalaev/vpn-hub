@@ -82,6 +82,8 @@ class Phone {
         return '23.12 01:00:00 s1/xray: down';
       case 'connections':
         return jsonEncode(connections);
+      case 'openedPast' when !answers.containsKey('openedPast'):
+        return '{}';
       case 'apps':
         return apps;
       case 'exportFile':
@@ -1096,6 +1098,7 @@ void main() {
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
     await tap(tester, find.text('Что идёт через VPN'));
+    await tap(tester, find.text('Открыто сейчас'));
     expect(find.text('Через VPN: Амстердам, Xray Reality'), findsOneWidget);
     expect(find.text('2,0 КБ'), findsOneWidget);
 
@@ -1155,6 +1158,7 @@ void main() {
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
     await tap(tester, find.text('Что идёт через VPN'));
+    await tap(tester, find.text('Открыто сейчас'));
     await tap(tester, find.text('shop.com'));
     expect(find.text('Так решает «mail.shop.com» в ваших сайтах'), findsOneWidget);
     navigator.currentState!.popUntil((r) => r.isFirst);
@@ -1680,6 +1684,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tap(tester, find.byIcon(Icons.tune_rounded));
       await tap(tester, find.text(tr('Что идёт через VPN', 'What uses the VPN')));
+      await tap(tester, find.text(tr('Открыто сейчас', 'Open now')));
       navigator.currentState!.popUntil((r) => r.isFirst);
       await tester.pump(const Duration(seconds: 1));
     }

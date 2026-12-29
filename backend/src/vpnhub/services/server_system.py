@@ -110,7 +110,7 @@ class ServerSystemService:
             if packages or (packages is None and due and not installing):
                 found = await hostsystem.read_packages(ssh)
                 facts |= {**found, "packagesAt": now} if found else {}
-        info = {**old, **facts, "checkedAt": now}
+        info = {**old, **facts, "checkedAt": now, "passwordExpired": False}
         if info.get("kernelOffered") in (info["kernel"], info["kernelInstalled"]):
             info["kernelOffered"] = None
         waits = info["kernelInstalled"] or info["rebootRequired"] or info.get("kernelOffered")
