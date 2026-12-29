@@ -208,11 +208,8 @@ func TestLongConnectionsAreCountedOnce(t *testing.T) {
 		eventually(t, "not counted while it is open", 5*time.Second, func() bool { // the core adds what it has sent a moment later
 			usage.save()
 			usage.save()
-			return usedNow(t, home, 1)["video youtube"].Direct == want
+			return strings.Contains(inFile(home), fmt.Sprint(want)) && usedNow(t, home, 1)["video youtube"].Direct == want
 		})
-		if !strings.Contains(inFile(home), fmt.Sprint(want)) {
-			t.Error(i, inFile(home))
-		}
 	}
 	say(1000)
 	near.Close()
@@ -338,6 +335,7 @@ func TestForgetUsage(t *testing.T) {
 	past(t)
 	tcp, _, _ := echoes(t)
 	end := says(t, program(C.TCP, tcp, "www.youtube.com", ""), 1000)
+	eventually(t, "not counted", 5*time.Second, func() bool { return usedNow(t, home, 1)["video youtube"].Direct == 2000 })
 	usage.save()
 	passed.keep(home, "place", "example.com", passedOne{Result: pastOpens, At: clock()})
 	ForgetUsage(home)
