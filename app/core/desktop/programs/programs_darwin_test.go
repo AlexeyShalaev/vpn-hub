@@ -1,4 +1,4 @@
-package desktop
+package programs
 
 import (
 	"os"
@@ -13,14 +13,14 @@ func TestProgramsOfAMac(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got := programs([]string{dir, "/no/such/folder"})
-	if len(got) != 1 || got[0]["name"] != "Firefox" || filepath.Base(got[0]["id"]) != "Firefox.app" {
+	got := listed([]string{dir, "/no/such/folder"})
+	if len(got) != 1 || got[0].Name != "Firefox" || filepath.Base(got[0].ID) != "Firefox.app" {
 		t.Error(got)
 	}
-	if text, _ := icon("/System/Applications/Calculator.app").(string); len(text) < 1000 {
+	if text, _ := Icon("/System/Applications/Calculator.app").(string); len(text) < 1000 {
 		t.Error("no icon:", len(text))
 	}
-	if icon("/etc/passwd") != nil || icon("../x.app") != nil {
+	if Icon("/etc/passwd") != nil || Icon("../x.app") != nil {
 		t.Error("not a program")
 	}
 }
