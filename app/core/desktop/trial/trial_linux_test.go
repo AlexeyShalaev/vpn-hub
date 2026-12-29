@@ -29,7 +29,7 @@ const (
 	direct, settings, mainButton = "250,386", "306,30", "170,521"
 	pauseButton, shortPause      = "258,30", "170,425"
 	ownPause                     = "170,519" // the button of the next sheet is there too
-	hotkeyRow                    = "170,501"
+	appPart, hotkeyRow           = "170,425", "170,229"
 	confirm, proceed, back       = "170,465", "170,521", "28,26"
 	banks                        = "278,409"
 	updateButton, updateConfirm  = "210,30", "239,372"
