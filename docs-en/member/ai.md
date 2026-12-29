@@ -1,0 +1,63 @@
+# AI assistant
+
+If you have an AI assistant, it can set the VPN up for you: see what takes the traffic, decide what does not need the VPN, find out
+why a site does not open. You need the app on Windows, macOS or Linux: the command `vpnhub` comes with it, and the assistant does
+everything through that.
+
+## How to begin {#start}
+
+Any assistant that can run commands on the computer will do: Claude Code, Codex, opencode, extensions of VS Code. Tell it:
+
+> Run `vpnhub ai` and help me with the VPN.
+
+`vpnhub ai` prints the instructions for it: how to see the state, how a site finds its way, how to propose changes and how to take
+them back. They always fit your version of the app.
+
+Then ask in your own words:
+
+- "See what takes most of the traffic, and let what opens anyway go past the VPN."
+- "The site of my bank does not open, find out why."
+- "Everything is slow, find the reason."
+- "Set the VPN up for work: these sites through Warsaw, the rest as usual."
+
+To give it something to look at, turn on the counting of traffic: `vpnhub settings count-traffic on`. After a day or two you see how
+much every service has taken.
+
+## A plan first {#plan}
+
+The assistant first shows what changes and waits for your consent. You can do the same yourself:
+
+```console
+$ vpnhub plan "need youtube auto" "direct add example.com"
+  need youtube auto
+  direct add example.com
+In 30 days 12 GB went through the VPN, with these rules it would be 4.0 GB:
+  YouTube, 8.0 GB: through the VPN → direct
+The VPN connects again, which takes some seconds
+```
+
+`vpnhub apply` with the same commands carries them out at once. When the VPN worked before and does not after that, everything goes
+back by itself. `vpnhub undo` takes the last plan back, and what you have changed since then stays.
+
+`vpnhub why` tells why a site goes the way it goes:
+
+```console
+$ vpnhub why example.com
+example.com: direct. example.com is in the list of vpnhub direct
+```
+
+## What the assistant sees {#privacy}
+
+The command `vpnhub snapshot` gives it everything in one answer: the state, the cities, your rules and settings, the traffic of services
+and sites.
+
+- **It has the names of sites that you have opened.** When the assistant works over the internet, its developer sees them. A model that
+  runs on your computer sends them nowhere.
+- There are no keys, passwords or addresses of the hub and the servers.
+- You may leave the counting of traffic off, then the assistant learns nothing about the past. It still sees the sites that are open
+  right now.
+
+The assistant runs the same commands as you do, so VPN Hub cannot forbid it anything apart. It is the assistant that asks for your
+permission: keep its confirmation of commands on if you want to see each of them.
+
+All commands are described on the page [The app in a terminal](terminal.md).

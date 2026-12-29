@@ -59,6 +59,7 @@ type cli struct {
 	json    bool
 	flags   map[string]string
 	link    client.Link
+	draft   *draft // while a plan is made
 	exit    int
 }
 

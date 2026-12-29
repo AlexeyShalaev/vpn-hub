@@ -36,6 +36,7 @@ type fakeCore struct {
 	starts   int
 	settings core.Settings
 	silent   bool
+	deaf     string // the city that does not answer
 	ownDown  string
 	ways     map[string]string
 	first    string // the server before the city
@@ -72,7 +73,7 @@ func (f *fakeCore) status() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	health, delay := "ok", 45
-	if f.silent {
+	if f.silent || f.deaf != "" && f.city() == f.deaf {
 		health, delay = "down", 0
 	}
 	name := f.city() + "/outline"

@@ -81,6 +81,10 @@ command asks you to write more letters.
 | `vpnhub connections` | Shows which sites are open now, and which way they go |
 | `vpnhub blocked` | Shows what the lists of advertising and fraud have closed |
 | `vpnhub allow` | Shows the sites that stay open whatever these lists say. `add` and `remove` change them |
+| `vpnhub why <site>` | Tells which way a site goes [and why](ai.md#plan). Opens nothing |
+| `vpnhub plan`, `apply`, `undo` | Shows what several commands would change, [carries them out at once](ai.md#plan) and takes them back |
+| `vpnhub ai` | Prints the instructions for an [AI assistant](ai.md) |
+| `vpnhub snapshot` | Gives everything about the VPN in one answer, for an [assistant](ai.md#privacy) or a script |
 | `vpnhub settings` | Shows and changes [all other settings](#settings) |
 | `vpnhub proxy` | Shows the proxy for programs. `on`, `off` and `new-password` change it |
 | `vpnhub others` | Shows [other VPNs](#others) on the computer. `off`, `leave` and `ask` decide what to do about them |
@@ -444,6 +448,12 @@ The other commands:
 | `connections` | The list `connections`: `site`, `way` (`vpn`, `direct`, `own`, `blocked`), `city`, `protocol`, `own`, `bytes` |
 | `blocked` | `ads` and `fraud` (whether the lists are on), `allowed` and the list `closed`: `site`, `list` (`ads`, `fraud`), `count`, `at` |
 | `allow` | `sites` |
+| `why` | `onlyPrograms` (the rules are only for the marked programs) and the list `sites`: `site`, `way` (`vpn`, `direct`, `city`, `own`, `blocked`), `city`, `own`, `rule` (`own`, `fraud`, `way`, `program`, `service`, `inside`, `only`, `site`, `hub`, `home`, `ads`, `list`, `rest`), `by` (the line that decides) |
+| `plan`, `apply` | The list `commands`: `command`, `changes` (`false` when it is like that already). `reconnects`, `days`, `vpnBytesBefore`, `vpnBytesAfter` and the list `moves`: `id`, `kind`, `name`, `bytes`, `from` and `to` with the fields of `why`. `apply` also has `applied` |
+| `undo` | `undone`: the commands that were taken back |
+| `snapshot` | `version`, `system`, `text` and the answers of the commands `status`, `cities`, `need`, `direct`, `allow`, `ways`, `programs`, `traffic`, `connections`, `blocked`, `advice` under their names. `settings` has names and values. The traffic and the open sites also have `goes`, `rule`, `by` and `withoutVpn`. Long lists are cut, `more` tells how many are left |
+| `ai` | `guide`, `version` |
+| `help` | `help` and the list `commands`: `name`, `args`, `options`, `about`, `more`, `examples` |
 | `settings` | The list `settings`: `name`, `value`, `usual`, `values` (`null` when more than the words of a list will do), `about`. With a name, one setting |
 | `proxy` | `on`, `address`, `user`, `state` (`open`, `busy` or `null`) |
 | `others` | The list `others`: `id`, `name`, `clashes` (it is in the way), `canTurnOff`, `work` (it looks like the VPN of a company), `left` (it is left as it is) |

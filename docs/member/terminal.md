@@ -80,6 +80,10 @@ $ vpnhub off
 | `vpnhub connections` | Показывает, какие сайты открыты сейчас и каким путём |
 | `vpnhub blocked` | Показывает, что закрыли списки рекламы и мошенников |
 | `vpnhub allow` | Показывает сайты, которые открыты, что бы ни говорили эти списки. `add` и `remove` меняют их |
+| `vpnhub why <сайт>` | Говорит, каким путём идёт сайт [и почему](ai.md#plan). Ничего не открывает |
+| `vpnhub plan`, `apply`, `undo` | Показывает, что изменят несколько команд, [выполняет их разом](ai.md#plan) и отменяет |
+| `vpnhub ai` | Печатает инструкцию для [ИИ-помощника](ai.md) |
+| `vpnhub snapshot` | Отдаёт всё о VPN одним ответом, для [помощника](ai.md#privacy) или скрипта |
 | `vpnhub settings` | Показывает и меняет [остальные настройки](#settings) |
 | `vpnhub proxy` | Показывает прокси для программ. `on`, `off` и `new-password` меняют его |
 | `vpnhub others` | Показывает [другие VPN](#others) на компьютере. `off`, `leave` и `ask` решают, что с ними делать |
@@ -440,6 +444,12 @@ $ ssh node1.cluster.local
 | `connections` | Список `connections`: `site`, `way` (`vpn`, `direct`, `own`, `blocked`), `city`, `protocol`, `own`, `bytes` |
 | `blocked` | `ads` и `fraud` (включены ли списки), `allowed` и список `closed`: `site`, `list` (`ads`, `fraud`), `count`, `at` |
 | `allow` | `sites` |
+| `why` | `onlyPrograms` (правила только для отмеченных программ) и список `sites`: `site`, `way` (`vpn`, `direct`, `city`, `own`, `blocked`), `city`, `own`, `rule` (`own`, `fraud`, `way`, `program`, `service`, `inside`, `only`, `site`, `hub`, `home`, `ads`, `list`, `rest`), `by` (строка, которая решила) |
+| `plan`, `apply` | Список `commands`: `command`, `changes` (`false`, если уже так). `reconnects`, `days`, `vpnBytesBefore`, `vpnBytesAfter` и список `moves`: `id`, `kind`, `name`, `bytes`, `from` и `to` с полями, как у `why`. У `apply` ещё `applied` |
+| `undo` | `undone`: отменённые команды |
+| `snapshot` | `version`, `system`, `text` и ответы команд `status`, `cities`, `need`, `direct`, `allow`, `ways`, `programs`, `traffic`, `connections`, `blocked`, `advice` под их именами. `settings` — имя и значение. У трафика и открытых сайтов есть ещё `goes`, `rule`, `by` и `withoutVpn`. Длинные списки обрезаны, сколько осталось, говорит `more` |
+| `ai` | `guide`, `version` |
+| `help` | `help` и список `commands`: `name`, `args`, `options`, `about`, `more`, `examples` |
 | `settings` | Список `settings`: `name`, `value`, `usual`, `values` (`null`, если подходит не только слово из списка), `about`. С именем — одна настройка |
 | `proxy` | `on`, `address`, `user`, `state` (`open`, `busy` или `null`) |
 | `others` | Список `others`: `id`, `name`, `clashes` (мешает), `canTurnOff`, `work` (похож на рабочий), `left` (оставлен как есть) |

@@ -144,28 +144,30 @@ func (set Settings) wayParts(usable map[string][]string, own map[string]string) 
 
 // ledTo tells where the own ways lead a site, empty when nowhere. The site is what NormalizeSite gives.
 func ledTo(site string, ways []Way) string {
-	inside := func(whole string) bool {
-		if strings.Contains(site, "/") || strings.Contains(whole, "/") {
-			return within(site, whole)
-		}
-		return site == whole || strings.HasSuffix(site, "."+whole)
-	}
-	best, target := 0, ""
+	target, _, _ := led(site, ways)
+	return target
+}
+
+// led also gives the line that takes the site there: one of the person, or a set.
+func led(site string, ways []Way) (target, line string, set bool) {
 	for _, way := range ways {
 		for _, text := range way.Sites {
-			if one, err := NormalizeSite(text); err == nil && way.Server != "" && inside(one) && len(one) > best {
-				best, target = len(one), way.target()
+			if one, err := NormalizeSite(text); err == nil && way.Server != "" && takesIn(one, site) && len(one) > len(line) {
+				target, line = way.target(), one
 			}
 		}
+	}
+	if target != "" {
+		return target, line, false
 	}
 	for _, way := range ways {
 		for _, rule := range readySet(way.Set) {
-			if parts := strings.Split(rule, ","); target == "" && inside(parts[1]) {
-				target = way.target()
+			if way.Server != "" && takesIn(strings.Split(rule, ",")[1], site) {
+				return way.target(), way.Set, true
 			}
 		}
 	}
-	return target
+	return "", "", false
 }
 
 // LedSites tells the interface where the own ways lead sites: it gets {"sites": […], "ways": […]} and gives {"site": where},

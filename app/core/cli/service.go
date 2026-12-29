@@ -42,6 +42,7 @@ type choices struct {
 	Hubs      []*hub
 	Active    string
 	OnlySites bool
+	OnlyApps  bool
 	Sites     []string
 	VPNSites  []string
 	Inside    []string // in the VPN although a list says otherwise
@@ -100,6 +101,11 @@ type app struct {
 }
 
 func (c *cli) ask(method string, args, result any) error {
+	if c.draft != nil {
+		if done, err := c.draft.ask(method, args, result); done || err != nil {
+			return err
+		}
+	}
 	question, err := json.Marshal(args)
 	if err != nil {
 		return err
@@ -400,6 +406,9 @@ func (c *cli) rival(a *app) string {
 
 // waitWorking returns when the internet really goes through the VPN.
 func (c *cli) waitWorking(limit time.Duration) (*app, error) {
+	if c.draft != nil {
+		return c.load()
+	}
 	started := time.Now()
 	for {
 		a, err := c.load()

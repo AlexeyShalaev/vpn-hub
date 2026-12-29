@@ -69,6 +69,7 @@ func commands() []command {
 		},
 		programsCommand(),
 	}, needCommands(), blockedCommands(), []command{
+		whyCommand(),
 		settingsCommand(), proxyCommand(), sharedCommand(), othersCommand(),
 		{
 			name: "check", args: "[<site>]", about: [2]string{"проверить соединение или путь одного сайта", "check the connection, or the way of one site"},
@@ -99,6 +100,7 @@ func commands() []command {
 		},
 		ownCommands()[0], ownCommands()[1],
 		backupCommand(),
+	}, planCommands(), aiCommands(), []command{
 		{name: "update", about: [2]string{"поставить новую версию приложения", "install a new version of the app"}, examples: []string{"vpnhub update"}, run: (*cli).update},
 		{name: "version", about: [2]string{"версия", "the version"}, examples: []string{"vpnhub version"}, run: (*cli).showVersion},
 		{
@@ -116,6 +118,15 @@ const completionLines = `  zsh          ~/.zshrc                  autoload -Uz c
   bash         ~/.bashrc                 eval "$(vpnhub completion bash)"
   fish         ~/.config/fish/config.fish    vpnhub completion fish | source
   PowerShell   $PROFILE                  vpnhub completion powershell | Out-String | Invoke-Expression`
+
+type commandJSON struct {
+	Name     string   `json:"name"`
+	Args     string   `json:"args"`
+	Options  []string `json:"options"`
+	About    string   `json:"about"`
+	More     string   `json:"more"`
+	Examples []string `json:"examples"`
+}
 
 func (c *cli) help(args []string) error {
 	var text strings.Builder
@@ -147,7 +158,13 @@ func (c *cli) help(args []string) error {
 		}
 	}
 	if c.json {
-		return c.print(map[string]string{"help": text.String()})
+		list := []commandJSON{}
+		for _, one := range commands() {
+			if len(args) == 0 || one.name == args[0] {
+				list = append(list, commandJSON{one.name, one.args, append([]string{}, one.flags...), c.tr(one.about[0], one.about[1]), c.tr(one.more[0], one.more[1]), append([]string{}, one.examples...)})
+			}
+		}
+		return c.print(map[string]any{"help": text.String(), "commands": list})
 	}
 	_, err := io.WriteString(c.Out, text.String())
 	return err

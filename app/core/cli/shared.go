@@ -239,6 +239,9 @@ func (c *cli) share(on *bool) error {
 
 // shareSoon is after a change of a line. When the hub does not hear it in time, the line stays marked and goes later.
 func (c *cli) shareSoon() {
+	if c.draft != nil {
+		return
+	}
 	done := make(chan struct{})
 	go func() { defer close(done); _ = c.share(nil) }()
 	select {

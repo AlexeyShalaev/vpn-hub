@@ -92,8 +92,8 @@ func proxyCommand() command {
 	return command{
 		name: "proxy", args: "[on|off|new-password]", about: [2]string{"прокси для программ на этом компьютере", "the proxy for programs on this computer"},
 		more: [2]string{
-			"Программа, которая ходит через него, всегда попадает в VPN. Пароль терминал не показывает, он виден в окне: «Тонкая настройка». Командам пароль передаёт vpnhub run.",
-			"A program that uses it is always in the VPN. The terminal does not show the password, the window does: Fine tuning. vpnhub run hands it to a command."},
+			"Программа, которая ходит через него, всегда попадает в VPN. Пароль терминал не показывает, он виден в окне: «Подключение» → «Прокси для программ». Командам пароль передаёт vpnhub run.",
+			"A program that uses it is always in the VPN. The terminal does not show the password, the window does: Connection → Proxy for programs. vpnhub run hands it to a command."},
 		examples: []string{"vpnhub proxy", "vpnhub proxy on", "vpnhub proxy new-password"}, run: (*cli).proxy,
 	}
 }

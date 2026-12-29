@@ -31,6 +31,10 @@ func (c *cli) edit(takes takes, edit func(state map[string]any)) error {
 	if err := c.change(edit); err != nil {
 		return err
 	}
+	return c.take(takes)
+}
+
+func (c *cli) take(takes takes) error {
 	switch takes {
 	case atOnce:
 		return c.ask("guard", nil, nil)

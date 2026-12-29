@@ -640,6 +640,20 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return core.ReadyList(ask.Site, ask.Lists), nil
+	case "why": // what the saved choices do, or others that nobody has saved yet
+		var ask struct {
+			State string
+			What  []string
+		}
+		if err := json.Unmarshal(args, &ask); err != nil {
+			return nil, err
+		}
+		return v.store.Why(v.home, ask.State, ask.What)
+	case "keepPlan": // the last change of an assistant, so that it can be taken back; "read" gives it
+		if text == "" {
+			return nil, v.store.Delete(client.LastPlan)
+		}
+		return nil, v.store.Write(client.LastPlan, text)
 	case "dns":
 		if clean, err := core.NormalizeDNS(text); err == nil {
 			return clean, nil
