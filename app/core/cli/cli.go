@@ -64,7 +64,7 @@ type cli struct {
 }
 
 // The flags, and whether a value follows.
-var flags = map[string]bool{"--json": false, "--help": false, "--yes": false, "--follow": false, "--timeout": true, "--code": true, "--name": true, "--to": true, "--protocol": true, "--app": true, "--about": true}
+var flags = map[string]bool{"--json": false, "--help": false, "--yes": false, "--follow": false, "--timeout": true, "--code": true, "--name": true, "--to": true, "--protocol": true, "--app": true, "--about": true, "--read-only": false}
 
 var short = map[string]string{"-h": "--help", "-y": "--yes", "-f": "--follow"}
 
@@ -80,10 +80,7 @@ func Run(args []string, version string, io IO) int {
 	if err == nil {
 		return c.exit
 	}
-	told := &problem{failed, "failed", err.Error()}
-	if !errors.As(err, &told) && errors.Is(err, client.ErrNoService) {
-		told = c.noService(err)
-	}
+	told := c.told(err)
 	if c.json {
 		_ = c.print(map[string]any{"error": map[string]string{"code": told.id, "message": told.text}})
 	} else {

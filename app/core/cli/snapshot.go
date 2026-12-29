@@ -22,6 +22,7 @@ func aiCommands() []command {
 				"It is JSON: the state, the cities, the rules, the settings, the traffic of services and sites, what is open and what is closed. It has names of sites that you have opened, so show it only to those whom you trust. There are no keys, passwords or addresses of the hub and the servers."},
 			examples: []string{"vpnhub snapshot", "vpnhub snapshot --json"}, run: (*cli).snapshot,
 		},
+		mcpCommand(),
 	}
 }
 

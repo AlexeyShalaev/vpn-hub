@@ -187,3 +187,100 @@ func TestTheInstructionsForAnAssistant(t *testing.T) {
 		}
 	}
 }
+
+// talk gives the answers of the MCP server by the ids of the requests.
+func (pc *computer) talk(options []string, lines ...string) map[string]map[string]any {
+	pc.t.Helper()
+	pc.io.In = strings.NewReader(strings.Join(lines, "\n") + "\n")
+	out := map[string]map[string]any{}
+	for line := range strings.Lines(pc.run(0, append([]string{"mcp"}, options...)...)) {
+		var one map[string]any
+		if err := json.Unmarshal([]byte(line), &one); err != nil || one["jsonrpc"] != "2.0" {
+			pc.t.Errorf("not an answer: %s", line)
+		}
+		out[fmt.Sprint(one["id"])] = one
+	}
+	return out
+}
+
+const modern = `"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}`
+
+func TestTheMCPServer(t *testing.T) {
+	pc := newComputer(t)
+	pc.run(0, "on")
+	starts := pc.core.starts
+	call := func(id int, name, arguments string) string {
+		return fmt.Sprintf(`{"jsonrpc": "2.0", "id": %d, "method": "tools/call", "params": {"name": %q, "arguments": %s, %s}}`, id, name, arguments, modern)
+	}
+	got := pc.talk(nil,
+		`{"jsonrpc": "2.0", "id": "d", "method": "server/discover", "params": {`+modern+`}}`,
+		`{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {`+modern+`}}`,
+		call(2, "why", `{"sites": ["old.example"]}`),
+		call(3, "plan", `{"commands": ["direct add new.example"]}`),
+		call(4, "apply", `{"commands": ["direct add new.example", "settings block-ads on"]}`),
+		call(5, "apply", `{"commands": ["off"]}`),
+		call(6, "why", `{}`),
+		call(7, "why", `{"sites": ["--json"]}`),
+		call(8, "format", `{}`),
+		call(9, "snapshot", `{}`),
+		call(10, "guide", `{}`),
+		call(11, "switch", `{"to": "off"}`),
+		`{"jsonrpc": "2.0", "id": 12, "method": "resources/list", "params": {`+modern+`}}`,
+		`{"jsonrpc": "2.0", "id": 13, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2030-01-01"}}}`,
+		`{"jsonrpc": "2.0", "id": 14, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}}`,
+		`nonsense`,
+	)
+	result := func(id string) map[string]any { out, _ := got[id]["result"].(map[string]any); return out }
+	text := func(id string) string { return result(id)["content"].([]any)[0].(map[string]any)["text"].(string) }
+	code := func(id string) any { out, _ := got[id]["error"].(map[string]any); return out["code"] }
+	if d := result("d"); fmt.Sprint(d["supportedVersions"]) != "[2026-07-28]" || d["resultType"] != "complete" || d["cacheScope"] != "private" || d["ttlMs"] == nil {
+		t.Error(got["d"])
+	}
+	if tools := result("1")["tools"].([]any); len(tools) != 10 {
+		t.Error(tools)
+	}
+	pc.expect(text("2"), `"rule":"site"`)
+	pc.expect(text("3"), `"changes":true`)
+	pc.expect(text("4"), `"applied":true`)
+	pc.expect(text("5"), "bad_plan")
+	pc.expect(text("9"), `"block-ads":"on"`)
+	pc.expect(text("10"), "vpnhub why <site>")
+	for id, wrong := range map[string]bool{"2": false, "4": false, "5": true, "6": true, "7": true, "9": false, "11": false} {
+		if result(id)["isError"] != wrong || result(id)["resultType"] != "complete" {
+			t.Error(got[id])
+		}
+	}
+	if code("8") != -32602.0 || code("12") != -32601.0 || code("13") != -32022.0 || code("14") != -32602.0 || code("<nil>") != -32700.0 {
+		t.Error(got)
+	}
+	if state, _ := pc.v.now(); state != off || pc.core.starts != starts+1 || pc.saved()["noAds"] != true {
+		t.Error("the tools did not do their work:", state, pc.core.starts-starts)
+	}
+}
+
+func TestAnOlderMCPClient(t *testing.T) {
+	pc := newComputer(t)
+	got := pc.talk([]string{"--read-only"},
+		`{"jsonrpc": "2.0", "id": 0, "method": "server/discover"}`,
+		`{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "old", "version": "1"}}}`,
+		`{"jsonrpc": "2.0", "method": "notifications/initialized"}`,
+		`{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 5}}`,
+		`{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}`,
+		`{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "apply", "arguments": {"commands": ["direct add new.example"]}}}`,
+		`{"jsonrpc": "2.0", "id": 4, "method": "ping"}`,
+		`{"jsonrpc": "2.0", "id": 5, "method": "ping"}`,
+		`{"jsonrpc": "2.0", "id": 6, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}}`,
+	)
+	first := got["1"]["result"].(map[string]any)
+	if first["protocolVersion"] != "2025-06-18" || first["serverInfo"].(map[string]any)["name"] != "vpnhub" || first["resultType"] != nil || got["6"]["result"].(map[string]any)["protocolVersion"] != "2025-11-25" {
+		t.Error(got)
+	}
+	for _, one := range got["2"]["result"].(map[string]any)["tools"].([]any) {
+		if one.(map[string]any)["annotations"].(map[string]any)["readOnlyHint"] != true {
+			t.Error("not only for looking:", one)
+		}
+	}
+	if got["0"]["error"] == nil || got["3"]["error"] == nil || got["4"]["result"] == nil || got["5"] != nil {
+		t.Error(got)
+	}
+}
