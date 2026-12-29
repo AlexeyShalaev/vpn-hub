@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'bridge.dart';
+import 'i18n.dart';
 import 'own.dart';
 import 'ways.dart';
 import 'tray.dart';
@@ -295,6 +296,16 @@ class Native {
   /// Asks for the password and removes the app. A Mac has no other place for this, Windows has its own.
   static final canUninstall = Platform.isMacOS;
   static Future<void> uninstall() => _call('uninstall');
+
+  /// Carries out a command of the command line and gives what it says with --json, see core/desktop/bridge.go. Only on a
+  /// computer. A mistake comes as the code 'command' with a text for the person.
+  static Future<Map<String, dynamic>> terminal(List<String> args, {String input = ''}) async {
+    final answer = (await _call<Map<String, dynamic>>('terminal', {'args': args, 'in': input, 'language': language}))!;
+    if (answer['error'] case final Map<String, dynamic> error) {
+      throw PlatformException(code: 'command', message: error['message'] as String);
+    }
+    return answer;
+  }
 
   /// A newer signed version, empty when there is none. Only on a computer: its service looks for it.
   static Future<String?> offer() => _call('offer');

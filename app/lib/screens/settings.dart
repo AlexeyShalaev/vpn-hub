@@ -10,6 +10,7 @@ import '../transfer.dart';
 import '../ui.dart';
 import '../update.dart';
 import '../words.dart';
+import 'ai.dart';
 import 'apps.dart';
 import 'blocked.dart';
 import 'check.dart';
@@ -249,6 +250,18 @@ List<Group> _parts(BuildContext context) {
         ),
         words: 'добавить отключить переименовать сервер add disconnect rename server',
       ),
+      if (onComputer)
+        (
+          tile: RowTile(
+            aiTitle,
+            subtitle: tr('Настроит VPN за вас', 'Sets the VPN up for you'),
+            leading: const _Sign(Icons.auto_awesome_outlined),
+            onTap: () => _open(context, const AiScreen()),
+          ),
+          words:
+              'нейросеть чат claude chatgpt codex cursor lm studio jan mcp агент терминал команды нейронка '
+              'chat agent terminal commands model',
+        ),
       part(Part.app, tr('Вид, обновления, перенос', 'Look, updates, moving'), const _Sign(Icons.web_asset_rounded), ''),
       part(
         Part.help,

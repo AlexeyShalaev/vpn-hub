@@ -82,7 +82,8 @@ $ vpnhub off
 | `vpnhub allow` | Показывает сайты, которые открыты, что бы ни говорили эти списки. `add` и `remove` меняют их |
 | `vpnhub why <сайт>` | Говорит, каким путём идёт сайт [и почему](ai.md#plan). Ничего не открывает |
 | `vpnhub plan`, `apply`, `undo` | Показывает, что изменят несколько команд, [выполняет их разом](ai.md#plan) и отменяет |
-| `vpnhub ai` | Печатает инструкцию для [ИИ-помощника](ai.md) |
+| `vpnhub ai` | Печатает инструкцию для [ИИ-помощника](ai.md), с `--chat` готовит текст для чата, который команд не выполняет |
+| `vpnhub assistants` | [Подключает](ai.md#programs) Claude Desktop, LM Studio, Cursor или Jan |
 | `vpnhub snapshot` | Отдаёт всё о VPN одним ответом, для [помощника](ai.md#privacy) или скрипта |
 | `vpnhub settings` | Показывает и меняет [остальные настройки](#settings) |
 | `vpnhub proxy` | Показывает прокси для программ. `on`, `off` и `new-password` меняют его |
@@ -448,6 +449,8 @@ $ ssh node1.cluster.local
 | `why` | `onlyPrograms` (правила только для отмеченных программ) и список `sites`: `site`, `way` (`vpn`, `direct`, `city`, `own`, `blocked`), `city`, `own`, `rule` (`own`, `fraud`, `way`, `program`, `service`, `inside`, `only`, `site`, `hub`, `home`, `ads`, `list`, `rest`), `by` (строка, которая решила) |
 | `plan`, `apply` | Список `commands`: `command`, `changes` (`false`, если уже так). `reconnects`, `days`, `vpnBytesBefore`, `vpnBytesAfter` и список `moves`: `id`, `kind`, `name`, `bytes`, `from` и `to` с полями, как у `why`. У `apply` ещё `applied` |
 | `undo` | `undone`: отменённые команды |
+| `ai` | `guide`: текст, `version` |
+| `assistants` | Список `programs`: `id`, `name`, `connected`, `readOnly`, `needsRestart` (программу надо открыть заново), `files`. С `connect` и `disconnect` — одна программа |
 | `snapshot` | `version`, `system`, `text` и ответы команд `status`, `cities`, `need`, `direct`, `allow`, `ways`, `programs`, `traffic`, `connections`, `blocked`, `advice` под их именами. `settings` — имя и значение. У трафика и открытых сайтов есть ещё `goes`, `rule`, `by` и `withoutVpn`. Длинные списки обрезаны, сколько осталось, говорит `more` |
 | `ai` | `guide`, `version` |
 | `help` | `help` и список `commands`: `name`, `args`, `options`, `about`, `more`, `examples` |

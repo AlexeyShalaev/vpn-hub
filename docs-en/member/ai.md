@@ -6,14 +6,53 @@ everything through that.
 
 ## How to begin {#start}
 
-Any assistant that can run commands on the computer will do: Claude Code, Codex, opencode, extensions of VS Code. Tell it:
+Everything is in the app: Settings → AI assistant. There are three ways, choose by the assistant that you have.
+
+### It runs commands {#terminal}
+
+That is Claude Code, Codex, opencode, extensions of VS Code and others, also with a model on your own computer. There is nothing to
+set up, tell it:
 
 > Run `vpnhub ai` and help me with the VPN.
 
 `vpnhub ai` prints the instructions for it: how to see the state, how a site finds its way, how to propose changes and how to take
 them back. They always fit your version of the app.
 
-Then ask in your own words:
+### It is a program with a chat {#programs}
+
+Claude Desktop, LM Studio, Cursor and Jan are connected instead. Turn the program on in "AI assistant", or with a command:
+
+```console
+$ vpnhub assistants
+Program         In commands
+Claude Desktop  claude       not connected
+LM Studio       lmstudio     not connected
+$ vpnhub assistants connect lmstudio
+LM Studio: connected
+```
+
+Add `--read-only` when the assistant should only look and advise. The former settings of the program stay next to it, in a file with
+`.before-vpnhub` at the end, and `vpnhub assistants disconnect` takes the connection away. The model has to be able to use tools, LM
+Studio marks such models with a hammer.
+
+Give another program that understands MCP the command `vpnhub` with the argument `mcp`. This also suits the assistants in a terminal,
+though `vpnhub ai` is enough for them:
+
+```console
+$ claude mcp add --scope user vpnhub -- vpnhub mcp
+$ codex mcp add vpnhub -- vpnhub mcp
+```
+
+The program starts the server itself, and only while it needs it. No port is opened.
+
+### It is a chat in a browser {#chat}
+
+Press "Copy the question" in "AI assistant", paste it into the chat and add what you need. Put the answer into "Paste the answer":
+the app shows what changes and does it when you press the button. In a terminal `vpnhub ai --chat` and `vpnhub plan -` do the same.
+
+### What to ask for {#ask}
+
+Ask in your own words:
 
 - "See what takes most of the traffic, and let what opens anyway go past the VPN."
 - "The site of my bank does not open, find out why."

@@ -163,6 +163,7 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Connect several hubs | "Settings" → "Hubs" |
 | Open a network at work or school with your WireGuard file, without turning the VPN off | ["Settings" → "Connection" → "Your own connections"](#own) |
 | Find out why it does not work, repair it with one button or [write to the owner](#help) | "Help me" on the main screen when the VPN does not work, and always in "Settings" → "Help" |
+| Leave the setup to an [AI assistant](ai.md) | "Settings" → "AI assistant", only on a computer |
 | Check which ways work in this network | "Settings" → "Help" → "Check the connection" |
 | See how much every service takes and [let what may do without the VPN go past it](#needs) | "Settings" → "What goes where" → "Traffic of services" |
 | See which sites are open and which way they go, and change the way | "Settings" → "What goes where" → "Open now" |

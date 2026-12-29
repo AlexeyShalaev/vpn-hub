@@ -17,6 +17,9 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 - **What goes where** (`lib/screens/routes.dart`): one list of sites, services and programs, each of them in the VPN, direct,
   by itself or through a city of its own (`core/ways.go`), and one line for everything else. Russian sites and (on Android)
   Russian apps go direct from the first start, and so does the list of the hub. See `core/lists/README.md`.
+- **An AI assistant** (computers only, `core/cli/plan.go`, `mcp.go`, `assistants.go`, `lib/screens/ai.dart`): it sees everything in
+  one answer without keys and addresses, proposes a plan of ordinary commands, and the person sees what changes. The command
+  line does it all, the window asks it through the helper.
 - **Ads and fraud**: names from two lists are refused on the device itself, and the person can let a name through. The hub
   loads the lists once a day (`backend/src/vpnhub/infra/blocklists.py`), the app takes a new one without a new start of the
   VPN (`core/guard.go`). A hub without lists leaves only the list of ads inside the app.
