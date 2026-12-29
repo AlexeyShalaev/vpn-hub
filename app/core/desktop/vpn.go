@@ -603,6 +603,8 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		return core.OpensPast(v.home, text), nil
 	case "service":
 		return core.AboutService(text), nil
+	case "services":
+		return core.FindServices(text), nil
 	case "openedPast":
 		return core.OpenedPast(v.home), nil
 	case "probe":

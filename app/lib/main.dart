@@ -18,7 +18,7 @@ import 'screens/home.dart';
 import 'screens/others.dart';
 import 'screens/pause.dart';
 import 'screens/servers.dart';
-import 'screens/sites.dart';
+import 'screens/routes.dart';
 import 'screens/tv.dart';
 import 'tray.dart';
 import 'tv.dart';
@@ -355,7 +355,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (model.hubs.isEmpty) return; // the screen for connecting is already there
     final screen = switch (name) {
       'cities' => const ServersScreen(),
-      'direct' => const SitesScreen(),
+      'direct' => const RoutesScreen(),
       'closed' => const BlockedScreen(),
       'help' => const HelpScreen(),
       'others' => const OthersScreen(),

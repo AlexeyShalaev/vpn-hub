@@ -22,7 +22,7 @@ import 'package:vpnhub/screens/settings.dart';
 import 'package:vpnhub/screens/sites.dart';
 import 'package:vpnhub/screens/traffic.dart';
 import 'package:vpnhub/screens/tv.dart';
-import 'package:vpnhub/screens/ways.dart';
+import 'package:vpnhub/screens/routes.dart';
 import 'package:vpnhub/tv.dart';
 
 import 'app_test.dart' show Phone, hub, profile, server;
@@ -278,7 +278,7 @@ void main() {
       'write': (_) => WriteScreen(check: ConnectionCheck()),
       'check': (_) => const CheckScreen(),
       'traffic': (_) => const TrafficScreen(),
-      'ways': (_) => const WaysScreen(),
+      'routes': (_) => const RoutesScreen(),
       'address': (_) => const AddressScreen(),
       'code': (_) => const AddressScreen(known: 'https://hub.example'),
       'code of the hub': (_) => const TvHubScreen('https://hub.example'),

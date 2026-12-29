@@ -8,7 +8,9 @@ import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
 import 'package:vpnhub/own.dart';
 import 'package:vpnhub/report.dart';
-import 'package:vpnhub/screens/settings.dart';
+import 'package:vpnhub/screens/apps.dart';
+import 'package:vpnhub/screens/needs.dart';
+import 'package:vpnhub/screens/routes.dart';
 import 'package:vpnhub/screens/sites.dart';
 import 'package:vpnhub/screens/own.dart';
 import 'package:vpnhub/screens/ways.dart';
@@ -72,6 +74,24 @@ void main() {
     phone.answers.addAll({
       'ownLook': (_) => '{"clash": [], "home": []}',
       'ownProbe': (_) => '{"ms": 30}',
+      'services': (text) => 'youtube'.startsWith((text! as String).toLowerCase())
+          ? '[{"id": "youtube", "kind": "video", "name": "YouTube"}]'
+          : '[]',
+      'service': (what) => jsonEncode(
+        what == 'youtube'
+            ? {
+                'id': 'youtube',
+                'kind': 'video',
+                'name': 'YouTube',
+                'sites': ['youtube.com', 'ytimg.com'],
+              }
+            : {
+                'id': what,
+                'kind': 'site',
+                'name': what,
+                'sites': [what],
+              },
+      ),
       'led': (text) => (text! as String).contains('video.example"') ? '{"video.example": "s2"}' : '{}',
     });
     return phone;
@@ -104,39 +124,126 @@ void main() {
 
   List<dynamic> saved(Phone phone) => phone.state!['ways'] as List? ?? const [];
 
-  testWidgets('a ready set, sites and an app get their servers', (tester) async {
+  Future<void> look(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    await settle(tester);
+  }
+
+  testWidgets('a service, a site and an app get their cities', (tester) async {
     final p = phone([]);
-    await open(tester, const WaysScreen());
-    await tap(tester, 'Добавить');
+    final model = await open(tester, const RoutesScreen());
+    await look(tester, 'you');
     await tap(tester, 'YouTube');
+    await tap(tester, 'Через один город');
     await tap(tester, 'Хельсинки');
     expect(
       saved(p).single,
       allOf(containsPair('set', 'youtube'), containsPair('server', 's2'), containsPair('proto', '')),
     );
-    expect(find.text('Через: Хельсинки'), findsOneWidget);
     expect(p.calls, containsAllInOrder(['save', 'restart']));
+    expect(find.text('Через: Хельсинки'), findsOneWidget, reason: 'the page of the service tells it');
+    navigator.currentState!.pop();
+    await settle(tester);
+    expect(find.text('Своим городом'), findsOneWidget);
+    expect(find.text('YouTube'), findsOneWidget);
 
-    await tap(tester, 'Добавить');
-    expect(find.text('YouTube'), findsOneWidget, reason: 'the set has a way already');
-    await tap(tester, 'Сайты');
-    await tester.enterText(find.byType(TextField), 'Video.example\nlab.example');
-    await tap(tester, 'Добавить');
+    await look(tester, 'Lab.example');
+    await tap(tester, 'lab.example');
+    await tap(tester, 'Через один город');
     expect(find.text('Кластер'), findsNothing, reason: 'this file is only for its networks');
     await tap(tester, 'Дача');
-    expect(
-      saved(p).last,
-      allOf(containsPair('sites', ['video.example', 'lab.example']), containsPair('server', 'own-bbbb')),
-    );
+    expect(saved(p).last, allOf(containsPair('sites', ['lab.example']), containsPair('server', 'own-bbbb')));
     expect((p.state!['own'] as List).last['on'], true, reason: 'its sites would be closed otherwise');
+    navigator.currentState!.pop();
+    await settle(tester);
     expect(find.textContaining('другим путём они не пойдут'), findsOneWidget);
 
-    await tap(tester, 'Добавить');
-    await tap(tester, 'Приложение');
+    await model.change(() => model.apps.add('org.example.tv'));
+    await settle(tester);
+    await look(tester, 'кин');
     await tap(tester, 'Кино');
+    await tap(tester, 'Через один город');
     await tap(tester, 'Амстердам');
     expect(saved(p).last, allOf(containsPair('app', 'org.example.tv'), containsPair('server', 's1')));
+    expect(model.apps, isEmpty, reason: 'past the VPN there are no cities');
     expect(saved(p), hasLength(3));
+
+    // and back: one tap, no second list to look for
+    await tap(tester, 'Напрямую');
+    expect(saved(p), hasLength(2));
+    expect(model.apps, ['org.example.tv']);
+    navigator.currentState!.pop();
+    await settle(tester);
+    await tap(tester, 'YouTube');
+    await tap(tester, 'Напрямую');
+    expect(saved(p), hasLength(1));
+    expect(model.needs, {'youtube': Need.direct});
+  });
+
+  testWidgets('everything else goes one way or the other', (tester) async {
+    final p = phone(
+      [],
+      more: {
+        'sites': ['bank.example', '10.8.0.0/16'],
+        'vpnSites': ['video.org.example'],
+        'inside': ['news.example'],
+      },
+    );
+    final model = await open(tester, const RoutesScreen());
+    expect(find.text('Российские сайты'), findsOneWidget);
+    expect(find.text('bank.example'), findsOneWidget);
+    expect(find.text('news.example'), findsOneWidget);
+    expect(find.text('video.org.example'), findsNothing);
+
+    // a site has one way, wherever it was chosen before
+    await tap(tester, 'bank.example');
+    await tap(tester, 'Через VPN');
+    expect(model.sites, ['10.8.0.0/16']);
+    expect(model.needs, {'bank.example': Need.vpn});
+    await tap(tester, 'Как в общих настройках');
+    expect(model.needs, isEmpty);
+    navigator.currentState!.pop();
+    await settle(tester);
+    expect(find.text('bank.example'), findsNothing);
+
+    await tap(tester, 'Всё остальное');
+    await tap(tester, 'Напрямую');
+    expect(p.state!['onlySites'], true);
+    expect(find.text('Российские сайты'), findsNothing, reason: 'they go direct anyway');
+    expect(find.text('video.org.example'), findsOneWidget);
+    expect(find.text('news.example'), findsNothing);
+    await tap(tester, 'Всё остальное');
+    await tap(tester, 'Через VPN');
+    expect(p.state!['onlySites'], false);
+  });
+
+  testWidgets('several sites at once, and what is found nowhere', (tester) async {
+    phone([]);
+    final model = await open(tester, const RoutesScreen());
+    await look(tester, 'one.example, two.example');
+    await tap(tester, 'Добавить сайты: 2');
+    expect(model.sites, ['one.example', 'two.example']);
+    expect(find.text('two.example'), findsOneWidget);
+    await look(tester, 'ничего');
+    expect(find.textContaining('Ничего не нашлось'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the only app in the VPN goes direct, and the others stay in it', (tester) async {
+    phone(
+      [],
+      more: {
+        'onlyApps': true,
+        'vpnApps': ['org.example.tv'],
+      },
+    );
+    final model = await open(tester, const AppScreen('org.example.tv', 'Кино'));
+    await tap(tester, 'Напрямую');
+    expect(model.onlyApps, false);
+    expect(model.vpnApps, isEmpty);
+    expect(model.apps, ['org.example.tv']);
+    await tap(tester, 'Через VPN');
+    expect(model.apps, isEmpty);
   });
 
   testWidgets('another city, a protocol, fewer sites and the end of a way', (tester) async {
@@ -144,7 +251,7 @@ void main() {
       way('one', 's1', sites: ['video.example', 'lab.example']),
       way('two', 's1', set: 'telegram'),
     ]);
-    final model = await open(tester, const WaysScreen());
+    final model = await open(tester, const RoutesScreen());
     await tap(tester, 'video.example и ещё\u00a01');
     await tap(tester, 'Способ');
     await tap(tester, 'Outline');
@@ -197,7 +304,7 @@ void main() {
 
   testWidgets('the sites of a silent own file are closed', (tester) async {
     final p = phone([way('one', 'own-bbbb', set: 'ai')]);
-    final model = await open(tester, const WaysScreen());
+    final model = await open(tester, const RoutesScreen());
     expect(find.text('Дача: файл выключен, закрыто'), findsOneWidget);
     await model.turnOwn('own-bbbb', true);
     p.status = {
@@ -233,10 +340,14 @@ void main() {
   testWidgets('where it does not work there is nothing to choose', (tester) async {
     phone([way('one', 's2', set: 'youtube')]);
     onIPhone = true;
-    await open(tester, const PartScreen(Part.ways));
+    await open(tester, const RoutesScreen());
     expect(find.text('Напрямую'), findsOneWidget);
-    expect(find.text('Свой путь'), findsNothing);
+    expect(find.text('Своим городом'), findsNothing);
+    expect(find.text('Приложения'), findsNothing);
     expect(find.textContaining('YouTube'), findsNothing);
+    await look(tester, 'you');
+    await tap(tester, 'YouTube');
+    expect(find.text('Через один город'), findsNothing);
   });
 
   testWidgets('nothing overflows on a small phone with large text', (tester) async {
@@ -252,10 +363,11 @@ void main() {
     final model = await open(tester);
     tester.view.physicalSize = const Size(320 * 2, 560 * 2);
     for (final screen in [
-      const WaysScreen(),
+      const RoutesScreen(),
       const WayScreen('one'),
       WhereScreen(model.way('two')!),
-      const ChooseAppScreen(),
+      const AppScreen('org.example.tv', 'Кино'),
+      const ServiceScreen('youtube', 'YouTube'),
     ]) {
       navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => screen));
       await settle(tester);

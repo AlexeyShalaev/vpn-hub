@@ -12,6 +12,7 @@ import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
 import 'package:vpnhub/screens/connect.dart';
 import 'package:vpnhub/screens/servers.dart';
+import 'package:vpnhub/screens/routes.dart';
 import 'package:vpnhub/screens/settings.dart';
 import 'package:vpnhub/screens/sites.dart';
 import 'package:vpnhub/screens/tuning.dart';
@@ -35,6 +36,9 @@ Map<String, dynamic> hub(String id, String name) => {
   'name': name,
   'token': 't-$id',
 };
+
+/// The list of the page. A field for text scrolls too, but sideways.
+Finder get _page => find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
 
 /// Android as the app sees it.
 class Phone {
@@ -178,7 +182,7 @@ void main() {
 
   // the app asks the VPN every second, so the screen never "settles"
   Future<void> tap(WidgetTester tester, Finder what) async {
-    if (what.evaluate().isEmpty) await tester.scrollUntilVisible(what, 200, scrollable: find.byType(Scrollable).last);
+    if (what.evaluate().isEmpty) await tester.scrollUntilVisible(what, 200, scrollable: _page);
     await tester.ensureVisible(what);
     await tester.pump();
     await tester.tap(what);
@@ -932,10 +936,10 @@ void main() {
     );
     final model = await open(tester, phone);
     await tap(tester, find.textContaining(' напрямую'));
-    await tester.scrollUntilVisible(find.text('Добавить'), 200, scrollable: find.byType(Scrollable).last);
-    expect(tester.getSemantics(find.text('Добавить')).label, 'Добавить'); // and not the whole group with its texts
     expect(find.text('Список хаба «Дом»'), findsOneWidget);
-    expect(find.text('2 адреса'), findsOneWidget);
+    expect(find.text('bank.ru'), findsOneWidget);
+    await tap(tester, find.text('Сайты списком'));
+    expect(tester.getSemantics(find.text('Добавить')).label, 'Добавить'); // and not the whole group with its texts
     await tap(tester, find.text('Добавить'));
     await tester.enterText(find.byType(TextField), 'nonsense');
     await tap(tester, find.text('Добавить').last);
@@ -943,9 +947,11 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Shop.ru nonsense');
     await tap(tester, find.text('Добавить').last);
     expect(model.sites, ['shop.ru', 'bank.ru']);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+    navigator.currentState!.pop();
     await tester.pump(const Duration(seconds: 1));
-    await tap(tester, find.text('Через VPN только список'));
+    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, find.text('Всё остальное'));
+    await tap(tester, find.text('Напрямую').last);
     expect(find.text('news.com'), findsOneWidget);
     expect(find.text('bank.ru'), findsNothing);
     expect(phone.state!['sites'], ['shop.ru', 'bank.ru']);
@@ -1067,6 +1073,7 @@ void main() {
     );
     final model = await open(tester, phone);
     await tap(tester, find.textContaining(' напрямую'));
+    await tap(tester, find.text('Сайты списком'));
     await tap(tester, find.text('Добавить'));
     tester.view.viewInsets = const FakeViewPadding(bottom: 336 * 3);
     await tester.pump();
@@ -1102,7 +1109,6 @@ void main() {
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
     await tap(tester, find.text('Что куда идёт'));
-    await tap(tester, find.text('Что идёт через VPN'));
     await tap(tester, find.text('Открыто сейчас'));
     expect(find.text('Через VPN: Амстердам, Xray Reality'), findsOneWidget);
     expect(find.text('2,0 КБ'), findsOneWidget);
@@ -1163,7 +1169,6 @@ void main() {
     final model = await open(tester, phone);
     await tap(tester, find.byIcon(Icons.tune_rounded));
     await tap(tester, find.text('Что куда идёт'));
-    await tap(tester, find.text('Что идёт через VPN'));
     await tap(tester, find.text('Открыто сейчас'));
     await tap(tester, find.text('shop.com'));
     expect(find.text('Так решает «mail.shop.com» в ваших сайтах'), findsOneWidget);
@@ -1342,7 +1347,7 @@ void main() {
     navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const ProxyScreen()));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.scrollUntilVisible(find.text('Сменить пароль'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.text('Сменить пароль'), 200, scrollable: _page);
     expect(find.text('127.0.0.1:11080'), findsOneWidget);
     expect(find.textContaining('Порт занят'), findsOneWidget);
     expect(find.textContaining('a password'), findsNothing);
@@ -1684,7 +1689,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       for (final screen in [find.byIcon(Icons.tune_rounded), find.textContaining(tr('напрямую', 'irect')).last]) {
         await tap(tester, screen);
-        await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
+        await tester.drag(_page, const Offset(0, -900));
         await tester.pump(const Duration(seconds: 1));
         navigator.currentState!.popUntil((r) => r.isFirst);
         for (var i = 0; i < 3; i++) {
@@ -1699,7 +1704,6 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tap(tester, find.byIcon(Icons.tune_rounded));
       await tap(tester, find.text(tr('Что куда идёт', 'What goes where')));
-      await tap(tester, find.text(tr('Что идёт через VPN', 'What uses the VPN')));
       await tap(tester, find.text(tr('Открыто сейчас', 'Open now')));
       navigator.currentState!.popUntil((r) => r.isFirst);
       await tester.pump(const Duration(seconds: 1));
@@ -1825,7 +1829,7 @@ void main() {
       expect(model.hubs.map((h) => h.server), ['s4', '']);
       expect(model.server(model.hubs.first, 's4')?.name, 'Осло');
       expect(model.profile(model.hubs.last)?.servers.single.name, 'Прага');
-      await tester.scrollUntilVisible(find.text('new.example'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.scrollUntilVisible(find.text('new.example'), 200, scrollable: _page);
 
       // and the next change in the window keeps all that
       await tap(
@@ -2034,15 +2038,12 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tap(tester, find.text('Что куда идёт'));
-    await tap(tester, find.text('Напрямую'));
     expect(find.text('Приложения'), findsNothing);
     expect(
       // the settings under it can have "Удалить приложение" when the tests run on a Mac
-      find.descendant(of: find.byType(SitesScreen), matching: find.textContaining('приложение', skipOffstage: false)),
+      find.descendant(of: find.byType(RoutesScreen), matching: find.textContaining('приложение', skipOffstage: false)),
       findsNothing,
     );
-    await tester.pageBack();
-    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tap(tester, find.text('Подключение'));
@@ -2173,10 +2174,10 @@ void main() {
     }
     expect(find.byType(ServersScreen), findsOneWidget);
     await fromAndroid(tester, 'open', 'direct');
-    expect(find.byType(SitesScreen), findsOneWidget);
+    expect(find.byType(RoutesScreen), findsOneWidget);
     expect(find.byType(ServersScreen, skipOffstage: false), findsNothing);
     await fromAndroid(tester, 'open', 'something else');
-    expect(find.byType(SitesScreen), findsOneWidget);
+    expect(find.byType(RoutesScreen), findsOneWidget);
     for (final change in ['save', 'start', 'stop', 'restart']) {
       expect(phone.calls, isNot(contains(change)));
     }
@@ -2213,7 +2214,7 @@ void main() {
       return [for (final row in tester.widgetList<RowTile>(find.byType(RowTile))) row.title];
     }
 
-    expect(await search('банки'), containsAll(['Что куда идёт', 'Напрямую']));
+    expect(await search('банки'), containsAll(['Что куда идёт', 'Приложения']));
     expect(await search('тонкая настройка'), contains('Размер пакета'), reason: 'the name it had before');
     expect((await search('dark')).first, 'Тема');
     expect(await search('РЕКЛАМУ'), contains('Блокировать рекламу'));

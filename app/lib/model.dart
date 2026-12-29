@@ -805,12 +805,25 @@ class AppModel extends ChangeNotifier {
     final need => need,
   };
 
-  /// Null goes back to what the other settings say.
+  /// Where one of the older lists sends a site. Null when it is in none.
+  Need? listed(String site) => switch (site) {
+    _ when (onlySites ? vpnSites : inside).contains(site) => Need.vpn,
+    _ when !onlySites && sites.contains(site) => Need.direct,
+    _ => null,
+  };
+
+  /// Null goes back to what the other settings say. A site leaves the older lists: it has one way, not two.
   Future<void> need(String id, Need? way) async {
-    await guard(() {
+    final older = [sites, vpnSites, inside];
+    void edit() {
       way == null ? needs.remove(id) : needs[id] = way;
       shared.touch(id);
-    });
+      for (final list in older) {
+        list.remove(id);
+      }
+    }
+
+    await (older.any((list) => list.contains(id)) ? change(edit) : guard(edit));
     unawaited(shareChoice());
     await lookPast();
   }

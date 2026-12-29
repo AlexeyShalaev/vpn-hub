@@ -153,7 +153,7 @@ void main() {
     final net = Net(more: const {});
     final model = await open(tester, const SettingsScreen());
     await tap(tester, find.text('Что куда идёт'));
-    await tap(tester, find.text('Что идёт через VPN'));
+    await tap(tester, find.text('Трафик по сервисам'));
     expect(net.phone.calls, isNot(contains('used')));
     expect(find.text('Steam'), findsNothing);
     expect(find.textContaining('на хаб не уходят'), findsOneWidget);
@@ -229,21 +229,40 @@ void main() {
     expect(net.here, isEmpty);
   });
 
-  testWidgets('a service with an own way has nothing to choose here', (tester) async {
-    Net(
+  testWidgets('a service with a city of its own', (tester) async {
+    final net = Net(
       more: const {
         'ways': [
           {
             'id': 'one',
             'server': 's1',
-            'sites': ['steampowered.com'],
+            'sites': ['steampowered.com', 'lab.example'],
           },
+        ],
+      },
+    );
+    final model = await open(tester, const ServiceScreen('steam', 'Steam'));
+    expect(find.text('Через: Амстердам'), findsOneWidget);
+    await tap(tester, find.text('Напрямую'));
+    expect(net.phone.state!['services'], {'steam': 'direct'});
+    expect(model.ways.single.sites, ['lab.example'], reason: 'the other site keeps its city');
+    expect(find.text('Через: Амстердам'), findsNothing);
+    await tester.pump(const Duration(seconds: 1)); // the VPN takes the city away
+  });
+
+  testWidgets('a service inside a wider way leads to it', (tester) async {
+    Net(
+      more: const {
+        'ways': [
+          {'id': 'one', 'server': 's1', 'set': 'ai'},
         ],
       },
     ).led = '{"steampowered.com": "s1"}';
     await open(tester, const ServiceScreen('steam', 'Steam'));
     expect(find.text('Идёт своим путём'), findsOneWidget);
     expect(find.text('Само'), findsNothing);
+    await tap(tester, find.text('Идёт своим путём'));
+    expect(find.text('Убрать свой путь'), findsOneWidget);
   });
 
   testWidgets('a site that is open now leads to its service', (tester) async {

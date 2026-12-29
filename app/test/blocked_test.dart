@@ -204,7 +204,6 @@ void main() {
     await open(tester, it);
     await tap(tester, find.byIcon(Icons.tune_rounded));
     await tap(tester, find.text('Что куда идёт'));
-    await tap(tester, find.text('Что идёт через VPN'));
     await tap(tester, find.text('Открыто сейчас'));
     await tap(tester, find.text('lost.example'));
     expect(find.text('Для этого сайта сейчас нет пути'), findsOneWidget);

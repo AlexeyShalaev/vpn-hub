@@ -462,7 +462,7 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		longPress(t, "Change city")
 		look(t, "Город")
 		longPress(t, "What goes direct")
-		look(t, "Напрямую")
+		look(t, "Что куда идёт")
 		through(t, amsterdam)
 		longPress(t, "VPN on or off", "Turn the VPN on or off")
 		past(t)

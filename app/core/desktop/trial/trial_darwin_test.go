@@ -29,7 +29,7 @@ const (
 	ownPause                     = "170,551" // the button of the next sheet is there too
 	appPart, hotkeyRow           = "170,457", "170,261"
 	confirm, proceed, back       = "170,497", "170,553", "28,58"
-	banks                        = "278,441"
+	banks                        = "278,327"
 	updateButton, updateConfirm  = "210,62", "239,404"
 )
 

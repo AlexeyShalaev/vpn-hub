@@ -195,6 +195,12 @@ class Native {
     );
   }
 
+  /// The services whose name begins like that, the closest first.
+  static Future<List<({String id, String name})>> findServices(String text) async => [
+    for (final s in (jsonDecode(await _call<String>('services', text) ?? '[]') as List).cast<Map<String, dynamic>>())
+      (id: s['id'] as String, name: s['name'] as String),
+  ];
+
   /// Clears what was counted, and what [opensPast] has found.
   static Future<void> forgetUsed() => _call('forgetUsed');
 

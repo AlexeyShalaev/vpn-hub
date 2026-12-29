@@ -8,15 +8,8 @@ import '../own.dart';
 import '../ui.dart';
 import '../ways.dart';
 import '../words.dart';
-import 'apps.dart';
 import 'own.dart';
 import 'sites.dart';
-
-String get _title => tr('Свой путь', 'Own ways');
-
-String waysSettingsText(AppModel model) => model.ways.isEmpty
-    ? tr('Например, YouTube через другой город', 'For example, YouTube through another city')
-    : model.ways.map((w) => w.what).join(', ');
 
 /// Android 10 is the first one that tells which app opens a connection.
 bool programsHaveWays(AppModel model) =>
@@ -37,130 +30,67 @@ class WaysLine extends StatelessWidget {
   );
 }
 
-IconData _iconOf(Way w) => switch (w.set) {
+IconData iconOfWay(Way w) => switch (w.set) {
   'youtube' => Icons.play_circle_outline_rounded,
   'telegram' => Icons.send_rounded,
   'ai' => Icons.auto_awesome_outlined,
   _ => w.app.isEmpty ? Icons.public_rounded : Icons.apps_rounded,
 };
 
-/// What goes where, while everything else goes the usual way.
-class WaysScreen extends StatelessWidget {
-  const WaysScreen({super.key});
+/// What happens to the ways when their servers are silent. Null without ways.
+String? waysNote(AppModel model) => model.ways.isEmpty
+    ? null
+    : [
+        if (model.ways.any((w) => !w.isOwn))
+          tr(
+            'Если город не отвечает, его сайты пока идут обычным путём.',
+            'If a city does not answer, its sites go the usual way for now.',
+          ),
+        if (model.ways.any((w) => w.isOwn))
+          tr(
+            'Если не отвечает ваш файл, его сайты закрыты: другим путём они не пойдут.',
+            'If your own file does not answer, its sites are closed: they go no other way.',
+          ),
+        if ((model.active?.entry ?? '').isNotEmpty)
+          tr(
+            'Второй сервер стоит только на обычном пути, свой путь ведёт прямо к городу.',
+            'The other server stands only on the usual way, an own way goes straight to its city.',
+          ),
+      ].join(' ');
+
+String aboutWay(AppModel model, Way w) {
+  final place = model.placeOf(w);
+  return switch (model.wayState(w)) {
+    WayState.fine => tr('Через: $place', 'Through $place') + (w.proto.isEmpty ? '' : ', ${protocolName(w.proto)}'),
+    WayState.usual => tr('$place не отвечает, идёт обычным путём', '$place does not answer, goes the usual way'),
+    WayState.closed =>
+      model.ownFile(w.server) == null
+          ? tr('$place: файла нет на этом устройстве, закрыто', '$place: the file is not on this device, closed')
+          : model.ownFile(w.server)!.on
+          ? tr('$place не отвечает, закрыто', '$place does not answer, closed')
+          : tr('$place: файл выключен, закрыто', '$place: the file is off, closed'),
+  };
+}
+
+/// From the page of a service or an app to what else can be chosen about its city.
+class WayDetails extends StatelessWidget {
+  const WayDetails(this.way, {super.key, this.after});
+  final Way way;
+  final VoidCallback? after;
 
   @override
-  Widget build(BuildContext context) {
-    final model = context.model;
-    return Page2(
-      title: _title,
-      intro: tr(
-        'Отдельным сайтам и программам можно дать свой город. Всё остальное в это же время идёт как обычно.',
-        'Some sites and programs can have a city of their own. Everything else goes as usual at the same time.',
-      ),
-      bottom: BigButton(tr('Добавить', 'Add'), onPressed: () => _add(context)),
-      children: [
-        if (model.ways.isNotEmpty)
-          Rows(
-            note: [
-              if (model.ways.any((w) => !w.isOwn))
-                tr(
-                  'Если город не отвечает, его сайты пока идут обычным путём.',
-                  'If a city does not answer, its sites go the usual way for now.',
-                ),
-              if (model.ways.any((w) => w.isOwn))
-                tr(
-                  'Если не отвечает ваш файл, его сайты закрыты: другим путём они не пойдут.',
-                  'If your own file does not answer, its sites are closed: they go no other way.',
-                ),
-              if ((model.active?.entry ?? '').isNotEmpty)
-                tr(
-                  'Второй сервер стоит только на обычном пути, свой путь ведёт прямо к городу.',
-                  'The other server stands only on the usual way, an own way goes straight to its city.',
-                ),
-            ].join(' '),
-            [
-              for (final w in model.ways)
-                RowTile(
-                  w.what,
-                  leading: w.app.isEmpty ? Icon(_iconOf(w)) : SizedBox.square(dimension: 24, child: appIcon(w.app)),
-                  subtitle: _about(model, w),
-                  subtitleColor: model.wayState(w) == WayState.fine ? null : context.c.warn,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WayScreen(w.id))),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-
-  static String _about(AppModel model, Way w) {
-    final place = model.placeOf(w);
-    return switch (model.wayState(w)) {
-      WayState.fine => tr('Через: $place', 'Through $place') + (w.proto.isEmpty ? '' : ', ${protocolName(w.proto)}'),
-      WayState.usual => tr('$place не отвечает, идёт обычным путём', '$place does not answer, goes the usual way'),
-      WayState.closed =>
-        model.ownFile(w.server) == null
-            ? tr('$place: файла нет на этом устройстве, закрыто', '$place: the file is not on this device, closed')
-            : model.ownFile(w.server)!.on
-            ? tr('$place не отвечает, закрыто', '$place does not answer, closed')
-            : tr('$place: файл выключен, закрыто', '$place: the file is off, closed'),
-    };
-  }
-
-  static Future<void> _add(BuildContext context) async {
-    final model = context.model;
-    final sets = readySets.where((id) => !model.ways.any((w) => w.set == id));
-    final what = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(tr('Чему дать свой путь', 'What gets a way of its own'), style: Styles.sheet),
-            const SizedBox(height: 14),
-            Rows([
-              for (final id in sets)
-                RowTile(
-                  setName(id),
-                  leading: Icon(_iconOf(Way(set: id, server: ''))),
-                  subtitle: id == 'ai' ? 'ChatGPT, Claude, Gemini' : null,
-                  onTap: () => Navigator.pop(context, id),
-                ),
-              RowTile(
-                tr('Сайты', 'Sites'),
-                leading: const Icon(Icons.public_rounded),
-                onTap: () => Navigator.pop(context, 'sites'),
-              ),
-              if (programsHaveWays(model))
-                RowTile(
-                  tr('Приложение', 'An app'),
-                  leading: const Icon(Icons.apps_rounded),
-                  onTap: () => Navigator.pop(context, 'app'),
-                ),
-            ]),
-          ],
-        ),
-      ),
-    );
-    if (what == null || !context.mounted) return;
-    final next = Way(set: readySets.contains(what) ? what : '', server: '');
-    Way? way = next;
-    if (what == 'sites') {
-      final sites = await askSites(context);
-      way = sites.isEmpty ? null : (next..sites = sites);
-    } else if (what == 'app') {
-      final app = await Navigator.push<({String id, String name})>(
-        context,
-        MaterialPageRoute(builder: (_) => const ChooseAppScreen()),
-      );
-      way = app == null ? null : Way(app: app.id, title: app.name, server: '');
-    }
-    if (way == null || !context.mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => WhereScreen(way!)));
-  }
+  Widget build(BuildContext context) => Rows([
+    RowTile(
+      tr('Настроить этот путь', 'Set this way up'),
+      subtitle: way.app.isEmpty
+          ? tr('Способ подключения и сайты', 'The protocol and the sites')
+          : tr('Способ подключения', 'The protocol'),
+      onTap: () async {
+        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => WayScreen(way.id)));
+        after?.call();
+      },
+    ),
+  ]);
 }
 
 /// Where the sites go. The choice adds a new way or changes the one that is there.
@@ -236,7 +166,7 @@ class WayScreen extends StatelessWidget {
     return Page2(
       title: way.what,
       children: [
-        Rows(note: model.wayState(way) == WayState.fine ? null : WaysScreen._about(model, way), [
+        Rows(note: model.wayState(way) == WayState.fine ? null : aboutWay(model, way), [
           RowTile(
             tr('Куда', 'Where'),
             value: model.placeOf(way),
@@ -292,67 +222,4 @@ class WayScreen extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Picks one app out of those on this device.
-class ChooseAppScreen extends StatefulWidget {
-  const ChooseAppScreen({super.key});
-
-  @override
-  State<ChooseAppScreen> createState() => _ChooseAppScreenState();
-}
-
-class _ChooseAppScreenState extends State<ChooseAppScreen> {
-  late final _apps = Native.apps().then(
-    (apps) => apps..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
-  );
-  String _filter = '';
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _apps,
-    builder: (context, apps) {
-      final shown = [
-        ...?apps.data?.where((a) => a.name.toLowerCase().contains(_filter) || a.id.toLowerCase().contains(_filter)),
-      ];
-      return Page2(
-        title: tr('Приложение', 'An app'),
-        intro: tr('Всё, что оно открывает, пойдёт своим путём.', 'Everything that it opens goes its own way.'),
-        children: [
-          TextField(
-            onChanged: (text) => setState(() => _filter = text.trim().toLowerCase()),
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search_rounded),
-              hintText: tr('Найти приложение', 'Find an app'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (!apps.hasData)
-            const Padding(
-              padding: EdgeInsets.all(40),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (shown.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(
-                tr('Ничего не нашлось', 'Nothing found'),
-                textAlign: TextAlign.center,
-                style: Styles.body(context),
-              ),
-            )
-          else
-            Rows([
-              for (final app in shown)
-                RowTile(
-                  app.name,
-                  key: ValueKey(app.id),
-                  leading: appIcon(app.id),
-                  onTap: () => Navigator.pop(context, (id: app.id, name: app.name)),
-                ),
-            ]),
-        ],
-      );
-    },
-  );
 }

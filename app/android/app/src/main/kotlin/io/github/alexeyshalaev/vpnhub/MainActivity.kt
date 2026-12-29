@@ -191,6 +191,7 @@ class MainActivity : FlutterActivity() {
             }
             "opensPast" -> inBackground(result) { Core.opensPast(HubApi.home(this), text) }
             "service" -> inBackground(result) { Core.aboutService(text) }
+            "services" -> inBackground(result) { Core.findServices(text) }
             "openedPast" -> inBackground(result) { Core.openedPast(HubApi.home(this)) }
             "probe" -> inBackground(result) {
                 val profile = store.read(HubApi.file(call.argument<String>("hub")!!))

@@ -31,7 +31,8 @@ class Way {
 
   final String id;
   List<String> sites;
-  final String app, title; // of the program
+  final String app;
+  String title; // of the program, or of the service that the sites belong to
   final String set; // one of [readySets]
   String server; // of the hub, or a WireGuard file of the person
   String proto; // empty: chosen automatically
@@ -43,10 +44,14 @@ class Way {
 
   bool get isOwn => server.startsWith('own-');
 
+  /// Only this service or site, not a wider one.
+  bool leads(String id, List<String> of) => set == id || sites.any(of.contains);
+
   /// Short enough for one line.
   String get what => switch (this) {
     _ when set.isNotEmpty => setName(set),
-    _ when app.isNotEmpty => title.isEmpty ? app : title,
+    _ when title.isNotEmpty => title,
+    _ when app.isNotEmpty => app,
     _ when sites.length > 1 => tr(
       '${shownSite(sites.first)} и ещё\u00a0${sites.length - 1}',
       '${shownSite(sites.first)} and ${sites.length - 1} more',
@@ -106,6 +111,25 @@ extension OwnWays on AppModel {
     };
   }
 
+  /// The way of a whole service, or of a site that is in none. Null when it goes the usual way.
+  Future<Way?> leading(String id, String kind, List<String> sites) async {
+    if (ways.isEmpty || onIPhone) return null;
+    if (ways.where((w) => w.leads(id, sites)).firstOrNull case final way?) return way;
+    // a wider one: a zone around the site, or a set of several services
+    final servers = await Native.led({
+      'sites': [...sites.take(100)],
+      'ways': [for (final w in ways) w.toJson()],
+    });
+    final there = ways.where((w) => servers.values.any((to) => to.split('/').first == w.server));
+    return there.where((w) => w.set == kind).firstOrNull ?? there.firstOrNull;
+  }
+
+  /// A service goes the usual way again.
+  Future<void> release(String id, Iterable<String> sites) => change(() {
+    ways.removeWhere((w) => w.set == id);
+    _take(sites);
+  });
+
   /// Adds a way. What it leads does not stay in another one.
   Future<void> addWay(Way next) => change(() {
     _take(next.sites, except: next.id);
@@ -138,7 +162,9 @@ extension OwnWays on AppModel {
       _take(sites);
     } else {
       _take(sites, except: id);
-      w.sites = [...w.sites, ...sites.where((s) => !w.sites.contains(s))];
+      w
+        ..sites = [...w.sites, ...sites.where((s) => !w.sites.contains(s))]
+        ..title = ''; // no longer one service
     }
   });
 

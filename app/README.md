@@ -14,12 +14,13 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
 - **Settings that work here**: when no connection works with its usual settings, the app tries a few others, slowly and one
   at a time (`core/variants.go`, `core/pick.go`), and remembers for this network what has helped (`core/picked.go`). The
   hub hears the id of it with the same header, and the other devices try it first in the same kind of network.
-- **Direct**, past the VPN: Russian sites and (on Android) Russian apps from the first start, own sites and apps, and the
-  list of the hub. See `core/lists/README.md`.
+- **What goes where** (`lib/screens/routes.dart`): one list of sites, services and programs, each of them in the VPN, direct,
+  by itself or through a city of its own (`core/ways.go`), and one line for everything else. Russian sites and (on Android)
+  Russian apps go direct from the first start, and so does the list of the hub. See `core/lists/README.md`.
 - **Ads and fraud**: names from two lists are refused on the device itself, and the person can let a name through. The hub
   loads the lists once a day (`backend/src/vpnhub/infra/blocklists.py`), the app takes a new one without a new start of the
   VPN (`core/guard.go`). A hub without lists leaves only the list of ads inside the app.
-- **What uses the VPN**: how much every service has taken in 30 days (`core/usage.go`, `core/services.go`; off until the
+- **Traffic of services**: how much every service has taken in 30 days (`core/usage.go`, `core/services.go`; off until the
   person turns it on, and the numbers stay on the device), and its way: in the VPN, direct, or by itself, which means
   direct wherever it opens without the VPN (`core/past.go`, `core/needs.go`). The app advises on the largest one, once a
   week at most (`lib/needs.dart`). The hub keeps the choice, encrypted, for all devices of the person (`lib/shared.dart`,

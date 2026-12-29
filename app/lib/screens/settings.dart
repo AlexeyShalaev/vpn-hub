@@ -10,6 +10,7 @@ import '../transfer.dart';
 import '../ui.dart';
 import '../update.dart';
 import '../words.dart';
+import 'apps.dart';
 import 'blocked.dart';
 import 'check.dart';
 import 'help.dart';
@@ -18,10 +19,11 @@ import 'hubs.dart';
 import 'needs.dart';
 import 'others.dart';
 import 'own.dart';
+import 'routes.dart';
 import 'sites.dart';
+import 'traffic.dart';
 import 'tuning.dart';
 import 'tv.dart';
-import 'ways.dart';
 
 const _source = 'https://github.com/AlexeyShalaev/vpn-hub/tree/master/app';
 
@@ -37,11 +39,10 @@ Widget settingRows(Group group) =>
     Rows(title: group.title, note: group.note, [for (final one in group.settings) one.tile]);
 
 /// The settings by what they are about. The first screen and the search show the same rows.
-enum Part { ways, guard, connection, app, help }
+enum Part { guard, connection, app, help }
 
 extension on Part {
   String get title => switch (this) {
-    Part.ways => tr('Что куда идёт', 'What goes where'),
     Part.guard => tr('Защита', 'Protection'),
     Part.connection => tr('Подключение', 'Connection'),
     Part.app => tr('Приложение', 'The app'),
@@ -49,7 +50,6 @@ extension on Part {
   };
 
   List<Group> groups(BuildContext context) => switch (this) {
-    Part.ways => _ways(context),
     Part.guard => _guard(context),
     Part.connection => _connection(context),
     Part.app => _app(context),
@@ -57,8 +57,10 @@ extension on Part {
   };
 }
 
-void _open(BuildContext context, Widget screen) =>
-    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+void _open(BuildContext context, Widget screen) {
+  if (!onTv) FocusManager.instance.primaryFocus?.unfocus(); // or the keyboard is back together with this page
+  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+}
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -168,6 +170,7 @@ String _nameOf(Widget tile) => switch (tile) {
 List<Setting> _all(BuildContext context) => [
   for (final group in [
     ..._parts(context),
+    _ways(context),
     for (final part in Part.values) ...part.groups(context),
     hubSettings(context),
     ..._moving(context),
@@ -209,11 +212,17 @@ List<Group> _parts(BuildContext context) {
         ),
       ]),
     card([
-      part(
-        Part.ways,
-        usesOnlyChosen(model) || directText(model).isEmpty ? bypassText(model) : directText(model),
-        _Sign(Icons.alt_route_rounded, color: c.onDirectBg, back: c.directBg),
-        'мимо vpn банк госуслуги игра steam youtube сайт программа приложение город bank game site program app city bypass',
+      (
+        tile: RowTile(
+          routesTitle,
+          subtitle: usesOnlyChosen(model) || directText(model).isEmpty ? bypassText(model) : directText(model),
+          leading: _Sign(Icons.alt_route_rounded, color: c.onDirectBg, back: c.directBg),
+          onTap: () => _open(context, const RoutesScreen()),
+        ),
+        words:
+            'напрямую мимо vpn свой путь город российские банк госуслуги игра steam youtube telegram chatgpt claude ии '
+            'сайт сервис программа приложение список только direct own ways city russian bank game site service program app '
+            'bypass ai list only',
       ),
       part(
         Part.guard,
@@ -251,45 +260,28 @@ List<Group> _parts(BuildContext context) {
   ];
 }
 
-List<Group> _ways(BuildContext context) {
+/// What stands at the end of the screen "What goes where", for the search.
+Group _ways(BuildContext context) {
   final model = context.model;
-  return [
-    card([
-      (
-        tile: RowTile(
-          tr('Напрямую', 'Direct'),
-          subtitle: bypassText(model),
-          onTap: () => _open(context, const SitesScreen()),
-        ),
-        words: 'мимо vpn сайты приложения программы российские банк госуслуги список только past sites apps programs russian bank list only',
+  Setting screen(String title, Widget screen, String words) =>
+      (tile: RowTile(title, onTap: () => _open(context, screen)), words: words);
+  return card([
+    screen(tr('Открыто сейчас', 'Open now'), const TrafficScreen(), 'трафик сайты соединения traffic connections'),
+    screen(
+      needsTitle,
+      const NeedsScreen(),
+      'что идёт через vpn статистика сколько занимает игры what uses the statistics games',
+    ),
+    if (!onIPhone)
+      screen(tr('Приложения', 'Apps'), const AppsScreen(), 'программы напрямую банк российские programs bank russian'),
+    screen(sitesTitle, const SitesScreen(), 'напрямую импорт экспорт файл import export file direct'),
+    if (model.usage || model.hubs.isNotEmpty)
+      screen(
+        settingsTitle,
+        const CountingScreen(),
+        'считать трафик синхронизация устройства приватность count traffic sync devices privacy',
       ),
-      if (!onIPhone)
-        (
-          tile: RowTile(
-            tr('Свой путь', 'Own ways'),
-            subtitle: waysSettingsText(model),
-            onTap: () => _open(context, const WaysScreen()),
-          ),
-          words: 'город для сайта программы youtube chatgpt claude ии city site program ai',
-        ),
-      (
-        tile: RowTile(
-          needsTitle,
-          subtitle: tr(
-            'Сколько занял каждый сервис и куда его пускать',
-            'How much every service takes and which way it goes',
-          ),
-          onTap: () => _open(context, const NeedsScreen()),
-        ),
-        words: 'трафик статистика сервисы игры открыто сейчас traffic statistics services games open now',
-      ),
-      if (model.usage || model.hubs.isNotEmpty)
-        (
-          tile: RowTile(settingsTitle, onTap: () => _open(context, const CountingScreen())),
-          words: 'считать трафик синхронизация устройства приватность count traffic sync devices privacy',
-        ),
-    ]),
-  ];
+  ]);
 }
 
 List<Group> _guard(BuildContext context) {

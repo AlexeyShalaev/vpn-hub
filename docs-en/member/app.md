@@ -159,13 +159,13 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Decide for each city which ways to try first and which not to use | The same place → "Order for 'Automatic'" |
 | Go to a city [through another server](#through) | City → "Through another server", except on iPhone |
 | Decide what goes [direct, past the VPN](#direct): Russian services, your own sites and apps. Or the other way round: only what you chose goes through the VPN | Press the orange caption on the main screen |
-| Give YouTube, single sites or a program [a city of their own](#ways), while the rest goes as usual | "Settings" → "What goes where" → "Own ways", except on iPhone |
+| Give YouTube, single sites or a program [a city of their own](#ways), while the rest goes as usual | "Settings" → "What goes where" → a site or a program → "Through one city", except on iPhone |
 | Connect several hubs | "Settings" → "Hubs" |
 | Open a network at work or school with your WireGuard file, without turning the VPN off | ["Settings" → "Connection" → "Your own connections"](#own) |
 | Find out why it does not work, repair it with one button or [write to the owner](#help) | "Help me" on the main screen when the VPN does not work, and always in "Settings" → "Help" |
 | Check which ways work in this network | "Settings" → "Help" → "Check the connection" |
-| See how much every service takes and [let what may do without the VPN go past it](#needs) | "Settings" → "What goes where" → "What uses the VPN" |
-| See which sites are open and which way they go, and change the way | In the same place → "Open now" |
+| See how much every service takes and [let what may do without the VPN go past it](#needs) | "Settings" → "What goes where" → "Traffic of services" |
+| See which sites are open and which way they go, and change the way | "Settings" → "What goes where" → "Open now" |
 | Keep you off [fraud sites and remove ads](#guard) | "Settings" → "Protection" |
 | Stay on after a restart | "Settings" → "Protection" → "Keep the VPN on", on a computer "Connection" → "Turn on with the computer" |
 | Not let programs go to the internet past the VPN if it breaks off | ["Settings" → "Protection" → "No internet without the VPN"](#lock), only on a computer. On Android this is a system setting: "Keep the VPN on" |
@@ -185,15 +185,22 @@ the VPN, including Russian sites that are blocked in Russia.
 On Android, Russian apps go past the VPN as a whole too, also those you install later. Many of them look for a VPN on the
 phone and refuse to work with it. Browsers stay in the VPN, and so do Yandex Browser and the "Yandex" app with search.
 
-Press the orange caption on the main screen to change this:
+Press the orange caption on the main screen. It opens **"What goes where"**: one list of sites, services and programs. The
+same screen is in "Settings".
 
-- **take everything back into the VPN**: turn off "Russian apps" and "Russian sites". Banks and government sites then
-  appear below as separate lines, turn them off too;
-- **take one app back**: open "Apps" and clear its mark;
-- **add a site or an app of your own**: the button "Add" or the list of apps.
+- **Choose the way of a site, a service or a program**: type its name or address into the field "A site, a service, a
+  program", press what was found and choose "In the VPN", "Direct", "By itself" or "Through one city". Programs have no "By
+  itself", and an iPhone has neither programs nor cities there.
+- **Change a choice**: press its line in the list. "As in the general settings" takes it off the list.
+- **Take Russian services back into the VPN**: turn off "Russian apps" and "Russian sites". Banks and government sites then
+  appear below as separate lines, turn them off too.
+- **Take one app back**: "Apps" at the bottom of the screen, clear its mark.
+- **Let only what you chose use the VPN**: "Everything else" → "Direct". Then add what needs the VPN.
+- **Add many sites at once**: paste them into the field with spaces between them, or open "Sites as a list" at the bottom of
+  the screen, which also reads them from a file and saves them to one.
 
-A Russian site did not open? It may have been blocked recently. Open "Settings" → "What goes where" → "What uses the VPN" → "Open now", press
-the site and choose **"In the VPN"**.
+A Russian site did not open? It may have been blocked recently. Open "What goes where" → "Open now", press the site and
+choose **"In the VPN"**.
 
 !!! note "The lists do not know everything"
     They are updated together with the app. Small Russian sites on `.com` and `.net`, rare apps and sites blocked in the
@@ -214,7 +221,8 @@ go through the VPN: otherwise they would have no internet at all.
 Games, videos and updates take much of the VPN, although some of them open without it. The app helps to find such
 services, and you decide.
 
-Open "Settings" → "What goes where" → "What uses the VPN" and press **"Count the traffic of services"**. Until you do, the app counts nothing.
+Open "Settings" → "What goes where" → "Traffic of services" and press **"Count the traffic of services"**. Until you do,
+the app counts nothing.
 In a day or two there is a list: how much every service has taken in 30 days and which way it went. Press a service and
 choose:
 
@@ -222,9 +230,11 @@ choose:
 - **"Direct"**: always past the VPN;
 - **"By itself"**: direct where the service opens without the VPN, and through the VPN in all other networks. The app
   checks every new network by itself, and once a day it checks again;
+- **"Through one city"**: always through [the city you pick](#ways), except on iPhone;
 - **"As in the general settings"**: take your choice back.
 
-All sites of a service change their way together. The choice works at once, and the VPN does not break off.
+All sites of a service change their way together. The choice works at once, and the VPN does not break off. Only for
+a city it reconnects, which takes a couple of seconds. The numbers also stand next to the names in "What goes where".
 
 **Advice on the main screen.** If one service has taken a notable part of the VPN, the app asks: "Does it need the VPN?"
 Press the line, then "Check". Does the service open without the VPN? The app offers to let it go direct and changes
@@ -245,9 +255,9 @@ device takes it when you open the app there, or within ten minutes if it is open
 devices? What you chose last stays. If the hub does not answer, what is saved on the device works.
 
 - **One device with a way of its own**: turn on "Only on this device" on the page of the service.
-- **No choice on the hub**: "What uses the VPN" → "Counting and the common choice" → turn off "One choice on all devices".
+- **No choice on the hub**: "What goes where" → "Counting and the common choice" → turn off "One choice on all devices".
   The hub forgets it, and every device keeps its own copy.
-- **Move the sites you added earlier**: in the same place, "Move the older lists". The sites from "Direct" become common for
+- **Move the sites you added earlier**: in the same place, "Move the older lists". The sites whose way was chosen only here become common for
   all devices.
 - **Several hubs**: the first one keeps the choice. You can pick another in the same place, in the line "Where to keep it".
 
@@ -333,20 +343,21 @@ Together with [your own WireGuard files](#own) it works like this:
 
 There is no such thing on iPhone: the system gives a VPN too little memory.
 
-## Own ways {#ways}
+## A city of its own for a site or a program {#ways}
 
 You can lead different things through the VPN in different ways at the same time. For example, YouTube through Helsinki,
 the network at work through [a WireGuard file](#own), and everything else as usual.
 
-**"Settings" → "What goes where" → "Own ways" → "Add".** First choose what to lead:
+**"Settings" → "What goes where".** Type what to lead into the field, press what was found and choose **"Through one city"**:
 
-- **a ready-made set**: YouTube, Telegram or AI services (ChatGPT, Claude, Gemini and others);
-- **sites**: type them in yourself, their subdomains are included;
-- **an app**: everything that it opens. On Android this needs Android 10 or newer.
+- **a service**: YouTube, Telegram, Steam and others, with all their sites;
+- **AI services**: type "AI", and ChatGPT, Claude, Gemini and others go together;
+- **a site**: its subdomains are included;
+- **a program**: everything that it opens. On Android this needs Android 10 or newer.
 
 Then choose where: to a city of the hub or to the server from your WireGuard file, if that file is for the whole internet.
-The app chooses the way of connecting by itself. You need a particular one, such as AmneziaWG? Press the line in the list
-and change "Protocol". It is there when the city has several.
+The app chooses the way of connecting by itself. You need a particular one, such as AmneziaWG? Press the line in the list,
+then "Set this way up" → "Protocol". It is there when the city has several. In the same place you can add more sites.
 
 **If a way does not respond:**
 
@@ -357,11 +368,10 @@ and change "Protocol". It is there when the city has several.
 A line on the main screen tells you about it, for example "YouTube: Helsinki does not answer, goes the usual way".
 
 !!! note "Good to know"
-    - A site is both in the list ["Direct"](#direct) and here? Its own way comes first. In the list "Direct" such a site
-      has a caption.
+    - A city comes before all other rules: before the lists and before the way of a whole service.
     - [The other server](#through) stands only on the usual way. Something with a way of its own goes straight to its city.
     - A way that nobody uses takes neither battery nor traffic: the connection appears with the first site.
-    - Ready-made sets are updated together with the app. Something from a set did not open? Add that site as a separate
+    - The sites of services are updated together with the app. Something from a service did not open? Add that site as a separate
       line.
 
 There is no such section on iPhone: the system gives a VPN too little memory.
@@ -531,7 +541,7 @@ A WireGuard file itself says what goes through it, in the line `AllowedIPs`:
   "Cluster: through your own file" appears on the main screen.
 - **It has `0.0.0.0/0`**, that is the whole internet. The file becomes one more city, which you choose yourself. "Automatic"
   does not take it.
-  You do not have to use it as a city, you can also give it only some sites: ["Own ways"](#ways).
+  You do not have to use it as a city, you can also give it only some sites: ["A city of its own"](#ways).
   You can go to it [through another server](#through) too. The first server cannot reach an address of your home network
   such as `192.168.1.1`, so `Endpoint` needs an address from the internet.
 
