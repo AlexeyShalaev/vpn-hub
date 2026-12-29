@@ -17,12 +17,12 @@ import 'package:vpnhub/screens/check.dart';
 import 'package:vpnhub/screens/connect.dart';
 import 'package:vpnhub/screens/help.dart';
 import 'package:vpnhub/screens/servers.dart';
+import 'package:vpnhub/screens/hubs.dart';
 import 'package:vpnhub/screens/settings.dart';
 import 'package:vpnhub/screens/sites.dart';
 import 'package:vpnhub/screens/traffic.dart';
-import 'package:vpnhub/screens/tuning.dart';
 import 'package:vpnhub/screens/tv.dart';
-import 'package:vpnhub/screens/ways.dart';
+import 'package:vpnhub/screens/routes.dart';
 import 'package:vpnhub/tv.dart';
 
 import 'app_test.dart' show Phone, hub, profile, server;
@@ -269,16 +269,16 @@ void main() {
       },
       'through': (_) => const ThroughScreen(),
       'settings': (_) => const SettingsScreen(),
+      for (final part in Part.values) 'settings: ${part.name}': (_) => PartScreen(part),
       'hubs': (_) => const HubsScreen(),
       'sites': (_) => const SitesScreen(),
       'apps': (_) => const AppsScreen(),
       'blocked': (_) => const BlockedScreen(),
-      'tuning': (_) => const TuningScreen(),
       'help': (_) => const HelpScreen(),
       'write': (_) => WriteScreen(check: ConnectionCheck()),
       'check': (_) => const CheckScreen(),
       'traffic': (_) => const TrafficScreen(),
-      'ways': (_) => const WaysScreen(),
+      'routes': (_) => const RoutesScreen(),
       'address': (_) => const AddressScreen(),
       'code': (_) => const AddressScreen(known: 'https://hub.example'),
       'code of the hub': (_) => const TvHubScreen('https://hub.example'),
@@ -416,15 +416,27 @@ void main() {
       await wait(tester);
       expect(onTv, isTrue);
       expect(lacks, {'vpn', 'files', 'browser'});
-      navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
-      await wait(tester);
-      for (final text in [
-        'Держать VPN включённым', 'Виджет на экран телефона', 'Сохранить в файл', 'Взять из файла', //
-        'Свои подключения', 'Подключить телевизор', 'Как в системе',
-      ]) {
-        expect(find.text(text), findsNothing, reason: text);
+      Future<void> show(Widget screen) async {
+        navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => screen));
+        await wait(tester);
       }
+
+      for (final screen in [
+        const SettingsScreen(),
+        const HubsScreen(),
+        for (final part in Part.values) PartScreen(part),
+      ]) {
+        await show(screen);
+        for (final text in [
+          'Держать VPN включённым', 'Виджет на экран телефона', 'Сохранить в файл', 'Взять из файла', //
+          'Свои подключения', 'Подключить телевизор', 'Как в системе',
+        ]) {
+          expect(find.text(text), findsNothing, reason: text);
+        }
+      }
+      await show(const PartScreen(Part.app));
       expect(find.text('Тёмная'), findsOneWidget, reason: 'the theme of a television');
+      await show(const PartScreen(Part.connection));
       await tester.tap(find.text('Включать вместе с телевизором'));
       await wait(tester);
       expect(model.autoStart, isFalse);

@@ -15,7 +15,7 @@ import '../words.dart';
 import 'blocked.dart';
 import 'needs.dart';
 import 'own.dart';
-import 'ways.dart';
+import 'routes.dart';
 
 /// A site and the way it goes, with the connections to it that are open now.
 class _Visit {
@@ -146,7 +146,7 @@ class _TrafficScreenState extends State<TrafficScreen> {
     if (site == null || !context.mounted) return;
     if ((await model.led([site])).isNotEmpty) {
       if (!context.mounted) return;
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const WaysScreen()));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const RoutesScreen()));
       return;
     }
     if (v.way == 'REJECT') {

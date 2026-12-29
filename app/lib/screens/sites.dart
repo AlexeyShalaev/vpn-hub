@@ -8,8 +8,6 @@ import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
 import '../ways.dart';
-import '../words.dart';
-import 'apps.dart';
 
 Future<String?> _askSites(BuildContext context) => askText(
   context,
@@ -44,7 +42,13 @@ Future<(List<String>, int)> cleanSites(Iterable<String> lines) async {
   return (good, bad);
 }
 
-/// Which sites go past the VPN, or which are the only ones in it. Each way has its own list.
+String get sitesTitle => tr('Сайты списком', 'Sites as a list');
+
+Future<void> addSites(BuildContext context, AppModel model, Iterable<String> lines) =>
+    SitesScreen._take(context, model, lines);
+
+/// The sites that the person has typed in or taken from a file: past the VPN, or the only ones in it. Each way has its own
+/// list. One by one they stand in screens/routes.dart.
 class SitesScreen extends StatelessWidget {
   const SitesScreen({super.key});
 
@@ -107,95 +111,21 @@ class SitesScreen extends StatelessWidget {
 
   Widget _page(BuildContext context, Map<String, String> led) {
     final model = context.model;
-    final hub = model.active, hubSites = model.profile(hub)?.sites ?? const [];
     final own = model.onlySites ? model.vpnSites : model.sites;
-    final phoneCloses = model.status.lockdown && !model.onlyApps;
-    SwitchTile ready(String id, String title, String about) => SwitchTile(
-      title,
-      subtitle: about,
-      on: model.lists.contains(id),
-      onChanged: (on) => model.change(() => on ? model.lists.add(id) : model.lists.remove(id)),
-    );
-
     return Page2(
-      title: tr('Напрямую', 'Direct'),
-      intro: usesOnlyChosen(model)
-          ? tr(
-              'Через VPN идёт только то, что вы выбрали. Всё остальное видит ваш обычный адрес.',
-              'Only what you have chosen uses the VPN. Everything else sees your own address.',
-            )
+      title: sitesTitle,
+      intro: model.onlySites
+          ? tr('Эти сайты идут через VPN, остальные напрямую.', 'These sites use the VPN, all others go direct.')
           : tr(
-              'Эти сайты и приложения идут мимо VPN и видят ваш обычный адрес.',
-              'These sites and apps go past the VPN and see your own address.',
+              'Эти сайты идут мимо VPN и видят ваш обычный адрес.',
+              'These sites go past the VPN and see your own address.',
             ),
       children: [
-        if (!onIPhone)
-          Rows([
-            RowTile(
-              tr('Приложения', 'Apps'),
-              value: model.onlyApps && model.vpnApps.isNotEmpty
-                  ? tr('Только ${model.vpnApps.length}', 'Only ${model.vpnApps.length}')
-                  : model.russianAppsPast
-                  ? tr('Российские', 'Russian') + (model.apps.isEmpty ? '' : ' + ${model.apps.length}')
-                  : model.onlyApps || model.apps.isEmpty
-                  ? tr('Все через VPN', 'All in the VPN')
-                  : '${model.apps.length}',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppsScreen())),
-            ),
+        if (!model.onlySites && model.inside.isNotEmpty)
+          Rows(title: tr('Всё равно через VPN', 'In the VPN anyway'), [
+            for (final site in model.inside)
+              _row(context, site, led, () => model.change(() => model.inside.remove(site))),
           ]),
-        Rows(title: tr('Сайты', 'Sites'), [
-          ChoiceTile(
-            tr('Всё через VPN, кроме списка', 'Everything in the VPN except the list'),
-            selected: !model.onlySites,
-            onTap: () => model.change(() => model.onlySites = false),
-          ),
-          ChoiceTile(
-            tr('Через VPN только список', 'Only the list in the VPN'),
-            selected: model.onlySites,
-            onTap: () => model.change(() => model.onlySites = true),
-          ),
-        ]),
-        if (!model.onlySites) ...[
-          Rows(title: tr('Напрямую, без VPN', 'Directly, without the VPN'), [
-            ready(
-              'ru',
-              tr('Российские сайты', 'Russian sites'),
-              tr('Яндекс, VK, магазины, банки, Госуслуги', 'Yandex, VK, shops, banks, state services'),
-            ),
-            if (onAndroid && !model.onlyApps)
-              SwitchTile(
-                tr('Российские приложения', 'Russian apps'),
-                subtitle: phoneCloses
-                    ? trDevice(
-                        'Сейчас через VPN: телефону запрещён интернет без него',
-                        'In the VPN now: the phone forbids the internet without it',
-                      )
-                    : tr('И те, что вы установите потом', 'Also those you install later'),
-                on: model.russianApps,
-                onChanged: (on) => model.change(() => model.russianApps = on),
-              ),
-            if (!model.lists.contains('ru')) ...[
-              ready(
-                'banks',
-                tr('Российские банки', 'Russian banks'),
-                tr('Сбер, Т-Банк, ВТБ и другие', 'Sber, T-Bank, VTB and others'),
-              ),
-              ready('gov', tr('Госуслуги и госсайты', 'Government sites'), 'gosuslugi.ru, nalog.gov.ru, mos.ru'),
-            ],
-            if (hub != null && hubSites.isNotEmpty)
-              SwitchTile(
-                tr('Список хаба «${hub.name}»', 'List of ${hub.name}'),
-                subtitle: count(hubSites.length, ('адрес', 'адреса', 'адресов'), ('address', 'addresses')),
-                on: hub.hubSites,
-                onChanged: (on) => model.change(() => hub.hubSites = on),
-              ),
-          ]),
-          if (model.inside.isNotEmpty)
-            Rows(title: tr('Всё равно через VPN', 'In the VPN anyway'), [
-              for (final site in model.inside)
-                _row(context, site, led, () => model.change(() => model.inside.remove(site))),
-            ]),
-        ],
         Rows(
           title: tr('Свои сайты', 'Your sites'),
           note:

@@ -273,11 +273,13 @@ class Rows extends StatelessWidget {
   );
 }
 
-class RowTile extends StatelessWidget {
+/// [about] is what most people need not read: a button next to the title opens it.
+class RowTile extends StatefulWidget {
   const RowTile(
     this.title, {
     super.key,
     this.subtitle,
+    this.about,
     this.value,
     this.leading,
     this.trailing,
@@ -286,45 +288,79 @@ class RowTile extends StatelessWidget {
     this.subtitleColor,
   });
   final String title;
-  final String? subtitle, value;
+  final String? subtitle, about, value;
   final Widget? leading, trailing;
   final VoidCallback? onTap;
   final Color? color, subtitleColor;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
+  State<RowTile> createState() => _RowTileState();
+}
+
+class _RowTileState extends State<RowTile> {
+  bool _open = false;
+
+  @override
+  void didUpdateWidget(RowTile old) {
+    super.didUpdateWidget(old);
+    if (old.title != widget.title) _open = false; // the search puts another row here
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // a remote does not reach a button inside a row, and a screen reader says it all anyway
+    final about = widget.about, told = about != null && (_open || onTv);
+    final row = _row(context, [?widget.subtitle, if (told) about].join('\n'), button: about != null && !onTv);
+    return Semantics(hint: told ? null : about, child: row);
+  }
+
+  Widget _row(BuildContext context, String subtitle, {required bool button}) => InkWell(
+    onTap: widget.onTap,
     child: ConstrainedBox(
       constraints: BoxConstraints(minHeight: Styles.rowHeight),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
         child: Row(
           children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 14)],
+            if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 14)],
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: Styles.row.copyWith(color: color)),
-                  if (subtitle != null) ...[
+                  Text(widget.title, style: Styles.row.copyWith(color: widget.color)),
+                  if (subtitle.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(subtitle!, style: Styles.small(context).copyWith(color: subtitleColor)),
+                    Text(subtitle, style: Styles.small(context).copyWith(color: widget.subtitleColor)),
                   ],
                 ],
               ),
             ),
-            if (value != null)
+            if (button)
+              ExcludeSemantics(
+                child: IconButton(
+                  tooltip: tr('Что это', 'What it is'),
+                  onPressed: () => setState(() => _open = !_open),
+                  icon: Icon(Icons.info_outline_rounded, color: context.c.text2, size: 19),
+                  padding: EdgeInsets.zero,
+                  style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  constraints: BoxConstraints.tightFor(width: onComputer ? 32 : 44, height: onComputer ? 32 : 44),
+                ),
+              ),
+            if (widget.value != null)
               Padding(
                 padding: const EdgeInsets.only(left: 12),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(value!, textAlign: TextAlign.end, style: Styles.small(context)),
+                  child: Text(widget.value!, textAlign: TextAlign.end, style: Styles.small(context)),
                 ),
               ),
-            if (trailing != null)
-              Padding(padding: const EdgeInsets.only(left: 12), child: trailing)
-            else if (onTap != null)
+            if (widget.trailing != null)
+              Padding(
+                padding: EdgeInsets.only(left: button ? 4 : 12),
+                child: widget.trailing,
+              )
+            else if (widget.onTap != null)
               Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: Icon(Icons.chevron_right_rounded, color: context.c.text2, size: 22),
@@ -366,13 +402,14 @@ class SwitchTile extends StatelessWidget {
     this.title, {
     super.key,
     this.subtitle,
+    this.about,
     this.leading,
     this.color,
     required this.on,
     required this.onChanged,
   });
   final String title;
-  final String? subtitle;
+  final String? subtitle, about;
   final Widget? leading;
   final Color? color;
   final bool on;
@@ -383,6 +420,7 @@ class SwitchTile extends StatelessWidget {
     child: RowTile(
       title,
       subtitle: subtitle,
+      about: about,
       leading: leading,
       color: color,
       onTap: () => onChanged(!on),

@@ -26,6 +26,21 @@ func TestServicesByName(t *testing.T) {
 	}
 }
 
+func TestServicesWhileTyping(t *testing.T) {
+	for text, want := range map[string]string{
+		"you": `"id":"youtube"`, " YouTube ": `"id":"youtube"`, "кино": `"id":"kinopoisk"`, "music": `"id":"applemusic"`, "chatg": `"id":"chatgpt"`,
+	} {
+		if got := FindServices(text); !strings.Contains(got, want) {
+			t.Errorf("%q: %s", text, got)
+		}
+	}
+	for _, text := range []string{"", " ", "ube", "cloudfl", "zzzz"} { // the middle of a word, and a network of everybody
+		if got := FindServices(text); got != "[]" {
+			t.Errorf("%q: %s", text, got)
+		}
+	}
+}
+
 func TestCatalogueIsWhole(t *testing.T) {
 	kinds, last, count := map[string]int{}, "", 0
 	for id, one := range services() {

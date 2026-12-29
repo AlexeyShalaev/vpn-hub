@@ -35,7 +35,9 @@ build=null
 if [ "$system" = android ]; then # phones refuse an update with another key, and Gradle takes a debug one when ours is missing
   key=31cfddd59a848606669bc0d3caf1cd870b50fa8309d9dc3457d852ab71bd4ed9
   tools=$(ls -d "${ANDROID_HOME:?}"/build-tools/* | sort -V | tail -1)
-  "$tools/apksigner" verify --print-certs "$file" | grep -q "SHA-256 digest: $key" ||
+  signer=$tools/apksigner
+  [ -e "$signer" ] || signer=$signer.bat # on Windows
+  "$signer" verify --print-certs "$file" | grep -q "SHA-256 digest: $key" ||
     { echo "$file has the wrong signature" >&2; exit 1; }
 fi
 if [ "$system" != android ]; then # Android checks the signature of the package itself

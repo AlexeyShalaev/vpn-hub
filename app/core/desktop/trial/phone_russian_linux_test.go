@@ -83,7 +83,7 @@ func russian(t *testing.T, android int, server *vpnServer) {
 	page := func(line, page string) {
 		t.Helper()
 		openPage(t, line, page)
-		tap(t, "Apps")
+		touch(t, further(t, "Apps"))
 		look(t, "Only the marked in the VPN")
 	}
 	mark := func() {
@@ -130,7 +130,7 @@ func russian(t *testing.T, android int, server *vpnServer) {
 		}
 	}
 	adb(t, "shell", "settings put global private_dns_mode opportunistic; settings delete global private_dns_specifier")
-	page("The rest direct", "Apps")
+	page("The rest direct", "Everything else")
 	tap(t, "All in the VPN except the marked")
 	leave()
 	until(false)

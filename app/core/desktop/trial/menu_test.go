@@ -123,7 +123,7 @@ func TestMenu(t *testing.T) {
 		killProgram(t) // it still shows the cities
 		startWindow(t)
 		shot(t, "m-5-settings", settings)
-		shot(t, "m-5-keys", hotkeyRow)
+		shot(t, "m-5-keys", appPart, hotkeyRow)
 		next(t, "press") // only the window hears it now
 		time.Sleep(3 * time.Second)
 		if s := w.status(); s.State != "on" {

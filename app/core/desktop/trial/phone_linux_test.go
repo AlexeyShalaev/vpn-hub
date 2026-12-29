@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,6 +36,7 @@ func adb(t *testing.T, args ...string) string {
 type node struct {
 	Text    string `xml:"text,attr"`
 	About   string `xml:"content-desc,attr"`
+	Class   string `xml:"class,attr"`
 	Bounds  string `xml:"bounds,attr"`
 	Enabled string `xml:"enabled,attr"`
 	Focused string `xml:"focused,attr"`
@@ -173,17 +175,34 @@ func write(t *testing.T, text string) {
 	t.Fatalf("could not write %q", text)
 }
 
-// addSite writes a site in the open sheet.
-func addSite(t *testing.T, android int, site string) {
+// seek writes into the field of the open page and taps what it has found.
+func seek(t *testing.T, text, found string) {
 	t.Helper()
-	time.Sleep(time.Second)
-	write(t, site)
-	photo(t, "5-site")
-	if android < 30 { // the older keyboard covers the button with a hint
-		adb(t, "shell", "input", "keyevent", "BACK")
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(time.Second) {
+		nodes := screen()
+		if i := slices.IndexFunc(nodes, func(n node) bool { return n.Class == "android.widget.EditText" }); i >= 0 {
+			touch(t, nodes[i])
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("no field on the screen")
+		}
+	}
+	write(t, text)
+	tap(t, found)
+}
+
+// further finds what stands lower on a long page.
+func further(t *testing.T, texts ...string) node {
+	t.Helper()
+	for range 8 {
+		if found, _ := find(3*time.Second, texts...); found != nil {
+			return *found
+		}
+		adb(t, "shell", "input", "swipe", "540", "1500", "540", "900", "400")
 		time.Sleep(time.Second)
 	}
-	tap(t, "Add")
+	return look(t, texts...)
 }
 
 func photo(t *testing.T, name string) {
@@ -327,8 +346,11 @@ func TestPhone(t *testing.T) {
 	t.Run("sites past the VPN", func(t *testing.T) {
 		tap(t, "Direct")
 		photo(t, "5-past")
-		tap(t, "Add")
-		addSite(t, android, "python.org")
+		seek(t, "python.org", "python.org\nThe site")
+		look(t, "Which way")
+		photo(t, "5-which-way")
+		tap(t, "Direct")
+		adb(t, "shell", "input", "keyevent", "BACK")
 		look(t, "python.org")
 		adb(t, "shell", "input", "keyevent", "BACK")
 		look(t, "VPN is on")
@@ -349,14 +371,15 @@ func TestPhone(t *testing.T) {
 	})
 
 	t.Run("the list of open sites", func(t *testing.T) {
-		openPage(t, "Settings", "Help me")
-		adb(t, "shell", "input swipe 540 1700 540 900 400") // it is further down
-		time.Sleep(time.Second)
-		tap(t, "What uses the VPN")
+		openPage(t, "Settings", "What goes where")
+		openPage(t, "What goes where", "Everything else")
+		touch(t, further(t, "Traffic of services"))
 		tap(t, "Count the traffic of services")
 		look(t, "Counting")
 		photo(t, "5-counting")
-		openPage(t, "Open now", "This session") // the first services push it down
+		adb(t, "shell", "input", "keyevent", "BACK")
+		touch(t, further(t, "Open now"))
+		look(t, "This session")
 		done := make(chan bool)
 		go func() {
 			visit("https://example.com stay")
@@ -375,9 +398,9 @@ func TestPhone(t *testing.T) {
 		photo(t, "5-change")
 		tap(t, "Cancel")
 		<-done
-		adb(t, "shell", "input", "keyevent", "BACK") // the open sites, the services and the settings
-		adb(t, "shell", "input", "keyevent", "BACK")
-		adb(t, "shell", "input", "keyevent", "BACK")
+		for range 3 { // the open sites, what goes where and the settings
+			adb(t, "shell", "input", "keyevent", "BACK")
+		}
 		look(t, "VPN is on")
 	})
 
@@ -475,8 +498,9 @@ func TestPhone(t *testing.T) {
 
 	t.Run("the report", func(t *testing.T) {
 		openApp(t)
-		openPage(t, "Settings", "Check the connection")
+		openPage(t, "Settings", "Protection")
 		photo(t, "7-settings")
+		openPage(t, "Help", "Check the connection")
 		tap(t, "Check the connection")
 		look(t, "Everything works")
 		photo(t, "7-check")
@@ -497,8 +521,9 @@ func TestPhone(t *testing.T) {
 				t.Error("in the report:", secret)
 			}
 		}
-		adb(t, "shell", "input", "keyevent", "BACK")
-		adb(t, "shell", "input", "keyevent", "BACK")
+		for range 3 {
+			adb(t, "shell", "input", "keyevent", "BACK")
+		}
 	})
 
 	t.Run("the home screen", func(t *testing.T) { homeScreen(t, android, hub, server, openApp) })
