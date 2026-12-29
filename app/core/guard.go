@@ -327,10 +327,7 @@ func saveList(path string, packed []byte, offered guardHead) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path+".part", append(append(head, '\n'), body.Bytes()...), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".part", path)
+	return WriteFile(path, append(append(head, '\n'), body.Bytes()...))
 }
 
 // isName leaves out what is not a name in small letters, and zones where everybody has sites: com, co.uk, github.io.

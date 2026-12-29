@@ -213,11 +213,7 @@ func (b *usageBook) save() {
 	if file == "" {
 		return
 	}
-	err := os.WriteFile(file+".new", text, 0o600)
-	if err == nil {
-		err = os.Rename(file+".new", file)
-	}
-	if err != nil {
+	if WriteFile(file, text) != nil {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		b.fresh = true

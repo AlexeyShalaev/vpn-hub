@@ -356,7 +356,7 @@ func TestPhone(t *testing.T) {
 		tap(t, "Count the traffic of services")
 		look(t, "Counting")
 		photo(t, "5-counting")
-		tap(t, "Open now")
+		openPage(t, "Open now", "This session") // the first services push it down
 		done := make(chan bool)
 		go func() {
 			visit("https://example.com stay")

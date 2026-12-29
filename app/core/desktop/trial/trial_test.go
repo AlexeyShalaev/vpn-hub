@@ -771,8 +771,11 @@ func TestInstalledApp(t *testing.T) {
 		w.t = t
 		t.Logf("after: %s", w.ask("device", nil))
 		w.until("on again", working)
+		before := server.count("example.com")
 		if code, ip := curl("https://example.com"); code != "200" || !strings.HasPrefix(ip, "198.18.") {
-			t.Error(code, ip, serviceLog())
+			seen, state := server.count("example.com")-before, network()
+			code2, ip2 := curl("https://example.com")
+			t.Error(code, ip, "through the VPN:", seen, "again:", code2, ip2, serviceLog(), state)
 		}
 		terminal(t, 0)
 		startWindow(t)
