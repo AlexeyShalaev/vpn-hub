@@ -49,6 +49,8 @@ type choices struct {
 	VPNSites  []string
 	Inside    []string // in the VPN although a list says otherwise
 	Lists     []string
+	Services  map[string]string // which way a service or a site goes: vpn, direct, auto
+	Usage     bool
 	Own       []*ownFile
 	Ways      []*ownWay
 	Proxy     struct {
@@ -62,6 +64,7 @@ type hub struct {
 	ID, URL, Name, Token, Server, Through string
 	HubSites                              bool
 	Protocols                             map[string]string
+	Order, Skipped                        []string // of the automatic choice
 	ProtocolOrder, ProtocolSkipped        map[string][]string
 
 	revoked bool
@@ -311,7 +314,7 @@ func (c *cli) look(a *app) view {
 		noServer = c.tr("На хабе сейчас нет готовых серверов", "The hub has no server ready now")
 	}
 	if h := a.active(); h != nil && h.Through != "" {
-		noServer += c.tr(". Путь через другой сервер можно выключить в приложении VPN Hub", ". The way through another server can be turned off in the VPN Hub app")
+		noServer += c.tr(". Выключить путь через другой сервер: vpnhub through off", ". To turn off the way through another server: vpnhub through off")
 	}
 	if a.State == "off" {
 		off := view{state: "off", problem: a.Error, text: c.tr("VPN выключен", "The VPN is off")}
@@ -370,7 +373,7 @@ func (c *cli) look(a *app) view {
 	case a.Core.Health == "down" && a.Core.Picking:
 		return trouble("no_answer", c.tr("Подбираем настройки для этой сети: обычные здесь не проходят. Это может занять несколько минут", "Finding settings for this network: the usual ones do not get through here. This can take a few minutes"))
 	case a.Core.Health == "down" && a.Core.EntryDown:
-		return trouble("no_answer", c.tr("Другой сервер, через который он идёт, не отвечает. Пробуем снова, выключить этот путь можно в приложении VPN Hub", "The other server that it goes through does not answer. Still trying, this way can be turned off in the VPN Hub app"))
+		return trouble("no_answer", c.tr("Другой сервер, через который он идёт, не отвечает. Пробуем снова. Выключить этот путь: vpnhub through off", "The other server that it goes through does not answer. Still trying. To turn this way off: vpnhub through off"))
 	case a.Core.Health == "down":
 		return trouble("no_answer", c.tr("Серверы не отвечают, пробуем снова. Проверить: vpnhub check", "No answer from the servers, still trying. To check: vpnhub check"))
 	}

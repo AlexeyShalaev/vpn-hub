@@ -25,12 +25,15 @@ func dial() (net.Conn, error) {
 		return nil, errNotTheService
 	}
 	info, err := windows.GetSecurityInfo(windows.Handle(pipe.Fd()), windows.SE_KERNEL_OBJECT, windows.OWNER_SECURITY_INFORMATION)
-	if err != nil || !OwnedBySystem(info) {
+	if err != nil || !IsService(info) {
 		conn.Close()
 		return nil, errors.Join(errNotTheService, err)
 	}
 	return conn, nil
 }
+
+// IsService looks at who has opened the pipe. Tests replace it: only an administrator can open one for the system.
+var IsService = OwnedBySystem
 
 var errNotTheService = errors.New("the pipe does not belong to the service")
 

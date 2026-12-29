@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"crypto/rand"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -45,8 +44,8 @@ func (c *cli) through(args []string) error {
 		}
 		if a.Core.Proxy == "busy" || time.Since(started) > 15*time.Second {
 			return &problem{failed, "proxy_busy", fmt.Sprintf(c.tr(
-				"порт %d занят другой программой. Выберите другой в окне: «Настройки» → «Тонкая настройка» → «Прокси для программ»",
-				"another program holds the port %d. Choose another one in the window: Settings → Fine tuning → Proxy for programs"), a.Proxy.Port)}
+				"порт %d занят другой программой. Выберите другой, например: vpnhub settings proxy-port 11081",
+				"another program holds the port %d. Choose another one, for example: vpnhub settings proxy-port 11081"), a.Proxy.Port)}
 		}
 	}
 	return c.replace(path, args, proxyEnv(c.Environ(), a.Proxy.Port, a.Proxy.Password))
@@ -71,26 +70,13 @@ func (c *cli) openProxy(a *app) error {
 		if !c.Reads {
 			return c.misused(c.tr("нужен «Прокси для программ», а он выключен. Добавьте --yes, чтобы включить его", `the "Proxy for programs" is needed, and it is off. Add --yes to turn it on`))
 		}
-		c.note(c.tr("Нужен «Прокси для программ»: вход в VPN с паролем, который виден только на этом компьютере. Он останется включённым, выключить его можно в тонкой настройке.",
-			`The "Proxy for programs" is needed: a way into the VPN with a password, only on this computer. It stays on, the fine tuning turns it off.`))
+		c.note(c.tr("Нужен «Прокси для программ»: вход в VPN с паролем, который виден только на этом компьютере. Он останется включённым. Выключить его: vpnhub settings proxy off",
+			`The "Proxy for programs" is needed: a way into the VPN with a password, only on this computer. It stays on. To turn it off: vpnhub settings proxy off`))
 		if !c.asks(c.tr("Включить?", "Turn it on?")) {
 			return c.failed("refused", "команда не запущена", "the command was not started")
 		}
 	}
-	err := c.change(func(state map[string]any) {
-		proxy, _ := state["proxy"].(map[string]any)
-		if proxy == nil {
-			proxy = map[string]any{}
-		}
-		if password, _ := proxy["password"].(string); password == "" {
-			proxy["password"] = rand.Text()[:20]
-		}
-		if proxy["port"] == nil {
-			proxy["port"] = usualPort
-		}
-		proxy["on"] = true
-		state["proxy"] = proxy
-	})
+	err := c.change(func(state map[string]any) { proxyIn(state)["on"] = true })
 	if err != nil {
 		return err
 	}

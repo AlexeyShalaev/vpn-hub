@@ -68,7 +68,17 @@ command asks you to write more letters.
 | `vpnhub cities` | Shows the cities. The delay is known while the VPN is on |
 | `vpnhub city <city>` | Changes the city, `auto` brings back the automatic choice |
 | `vpnhub protocols <city>` | Shows the [protocols](#protocols) of a city. `order`, `on`, `off`, `only` and `reset` change them |
+| `vpnhub auto` | Shows which cities [the automatic choice](#cities) takes, and in which order. `order`, `on`, `off` and `reset` change this |
+| `vpnhub through <city>` | Reaches the city [through one more server](app.md#through). `auto` picks it by itself, `off` turns it off |
+| `vpnhub ways` | Shows the [own ways](#ways) of sites and services. `add` and `remove` change them |
 | `vpnhub direct` | Shows the sites that go [past the VPN](#direct). `add` and `remove` change the list |
+| `vpnhub only` | Shows the sites that are [the only ones in the VPN](#only). `add` and `remove` change the list |
+| `vpnhub need <service>` | Shows whether a service [needs the VPN](#need). `vpn`, `direct`, `auto` and `usual` change this, `check` finds out |
+| `vpnhub traffic <days>` | Shows [how much every service has taken](#need). `forget` erases the numbers |
+| `vpnhub connections` | Shows which sites are open now, and which way they go |
+| `vpnhub blocked` | Shows what the lists of advertising and fraud have closed |
+| `vpnhub allow` | Shows the sites that stay open whatever these lists say. `add` and `remove` change them |
+| `vpnhub settings` | Shows and changes [all other settings](#settings) |
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
 | `vpnhub import <file or key>` | Adds [a WireGuard file or a `vless://` key of your own](#own) |
@@ -105,6 +115,16 @@ The star marks the protocol that works now. Without a city the command is about 
 These are the same settings as in the window of the app, so it shows the same at once. A VPN that is on applies them by
 itself, one that is off stays off.
 
+## The order of cities for the automatic choice {#cities}
+
+The automatic choice takes the first city from the top that answers.
+
+- `vpnhub auto order warsaw amsterdam` puts the named cities first, the rest follow.
+- `vpnhub auto off vienna` keeps the automatic choice from taking a city, `on` allows it again. At least one has to stay.
+- `vpnhub auto reset` brings back the order of the hub.
+
+Put a city of two words in quotes: `vpnhub auto off "new york"`.
+
 ## Sites past the VPN {#direct}
 
 ```console
@@ -116,16 +136,95 @@ In the VPN anyway: vk.com
 
 `vpnhub direct add` lets a site go direct, `vpnhub direct remove` takes it back into the VPN. You can also take back a site
 from a ready-made list: `vpnhub direct remove vk.com` leaves the other Russian sites as they are, and
-`vpnhub direct add vk.com` undoes it. The ready-made lists themselves are [turned on in the window](app.md#direct).
+`vpnhub direct add vk.com` undoes it. `vpnhub settings direct-russian off` turns off the list itself.
 
-A site can have [a way of its own](app.md#ways), which comes before this list. Such ways are set up in the window, and
-`vpnhub` shows them below the state of the VPN:
+### Only chosen sites in the VPN {#only}
+
+Sometimes you need the opposite: a few sites use the VPN and everything else goes direct.
+
+```console
+$ vpnhub only add example.com
+$ vpnhub settings only-chosen on
+```
+
+To go back: `vpnhub settings only-chosen off`. The list is kept.
+
+## Which services need the VPN {#need}
+
+`vpnhub need` chooses the way of a whole service, with all its addresses. Any site of it will do too.
+
+```console
+$ vpnhub need youtube check
+YouTube: as usual. Without the VPN in this network: opens, but stands still
+
+$ vpnhub need spotify auto
+Spotify: by itself, now direct. Without the VPN in this network: opens
+```
+
+- `vpn` and `direct` lead the service through the VPN or past it.
+- `auto` leads it direct in the networks where it opens without the VPN, and through the VPN in all others.
+- `usual` takes the choice away, and the service goes like everything else.
+
+The VPN does not connect again for this. The choice is [the same on all your devices](app.md#needs): the window of the app
+passes it on to the hub while it runs.
+
+`vpnhub traffic` shows what takes the most. The app starts counting after `vpnhub settings count-traffic on`. The numbers
+stay on this computer, `vpnhub traffic forget` erases them.
+
+## Own ways {#ways}
+
+Some sites can have a city of their own while everything else goes as usual:
+
+```console
+$ vpnhub ways add youtube --to warsaw
+YouTube: through Warsaw
+
+$ vpnhub ways add example.com example.org --to amsterdam --protocol xray
+$ vpnhub ways remove youtube
+```
+
+The ready sets are `youtube`, `telegram` and `ai` (ChatGPT, Claude, Gemini). Instead of a city you can name
+[a file of your own for the whole internet](#own). An own way comes before the list of sites past the VPN. `vpnhub` shows
+it below the state of the VPN:
 
 ```console
 $ vpnhub
 ● The VPN is on: Amsterdam, 45 ms
 YouTube: through Helsinki
 ```
+
+## All other settings {#settings}
+
+```console
+$ vpnhub settings
+$ vpnhub settings block-ads on
+$ vpnhub settings dns 9.9.9.9
+$ vpnhub settings dns usual
+```
+
+Without a name the command shows all settings, with a name one of them. `usual` brings back the usual value. A VPN that is
+on takes the change by itself, one that is off stays off.
+
+| Setting | What it does | Values |
+|---|---|---|
+| `autostart` | Turns the VPN on with the computer when it was on before | `on`, `off` |
+| `lock` | [No internet without the VPN](app.md#lock) | `on`, `off` |
+| `home-network` | The printer and the router stay reachable while the VPN is on | `on`, `off` |
+| `block-ads`, `block-fraud` | Close advertising with tracking, and sites of fraud | `on`, `off` |
+| `only-chosen` | [Only the chosen sites](#only) use the VPN | `on`, `off` |
+| `direct-russian`, `direct-banks`, `direct-government`, `direct-hub` | The ready-made lists [past the VPN](#direct): Russian sites, banks, government sites, the list of the hub | `on`, `off` |
+| `count-traffic` | Counts [how much every service takes](#need) | `on`, `off` |
+| `dns` | A DNS server of your own | an address, `tls://…`, `https://…` |
+| `find-settings` | Finds other settings where the usual ones do not get through | `on`, `off` |
+| `packet-size` | The size of a packet for AmneziaWG and OpenVPN | from 1000 to 1500 |
+| `looks-like` | The browser that Xray looks like | `chrome`, `firefox`, `safari`, `random` |
+| `download-mbit`, `upload-mbit` | The speed for Hysteria2 | from 1 to 10000 |
+| `proxy`, `proxy-port` | The proxy for programs and its port | `on`, `off`; from 1024 to 65535 |
+| `reports` | Tells the hub which of its servers do not answer | `on`, `off` |
+| `auto-update` | Installs new versions of the app by itself | `on`, `off` |
+| `own-pause` | Your own length of a pause in the window | from 1 to 1440 minutes |
+| `hotkey` | The keys that turn the VPN on while the app is open | `ctrl+alt+v`, `off` |
+| `theme`, `language` | The look and the language of the window | `system`, `light`, `dark`; `system`, `ru`, `en` |
 
 ## If the internet is closed {#closed}
 
@@ -178,7 +277,8 @@ Only the networks from its `AllowedIPs` go through the file, and with `0.0.0.0/0
 through. The VPN has to be on.
 
 The command gets the address of the "Proxy for programs" in the variables `http_proxy`, `https_proxy` and `all_proxy`. If
-this proxy is off, `vpnhub` asks whether it may turn it on. It stays on, and you can turn it off in the fine tuning.
+this proxy is off, `vpnhub` asks whether it may turn it on. It stays on, and
+`vpnhub settings proxy off` turns it off.
 
 - **These understand the variables:** git over `https`, curl, wget, pip, npm, cargo, go.
 - **These do not:** ssh and git over `ssh`, ping, dig, many Node.js programs and almost all programs with windows. They go
@@ -246,6 +346,16 @@ The other commands:
 | `cities` | `auto` and the list `cities`: `id`, `name`, `location`, `hub`, `ready`, `state`, `reason`, `delayMs`, `inUse`, `chosen` |
 | `protocols` | `city`, `only` (the single chosen protocol or `null`) and the list `protocols` in order: `protocol`, `name`, `on`, `ready`, `state`, `reason`, `delayMs`, `inUse` |
 | `direct` | `onlyChosenInVpn`, `sites`, `inside` (in the VPN anyway), `vpnSites`, `lists` (`banks`, `gov`, `ru`), `hubSites` |
+| `auto` | `chosen` (`true` when the choice is automatic) and the list `cities` in order: `id`, `name`, `location`, `on`, `ready` |
+| `through` | `on`, `auto` (the first server is picked by itself), `city` (that server when you have chosen it) |
+| `ways` | The list `ways`, as in `status` |
+| `only` | `on` (only this list uses the VPN), `sites` |
+| `need` | The list `needs`. With the name of a service, one answer: `id`, `kind`, `name`, `sites`, `way` (`vpn`, `direct`, `auto` or `null`), `now` (where that leads now), `withoutVpn` (`null`, or `result`: `opens`, `refuses`, `closed`, `unsure`, and also `why`, `at`) |
+| `traffic` | `counting`, `days`, `from` (the first day that anything is known about) and the list `items`: `id`, `kind`, `name`, `vpnBytes`, `directBytes` |
+| `connections` | The list `connections`: `site`, `way` (`vpn`, `direct`, `own`, `blocked`), `city`, `protocol`, `own`, `bytes` |
+| `blocked` | `ads` and `fraud` (whether the lists are on), `allowed` and the list `closed`: `site`, `list` (`ads`, `fraud`), `count`, `at` |
+| `allow` | `sites` |
+| `settings` | The list `settings`: `name`, `value`, `usual`, `values` (`null` when more than the words of a list will do), `about`. With a name, one setting |
 | `check` | `works`, `hubAnswers`, `hub` and the list `connections`: `city`, `protocol`, `ms`, `problem` |
 | `check <site>` | `site`, `opens`, `ms`, `way` (`vpn`, `direct`, `own`, `blocked`, `unknown`), `city`, `protocol`, `own` (the name of your own file) |
 | `connect` | `hub` and the list `cities`: `id`, `name`, `location`, `ready` |
@@ -290,7 +400,7 @@ separated with tabs. In a terminal, the variable `NO_COLOR` turns the color off.
 
 ## Completion with Tab {#completion}
 
-Commands and cities are completed. On Linux, with the `.deb` package, this already works if completion is turned on in the
+Commands, cities, services and settings are completed. On Linux, with the `.deb` package, this already works if completion is turned on in the
 shell itself. Otherwise add a line to the settings file:
 
 - **zsh**, `~/.zshrc`: `autoload -Uz compinit && compinit; source <(vpnhub completion zsh)`
