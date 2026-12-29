@@ -450,7 +450,7 @@ $ ssh node1.cluster.local
 | `plan`, `apply` | Список `commands`: `command`, `changes` (`false`, если уже так). `reconnects`, `days`, `vpnBytesBefore`, `vpnBytesAfter` и список `moves`: `id`, `kind`, `name`, `bytes`, `from` и `to` с полями, как у `why`. У `apply` ещё `applied` |
 | `undo` | `undone`: отменённые команды |
 | `ai` | `guide`: текст, `version` |
-| `assistants` | Список `programs`: `id`, `name`, `connected`, `readOnly`, `needsRestart` (программу надо открыть заново), `files`. С `connect` и `disconnect` — одна программа |
+| `assistants` | `command` (что запускает программа, с аргументом `mcp`) и список `programs`: `id`, `name`, `connected`, `readOnly`, `needsRestart` (программу надо открыть заново), `files`. С `connect` и `disconnect` — одна программа |
 | `snapshot` | `version`, `system`, `text` и ответы команд `status`, `cities`, `need`, `direct`, `allow`, `ways`, `programs`, `traffic`, `connections`, `blocked`, `advice` под их именами. `settings` — имя и значение. У трафика и открытых сайтов есть ещё `goes`, `rule`, `by` и `withoutVpn`. Длинные списки обрезаны, сколько осталось, говорит `more` |
 | `ai` | `guide`, `version` |
 | `help` | `help` и список `commands`: `name`, `args`, `options`, `about`, `more`, `examples` |

@@ -85,8 +85,11 @@ func TestAProgramIsConnectedAndLeftAsItWas(t *testing.T) {
 	if text := run(0); !strings.Contains(text, "can only look") {
 		t.Error(text)
 	}
-	var seen struct{ Programs []assistantJSON }
-	if err := json.Unmarshal([]byte(run(0, "--json")), &seen); err != nil || len(seen.Programs) != 1 || !seen.Programs[0].Connected || !seen.Programs[0].ReadOnly {
+	var seen struct {
+		Programs []assistantJSON
+		Command  string
+	}
+	if err := json.Unmarshal([]byte(run(0, "--json")), &seen); err != nil || len(seen.Programs) != 1 || seen.Command == "" || !seen.Programs[0].Connected || !seen.Programs[0].ReadOnly {
 		t.Error(seen, err)
 	}
 	run(0, "disconnect", "lmstudio")

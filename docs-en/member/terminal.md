@@ -454,7 +454,7 @@ The other commands:
 | `plan`, `apply` | The list `commands`: `command`, `changes` (`false` when it is like that already). `reconnects`, `days`, `vpnBytesBefore`, `vpnBytesAfter` and the list `moves`: `id`, `kind`, `name`, `bytes`, `from` and `to` with the fields of `why`. `apply` also has `applied` |
 | `undo` | `undone`: the commands that were taken back |
 | `ai` | `guide`: the text, `version` |
-| `assistants` | The list `programs`: `id`, `name`, `connected`, `readOnly`, `needsRestart` (the program has to be opened again), `files`. With `connect` and `disconnect`, one program |
+| `assistants` | `command` (what the program starts, with the argument `mcp`) and the list `programs`: `id`, `name`, `connected`, `readOnly`, `needsRestart` (the program has to be opened again), `files`. With `connect` and `disconnect`, one program |
 | `snapshot` | `version`, `system`, `text` and the answers of the commands `status`, `cities`, `need`, `direct`, `allow`, `ways`, `programs`, `traffic`, `connections`, `blocked`, `advice` under their names. `settings` has names and values. The traffic and the open sites also have `goes`, `rule`, `by` and `withoutVpn`. Long lists are cut, `more` tells how many are left |
 | `ai` | `guide`, `version` |
 | `help` | `help` and the list `commands`: `name`, `args`, `options`, `about`, `more`, `examples` |

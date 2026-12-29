@@ -302,7 +302,11 @@ func (c *cli) assistants(args []string) error {
 		found, rows = append(found, about), append(rows, []string{one.name, one.id, state})
 	}
 	if c.json {
-		return c.print(map[string]any{"programs": found})
+		command, err := client.CommandPath()
+		if err != nil {
+			return err
+		}
+		return c.print(map[string]any{"programs": found, "command": command})
 	}
 	if len(rows) > 0 {
 		c.table([]string{c.tr("Программа", "Program"), c.tr("В командах", "In commands"), ""}, rows)
