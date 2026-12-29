@@ -19,7 +19,7 @@ import (
 )
 
 func commands() []command {
-	return []command{
+	return slices.Concat([]command{
 		{
 			name: "status", about: [2]string{"работает ли VPN и через какой город", "whether the VPN works, and through which city"},
 			more: [2]string{
@@ -59,6 +59,7 @@ func commands() []command {
 			examples: []string{"vpnhub city amsterdam", "vpnhub city варш", "vpnhub city auto"}, run: (*cli).city,
 		},
 		protocolCommand(),
+	}, chooseCommands(), []command{
 		{
 			name: "direct", args: "[add|remove <site>...]", about: [2]string{"сайты, которые идут мимо VPN", "sites that go past the VPN"},
 			more: [2]string{
@@ -66,6 +67,8 @@ func commands() []command {
 				"A site comes with its subdomains. A link, an address or a network is fine too. remove also takes a site of a ready-made list back into the VPN, a Russian one for example."},
 			examples: []string{"vpnhub direct", "vpnhub direct add example.com", "vpnhub direct remove example.com"}, run: (*cli).direct,
 		},
+	}, needCommands(), blockedCommands(), []command{
+		settingsCommand(),
 		{
 			name: "check", args: "[<site>]", about: [2]string{"проверить соединение или путь одного сайта", "check the connection, or the way of one site"},
 			more: [2]string{
@@ -103,7 +106,7 @@ func commands() []command {
 			examples: []string{"vpnhub completion zsh"}, run: (*cli).completion,
 		},
 		{name: "help", args: "[<command>]", about: [2]string{"эта справка", "this help"}, run: (*cli).help},
-	}
+	})
 }
 
 const completionLines = `  zsh          ~/.zshrc                  autoload -Uz compinit && compinit; source <(vpnhub completion zsh)
@@ -116,7 +119,11 @@ func (c *cli) help(args []string) error {
 	if len(args) == 0 {
 		text.WriteString(c.tr("VPN Hub в терминале. Команды:\n\n", "VPN Hub in the terminal. Commands:\n\n"))
 		for _, one := range commands() {
-			fmt.Fprintf(&text, "  %-37s %s\n", "vpnhub "+one.name+c.arguments(one), c.tr(one.about[0], one.about[1]))
+			line := "vpnhub " + one.name + c.arguments(one)
+			if len([]rune(line)) > 37 { // the meaning stays in its column
+				line += "\n" + strings.Repeat(" ", 39)
+			}
+			fmt.Fprintf(&text, "  %-37s %s\n", line, c.tr(one.about[0], one.about[1]))
 		}
 		text.WriteString(c.tr(
 			"\nК любой команде можно добавить --json: ответ для скрипта. Подробнее: vpnhub help <команда>\nКоды выхода: 0 — получилось, 1 — не получилось, 2 — ошибка в команде, 3 — VPN не работает (только status).\n",
@@ -147,7 +154,8 @@ func (c *cli) arguments(one command) string {
 	if one.args == "" {
 		return ""
 	}
-	words := strings.NewReplacer("<name>", "<город>", "<site>", "<сайт>", "<link|address>", "<ссылка|адрес>", "<command>", "<команда>", "<shell>", "<оболочка>", "<file>", "<файл>", "<time>", "<время>")
+	words := strings.NewReplacer("<name>", "<город>", "<site>", "<сайт>", "<link|address>", "<ссылка|адрес>", "<command>", "<команда>", "<shell>", "<оболочка>", "<file>", "<файл>", "<file or key>", "<файл или ключ>", "<time>", "<время>",
+		"<setting>", "<настройка>", "<value>", "<значение>", "<service|site>", "<сервис|сайт>", "<days>", "<дней>", "<city>", "<город>", "<what>", "<что>", "<protocol>", "<способ>")
 	return " " + c.tr(words.Replace(one.args), one.args)
 }
 
@@ -561,8 +569,8 @@ func (c *cli) direct(args []string) error {
 		}
 	}
 	if a.OnlySites {
-		return c.failed("only_chosen", "сейчас через VPN идут только выбранные сайты, остальные и так напрямую. Это меняется в окне: «Напрямую»",
-			"only the chosen sites use the VPN now, all others go direct anyway. The window changes this: Direct")
+		return c.failed("only_chosen", "сейчас через VPN идут только выбранные сайты, остальные и так напрямую. Их список: vpnhub only. Пустить через VPN всё: vpnhub settings only-chosen off",
+			"only the chosen sites use the VPN now, all others go direct anyway. Their list: vpnhub only. To let everything use the VPN: vpnhub settings only-chosen off")
 	}
 	add := args[0] == "add"
 	named := func(site string) bool { return slices.Contains(sites, site) }
@@ -841,7 +849,10 @@ func protocolName(id string) string {
 	return id
 }
 
-type connection struct{ ID, Site, Way string }
+type connection struct {
+	ID, Site, Way string
+	Bytes         int64
+}
 
 // checkSite opens the site like any other program would, and looks which way that went.
 func (c *cli) checkSite(a *app, text string) error {

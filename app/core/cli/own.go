@@ -52,7 +52,7 @@ func ownCommands() []command {
 			examples: []string{"vpnhub import cluster.conf", "vpnhub import cluster.conf --name Работа", "vpnhub import 'vless://…'"}, run: (*cli).importOwn,
 		},
 		{
-			name: "own", args: "[on|off|remove|names <name>]", flags: []string{"--yes"}, about: [2]string{"свои файлы WireGuard и ключи", "WireGuard files and keys of your own"},
+			name: "own", args: "[on|off|remove|names <file>]", flags: []string{"--yes"}, about: [2]string{"свои файлы WireGuard и ключи", "WireGuard files and keys of your own"},
 			more: [2]string{
 				"names показывает и меняет адреса, которые открываются только внутри: их имена узнаёт DNS из файла. Удаление стирает и ключи.",
 				"names shows and changes the sites that open only inside: the DNS server of the file answers for them. Removing a file also erases its keys."},

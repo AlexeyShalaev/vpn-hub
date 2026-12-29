@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -82,6 +83,44 @@ func (c *cli) complete(args []string) {
 		found = c.citiesFor(typed)
 	case before[0] == "protocols":
 		found = c.protocolsFor(before[1:], typed)
+	case len(before) == 1 && before[0] == "settings":
+		for _, one := range settings() {
+			found = append(found, one.name)
+		}
+	case len(before) == 2 && before[0] == "settings":
+		if i := slices.IndexFunc(settings(), func(one setting) bool { return one.name == before[1] }); i >= 0 {
+			if found = settings()[i].may; !slices.Contains(found, usual) {
+				found = append(slices.Clone(found), usual)
+			}
+		}
+	case before[len(before)-1] == "--to", len(before) == 1 && before[0] == "through":
+		if found = c.citiesFor(typed); before[0] == "through" {
+			found = append(found, no)
+		}
+	case before[0] == "auto" && len(before) == 1:
+		found = []string{"order", "on", "off", "reset"}
+	case before[0] == "auto" && before[1] != "reset":
+		found = slices.DeleteFunc(c.citiesFor(typed), isAuto)
+	case before[0] == "ways" && len(before) == 1:
+		found = []string{"add", "remove"}
+	case before[0] == "ways":
+		found = readySets
+	case before[0] == "need" && len(before) == 1:
+		if a, err := c.load(); err == nil {
+			found = slices.Sorted(maps.Keys(a.Services))
+		}
+	case before[0] == "need" && len(before) == 2:
+		found = append(slices.Clone(needWays), usual, "check")
+	case before[0] == "traffic" && len(before) == 1:
+		found = []string{"forget"}
+	case len(before) == 1 && (before[0] == "allow" || before[0] == "only"):
+		found = []string{"add", "remove"}
+	case len(before) > 1 && (before[0] == "allow" || before[0] == "only") && before[1] == "remove":
+		if state, err := c.state(); err == nil {
+			for _, site := range texts(state[map[string]string{"allow": "allowed", "only": "vpnSites"}[before[0]]]) {
+				found = append(found, shown(site))
+			}
+		}
 	case len(before) == 1 && before[0] == "pause":
 		found = []string{"15m", "1h"}
 	case len(before) == 1 && before[0] == "direct":

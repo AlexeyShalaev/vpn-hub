@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// ownWay is a line of the person's list: what goes where, next to the usual way. The window changes it.
+// ownWay is a line of the person's list: what goes where, next to the usual way.
 type ownWay struct {
 	Sites  []string
 	App    string
