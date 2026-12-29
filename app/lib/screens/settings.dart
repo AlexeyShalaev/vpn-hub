@@ -250,6 +250,7 @@ List<Group> _parts(BuildContext context) {
         ),
         words: 'добавить отключить переименовать сервер add disconnect rename server',
       ),
+      part(Part.app, tr('Вид, обновления, перенос', 'Look, updates, moving'), const _Sign(Icons.web_asset_rounded), ''),
       if (onComputer)
         (
           tile: RowTile(
@@ -262,7 +263,6 @@ List<Group> _parts(BuildContext context) {
               'нейросеть чат claude chatgpt codex cursor lm studio jan mcp агент терминал команды нейронка '
               'chat agent terminal commands model',
         ),
-      part(Part.app, tr('Вид, обновления, перенос', 'Look, updates, moving'), const _Sign(Icons.web_asset_rounded), ''),
       part(
         Part.help,
         null,
