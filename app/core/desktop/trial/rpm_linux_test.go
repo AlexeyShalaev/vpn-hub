@@ -137,7 +137,7 @@ func TestRPM(t *testing.T) {
 		_ = json.Unmarshal([]byte(output(commandPath, "version", "--json")), &now)
 		return now.Version == version && now.Service == version
 	})
-	wait("the window is open again", 5*time.Minute, programRuns)
+	wait("the window is open again", time.Minute, programRuns) // after 4 minutes it opens in any case, see openAfterUpdate
 	if got := run(t, "rpm", "-q", "--queryformat", "%{VERSION} ", "vpn-hub"); got != version+" " {
 		t.Error("installed:", got)
 	}

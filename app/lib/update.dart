@@ -90,14 +90,17 @@ Future<void> openAfterUpdate({bool hidden = false}) async {
     }
     return;
   }
-  // an installer never writes into the old file, it puts a new one in its place
+  // An installer never writes into the old file, it puts a new one in its place. On openSUSE it leaves a file that has
+  // not changed, as this program often has not: the service has the version inside and is another one every time.
+  final changes = Platform.isLinux ? '${File(me).parent.path}/vpnhub-service' : me;
   const wait =
-      r'v() { ls -di "$0" 2>/dev/null; }; old=$(v); i=0; while [ $i -lt 240 ]; do sleep 1; i=$((i+1)); new=$(v); '
+      r'v() { ls -di "$1" 2>/dev/null; }; old=$(v "$1"); i=0; '
+      r'while [ $i -lt 240 ]; do sleep 1; i=$((i+1)); new=$(v "$1"); '
       r'[ -n "$new" ] && [ "${new%% *}" != "${old%% *}" ] && break; done; sleep 5; ';
   final open = Platform.isMacOS
       ? 'open "/Applications/VPN Hub.app"${hidden ? ' --args --tray' : ''}'
       : 'exec "\$0"${hidden ? ' --tray' : ''}';
-  await Process.start('/bin/sh', ['-c', '$wait$open', me], mode: ProcessStartMode.detached);
+  await Process.start('/bin/sh', ['-c', '$wait$open', me, changes], mode: ProcessStartMode.detached);
 }
 
 bool isNewer(String? offered, String current) {
