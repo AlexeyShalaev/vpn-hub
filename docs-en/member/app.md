@@ -177,7 +177,7 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Turn the VPN on, change the city and check the connection with commands, in a script or over SSH | The command `vpnhub`: [the app in the terminal](terminal.md) |
 | Update without you. If you do not want to wait, press the green arrow at the top of the main screen | "Settings" → "The app" → "Update automatically" |
 | Find any setting by a word: "bank", "slow", "printer" | The search at the top of "Settings", except on a TV |
-| Move your settings to another device | "Settings" → "The app" → "Moving and reset" |
+| [Move your own connections and settings](#move) to another device | "Settings" → "The app" → "Moving and reset" |
 
 ## What goes direct {#direct}
 
@@ -593,8 +593,42 @@ not in the list.
 | "The network around the computer has the same addresses" | Your home or a café has the same addresses as the file. On a computer they open in the local network, and on Android through the file. Connect to another network |
 | On Android one app does not see the internal network | It goes [past the VPN](#direct). Take it back into the VPN |
 
-The keys and the links are kept only on this device, encrypted. They are neither in "Moving and reset" nor in a problem
-report. Remove the connection, and the keys are erased. The app does not run commands from the file, such as `PostUp`.
+The keys and the links are kept only on this device, encrypted. They are neither in the file with the settings nor in a
+problem report. [The app itself gives them](#move) to another device of yours. Remove the connection, and the keys are erased. The app does not run commands from the file, such as `PostUp`.
+
+## Move to another device {#move}
+
+Have you bought a new phone, or do you want the same connections on the computer and the TV? The app hands over your own
+connections with their keys, and the settings: lists of sites, own ways, DNS and the look. All of it goes straight through
+the home network, encrypted: neither the hub nor the internet sees it.
+
+One device shows a code and the other one reads it. Only a phone can scan, so a computer and a TV show the code.
+
+1. Connect both devices to the same home network.
+2. On the device that gets everything, open **"Settings" → "The app" → "Moving and reset"** and press **"Get from another
+   device"**. A code appears. A new phone without a hub has this button on its first screen: **"Move from another
+   device"**.
+3. On the old phone press **"Give to another device"** in the same place, choose what to give, and scan the code.
+4. On the new device press **"Take"**.
+
+Do you move **from a computer or a TV** to a phone? Then it is the other way round: press "Give to another device" and "Show
+a code" on them, and "Get from another device" and **"Scan the code"** on the phone. From a computer **to another
+computer**: press "Copy the link" under the code and open it on the second one. The [command](terminal.md#move)
+`vpnhub move` can do the same.
+
+- Connections come next to those that are already there. The same ones do not appear twice, they get the new keys.
+- Settings take the place of the old ones. You do not want that? Turn them off before you press "Take".
+- Lists of programs move only to the same system.
+- Connect the hub on the new device yourself: every device has keys of its own. If it has no hub yet, the app offers to
+  sign in to the same one.
+- A WireGuard file is usually made for one device. When it is on at two of them, both keep losing the connection.
+
+**The devices do not see each other?** A guest Wi-Fi often keeps them apart, connect to the usual one. Check that "Home
+network" is on in "Settings" → "Connection". On Linux a firewall of its own may be in the way.
+
+!!! warning "The code opens the keys"
+    It is valid for 10 minutes and only once, and the app asks before it gives anything. Still, send neither a picture of
+    the code nor the link to anybody.
 
 ## No internet without the VPN {#lock}
 

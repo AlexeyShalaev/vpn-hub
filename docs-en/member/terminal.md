@@ -91,6 +91,7 @@ command asks you to write more letters.
 | `vpnhub proxy` | Shows the proxy for programs. `on`, `off` and `new-password` change it |
 | `vpnhub others` | Shows [other VPNs](#others) on the computer. `off`, `leave` and `ask` decide what to do about them |
 | `vpnhub backup` | [Saves the settings to a file](#backup), takes them from a file or goes back to the defaults |
+| `vpnhub move` | [Gives your own connections and settings](#move) to another device, or takes them from it |
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
 | `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `address`, `refresh` and `remove` change them |
@@ -289,6 +290,21 @@ This is the same file as in the window: the lists of sites, own ways, DNS and th
 Another computer may take it too, but the lists of programs move only to the same system. `vpnhub backup reset` goes back to
 the default settings: the lists are erased, while hubs, your own files and keys stay.
 
+### Move to another device {#move}
+
+```console
+$ vpnhub move give
+$ vpnhub move take 'https://alexeyshalaev.github.io/vpn-hub/move/#…'
+```
+
+Your own connections with their keys, and the settings, go [straight through the home network](app.md#move). The first
+command shows a code for the camera of a phone and a link for another computer, and waits for 10 minutes. The second one
+takes what is given by the link. The other way round works too: `take` without a link shows a code, and a phone or
+`vpnhub move give '<link>'` gives.
+
+`--only connections` moves only the connections, `--only settings` only the settings. The command asks whom to give to and
+what to take; `--yes` says yes at once. The link opens the keys: send it to nobody.
+
 ## Other VPNs {#others}
 
 While VPN Hub is on, `vpnhub others` shows which other VPNs run on the computer and whether they are in its way.
@@ -486,6 +502,7 @@ The other commands:
 | `proxy` | `on`, `address`, `user`, `state` (`open`, `busy` or `null`) |
 | `others` | The list `others`: `id`, `name`, `clashes` (it is in the way), `canTurnOff`, `work` (it looks like the VPN of a company), `left` (it is left as it is) |
 | `backup` | `done`. `backup save -` prints the file itself |
+| `move` | `done` (`give` or `take`), `device`, the lists of names `added`, `renewed` and `off` (turned off: another connection has the same networks), `settings`. The link is printed earlier, to the standard error |
 | `hubs` | The list `hubs`: `id`, `name`, `url`, `account`, `active`, `disconnected` (the hub has disconnected this computer) |
 | `ask` | `request`: `null`, or `at`, `about`, `text`, `state` (`waiting`, `answered`, `closed`), `answer`, `offer` (what the owner advises) |
 | `check` | `works`, `hubAnswers`, `hub` and the list `connections`: `city`, `protocol`, `ms`, `problem` |

@@ -90,6 +90,7 @@ $ vpnhub off
 | `vpnhub proxy` | Показывает прокси для программ. `on`, `off` и `new-password` меняют его |
 | `vpnhub others` | Показывает [другие VPN](#others) на компьютере. `off`, `leave` и `ask` решают, что с ними делать |
 | `vpnhub backup` | [Сохраняет настройки в файл](#backup), берёт их из файла или возвращает исходные |
+| `vpnhub move` | [Передаёт свои подключения и настройки](#move) на другое устройство или берёт их с него |
 | `vpnhub check` | Пробует каждый способ подключения. С адресом сайта говорит, каким путём он идёт |
 | `vpnhub connect <ссылка или адрес>` | Подключает хаб |
 | `vpnhub hubs` | Показывает [подключённые хабы](#hubs). `use`, `rename`, `address`, `refresh` и `remove` меняют их |
@@ -287,6 +288,20 @@ $ vpnhub backup load vpn-hub-settings.json
 другого компьютера, но списки программ переносятся только на такую же систему. `vpnhub backup reset` возвращает исходные
 настройки: списки сотрутся, а хабы, свои файлы и ключи останутся.
 
+### Перенести на другое устройство {#move}
+
+```console
+$ vpnhub move give
+$ vpnhub move take 'https://alexeyshalaev.github.io/vpn-hub/move/#…'
+```
+
+Свои подключения вместе с ключами и настройки идут [напрямую по домашней сети](app.md#move). Первая команда показывает
+код для камеры телефона и ссылку для другого компьютера и ждёт 10 минут. Вторая берёт то, что отдают по ссылке. Можно и
+наоборот: `take` без ссылки показывает код, а отдаёт телефон или `vpnhub move give '<ссылка>'`.
+
+`--only connections` переносит только подключения, `--only settings` — только настройки. Команда спросит, кому отдать и
+что взять; `--yes` отвечает «да» сразу. Ссылка открывает ключи: никому её не отправляйте.
+
 ## Другие VPN {#others}
 
 Пока VPN Hub включён, `vpnhub others` показывает, какие ещё VPN работают на компьютере и мешают ли они ему.
@@ -482,6 +497,7 @@ $ vpnhub subs update
 | `proxy` | `on`, `address`, `user`, `state` (`open`, `busy` или `null`) |
 | `others` | Список `others`: `id`, `name`, `clashes` (мешает), `canTurnOff`, `work` (похож на рабочий), `left` (оставлен как есть) |
 | `backup` | `done`. `backup save -` печатает сам файл |
+| `move` | `done` (`give` или `take`), `device`, списки названий `added`, `renewed`, `off` (выключены: те же сети у другого подключения), `settings`. Ссылка печатается раньше, в поток ошибок |
 | `hubs` | Список `hubs`: `id`, `name`, `url`, `account`, `active`, `disconnected` (хаб отключил этот компьютер) |
 | `ask` | `request`: `null` или `at`, `about`, `text`, `state` (`waiting`, `answered`, `closed`), `answer`, `offer` (что советует владелец) |
 | `check` | `works`, `hubAnswers`, `hub` и список `connections`: `city`, `protocol`, `ms`, `problem` |
