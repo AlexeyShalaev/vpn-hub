@@ -474,3 +474,28 @@ func TestAmneziaUsesTheSoundHalfOfTheCore(t *testing.T) {
 	}
 	_ = proxy.Close()
 }
+
+// The hub writes the interval as a number, a key or a list of a seller may have a range there.
+func TestSparePortsOfHysteria(t *testing.T) {
+	for given, want := range map[any]any{30.0: "30", "30": "30", "10-60": "10-60", nil: nil} {
+		received := map[string]any{"type": "hysteria2", "server": "203.0.113.5", "port": 443.0, "password": "p", "ports": "20000-20999"}
+		if given != nil {
+			received["hop-interval"] = given
+		}
+		conn, ok := cleanConnection(received)
+		if !ok || conn["ports"] != "20000-20999" || conn["hop-interval"] != want {
+			t.Fatal(given, conn, ok)
+		}
+		conn["name"] = "one"
+		proxy, err := adapter.ParseProxy(conn)
+		if err != nil {
+			t.Fatal(given, err)
+		}
+		_ = proxy.Close()
+	}
+	for _, wrong := range []any{true, -1.0, "60-10", "soon"} {
+		if conn, ok := cleanConnection(map[string]any{"type": "hysteria2", "hop-interval": wrong}); ok {
+			t.Error(wrong, conn)
+		}
+	}
+}

@@ -56,6 +56,9 @@ func cleanConnection(received map[string]any) (map[string]any, bool) {
 			out[outer].(map[string]any)[inner] = value
 		}
 	}
+	if seconds, ok := out["hop-interval"].(float64); ok { // the hub gives a number, a key may have a range
+		out["hop-interval"] = strconv.FormatFloat(seconds, 'f', -1, 64)
+	}
 	if !sane(out) {
 		return nil, false
 	}
