@@ -38,6 +38,7 @@ from vpnhub.services.bootstrap import ensure_bootstrap_admin, normalize_user_pho
 from vpnhub.services.help import HelpService
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.metrics import MetricsService
+from vpnhub.services.outside import OutsideService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.sync import SyncService
 from vpnhub.services.traffic_rollup import TrafficRollupService
@@ -186,6 +187,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "interval",
             seconds=settings.monitor_interval,
             id="server-monitor",
+            max_instances=1,
+            coalesce=True,
+        )
+
+        outside = await container.get(OutsideService)
+        scheduler.add_job(
+            mx.instrument_job("outside-check", outside.run_tick),
+            "interval",
+            seconds=settings.monitor_interval,
+            id="outside-check",
             max_instances=1,
             coalesce=True,
         )

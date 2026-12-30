@@ -19,6 +19,7 @@ from vpnhub.services.groups import AccessAction, AccessChange, GroupService
 from vpnhub.services.history import NetworkNotes, Period
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.multihop import ChainService
+from vpnhub.services.outside import OutsideService
 from vpnhub.services.pools import PoolAction, PoolChange, PoolService
 from vpnhub.services.protection import Mode
 from vpnhub.services.server_access import ServerAccessService
@@ -209,6 +210,16 @@ async def change_server_address(
 ) -> dict:
     """Move the server to the new address. The present address again repeats the steps that failed."""
     return await svc.change(ident.id, sid, body.ip, body.fingerprint)
+
+
+@router.post("/servers/{sid}/outside", status_code=202)
+async def check_server_outside(
+    sid: str,
+    ident: Identity = Depends(require_user),
+    svc: OutsideService = Depends(service(OutsideService)),
+) -> dict:
+    """Ask networks in Russia and in Europe whether the server answers. The result comes with the server later."""
+    return await svc.start(ident.id, sid)
 
 
 @router.post("/servers/{sid}/check")
