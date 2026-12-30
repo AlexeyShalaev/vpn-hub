@@ -80,7 +80,7 @@ and choose how long to show it: from 6 hours to a month.
 
 - In the VPN Hub app the announcement is on the main screen, and Android and computers show a notification too. In the panel
   it is in "My VPN".
-- Whoever has read it closes it. A new announcement replaces the old one, and everybody sees it, also those who have closed
+- In the app, whoever has read it closes it. A new announcement replaces the old one, and everybody sees it, also those who have closed
   the one before.
 - The app hears about it within five minutes when it is open, and within an hour when only the VPN works. With the VPN off and
   the app closed nothing is shown, so write to your usual chat too when it is urgent.

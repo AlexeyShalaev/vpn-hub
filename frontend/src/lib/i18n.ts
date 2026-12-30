@@ -909,7 +909,7 @@ const ru = {
   "notice.title": "Объявление",
   "notice.action": "Написать всем",
   "notice.hint":
-    "Текст увидят все: в приложении VPN Hub на главном экране и здесь, в «Моём VPN». На Android и компьютере придёт и уведомление. Нужны приложения версии 0.26 и новее. Прочитанное человек закрывает сам.",
+    "Текст увидят все: в приложении VPN Hub на главном экране и здесь, в «Моём VPN». На Android и компьютере придёт и уведомление. Нужны приложения версии 0.26 и новее. В приложении человек сам закрывает прочитанное.",
   "notice.text": "Текст объявления",
   "notice.example": "Сегодня с 23:00 до 23:30 VPN может прерываться: обновляем серверы",
   "notice.length": "Показывать",
@@ -3416,7 +3416,7 @@ const en = {
   "notice.title": "Announcement",
   "notice.action": "Write to everybody",
   "notice.hint":
-    "Everybody sees the text: on the main screen of the VPN Hub app and here, in My VPN. Android and computers show a notification too. It takes version 0.26 of the app or newer. Whoever has read it closes it.",
+    "Everybody sees the text: on the main screen of the VPN Hub app and here, in My VPN. Android and computers show a notification too. It takes version 0.26 of the app or newer. In the app, whoever has read it closes it.",
   "notice.text": "Text of the announcement",
   "notice.example": "Tonight from 23:00 to 23:30 the VPN may break off: we update the servers",
   "notice.length": "Show for",

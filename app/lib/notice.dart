@@ -54,6 +54,7 @@ class NoticeCards extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: ToldCard(
+                quiet: true,
                 onClose: () => model.closeNotice(hub, notice),
                 TextSpan(
                   text: '${model.hubs.length > 1 ? hub.name : tr('Владелец VPN', 'The owner of the VPN')}\n',
@@ -63,6 +64,7 @@ class NoticeCards extends StatelessWidget {
                       text: notice.text,
                       style: const TextStyle(fontWeight: FontWeight.w400),
                     ),
+                    if (onTv) TextSpan(text: '\n${tr('Понятно', 'Got it')}'),
                   ],
                 ),
               ),
@@ -74,14 +76,17 @@ class NoticeCards extends StatelessWidget {
 
 /// Something to read once. A tap opens what it is about, when there is such a thing.
 class ToldCard extends StatelessWidget {
-  const ToldCard(this.text, {super.key, this.onTap, required this.onClose});
+  const ToldCard(this.text, {super.key, this.quiet = false, this.onTap, required this.onClose});
   final InlineSpan text;
   final VoidCallback? onTap;
   final VoidCallback onClose;
 
+  /// Without the colour of the line past the VPN: it is about something else.
+  final bool quiet;
+
   @override
   Widget build(BuildContext context) => Material(
-    color: context.c.directBg,
+    color: quiet ? context.c.surface : context.c.directBg,
     borderRadius: BorderRadius.circular(12),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -97,7 +102,7 @@ class ToldCard extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text.rich(text, style: Styles.small(context).copyWith(color: context.c.onDirectBg, height: 1.3)),
+              child: Text.rich(text, style: Styles.small(context).copyWith(color: _ink(context), height: 1.3)),
             ),
           ),
           if (onTv) // a remote does not reach a button inside a line, and the line itself is enough
@@ -106,10 +111,12 @@ class ToldCard extends StatelessWidget {
             IconButton(
               tooltip: tr('Понятно', 'Got it'),
               onPressed: onClose,
-              icon: Icon(Icons.close_rounded, size: 20, color: context.c.onDirectBg),
+              icon: Icon(Icons.close_rounded, size: 20, color: _ink(context)),
             ),
         ],
       ),
     ),
   );
+
+  Color _ink(BuildContext context) => quiet ? context.c.text : context.c.onDirectBg;
 }
