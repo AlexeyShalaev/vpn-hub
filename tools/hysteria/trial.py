@@ -130,7 +130,7 @@ def works(what: str, running: contextlib.AbstractContextManager[None], expected:
 def ports_used(during: contextlib.AbstractContextManager[None]) -> tuple[list[int], int]:
     """UDP ports of the server that a long download went through, in order, and how much of it came."""
     dump = subprocess.Popen(
-        ["sudo", "tcpdump", "-nni", "trial0", "-l", "-Q", "out", f"udp and dst host {HOST}"],
+        ["sudo", "tcpdump", "-nni", "trial0", "-l", "-Q", "out", f"udp and src host {HERE} and dst host {HOST}"],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
     )  # fmt: skip
     seen: list[int] = []
@@ -315,7 +315,7 @@ async def main() -> None:
     await hopping("after a restart of the server")
 
     print("== the rule is cleared by somebody", flush=True)
-    await sh("sudo nft delete table ip vpnhub_hysteria")
+    await sh(f"{RUN} remove")
     works("without the rule there is nothing there", core(new_core), expected=False)
     works("the main port works", core(old_core))
     await sync.sync_server(sid)
