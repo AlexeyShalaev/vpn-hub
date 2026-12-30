@@ -169,9 +169,13 @@ func ownWays(t *testing.T, android int, first *vpnServer, address string, hub *f
 	openPage(t, "Settings", "What goes where")
 	openPage(t, "What goes where", "Everything else")
 	for range count {
-		tap(t, "YouTube\nThrough", "python.org\nThrough", "python.org\nОсло", "Listed app\nThrough", "Listed app\nОсло")
+		row, before := look(t, "YouTube\nThrough", "python.org\nThrough", "python.org\nОсло", "Listed app\nThrough", "Listed app\nОсло"), "In the VPN"
+		if strings.HasPrefix(row.Text+row.About, "python.org") {
+			before = "Direct"
+		}
+		touch(t, row)
 		look(t, "Which way")
-		tap(t, "In the VPN")
+		tap(t, before)
 		back(1)
 		time.Sleep(2 * time.Second)
 	}

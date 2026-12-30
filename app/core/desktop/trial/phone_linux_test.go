@@ -511,7 +511,7 @@ func TestPhone(t *testing.T) {
 		look(t, "Everything works")
 		text := adb(t, "shell", "cat /sdcard/Download/vpn-hub-report.txt || cat /sdcard/Documents/vpn-hub-report.txt")
 		t.Log(text)
-		for _, part := range []string{"Амстердам, Outline: ok", "works, ", "1 past the VPN"} {
+		for _, part := range []string{"Амстердам, Outline: ok", "works, ", " 1 direct,"} {
 			if !strings.Contains(text, part) {
 				t.Error("not in the report:", part)
 			}

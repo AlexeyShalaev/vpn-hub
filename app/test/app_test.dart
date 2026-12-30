@@ -955,6 +955,7 @@ void main() {
       findsOneWidget,
       reason: 'the name comes first, not the icon',
     );
+    expect(tester.getSemantics(find.text('bank.ru')).label, startsWith('bank.ru'));
     await tap(tester, find.text('Всё остальное'));
     await tap(tester, find.text('Напрямую').last);
     expect(find.text('news.com'), findsOneWidget);

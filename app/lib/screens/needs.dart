@@ -197,17 +197,22 @@ class _NeedsScreenState extends State<NeedsScreen> {
       if (items.where((i) => kinds.contains(i.kind)).toList() case final some when some.isNotEmpty)
         RowTile(
           title,
-          leading: wayIcon(context, past: some.fold(0, (n, i) => n + i.direct) > some.fold(0, (n, i) => n + i.vpn)),
+          leading: wayIcon(
+            context,
+            past: some.fold(0, (n, i) => n + i.direct) > some.fold(0, (n, i) => n + i.vpn),
+            spoken: true,
+          ),
           subtitle: about.isNotEmpty ? about : some.take(3).map((i) => i.name).join(', '),
           value: bytes(some.fold<int>(0, (n, i) => n + i.vpn + i.direct)),
         ),
   ];
 }
 
-Widget wayIcon(BuildContext context, {required bool past}) => Icon(
+/// The words of the row say the way too. Only where they do not, the icon is [spoken]: it would come before the name.
+Widget wayIcon(BuildContext context, {required bool past, bool spoken = false}) => Icon(
   past ? Icons.public_rounded : Icons.shield_outlined,
   color: past ? context.c.direct : context.c.ok,
-  semanticLabel: past ? needText(Need.direct) : needText(Need.vpn),
+  semanticLabel: !spoken ? null : needText(past ? Need.direct : Need.vpn),
 );
 
 String get countedText => tr(
