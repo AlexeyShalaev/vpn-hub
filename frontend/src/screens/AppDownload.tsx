@@ -6,6 +6,10 @@ import {
   APP_SYSTEMS,
   type AppSystem,
   fromHub,
+  LINUX_PACKAGES,
+  type LinuxPackage,
+  linuxCommands,
+  linuxPackage,
   MAC_COMMAND,
   visitorPlatform,
   WINDOWS_COMMAND,
@@ -140,25 +144,54 @@ const COMMANDS = {
   windows: { command: WINDOWS_COMMAND, about: "app.windowsCommand" },
 } as const;
 
+/** Какой Linux и какой процессор: по браузеру этого не узнать наверняка. */
+function LinuxChoice({ value, onChange }: { value: LinuxPackage; onChange: (next: LinuxPackage) => void }) {
+  const t = useT();
+  return (
+    <div role="group" aria-label={t("app.linuxPackage")} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {LINUX_PACKAGES.map((one) => (
+        <button
+          key={one.url}
+          type="button"
+          className={`chip ${one === value ? "selected" : ""}`}
+          aria-pressed={one === value}
+          onClick={() => onChange(one)}
+        >
+          {one.arm ? t("app.linuxArm", { systems: one.systems }) : one.systems}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Файл с GitHub и запасная ссылка на него же через хаб. `short` — только кнопка, когда их несколько подряд. */
 export function Download({ platform, primary, short }: { platform: AppSystem; primary?: boolean; short?: boolean }) {
   const t = useT();
   const toast = useStore((s) => s.toast);
+  const [linux, setLinux] = useState(() => linuxPackage(navigator.userAgent));
   const inOne = !short && (platform === "mac" || platform === "windows") ? COMMANDS[platform] : null;
+  const file = platform === "linux" ? linux.url : APP_DOWNLOAD[platform];
   return (
     <>
-      <a
-        className={`btn ${primary ? "primary" : ""}`}
-        href={APP_DOWNLOAD[platform]}
-        style={{ justifyContent: "center" }}
-      >
+      {platform === "linux" && !short && <LinuxChoice value={linux} onChange={setLinux} />}
+      <a className={`btn ${primary ? "primary" : ""}`} href={file} style={{ justifyContent: "center" }}>
         {primary && <Icon name="download" size={17} />}
         {t("pair.download", { system: NAMES[platform] })}
       </a>
       {!short && (
-        <a href={fromHub(APP_DOWNLOAD[platform])} style={{ fontSize: 13, fontWeight: 600, textAlign: "center" }}>
+        <a href={fromHub(file)} style={{ fontSize: 13, fontWeight: 600, textAlign: "center" }}>
           {t("pair.fromHub")}
         </a>
+      )}
+      {platform === "linux" && !short && (
+        <div className="muted" style={{ fontSize: 13, lineHeight: 1.6 }}>
+          {t("app.linuxTerminal")}
+          {linuxCommands(linux).map((command) => (
+            <code key={command} className="mono" style={{ display: "block", fontSize: 12, overflowWrap: "anywhere" }}>
+              {command}
+            </code>
+          ))}
+        </div>
       )}
       {inOne && (
         <>

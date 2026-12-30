@@ -20,9 +20,12 @@
 | Android 8 и новее | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) | Разрешить установку из браузера: приложения нет в Google Play |
 | Windows 10 и 11 | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) | «Неизвестное приложение»: нажмите **«Подробнее»**, затем **«Выполнить в любом случае»** |
 | macOS 12 и новее | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) | Mac предупредит, что не смог проверить файл. Нажмите **«Готово»**, а не «Переместить в Корзину». Затем откройте «Системные настройки» → «Конфиденциальность и безопасность», прокрутите вниз и нажмите **«Всё равно открыть»** |
-| Ubuntu 22.04, Debian 12 и новее, 64-битные | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) | Пароль администратора. В терминале: `sudo apt install ./vpn-hub.deb` |
+| Ubuntu 22.04, Debian 12 и новее | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb), для ARM64 [vpn-hub-arm64.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-arm64.deb) | Пароль администратора. В терминале: `sudo apt install ./vpn-hub.deb` |
+| Fedora | [vpn-hub.rpm](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.rpm), для ARM64 [vpn-hub-arm64.rpm](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-arm64.rpm) | Пароль администратора. В терминале: `sudo dnf install ./vpn-hub.rpm` |
+| openSUSE Tumbleweed | Те же файлы, что для Fedora | Пароль администратора. В терминале: `sudo zypper install --allow-unsigned-rpm ./vpn-hub.rpm` |
 
-На Windows 8 и более старых системах приложение не работает.
+На Windows 8 и более старых системах приложение не работает. На Linux нужны systemd и 64-битный процессор; какой он, подскажет команда
+`uname -m`: `x86_64` — обычный файл, `aarch64` — файл для ARM64. Для Arch и других систем пакета нет.
 
 ### Windows: одной командой {#windows-command}
 
@@ -80,7 +83,7 @@ curl -fL -o "$TMPDIR/vpn-hub.pkg" https://github.com/AlexeyShalaev/vpn-hub/relea
 
 Нажмите на значок, и окно откроется у часов, нажмите мимо, и оно спрячется. Правая кнопка мыши открывает меню.
 В Linux значок показывает только меню. Если в панели Linux нет места для значков, окно закроется совсем, а VPN
-продолжит работать.
+продолжит работать. Так устроена Fedora с GNOME: значок появится там с расширением GNOME AppIndicator.
 
 ### На телевизоре {#tv}
 

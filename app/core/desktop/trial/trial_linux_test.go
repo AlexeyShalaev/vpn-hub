@@ -66,14 +66,26 @@ func openLink(t *testing.T, link string) {
 func launch(t *testing.T, name string, args ...string) {
 	t.Helper()
 	command := exec.Command(name, args...)
+	if said, err := os.OpenFile(filepath.Join(os.Getenv("SHOTS"), "program.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		defer said.Close()
+		command.Stdout, command.Stderr = said, said
+	}
 	must(t, command.Start())
 	go func() { _ = command.Wait() }()
 }
 
 func trust(t *testing.T, authority string) bool {
 	t.Helper()
-	run(t, "sudo", "cp", authority, "/usr/local/share/ca-certificates/vpnhub-trial.crt")
-	run(t, "sudo", "update-ca-certificates")
+	for _, place := range [][2]string{ // Fedora, openSUSE, Debian
+		{"/etc/pki/ca-trust/source/anchors", "update-ca-trust"}, {"/etc/pki/trust/anchors", "update-ca-certificates"},
+		{"/usr/local/share/ca-certificates", "update-ca-certificates"},
+	} {
+		if _, err := os.Stat(place[0]); err == nil {
+			run(t, "sudo", "cp", authority, place[0]+"/vpnhub-trial.crt")
+			run(t, "sudo", place[1])
+			break
+		}
+	}
 	run(t, "sudo", "systemctl", "restart", service) // it has read the old list already
 	time.Sleep(time.Second)
 	return true
@@ -164,7 +176,7 @@ func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
 	}
 }
 
-func setupLog() string { return output("journalctl", "--no-pager", "-u", "vpn-hub-update") }
+func setupLog() string { return output("sudo", "journalctl", "--no-pager", "-u", "vpn-hub-update") }
 
 func serviceExists() bool { return exec.Command("systemctl", "cat", service).Run() == nil }
 
@@ -189,7 +201,12 @@ func network() string {
 func setup(t *testing.T) {
 	t.Helper()
 	run(t, "sudo", "dpkg", "-i", os.Getenv("SETUP"))
-	for range 50 { // dpkg does not wait until the service listens, the window does
+	untilItListens()
+}
+
+// untilItListens waits for the service: the installer does not, the window does.
+func untilItListens() {
+	for range 50 {
 		if conn, err := net.Dial("unix", "/run/vpnhub/service.sock"); err == nil {
 			conn.Close()
 			return

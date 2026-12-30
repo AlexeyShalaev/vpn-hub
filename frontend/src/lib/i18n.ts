@@ -1004,6 +1004,9 @@ const ru = {
     "Приложения для iPhone пока нет, но VPN на нём работает. Войдите в панель: «Мой VPN» → «Добавить устройство» → «iPhone / iPad». Там одна ссылка сразу на все серверы.",
   "app.openPanel": "Открыть «Мой VPN»",
   "app.stepInstall": "Скачайте и установите",
+  "app.linuxPackage": "Какой Linux",
+  "app.linuxArm": "{systems} на ARM",
+  "app.linuxTerminal": "В терминале, в папке с файлом:",
   "app.macCommand":
     "Или установите одной командой, тогда предупреждения не будет. Откройте «Терминал», вставьте её и введите пароль от Mac. При вводе он не виден.",
   "app.windowsCommand":
@@ -1061,8 +1064,7 @@ const ru = {
     "Windows предупредит о неизвестном приложении: нажмите «Подробнее», затем «Выполнить в любом случае».",
   "pair.macSub":
     "Mac предупредит, что не смог проверить файл. Нажмите «Готово», а не «Переместить в Корзину». Потом зайдите в «Системные настройки» → «Конфиденциальность и безопасность», прокрутите вниз и нажмите «Всё равно открыть».",
-  "pair.linuxSub":
-    "Для Ubuntu, Debian и похожих систем. Файл откроется в центре приложений. В терминале: sudo apt install ./vpn-hub.deb",
+  "pair.linuxSub": "Выберите свою систему. Файл откроется в центре приложений.",
   "pair.download": "Скачать для {system}",
   "pair.fromHub": "Не скачивается? Взять файл с хаба",
   "pair.stepOpen": "Вернитесь сюда и откройте его",
@@ -3589,6 +3591,9 @@ const en = {
     "There is no iPhone app yet, but the VPN works there. Sign in to the panel: My VPN → Add device → iPhone / iPad. It gives one link for all servers.",
   "app.openPanel": "Open My VPN",
   "app.stepInstall": "Download and install",
+  "app.linuxPackage": "Which Linux",
+  "app.linuxArm": "{systems} on ARM",
+  "app.linuxTerminal": "In a terminal, in the folder with the file:",
   "app.macCommand":
     "Or install with one command, then there is no warning. Open Terminal, paste it and type the password of the Mac. It stays invisible while you type.",
   "app.windowsCommand":
@@ -3646,8 +3651,7 @@ const en = {
   "pair.windowsSub": "Windows warns about an unknown app: choose “More info”, then “Run anyway”.",
   "pair.macSub":
     "The Mac warns that it could not verify the file. Choose “Done”, not “Move to Trash”. Then go to System Settings → Privacy & Security, scroll down and choose “Open Anyway”.",
-  "pair.linuxSub":
-    "For Ubuntu, Debian and similar systems. The file opens in the software centre. In a terminal: sudo apt install ./vpn-hub.deb",
+  "pair.linuxSub": "Choose your system. The file opens in the software centre.",
   "pair.download": "Download for {system}",
   "pair.fromHub": "Download does not start? Get the file from the hub",
   "pair.stepOpen": "Come back here and open it",

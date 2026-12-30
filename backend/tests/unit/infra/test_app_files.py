@@ -45,6 +45,16 @@ async def test__file__goes_through_whole_and_frees_the_place(opened: list[str]) 
     assert opened == ["vpn-hub.apk"] * 10
 
 
+async def test__every_package_for_linux__passed_on(opened: list[str]) -> None:
+    # the names that the app asks for, see app/core/desktop/update.go
+    names = ["vpn-hub.deb", "vpn-hub-arm64.deb", "vpn-hub.rpm", "vpn-hub-arm64.rpm"]
+    for name in names:
+        response = client.AppFileResponse(name, await app_files.open_app_file(name, "10.0.0.1"))
+        assert response.headers["content-disposition"] == f'attachment; filename="{name}"'
+        response.file.close()
+    assert opened == names
+
+
 async def test__other_names__refused(opened: list[str]) -> None:
     for name in ("", "other.json", "../../v0.18.0/x"):
         with pytest.raises(NotFound):

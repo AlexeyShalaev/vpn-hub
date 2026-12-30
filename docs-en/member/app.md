@@ -21,9 +21,12 @@ Or take the file here:
 | Android 8 and newer | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) | To allow installing from the browser: the app is not on Google Play |
 | Windows 10 and 11 | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) | It warns about an unknown app: press **"More info"**, then **"Run anyway"** |
 | macOS 12 and newer | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) | The Mac warns that it could not verify the file. Press **"Done"**, not "Move to Trash". Then open "System Settings" → "Privacy & Security", scroll down and press **"Open Anyway"** |
-| Ubuntu 22.04, Debian 12 and newer, 64-bit | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) | The administrator password. In a terminal: `sudo apt install ./vpn-hub.deb` |
+| Ubuntu 22.04, Debian 12 and newer | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb), for ARM64 [vpn-hub-arm64.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-arm64.deb) | The administrator password. In a terminal: `sudo apt install ./vpn-hub.deb` |
+| Fedora | [vpn-hub.rpm](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.rpm), for ARM64 [vpn-hub-arm64.rpm](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-arm64.rpm) | The administrator password. In a terminal: `sudo dnf install ./vpn-hub.rpm` |
+| openSUSE Tumbleweed | The same files as for Fedora | The administrator password. In a terminal: `sudo zypper install --allow-unsigned-rpm ./vpn-hub.rpm` |
 
-The app does not work on Windows 8 and older systems.
+The app does not work on Windows 8 and older systems. On Linux it needs systemd and a 64-bit processor. The command `uname -m` tells which
+one you have: `x86_64` is the ordinary file, `aarch64` is the file for ARM64. There is no package for Arch and other systems.
 
 ### Windows: with one command {#windows-command}
 
@@ -83,7 +86,7 @@ phone and password of the panel.
 
 Click the icon, and the window opens near the clock. Click somewhere else, and it hides. The right mouse button opens a
 menu. On Linux the icon shows only the menu. If the Linux panel has no place for icons, the window closes completely, and
-the VPN goes on working.
+the VPN goes on working. Fedora with GNOME is like that: the icon appears there with the GNOME extension AppIndicator.
 
 ### On a TV {#tv}
 

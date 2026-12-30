@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -16,9 +17,22 @@ final looksForUpdates = !onIPhone && (kReleaseMode || const bool.hasEnvironment(
 final _file = switch (Platform.operatingSystem) {
   'windows' => 'vpn-hub-setup.exe',
   'macos' => 'vpn-hub.pkg',
-  'linux' => 'vpn-hub.deb',
+  'linux' => linuxFile(arm: Abi.current() == Abi.linuxArm64, kind: _packageKind()),
   _ => 'vpn-hub.apk',
 };
+
+/// The names are the same as in core/desktop/update.go.
+String linuxFile({required bool arm, required String kind}) =>
+    'vpn-hub${arm ? '-arm64' : ''}.${kind.trim() == 'rpm' ? 'rpm' : 'deb'}';
+
+/// Written by tool/build_linux.sh. The packages before it were all .deb.
+String _packageKind() {
+  try {
+    return File('/opt/vpn-hub/package').readAsStringSync();
+  } on FileSystemException {
+    return 'deb';
+  }
+}
 
 /// A version offered for download, such as "0.2.0", and where its file is.
 typedef Offer = ({String version, String page});
@@ -76,14 +90,17 @@ Future<void> openAfterUpdate({bool hidden = false}) async {
     }
     return;
   }
-  // an installer never writes into the old file, it puts a new one in its place
+  // An installer never writes into the old file, it puts a new one in its place. On openSUSE it leaves a file that has
+  // not changed, as this program often has not: the service has the version inside and is another one every time.
+  final changes = Platform.isLinux ? '${File(me).parent.path}/vpnhub-service' : me;
   const wait =
-      r'v() { ls -di "$0" 2>/dev/null; }; old=$(v); i=0; while [ $i -lt 240 ]; do sleep 1; i=$((i+1)); new=$(v); '
+      r'v() { ls -di "$1" 2>/dev/null; }; old=$(v "$1"); i=0; '
+      r'while [ $i -lt 240 ]; do sleep 1; i=$((i+1)); new=$(v "$1"); '
       r'[ -n "$new" ] && [ "${new%% *}" != "${old%% *}" ] && break; done; sleep 5; ';
   final open = Platform.isMacOS
       ? 'open "/Applications/VPN Hub.app"${hidden ? ' --args --tray' : ''}'
       : 'exec "\$0"${hidden ? ' --tray' : ''}';
-  await Process.start('/bin/sh', ['-c', '$wait$open', me], mode: ProcessStartMode.detached);
+  await Process.start('/bin/sh', ['-c', '$wait$open', me, changes], mode: ProcessStartMode.detached);
 }
 
 bool isNewer(String? offered, String current) {
