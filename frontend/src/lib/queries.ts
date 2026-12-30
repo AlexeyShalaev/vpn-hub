@@ -3,6 +3,7 @@ import { API_BASE, http } from "./api";
 import type { AddMemberBody } from "./groupMembers";
 import type { AppRequest } from "./pairing";
 import type {
+  AddressAnswer,
   AddressCheck,
   AddressInfo,
   AdminUser,
@@ -26,6 +27,7 @@ import type {
   GroupChangeResult,
   HelpOffer,
   HelpRequest,
+  HubAddresses,
   InvitePeek,
   Me,
   MemberCandidate,
@@ -33,6 +35,7 @@ import type {
   Monitoring,
   MyTelegram,
   MyUsage,
+  Notice,
   Passkey,
   PasskeyConfig,
   Pool,
@@ -374,6 +377,14 @@ export const saveDirectSites = (items: string[]) =>
   http.put<{ items: string[]; max: number }>("/client/direct-sites", { items });
 export const appLists = () => http.get<AppLists>("/client/lists");
 export const saveAppLists = (on: boolean) => http.put<AppLists>("/client/lists", { on });
+type Said = { notice: Notice | null; max: number };
+export const notice = () => http.get<Said>("/client/notice");
+export const sayNotice = (text: string, hours: number) => http.put<Said>("/client/notice", { text, hours });
+export const takeNoticeBack = () => http.del<Said>("/client/notice");
+export const hubAddresses = () => http.get<HubAddresses>("/client/addresses");
+export const saveHubAddresses = (items: string[]) => http.put<HubAddresses>("/client/addresses", { items });
+export const checkHubAddress = (url: string) =>
+  http.post<{ answer: AddressAnswer }>("/client/addresses/check", { url });
 export const adminUsers = () => http.get<AdminUser[]>("/admin/users");
 export const adminUpdateUser = (id: string, b: Record<string, unknown>) =>
   http.patch<AdminUser>(`/admin/users/${id}`, b);

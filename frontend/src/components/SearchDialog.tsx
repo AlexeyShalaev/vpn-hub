@@ -61,6 +61,17 @@ function useItems(me: Me): Found[] {
         },
         { id: "action:access", kind: "action", icon: "access", title: t("access.title"), run: () => go("access") },
       );
+      if (me.isAdmin)
+        out.push(
+          { id: "action:notice", kind: "action", icon: "help", title: t("notice.action"), run: () => go("system") },
+          {
+            id: "action:addresses",
+            kind: "action",
+            icon: "swap",
+            title: t("hubAddress.title"),
+            run: () => go("system"),
+          },
+        );
     } else {
       out.push({
         id: "action:key",

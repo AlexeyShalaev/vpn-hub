@@ -28,6 +28,8 @@ DEVICE_CONNECT = "device.connect"
 DEVICE_DISCONNECT = "device.disconnect"
 DIRECT_SITES = "hub.direct_sites"
 APP_LISTS = "hub.app_lists"
+APP_NOTICE = "hub.app_notice"
+HUB_ADDRESSES = "hub.addresses"
 TELEGRAM_INSTALL = "telegram.install"
 TELEGRAM_REMOVE = "telegram.remove"
 TELEGRAM_LINK = "telegram.link"
@@ -57,6 +59,8 @@ LABELS: dict[str, dict[Lang, str]] = {
         "ru": "Включены или выключены списки рекламы и мошенников",
         "en": "Lists of ads and fraud turned on or off",
     },
+    APP_NOTICE: {"ru": "Объявление в приложениях", "en": "Announcement in the apps"},
+    HUB_ADDRESSES: {"ru": "Изменены запасные адреса хаба", "en": "Spare addresses of the hub changed"},
     TELEGRAM_INSTALL: {"ru": "Установка прокси для Telegram", "en": "Telegram proxy installed"},
     TELEGRAM_REMOVE: {"ru": "Удалён прокси для Telegram", "en": "Telegram proxy removed"},
     TELEGRAM_LINK: {"ru": "Выдана ссылка для Telegram", "en": "Link for Telegram issued"},
