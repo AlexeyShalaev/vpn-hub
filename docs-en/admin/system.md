@@ -73,6 +73,44 @@ Once a day the hub loads public lists of ad networks and fraud sites, checks the
 - The hub does not know which sites people open: the names are checked on their devices.
 - The lists do not affect subscriptions or AmneziaVPN, Outline and OpenVPN configs.
 
+## Announcement {#notice}
+
+About to update the servers, or want to warn that the VPN goes away for a while? Write the text in **"Write to everybody"**
+and choose how long to show it: from 6 hours to a month.
+
+- In the VPN Hub app the announcement is on the main screen, and Android and computers show a notification too. In the panel
+  it is in "My VPN".
+- Whoever has read it closes it. A new announcement replaces the old one, and everybody sees it, also those who have closed
+  the one before.
+- The app hears about it within five minutes when it is open, and within an hour when only the VPN works. With the VPN off and
+  the app closed nothing is shown, so write to your usual chat too when it is urgent.
+- People with other programs do not see it. The app has to be version 0.26 or newer.
+
+## Addresses of the hub, and moving {#addresses}
+
+The apps take servers and keys from the hub. When its address no longer opens, the VPN goes on working, but the devices do not
+hear about new servers and keys. A spare address solves this in advance: the app tries it by itself, and nobody has to sign in
+again.
+
+1. Set up a [second domain](../deploy/reverse-proxy.md#second-domain) that leads to the same hub.
+2. Enter it in **"Spare address"**. The hub opens it and checks that it is there itself and not another site. You can add up to
+   four.
+3. **"Works"** appears next to it. "The hub cannot open it" also happens to a good address, when the server cannot reach
+   itself by its outside name: open such an address in the browser of a phone.
+
+!!! note "The server is blocked, not the name?"
+    If providers block the IP address of the hub, a second name at the same address does not help. You need a domain that leads
+    to the hub another way, for example through a CDN.
+
+**Moving to a new domain.** First add the new address as a spare one and wait a week or two: the app hears about it when
+somebody opens it or while the VPN works. Then put the new address into `VPNHUB_BASE_URL`, restart the hub, and add the old one
+as a spare. The apps move to the new one by themselves. Turn the old domain off when everybody has opened the app at least once.
+
+Whoever was late changes the address by hand: "Settings" → "Hubs" → "Address" in the app, without a code or a password. Signing
+in by face or fingerprint belongs to one domain, so add it again in the panel at the new address. The apps have to be version
+0.26 or newer, others stay at the old address. Subscription links for other programs also lead to the address where they were
+copied.
+
 ## About instance
 
 A reference block: the edition, the image, the build date and the address of the instance. This data is useful when you ask

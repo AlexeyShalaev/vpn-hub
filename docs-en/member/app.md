@@ -161,6 +161,7 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Decide what goes [direct, past the VPN](#direct): Russian services, your own sites and apps. Or the other way round: only what you chose goes through the VPN | Press the orange caption on the main screen |
 | Give YouTube, single sites or a program [a city of their own](#ways), while the rest goes as usual | "Settings" → "What goes where" → a site or a program → "Through one city", except on iPhone |
 | Connect several hubs | "Settings" → "Hubs" |
+| Read an announcement of the owner, for example about work at night | The card on the main screen. Press the cross when you have read it |
 | Open a network at work or school with your WireGuard file, without turning the VPN off | ["Settings" → "Connection" → "Your own connections"](#own) |
 | Add a VPN you have bought as one more city: a key or [a subscription](#own-subs) | The same place |
 | Find out why it does not work, repair it with one button or [write to the owner](#help) | "Help me" on the main screen when the VPN does not work, and always in "Settings" → "Help" |
@@ -686,6 +687,9 @@ It goes back to the previous city when that one has worked without failures for 
 has no internet, the app changes nothing and waits.
 
 The owner has changed the address of a server? The app takes the new one by itself, there is nothing to press or download.
+
+The hub itself has moved? Most often the app finds that out by itself too. If it has not, ask the owner for the new address and
+enter it: "Settings" → "Hubs" → "Address". You do not have to sign in again.
 
 A city says "Seems blocked"? This is how the hub speaks of a server that other devices cannot reach either. "Automatic" takes
 it last. You can choose it yourself: it may work in your network.

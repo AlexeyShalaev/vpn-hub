@@ -93,7 +93,8 @@ command asks you to write more letters.
 | `vpnhub backup` | [Saves the settings to a file](#backup), takes them from a file or goes back to the defaults |
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
-| `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `refresh` and `remove` change them |
+| `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `address`, `refresh` and `remove` change them |
+| `vpnhub notice` | Shows the announcements of the owner of the hub, `done` closes them. `vpnhub status` shows them too |
 | `vpnhub ask <message>` | [Tells the owner of the hub](#ask) that the VPN does not work. Without a message, shows the answer |
 | `vpnhub import <file, key or link>` | Adds [a WireGuard file, a key](#own) or [a subscription](#subs) of your own |
 | `vpnhub own` | Shows your own files. `on`, `off`, `rename` and `remove` turn them on, turn them off, rename and remove them |
@@ -325,6 +326,8 @@ administrator rights:
 
 - `vpnhub hubs use Cottage` moves the VPN to another hub.
 - `vpnhub hubs rename Cottage --name Home` changes the name, which is seen only here.
+- `vpnhub hubs address Cottage --to new.example.com` helps when the hub has moved and the app has not found out by itself. You
+  do not have to sign in again.
 - `vpnhub hubs refresh` asks the hubs for news.
 - `vpnhub hubs remove Cottage` disconnects the computer from the hub and erases the keys. To come back you need a new code.
 
