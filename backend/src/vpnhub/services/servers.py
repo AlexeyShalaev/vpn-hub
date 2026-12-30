@@ -134,6 +134,7 @@ class ServerService:
             "reach": evidence.conclude(s, seen),
             "helped": evidence.helped([x for x in seen if x.protocol in installed]) if s.archived_at is None else {},
             "shaky": evidence.shaky(s) if s.archived_at is None else None,
+            "outside": evidence.outside(s) if s.archived_at is None else None,
         }
 
     async def _evidence(self, tx: UowTransaction, s: m.Server) -> dict:

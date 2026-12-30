@@ -104,6 +104,7 @@ export interface Server {
   reach?: Reach | null; // null — приложения семьи о сервере ничего не сказали
   helped?: Partial<Record<"mobile" | "other", { proto: string; variant: string; devices: number }[]>>; // с какими настройками приложения прошли там, где обычные не работают
   shaky?: { answered: number; checks: number } | null; // хаб достаёт до живого сервера через раз
+  outside?: Outside | null; // что ответили сети России и Европы, когда их спросили
   vpns: Vpn[];
   protocols: Protocol[];
 }
@@ -121,6 +122,37 @@ export interface Reach {
   protocols: string[]; // id протоколов, которые молчат
   whole: boolean; // молчит весь сервер, а не отдельные протоколы
   hubSees: boolean;
+  outside?: OutsideCode | null; // свежая проверка из других сетей, если она что-то показала
+}
+
+/** closed — закрыт в России, partly — в части её сетей, open — отвечает, nowhere — нигде, unknown — мало ответов. */
+export type OutsideCode = "closed" | "partly" | "open" | "nowhere" | "unknown";
+
+/** Одна сеть, которую спросил Globalping. */
+export interface OutsideNet {
+  country: string; // код страны
+  city: string;
+  network: string;
+  home: boolean; // домашняя сеть, иначе дата-центр
+  ok: boolean | null; // null — подвела сама точка, о сервере это ничего не говорит
+  ms: number | null;
+  refused: boolean; // не молчание, а отказ
+}
+
+export interface OutsideResult {
+  at: number;
+  proto: string;
+  port: number;
+  code: OutsideCode;
+  fresh: boolean; // сделана в это молчание сервера и не старше суток
+  nets: OutsideNet[];
+}
+
+export interface Outside {
+  running: boolean;
+  failed: { at: number; code: "limit" | "unavailable"; until?: number } | null;
+  result: OutsideResult | null;
+  target: { proto: string; port: number }; // что спросят, если нажать кнопку
 }
 
 /** Что владелец предлагает человеку одной кнопкой в приложении. */

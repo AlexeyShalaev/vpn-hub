@@ -51,7 +51,11 @@ export type TimelineKind =
   | "blocked"
   | "partlyBlocked"
   | "protocolClosed"
-  | "reachable";
+  | "reachable"
+  | "outside_closed"
+  | "outside_partly"
+  | "outside_open"
+  | "outside_nowhere";
 export type History = {
   hours: number;
   windows?: number;

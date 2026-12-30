@@ -39,6 +39,7 @@ The disk holds the PostgreSQL data, the `.vhb` backups and the provider catalog.
 | **5432/tcp** | internal | PostgreSQL (container to container, **not** published outside) | — |
 | **22/tcp** (or your SSH port) | **outbound** | the panel connects to your VPN servers over SSH (installation/monitoring/sync) | yes |
 | **443/tcp** | outbound | loading the lists of [ads and fraud](../admin/system.md#guard) once a day: `raw.githubusercontent.com`, `cbr.ru` | — |
+| **443/tcp** | outbound | the [check of a server from other networks](../owner/servers.md#outside), only by the button or if it is turned on: `api.globalping.io` | — |
 
 The panel's service HTTP endpoints are `/healthz` (liveness), `/readyz` (database check) and `/metrics`
 (Prometheus). There is no need to publish them outside.

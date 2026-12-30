@@ -1,0 +1,96 @@
+{
+ "id": "measurement-refused",
+ "type": "ping",
+ "status": "finished",
+ "createdAt": "2026-12-30T13:10:12.588Z",
+ "updatedAt": "2026-12-30T13:10:13.704Z",
+ "target": "hub.example.com",
+ "probesCount": 2,
+ "locations": [
+  {
+   "country": "RU",
+   "tags": [
+    "eyeball-network"
+   ]
+  },
+  {
+   "country": "DE"
+  }
+ ],
+ "measurementOptions": {
+  "protocol": "TCP",
+  "port": 81
+ },
+ "results": [
+  {
+   "probe": {
+    "continent": "AS",
+    "region": "Eastern Europe",
+    "country": "RU",
+    "state": null,
+    "city": "Moscow",
+    "asn": 25513,
+    "longitude": 0,
+    "latitude": 0,
+    "network": "Moscow city telephone network",
+    "tags": [
+     "eyeball-network"
+    ],
+    "resolvers": [
+     "198.51.100.53"
+    ]
+   },
+   "result": {
+    "status": "finished",
+    "rawOutput": "PING hub.example.com (203.0.113.10) on port 81.\nNo reply from hub.example.com (203.0.113.10) on port 81: tcp_conn=1\nNo reply from hub.example.com (203.0.113.10) on port 81: tcp_conn=2\nNo reply from hub.example.com (203.0.113.10) on port 81: tcp_conn=3\n\n--- hub.example.com (203.0.113.10) ping statistics ---\n3 packets transmitted, 0 received, 100% packet loss, time 1054 ms",
+    "resolvedAddress": "203.0.113.10",
+    "resolvedHostname": "hub.example.com",
+    "timings": [],
+    "stats": {
+     "min": null,
+     "max": null,
+     "avg": null,
+     "total": 3,
+     "loss": 100,
+     "rcv": 0,
+     "drop": 3
+    }
+   }
+  },
+  {
+   "probe": {
+    "continent": "EU",
+    "region": "Western Europe",
+    "country": "DE",
+    "state": null,
+    "city": "Falkenstein",
+    "asn": 24940,
+    "longitude": 0,
+    "latitude": 0,
+    "network": "Hetzner Online",
+    "tags": [
+     "datacenter-network"
+    ],
+    "resolvers": [
+     "198.51.100.53"
+    ]
+   },
+   "result": {
+    "status": "finished",
+    "rawOutput": "PING hub.example.com (203.0.113.10) on port 81.\nNo reply from hub.example.com (203.0.113.10) on port 81: tcp_conn=1\nNo reply from hub.example.com (203.0.113.10) on port 81: tcp_conn=2\nNo reply from hub.example.com (203.0.113.10) on port 81: tcp_conn=3\n\n--- hub.example.com (203.0.113.10) ping statistics ---\n3 packets transmitted, 0 received, 100% packet loss, time 1019 ms",
+    "resolvedAddress": "203.0.113.10",
+    "resolvedHostname": "hub.example.com",
+    "timings": [],
+    "stats": {
+     "min": null,
+     "max": null,
+     "avg": null,
+     "total": 3,
+     "loss": 100,
+     "rcv": 0,
+     "drop": 3
+    }
+   }
+  }
+ ]
+}
