@@ -279,6 +279,14 @@ func TestInstalledApp(t *testing.T) {
 	if out := run(t, "nslookup", "www.wikipedia.org", "8.8.8.8"); !strings.Contains(out, "198.18.") {
 		t.Error("DNS went past the VPN:", out)
 	}
+	time.Sleep(time.Second) // a program that asks again and does not connect gets the real address, see refused.go
+	if out := run(t, "nslookup", "www.wikipedia.org", "8.8.8.8"); strings.Contains(out, "198.18.") {
+		t.Error("a program that refuses our addresses gets them anyway:", out)
+	}
+	before := server.countAll()
+	if code, ip := curl("https://www.wikipedia.org"); code != "200" || strings.HasPrefix(ip, "198.18.") || server.countAll() == before {
+		t.Error("a real address must lead through the VPN too:", code, ip, server.countAll()-before)
+	}
 	if t.Logf("UDP without the VPN: %v", udp); udp && clock() { // this server cannot carry it
 		t.Error("UDP went past the VPN")
 	}
