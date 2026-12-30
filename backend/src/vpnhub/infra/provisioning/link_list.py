@@ -25,7 +25,6 @@ def _link(spec: ProtoSpec, name: str, make: MakeArtifact) -> str:
         return ""
     made = make(name)
     if spec.kind == "wireguard":
-        # INCY on a computer has no AmneziaWG and passes over these lines
         conf = base64.urlsafe_b64encode(made.conf_text.encode()).rstrip(b"=").decode()
         return f"awg://{conf}#{quote(name, safe='')}"
     return made.vless_url or made.conf_text

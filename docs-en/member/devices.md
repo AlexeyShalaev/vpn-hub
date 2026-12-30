@@ -76,13 +76,13 @@ do not need separate keys. The page [The VPN Hub app](app.md) tells how to downl
 
 ## One link for all servers {#link}
 
-Apps built on the mihomo core understand the link:
+These apps understand the link:
 
 | Platform | App |
 |---|---|
-| iPhone / iPad | Clash Mi, [step by step](iphone.md) |
-| Android | Clash Mi, FlClash |
-| macOS, Windows, Linux | Clash Verge Rev, FlClash |
+| iPhone / iPad | Clash Mi, [step by step](iphone.md), or [INCY](#incy) |
+| Android | Clash Mi, FlClash, [INCY](#incy) |
+| macOS, Windows, Linux | Clash Verge Rev, FlClash, [INCY](#incy) |
 
 1. Install the app.
 2. Scan the QR code in it, or open the link on the device itself.
@@ -97,6 +97,24 @@ limit counts on every server apart, and here you see the sum for all your server
 !!! warning "The link is your access"
     The panel shows it once. Anyone who has it uses the VPN in your name. If the link gets lost or into the wrong hands,
     delete the device and create a new one.
+
+### INCY {#incy}
+
+[INCY](https://github.com/INCY-DEV/incy-platforms#downloads) is made by other people, and we do not answer for it. It takes
+the very same link: the hub recognises INCY and gives it the servers in a form it understands.
+
+1. Press **"Open in INCY"** in the panel. Or copy the link and press "Paste" in INCY.
+2. Wait about a minute: INCY may be empty while the hub creates the keys. The servers appear by themselves.
+3. Choose the line with the city you need and turn the VPN on.
+
+How it differs from Clash:
+
+- **You choose the city yourself.** Every protocol is a line of its own, and there is no "Automatic". If a server stops
+  responding, choose another line.
+- **The lines with AmneziaWG are meant for a phone.** If one does not connect on a computer, take Xray. OpenVPN is not in the
+  list: INCY does not support it.
+- Sites that the panel allows past the VPN come together with the servers: INCY turns them on as the set of rules
+  "VPN Hub".
 
 An administrator can create a code or a link for another person: choose that person in the field **"For whom"**.
 

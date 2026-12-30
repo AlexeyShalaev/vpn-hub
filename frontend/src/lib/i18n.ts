@@ -1093,6 +1093,9 @@ const ru = {
   "newDevice.copy": "Скопировать ссылку",
   "newDevice.copied": "Ссылка скопирована",
   "newDevice.open": "Открыть в приложении",
+  "newDevice.openIn": "Открыть в {name}",
+  "newDevice.incyNote":
+    "INCY первую минуту может быть пустой, серверы появятся сами. Город в ней выбираете вы: каждый протокол стоит отдельной строкой, и на другой сервер она сама не переходит.",
   "newDevice.noHttps":
     "Панель открыта без https: ключи по этой ссылке пойдут открытым текстом. Пользуйтесь ею только в домашней сети.",
   "newDevice.warning":
@@ -3680,6 +3683,9 @@ const en = {
   "newDevice.copy": "Copy the link",
   "newDevice.copied": "Link copied",
   "newDevice.open": "Open in the app",
+  "newDevice.openIn": "Open in {name}",
+  "newDevice.incyNote":
+    "INCY may stay empty for the first minute, the servers appear by themselves. You choose the city there: every protocol is a separate line, and it does not move to another server on its own.",
   "newDevice.noHttps":
     "The panel is open without https, so this link sends the keys in plain text. Use it only on your home network.",
   "newDevice.warning":
