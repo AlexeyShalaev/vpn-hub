@@ -379,7 +379,7 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
 
   Future<void> _ask(Hub hub) async {
     _browser?.cancel();
-    final browser = _browser = BrowserSignIn.forTv(hub.url, widget.call);
+    final browser = _browser = BrowserSignIn.forTv(hub.at, widget.call);
     setState(() {
       _step = _Step.asking;
       _error = null;

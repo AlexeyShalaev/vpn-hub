@@ -66,7 +66,7 @@ func (c *cli) askOwner(args []string) error {
 		if h.request == nil {
 			return c.failed("no_question", "вопроса нет", "there is no question")
 		}
-		if _, err := c.api(http.MethodDelete, h.URL+"/api/v1/client/help", nil, h.Token); err != nil {
+		if _, err := c.api(http.MethodDelete, h.at+"/api/v1/client/help", nil, h.Token); err != nil {
 			return c.explained(err)
 		}
 		c.say(c.tr("Вопрос закрыт", "The question is closed"))
@@ -87,7 +87,7 @@ func (c *cli) askOwner(args []string) error {
 		if err := c.sure("Владельцу хаба «"+h.Name+"» уйдёт:"+what+"Отправить?", "This goes to the owner of the hub “"+h.Name+"”:"+what+"Send it?"); err != nil {
 			return err
 		}
-		if _, err := c.api(http.MethodPost, h.URL+"/api/v1/client/help", map[string]any{"kind": kind, "text": text, "seen": facts}, h.Token); err != nil {
+		if _, err := c.api(http.MethodPost, h.at+"/api/v1/client/help", map[string]any{"kind": kind, "text": text, "seen": facts}, h.Token); err != nil {
 			if errors.Is(err, errNotAHub) {
 				return c.failed("no_help", "этот хаб не принимает сообщения. Напишите владельцу сами", "this hub takes no messages. Write to its owner yourself")
 			}

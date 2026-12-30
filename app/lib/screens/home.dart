@@ -8,6 +8,7 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../notice.dart';
 import '../others.dart';
 import '../own.dart';
 import '../ui.dart';
@@ -210,6 +211,7 @@ class HomeScreen extends StatelessWidget {
                               ],
                             ),
                           ),
+                          const NoticeCards(),
                           if (model.news) ...[
                             const SizedBox(height: 12),
                             _News(onOpen: () => open(const RoutesScreen())),
@@ -289,6 +291,7 @@ class HomeScreen extends StatelessWidget {
                                 const SizedBox(height: 8),
                                 Text(text, style: Styles.body(context)),
                               ],
+                              const NoticeCards(),
                               if (model.news) ...[
                                 const SizedBox(height: 14),
                                 _News(onOpen: () => open(const RoutesScreen())),
@@ -436,54 +439,22 @@ class _News extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final model = context.model;
-    void read() => model.change(() => model.news = false, reconnect: false);
-    return Material(
-      color: context.c.directBg,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          read();
-          onOpen();
-        },
-        child: Row(
-          children: [
-            const SizedBox(width: 14),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text.rich(
-                  TextSpan(
-                    text: model.russianAppsPast
-                        ? tr(
-                            'Российские сайты и приложения теперь открываются без VPN. ',
-                            'Russian sites and apps now open without the VPN. ',
-                          )
-                        : tr(
-                            'Российские сайты теперь открываются без VPN. ',
-                            'Russian sites now open without the VPN. ',
-                          ),
-                    children: [
-                      TextSpan(
-                        text: tr('Изменить', 'Change'),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                  style: Styles.small(context).copyWith(color: context.c.onDirectBg, height: 1.3),
-                ),
-              ),
-            ),
-            if (onTv) // a remote does not reach a button inside a line, and the line itself is enough
-              const SizedBox(width: 14)
-            else
-              IconButton(
-                tooltip: tr('Понятно', 'Got it'),
-                onPressed: read,
-                icon: Icon(Icons.close_rounded, size: 20, color: context.c.onDirectBg),
-              ),
-          ],
-        ),
+    return ToldCard(
+      onTap: onOpen,
+      onClose: () => model.change(() => model.news = false, reconnect: false),
+      TextSpan(
+        text: model.russianAppsPast
+            ? tr(
+                'Российские сайты и приложения теперь открываются без VPN. ',
+                'Russian sites and apps now open without the VPN. ',
+              )
+            : tr('Российские сайты теперь открываются без VPN. ', 'Russian sites now open without the VPN. '),
+        children: [
+          TextSpan(
+            text: tr('Изменить', 'Change'),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ],
       ),
     );
   }

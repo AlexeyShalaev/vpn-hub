@@ -55,6 +55,23 @@ class Api {
         );
   }
 
+  /// The address in [typed] when this very hub is there: it knows the token of this device.
+  static Future<String> sameHub(Hub hub, String typed) async {
+    final found = await find(typed);
+    try {
+      final profile = await _send('GET', '${found.url}/api/v1/client/profile', token: hub.token);
+      if (profile['servers'] is List) return found.url;
+    } on ApiError catch (e) {
+      if (!e.understood) rethrow;
+    }
+    throw ApiError(
+      tr(
+        'По этому адресу другой хаб: он не знает это устройство. Подключите его кнопкой «Добавить хаб»',
+        'Another hub is at this address: it does not know this device. Connect it with the button “Add a hub”',
+      ),
+    );
+  }
+
   static Future<({String user, String device})> preview(Invitation invitation, {String secret = ''}) async {
     final r = await _send(
       'POST',
@@ -104,13 +121,13 @@ class Api {
   }
 
   static Future<void> disconnect(Hub hub) async {
-    await _send('DELETE', '${hub.url}/api/v1/client/device', token: hub.token);
+    await _send('DELETE', '${hub.at}/api/v1/client/device', token: hub.token);
   }
 
   static Future<HelpRequest?> askForHelp(Hub hub, String kind, String text, Map<String, Object> facts) async {
     final r = await _send(
       'POST',
-      '${hub.url}/api/v1/client/help',
+      '${hub.at}/api/v1/client/help',
       body: {'kind': kind, 'text': text, 'seen': facts},
       token: hub.token,
     );
@@ -118,7 +135,7 @@ class Api {
   }
 
   static Future<void> closeHelp(Hub hub) async {
-    await _send('DELETE', '${hub.url}/api/v1/client/help', token: hub.token);
+    await _send('DELETE', '${hub.at}/api/v1/client/help', token: hub.token);
   }
 
   /// The common choice of what goes past the VPN. With [lines] or [on] the hub takes the changes first. Null when the hub is
@@ -128,7 +145,7 @@ class Api {
     try {
       final got = await _send(
         body == null ? 'GET' : 'PUT',
-        '${hub.url}/api/v1/client/rules',
+        '${hub.at}/api/v1/client/rules',
         body: body,
         token: hub.token,
       );

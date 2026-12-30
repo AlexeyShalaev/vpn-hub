@@ -234,6 +234,23 @@ void main() {
     expect(phone.messages, hasLength(1));
   });
 
+  testWidgets('a new announcement comes as a message, one that was already there does not', (tester) async {
+    final phone = computer(2);
+    void says(String id, String text) {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      (phone.profiles['a']!['profile'] as Map)['notice'] = {'id': id, 'text': text, 'at': now, 'until': now + 3600};
+    }
+
+    says('n1', 'Старое');
+    final model = await open(tester, phone);
+    await wait(tester);
+    expect(phone.messages, isEmpty);
+    says('n2', 'Ночью VPN не будет');
+    await tester.runAsync(() => model.refresh(model.active!));
+    await wait(tester, 2);
+    expect([for (final m in phone.messages) '${m['title']}: ${m['text']}'], ['Дом: Ночью VPN не будет']);
+  });
+
   testWidgets('a trouble comes with buttons that help', (tester) async {
     final phone = computer(2);
     final model = await open(tester, phone);

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
 import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
@@ -21,6 +22,30 @@ class HubsScreen extends StatelessWidget {
       check: (text) async => text.isEmpty || text.length > 40 ? tr('От 1 до 40 знаков', '1 to 40 characters') : null,
     );
     if (name != null) await model.change(() => hub.name = name, reconnect: false);
+  }
+
+  Future<void> _move(BuildContext context, AppModel model, Hub hub) async {
+    final typed = await askText(
+      context,
+      title: tr('Адрес хаба', 'Address of the hub'),
+      action: tr('Сохранить', 'Save'),
+      value: hostOf(hub.url),
+      help: tr(
+        'Если хаб переехал, введите новый адрес. Входить заново не нужно.',
+        'If the hub has moved, enter the new address. You do not have to sign in again.',
+      ),
+      check: (text) async {
+        if (text == hostOf(hub.url)) return null;
+        try {
+          await model.move(hub, text);
+          return null;
+        } on ApiError catch (e) {
+          return e.message;
+        }
+      },
+    );
+    if (typed == null || !context.mounted) return;
+    say(context, tr('Адрес хаба: ${hostOf(hub.url)}', 'Address of the hub: ${hostOf(hub.url)}'));
   }
 
   Future<void> _remove(BuildContext context, AppModel model, Hub hub) async {
@@ -48,6 +73,13 @@ class HubsScreen extends StatelessWidget {
     if (model.hubs.isEmpty) Navigator.popUntil(context, (r) => r.isFirst);
   }
 
+  static String _spare(AppModel model, Hub hub) {
+    final others = [for (final url in model.addressesOf(hub).skip(1)) hostOf(url)];
+    return others.isEmpty
+        ? tr('Адрес', 'Address')
+        : tr('Адрес. Запасные: ${others.join(', ')}', 'Address. Spare ones: ${others.join(', ')}');
+  }
+
   @override
   Widget build(BuildContext context) {
     final model = context.model;
@@ -61,7 +93,7 @@ class HubsScreen extends StatelessWidget {
       children: [
         for (final hub in model.hubs)
           Rows(title: hub.name, [
-            RowTile(hostOf(hub.url), subtitle: tr('Адрес', 'Address')),
+            RowTile(hostOf(hub.url), subtitle: _spare(model, hub), onTap: () => _move(context, model, hub)),
             if (hub.user.isNotEmpty) RowTile(hub.user, subtitle: tr('Учётная запись', 'Account')),
             if (model.profile(hub) case final p?)
               p.revoked

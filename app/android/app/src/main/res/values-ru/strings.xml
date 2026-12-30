@@ -28,6 +28,7 @@
     <string name="channel_answer">Ответы на просьбы о помощи</string>
     <string name="answer_title">Владелец ответил</string>
     <string name="answer_text">Нажмите, чтобы прочитать ответ</string>
+    <string name="channel_notice">Объявления владельца</string>
     <string name="channel_updated">Новая версия установлена</string>
     <string name="updated">Приложение обновлено. Нажмите, чтобы открыть</string>
     <string name="channel_new">Новые версии</string>

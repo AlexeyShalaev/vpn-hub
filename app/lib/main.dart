@@ -9,6 +9,7 @@ import 'browser.dart';
 import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
+import 'notice.dart';
 import 'own.dart';
 import 'pairing.dart';
 import 'remote.dart';
@@ -180,6 +181,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
 
   String _tray = '', _widget = '', _trouble = '', _hotkey = '';
   final _answers = <String, DateTime?>{}; // when the owner of each hub has answered
+  final _notices = <String, String?>{}; // the last announcement of each hub
   DateTime? _closed; // the last site of fraud that the person was told about
   bool? _asked; // the hotkey was pressed to turn the VPN on or off, and the person does not know yet what came out
   late final _screens = _Screens(onComputer ? _updateTray : () {});
@@ -251,6 +253,12 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
         );
       }
       _answers[hub.id] = at;
+
+      final said = model.notice(hub);
+      if (said != null && _notices.containsKey(hub.id) && _notices[hub.id] != said.id) {
+        Native.notify(hub.name, said.text);
+      }
+      if (model.profile(hub) != null) _notices[hub.id] = said?.id;
     }
   }
 

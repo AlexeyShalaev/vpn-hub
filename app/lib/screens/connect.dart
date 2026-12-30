@@ -27,7 +27,7 @@ class ConnectScreen extends StatelessWidget {
   const ConnectScreen({super.key});
 
   Future<void> _scan(BuildContext context) async {
-    final hubs = [for (final hub in context.model.hubs) hub.url];
+    final hubs = [for (final hub in context.model.hubs) ...context.model.addressesOf(hub)];
     final found = await Navigator.push<Object>(
       context,
       MaterialPageRoute(
@@ -421,7 +421,8 @@ class _AddressScreenState extends State<AddressScreen> {
 }
 
 /// The hub counts the connection that this phone already has, so a full account refuses to connect it again.
-String _explained(AppModel model, String? url, ApiError e) => !e.refused || !model.hubs.any((h) => h.url == url)
+String _explained(AppModel model, String? url, ApiError e) =>
+    !e.refused || !model.hubs.any((h) => model.addressesOf(h).contains(url))
     ? e.message
     : '${e.message}\n\n${tr('Этот хаб здесь уже подключён. Чтобы подключить его заново, сначала отключите его в «Настройки → Хабы».', 'This hub is already connected here. To connect it again, first disconnect it in Settings → Hubs.')}';
 

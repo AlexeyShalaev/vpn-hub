@@ -305,7 +305,7 @@ func (c *cli) addHub(h map[string]any) error {
 	}
 	older := []*hub{}
 	for _, old := range a.Hubs {
-		if old.URL == h["url"] {
+		if old.URL == h["url"] || slices.Contains(old.addresses, h["url"].(string)) {
 			older = append(older, old)
 		}
 	}
@@ -314,7 +314,7 @@ func (c *cli) addHub(h map[string]any) error {
 	err = c.change(func(state map[string]any) {
 		if len(older) > 0 {
 			before := client.HubIn(state, older[0].ID)
-			for _, what := range []string{"name", "server", "protocols", "protocolOrder", "protocolSkipped", "order", "skipped", "through", "hubSites"} {
+			for _, what := range []string{"name", "heard", "server", "protocols", "protocolOrder", "protocolSkipped", "order", "skipped", "through", "hubSites"} {
 				if value, ok := before[what]; ok {
 					h[what] = value
 				}
@@ -341,7 +341,7 @@ func (c *cli) addHub(h map[string]any) error {
 	}
 	for _, old := range older {
 		if !old.revoked {
-			_, _ = c.api(http.MethodDelete, old.URL+"/api/v1/client/device", nil, old.Token) // whatever comes of it, here it is gone
+			_, _ = c.api(http.MethodDelete, old.at+"/api/v1/client/device", nil, old.Token) // whatever comes of it, here it is gone
 		}
 		_ = c.ask("forget", old.ID, nil)
 	}

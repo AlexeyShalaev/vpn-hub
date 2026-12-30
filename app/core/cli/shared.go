@@ -94,7 +94,7 @@ func (c *cli) askCommon(h *hub, change map[string]any) (*common, error) {
 	if change != nil {
 		method, body = http.MethodPut, change
 	}
-	got, err := c.api(method, h.URL+"/api/v1/client/rules", body, h.Token)
+	got, err := c.api(method, h.at+"/api/v1/client/rules", body, h.Token)
 	if err != nil {
 		return nil, err
 	}

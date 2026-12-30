@@ -72,7 +72,11 @@ class MainActivity : FlutterActivity() {
         super.onStart()
         AutoUpdate.plan(this)
         Vpn.watched = true
-        getSystemService(NotificationManager::class.java).cancel(HubApi.ANSWER_NOTE) // the main screen tells it now
+        // the main screen tells it now
+        getSystemService(NotificationManager::class.java).run {
+            cancel(HubApi.ANSWER_NOTE)
+            cancel(HubApi.NOTICE_NOTE)
+        }
         Pause.goOn(this) // if Android has closed the service
         HubWidget.update(this) // the permission may have changed in the settings of the phone
     }

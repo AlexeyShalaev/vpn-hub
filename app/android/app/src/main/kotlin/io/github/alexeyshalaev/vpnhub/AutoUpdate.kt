@@ -12,6 +12,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
+import core.Core
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -76,8 +77,9 @@ class AutoUpdate : JobService() {
 
     private fun hub(state: JSONObject): String? {
         val hubs = state.optJSONArray("hubs") ?: return null
-        return (0 until hubs.length()).map(hubs::getJSONObject)
-            .firstOrNull { it.optString("id") == state.optString("active") }?.optString("url")
+        val hub = (0 until hubs.length()).map(hubs::getJSONObject)
+            .firstOrNull { it.optString("id") == state.optString("active") } ?: return null
+        return Core.hubAt(Store(this).read(HubApi.file(hub.optString("id"))).orEmpty(), hub.optString("url"))
     }
 
     private fun offered(place: String): String? {

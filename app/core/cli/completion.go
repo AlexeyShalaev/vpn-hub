@@ -57,7 +57,7 @@ func (c *cli) completion(args []string) error {
 }
 
 var nextWords = map[string][]string{
-	"programs": {"all", "add", "remove"}, "others": {"off", "leave", "ask"}, "hubs": {"use", "rename", "remove", "refresh"},
+	"programs": {"all", "add", "remove"}, "others": {"off", "leave", "ask"}, "hubs": {"use", "rename", "address", "remove", "refresh"}, "notice": {"done"},
 	"shared": {"on", "off", "sync", "hub", "alone", "together", "lists"}, "backup": {"save", "load", "reset"}, "proxy": {"on", "off", "new-password"},
 	"subs":   {"update", "servers", "rename", "remove"},
 	"advice": {"yes", "later", "never"}, "ask": {"done"}, "assistants": {"connect", "disconnect"},
@@ -100,7 +100,7 @@ func (c *cli) complete(args []string) {
 				found = append(slices.Clone(found), usual)
 			}
 		}
-	case before[len(before)-1] == "--to", len(before) == 1 && before[0] == "through":
+	case before[len(before)-1] == "--to" && before[0] != "hubs", len(before) == 1 && before[0] == "through":
 		if found = c.citiesFor(typed); before[0] == "through" {
 			found = append(found, no)
 		}
