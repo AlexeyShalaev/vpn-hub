@@ -52,11 +52,11 @@ func ownCommands() []command {
 			examples: []string{"vpnhub import cluster.conf", "vpnhub import cluster.conf --name Работа", "vpnhub import 'vless://…'"}, run: (*cli).importOwn,
 		},
 		{
-			name: "own", args: "[on|off|remove|names <file>]", flags: []string{"--yes"}, about: [2]string{"свои файлы WireGuard и ключи", "WireGuard files and keys of your own"},
+			name: "own", args: "[on|off|remove|rename|names <file>]", flags: []string{"--yes", "--name"}, about: [2]string{"свои файлы WireGuard и ключи", "WireGuard files and keys of your own"},
 			more: [2]string{
 				"names показывает и меняет адреса, которые открываются только внутри: их имена узнаёт DNS из файла. Удаление стирает и ключи.",
 				"names shows and changes the sites that open only inside: the DNS server of the file answers for them. Removing a file also erases its keys."},
-			examples: []string{"vpnhub own", "vpnhub own off Работа", "vpnhub own names Работа cluster.local git.study.example", "vpnhub own remove Работа"}, run: (*cli).own,
+			examples: []string{"vpnhub own", "vpnhub own off Работа", "vpnhub own names Работа cluster.local git.study.example", "vpnhub own rename Работа --name Кластер", "vpnhub own remove Работа"}, run: (*cli).own,
 		},
 	}
 }
@@ -175,8 +175,8 @@ func (c *cli) own(args []string) error {
 		return c.showOwn(a)
 	}
 	does, args := args[0], args[1:]
-	if !slices.Contains([]string{"on", "off", "remove", "names"}, does) {
-		return c.misused(c.tr("нужно on, off, remove или names, например: vpnhub own off Работа", "on, off, remove or names is needed, for example: vpnhub own off Work"))
+	if !slices.Contains([]string{"on", "off", "remove", "rename", "names"}, does) {
+		return c.misused(c.tr("нужно on, off, remove, rename или names, например: vpnhub own off Работа", "on, off, remove, rename or names is needed, for example: vpnhub own off Work"))
 	}
 	if len(args) == 0 {
 		return c.misused(c.tr("какой файл? Список: vpnhub own", "which file? The list: vpnhub own"))
@@ -187,6 +187,9 @@ func (c *cli) own(args []string) error {
 	o, err := c.findOwn(a, strings.Join(args, " "))
 	if err != nil {
 		return err
+	}
+	if does == "rename" {
+		return c.renameOwn(a, o)
 	}
 	wasOn, rivals := o.On, []string{}
 	switch does {
@@ -251,6 +254,31 @@ func (c *cli) own(args []string) error {
 		c.say(a.ownFile(id).Name + c.tr(": выключен", ": off"))
 	}
 	return c.tellOwn(o.ID, nil)
+}
+
+func (c *cli) renameOwn(a *app, o *ownFile) error {
+	name := strings.TrimSpace(plain(c.flags["--name"]))
+	if n := utf8.RuneCountInString(name); n < 1 || n > 40 {
+		return c.misused(c.tr("новое имя от 1 до 40 знаков: --name Кластер", "the new name has 1 to 40 signs: --name Cluster"))
+	}
+	if slices.ContainsFunc(a.Own, func(other *ownFile) bool { return other != o && strings.EqualFold(other.Name, name) }) {
+		return c.failed("name_taken", "файл «"+name+"» уже есть", "there is “"+name+"” already")
+	}
+	err := c.edit(byItself, func(state map[string]any) {
+		list, _ := state["own"].([]any)
+		for _, one := range list {
+			if file, ok := one.(map[string]any); ok && file["id"] == o.ID {
+				file["name"] = name
+			}
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if a, err = c.load(); err != nil {
+		return err
+	}
+	return c.showOwn(a)
 }
 
 type obstacles struct {

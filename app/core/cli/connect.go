@@ -72,7 +72,7 @@ func allowed(u *url.URL) bool {
 var errNotAHub = errors.New("not a hub")
 
 // api asks a hub. An error has a text for the person, but errNotAHub.
-func (c *cli) api(method, address string, body map[string]string, token string) (map[string]any, error) {
+func (c *cli) api(method, address string, body any, token string) (map[string]any, error) {
 	ask := client.WebRequest{Method: method, URL: address, Headers: map[string]string{
 		"Accept": "application/json", "Accept-Language": c.tr("ru", "en"), "X-Requested-With": "vpnhub",
 	}}

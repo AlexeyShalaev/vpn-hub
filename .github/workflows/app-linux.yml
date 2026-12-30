@@ -52,7 +52,7 @@ jobs:
         working-directory: app/core
         run: |
           go vet -tags $TAGS,trial ./cli ./cmd/... ./desktop/...
-          go test -timeout 20m -tags $TAGS . ./desktop ./cli
+          go test -timeout 20m -tags $TAGS . ./desktop ./desktop/programs ./cli
           CGO_ENABLED=0 GOARCH=386 go test -short -tags $TAGS . # some phones are 32-bit
           go test -tags $TAGS -c -o core.test .
           sudo unshare -n env OWN_NETWORK=1 ./core.test -test.v -test.run Routing

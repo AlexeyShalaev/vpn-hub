@@ -19,6 +19,7 @@ nav = [
         { "Приложение VPN Hub" = "member/app.md" },
         { "VPN на iPhone" = "member/iphone.md" },
         { "Приложение в терминале" = "member/terminal.md" },
+        { "ИИ-помощник" = "member/ai.md" },
         { "Мой VPN и устройства" = "member/devices.md" },
         { "Серверы и ключи" = "member/get-config.md" },
         { "Telegram без VPN" = "member/telegram.md" },

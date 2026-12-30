@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/programs"
 )
 
 func chooseCommands() []command {
@@ -27,11 +29,11 @@ func chooseCommands() []command {
 			examples: []string{"vpnhub through", "vpnhub through варшава", "vpnhub through off"}, run: (*cli).entry,
 		},
 		{
-			name: "ways", args: "[add|remove <what>...]", flags: []string{"--to", "--protocol"}, about: [2]string{"свой город для отдельных сайтов и сервисов", "a city of its own for some sites and services"},
+			name: "ways", args: "[add|remove <what>...]", flags: []string{"--to", "--protocol", "--app"}, about: [2]string{"свой город для отдельных сайтов и сервисов", "a city of its own for some sites and services"},
 			more: [2]string{
-				"Что: сайты или готовый набор — youtube, telegram, ai. --to называет город или свой файл на весь интернет, --protocol — способ. Остальное идёт как обычно. Если город молчит, его сайты идут обычным путём, а если молчит свой файл — закрыты.",
-				"What: sites, or a ready set, which is youtube, telegram or ai. --to names the city, or a file of your own for the whole internet, --protocol the protocol. Everything else goes as usual. When the city is silent its sites go the usual way, when it is your own file they are closed."},
-			examples: []string{"vpnhub ways", "vpnhub ways add youtube --to варшава", "vpnhub ways add example.com example.org --to амстердам --protocol xray", "vpnhub ways remove youtube"}, run: (*cli).ways,
+				"Что: сайты, сервис, например spotify, или ai — все ИИ-сервисы сразу. --to называет город или свой файл на весь интернет, --protocol — способ, а --app — программу вместо сайтов. Остальное идёт как обычно. Если город молчит, его сайты идут обычным путём, а если молчит свой файл — закрыты.",
+				"What: sites, a service such as spotify, or ai for all AI services at once. --to names the city, or a file of your own for the whole internet, --protocol the protocol, and --app a program instead of sites. Everything else goes as usual. When the city is silent its sites go the usual way, when it is your own file they are closed."},
+			examples: []string{"vpnhub ways", "vpnhub ways add youtube --to варшава", "vpnhub ways add example.com example.org --to амстердам --protocol xray", "vpnhub ways add --app firefox --to варшава", "vpnhub ways remove youtube"}, run: (*cli).ways,
 		},
 	}
 }
@@ -226,9 +228,9 @@ func (c *cli) ways(args []string) error {
 	}
 	if len(args) > 0 {
 		switch {
-		case args[0] == "add" && len(args) > 1 && c.has("--to"):
+		case args[0] == "add" && (len(args) > 1 || c.has("--app")) && c.has("--to"):
 			err = c.addWay(a, args[1:])
-		case args[0] == "remove" && len(args) > 1 && !c.has("--to") && !c.has("--protocol"):
+		case args[0] == "remove" && len(args) > 1 && !c.has("--to") && !c.has("--protocol") && !c.has("--app"):
 			err = c.removeWays(a, args[1:])
 		default:
 			err = c.misused(c.tr("так не получится. Например: vpnhub ways add youtube --to варшава, vpnhub ways remove youtube",
@@ -292,10 +294,18 @@ func (c *cli) addWay(a *app, what []string) error {
 			return err
 		}
 	}
-	sets, typed := []string{}, []string{}
+	sets, typed, whole := []string{}, []string{}, []service{}
 	for _, one := range what {
 		if slices.Contains(readySets, strings.ToLower(one)) {
 			sets = append(sets, strings.ToLower(one))
+			continue
+		}
+		about, err := c.serviceCalled(one)
+		if err != nil {
+			return err
+		}
+		if about.ID != "" {
+			whole = append(whole, about)
 		} else {
 			typed = append(typed, one)
 		}
@@ -304,8 +314,22 @@ func (c *cli) addWay(a *app, what []string) error {
 	if err != nil {
 		return err
 	}
+	moving := slices.Clone(sites)
+	for _, one := range whole {
+		moving = append(moving, one.Sites...)
+	}
+	program := programs.Program{}
+	if text, given := c.flags["--app"]; given {
+		all, err := Installed()
+		if err != nil {
+			return err
+		}
+		if program, err = c.findProgram(all, text); err != nil {
+			return err
+		}
+	}
 	return c.edit(again, func(state map[string]any) {
-		ways := leadElsewhere(waysIn(state), sites)
+		ways := leadElsewhere(waysIn(state), moving)
 		next := func(way map[string]any) {
 			for key, usually := range map[string]any{"id": "way-" + strings.ToLower(rand.Text()[:10]), "sites": []string{}, "app": "", "title": "", "set": "", "server": target.ID, "proto": protocol, "name": target.Name} {
 				if _, given := way[key]; !given {
@@ -318,10 +342,18 @@ func (c *cli) addWay(a *app, what []string) error {
 			ways = slices.DeleteFunc(ways, func(way map[string]any) bool { return way["set"] == set })
 			next(map[string]any{"set": set})
 		}
+		if program.ID != "" {
+			ways = slices.DeleteFunc(ways, func(way map[string]any) bool { return way["app"] == program.ID })
+			next(map[string]any{"app": program.ID, "title": plain(program.Name)})
+		}
+		for _, one := range whole {
+			next(map[string]any{"sites": one.Sites, "title": plain(one.Name)})
+		}
 		if len(sites) > 0 {
 			// one line for one place, like a person would do it in the window
 			i := slices.IndexFunc(ways, func(way map[string]any) bool {
-				return len(texts(way["sites"])) > 0 && way["server"] == target.ID && way["proto"] == protocol
+				title, _ := way["title"].(string) // of a whole service
+				return title == "" && len(texts(way["sites"])) > 0 && way["server"] == target.ID && way["proto"] == protocol
 			})
 			if i >= 0 {
 				ways[i]["sites"] = append(texts(ways[i]["sites"]), sites...)
@@ -341,6 +373,18 @@ func (c *cli) addWay(a *app, what []string) error {
 	})
 }
 
+// serviceCalled finds a service by its name in commands. It is empty for a site, and for a network that carries sites of
+// everybody.
+func (c *cli) serviceCalled(text string) (about service, err error) {
+	if text == "" || strings.ContainsAny(text, "./:") {
+		return about, nil
+	}
+	if err = c.askJSON("service", strings.ToLower(text), &about); about.Kind == "cdn" || about.Kind == "site" {
+		return service{}, err
+	}
+	return about, err
+}
+
 // targetOf is a city of the hub, or a file for the whole internet, also one that is off.
 func (c *cli) targetOf(a *app, text string) (*server, error) {
 	s, trouble := c.findHere(a, text)
@@ -357,9 +401,16 @@ func (c *cli) targetOf(a *app, text string) (*server, error) {
 }
 
 func (c *cli) removeWays(a *app, what []string) error {
-	typed := []string{}
+	typed, names := []string{}, map[string]string{}
+	for _, text := range what {
+		about, err := c.serviceCalled(text)
+		if err != nil {
+			return err
+		}
+		names[text] = cmp.Or(plain(about.Name), text)
+	}
 	gone := func(way *ownWay, text string) bool {
-		return strings.EqualFold(way.Set, text) || way.App != "" && (way.App == text || strings.EqualFold(way.Title, text))
+		return strings.EqualFold(way.Set, text) || way.App != "" && way.App == text || way.Title != "" && strings.EqualFold(way.Title, names[text])
 	}
 	for _, text := range what {
 		if text != "" && !slices.ContainsFunc(a.Ways, func(way *ownWay) bool { return gone(way, text) }) {

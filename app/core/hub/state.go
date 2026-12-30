@@ -134,6 +134,31 @@ func (s *Store) Plan() (Plan, error) {
 	if last.Profile == nil {
 		return Plan{}, ErrNoHub
 	}
+	settings, err := st.settings(h)
+	return Plan{h.ID, last.Revision(), string(last.Profile), settings}, err
+}
+
+// Why tells where these choices lead sites, services and programs, see core/why.go. An empty text means the saved ones.
+func (s *Store) Why(home, state string, questions []string) (string, error) {
+	st, err := s.State()
+	if state != "" && err == nil {
+		st = State{}
+		err = json.Unmarshal([]byte(state), &st)
+	}
+	if err != nil {
+		return "", err
+	}
+	h, _ := st.Hub(st.Active) // the lists work the same without one
+	last, err := s.Saved(h.ID)
+	if err != nil {
+		return "", err
+	}
+	settings, err := st.settings(h)
+	return core.Why(home, string(last.Profile), settings, questions), err
+}
+
+// settings are the choices in the form that the core takes.
+func (st State) settings(h Hub) (string, error) {
 	sites, apps := st.Sites, st.Apps
 	if st.OnlySites {
 		sites = st.VPNSites
@@ -157,5 +182,5 @@ func (s *Store) Plan() (Plan, error) {
 		"fraud": st.Fraud == nil || *st.Fraud, "allowed": st.Allowed, "hub": h.ID, "hubs": hubs,
 		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down, "pick": st.Pick,
 	})
-	return Plan{h.ID, last.Revision(), string(last.Profile), string(settings)}, err
+	return string(settings), err
 }

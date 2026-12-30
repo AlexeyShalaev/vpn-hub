@@ -5,10 +5,126 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../needs.dart';
 import '../ui.dart';
 import '../ways.dart';
+import 'ways.dart';
 
 typedef _App = ({String id, String name, bool russian});
+
+/// Russian apps are marked by themselves, until the person clears the mark.
+bool _itself(AppModel model, bool russian) => russian && model.russianAppsPast;
+
+bool _marked(AppModel model, String app, {required bool russian}) =>
+    (model.onlyApps ? model.vpnApps : model.apps).contains(app) ||
+    (_itself(model, russian) && !model.appsInside.contains(app));
+
+void _mark(AppModel model, String app, {required bool russian, required bool on}) {
+  final chosen = model.onlyApps ? model.vpnApps : model.apps, itself = _itself(model, russian);
+  if (!on) chosen.remove(app);
+  if (on && !itself && !chosen.contains(app)) chosen.add(app);
+  if (itself) on ? model.appsInside.remove(app) : model.appsInside.add(app);
+}
+
+/// How many, for a row that leads to the list.
+String appsText(AppModel model) => model.onlyApps && model.vpnApps.isNotEmpty
+    ? tr('Только ${model.vpnApps.length}', 'Only ${model.vpnApps.length}')
+    : model.russianAppsPast
+    ? tr('Российские', 'Russian') + (model.apps.isEmpty ? '' : ' + ${model.apps.length}')
+    : model.onlyApps || model.apps.isEmpty
+    ? tr('Все через VPN', 'All in the VPN')
+    : '${model.apps.length}';
+
+/// One program and the question which way it goes.
+class AppScreen extends StatefulWidget {
+  const AppScreen(this.id, this.name, {super.key});
+  final String id, name;
+
+  @override
+  State<AppScreen> createState() => _AppScreenState();
+}
+
+class _AppScreenState extends State<AppScreen> {
+  bool _russian = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (onAndroid) {
+      Native.apps().then((apps) {
+        if (mounted) setState(() => _russian = apps.any((a) => a.id == widget.id && a.russian));
+      });
+    }
+  }
+
+  void _lead(AppModel model, {required bool direct}) {
+    // without a marked app all of them use the VPN, and then the list of those past it is the one to have
+    if (direct) model.vpnApps.remove(widget.id);
+    if (model.vpnApps.isEmpty) model.onlyApps = false;
+    final mark = direct != model.onlyApps;
+    if (_marked(model, widget.id, russian: _russian) != mark) _mark(model, widget.id, russian: _russian, on: mark);
+  }
+
+  Future<void> _choose(AppModel model, {required bool direct}) => model.change(() {
+    model.ways.removeWhere((w) => w.app == widget.id);
+    _lead(model, direct: direct);
+  });
+
+  Future<void> _chooseCity(AppModel model) async {
+    final way = model.appWay(widget.id) ?? Way(app: widget.id, title: widget.name, server: '');
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => WhereScreen(way)));
+    // past the VPN there are no cities
+    if (model.appWay(widget.id) != null && _direct(model)) await model.change(() => _lead(model, direct: false));
+  }
+
+  bool _direct(AppModel model) =>
+      _marked(model, widget.id, russian: _russian) != (model.onlyApps && model.vpnApps.isNotEmpty);
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model, way = model.appWay(widget.id), direct = _direct(model);
+    return Page2(
+      title: widget.name,
+      children: [
+        Rows(
+          title: tr('Куда пускать', 'Which way'),
+          note: direct && way == null && model.status.lockdown
+              ? trDevice(
+                  'Телефону запрещён интернет без VPN, поэтому напрямую приложение останется без интернета.',
+                  'The phone forbids the internet without the VPN, so the app has none when it goes direct.',
+                )
+              : null,
+          [
+            ChoiceTile(
+              needText(Need.vpn),
+              subtitle: model.onlySites
+                  ? tr('Но только сайты, которые выбраны для VPN', 'But only the sites that are chosen for the VPN')
+                  : tr('Кроме сайтов, которые идут напрямую', 'Except for the sites that go direct'),
+              selected: way == null && !direct,
+              onTap: () => _choose(model, direct: false),
+            ),
+            ChoiceTile(
+              needText(Need.direct),
+              subtitle: model.onlyApps && model.vpnApps.isNotEmpty
+                  ? tr('Как все остальные приложения', 'Like all other apps')
+                  : tr('Всё, что оно открывает, мимо VPN', 'Everything it opens goes past the VPN'),
+              selected: way == null && direct,
+              onTap: () => _choose(model, direct: true),
+            ),
+            if (programsHaveWays(model))
+              ChoiceTile(
+                tr('Через один город', 'Through one city'),
+                subtitle: way == null ? tr('Всё, что оно открывает', 'Everything that it opens') : aboutWay(model, way),
+                selected: way != null,
+                onTap: () => _chooseCity(model),
+              ),
+          ],
+        ),
+        if (way != null) WayDetails(way),
+      ],
+    );
+  }
+}
 
 /// Which apps go past the VPN, or which are the only ones in it.
 class AppsScreen extends StatefulWidget {
@@ -42,22 +158,8 @@ class _AppsScreenState extends State<AppsScreen> {
 
   void _pin() => _first = {
     for (final a in _apps ?? const <_App>[])
-      if (_itself(context.model, a) || _marked(context.model, a)) a.id,
+      if (_itself(context.model, a.russian) || _marked(context.model, a.id, russian: a.russian)) a.id,
   };
-
-  /// Russian apps are marked by themselves, until the person clears the mark.
-  static bool _itself(AppModel model, _App app) => app.russian && model.russianAppsPast;
-
-  static bool _marked(AppModel model, _App app) =>
-      (model.onlyApps ? model.vpnApps : model.apps).contains(app.id) ||
-      (_itself(model, app) && !model.appsInside.contains(app.id));
-
-  static void _mark(AppModel model, _App app, bool on) {
-    final chosen = model.onlyApps ? model.vpnApps : model.apps, itself = _itself(model, app);
-    if (!on) chosen.remove(app.id);
-    if (on && !itself) chosen.add(app.id);
-    if (itself) on ? model.appsInside.remove(app.id) : model.appsInside.add(app.id);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -175,8 +277,8 @@ class _AppsScreenState extends State<AppsScreen> {
                       final way? => tr('Свой путь: ${model.placeOf(way)}', 'Its own way: ${model.placeOf(way)}'),
                       null => null,
                     },
-                    on: _marked(model, rows[i]),
-                    onChanged: (on) => model.change(() => _mark(model, rows[i], on)),
+                    on: _marked(model, rows[i].id, russian: rows[i].russian),
+                    onChanged: (on) => model.change(() => _mark(model, rows[i].id, russian: rows[i].russian, on: on)),
                   ),
                 ),
               ),

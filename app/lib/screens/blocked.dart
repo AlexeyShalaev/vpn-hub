@@ -18,6 +18,14 @@ String guardSettingsText(AppModel model) => switch ((model.closesFraud, model.no
   _ => tr('Ничего не закрываем', 'Nothing is closed'),
 };
 
+String get fraudText =>
+    tr('Поддельные магазины и банки, финансовые пирамиды, вирусы', 'Fake shops and banks, pyramid schemes, viruses');
+
+String get adsText => tr(
+  'Рекламные сети и счётчики посещений. Если сайт сломался, разрешите закрытое в списке ниже',
+  'Advertising and tracking networks. If a site breaks, allow what was closed in the list below',
+);
+
 /// On the main screen, a short time after a site of fraud was closed.
 class GuardLine extends StatelessWidget {
   const GuardLine({super.key, required this.onTap});
@@ -107,19 +115,13 @@ class _BlockedScreenState extends State<BlockedScreen> {
           if (model.fraudList != null)
             SwitchTile(
               tr('Защита от мошенников', 'Protection from fraud'),
-              subtitle: tr(
-                'Поддельные магазины и банки, финансовые пирамиды, вирусы',
-                'Fake shops and banks, pyramid schemes, viruses',
-              ),
+              subtitle: fraudText,
               on: model.fraud,
               onChanged: (on) => model.guard(() => model.fraud = on),
             ),
           SwitchTile(
             tr('Блокировать рекламу', 'Block ads'),
-            subtitle: tr(
-              'Рекламные сети и счётчики посещений. Если сайт сломался, разрешите закрытое ниже',
-              'Advertising and tracking networks. If a site breaks, allow what was closed below',
-            ),
+            subtitle: adsText,
             on: model.noAds,
             onChanged: (on) => model.guard(() => model.noAds = on),
           ),

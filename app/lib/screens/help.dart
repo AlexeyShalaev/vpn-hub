@@ -12,6 +12,7 @@ import '../native.dart';
 import '../ui.dart';
 import 'others.dart';
 import 'servers.dart';
+import 'hubs.dart';
 import 'settings.dart';
 
 /// Finds out what is wrong and offers one button for it. When that does not help, the person writes to the owner of

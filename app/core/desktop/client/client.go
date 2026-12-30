@@ -36,6 +36,9 @@ const LineLimit = 8 << 20
 // ErrNoService comes with the reason: errors.Is(err, fs.ErrPermission) means that this account may not use it.
 var ErrNoService = errors.New("no service")
 
+// LastPlan is the name that the last change of a plan is kept under, see cli/plan.go.
+const LastPlan = "last-plan"
+
 // Revision names the choices of the person as they are saved, so that nobody replaces those that they have not seen.
 // The window counts it in the same way, see lib/model.dart.
 func Revision(state string) string {
@@ -132,6 +135,15 @@ func (l *Link) Ask(method string, args json.RawMessage) (json.RawMessage, error)
 		return nil, errors.New(got.Error)
 	}
 	return got.Result, nil
+}
+
+// Close ends the connection when somebody has asked. Another question opens it again.
+func (l *Link) Close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.conn != nil {
+		l.conn.Close()
+	}
 }
 
 func (l *Link) listen(conn net.Conn) {

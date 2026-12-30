@@ -20,7 +20,7 @@ import 'own.dart';
 import 'pause.dart';
 import 'servers.dart';
 import 'settings.dart';
-import 'sites.dart';
+import 'routes.dart';
 import 'ways.dart';
 
 /// The way of the internet as a picture: this device, the city, the internet, and the line that goes past the city.
@@ -69,7 +69,7 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 6),
         ],
         if (!status.off && model.ways.isNotEmpty && !onIPhone) ...[
-          WaysLine(onTap: () => open(const WaysScreen())),
+          WaysLine(onTap: () => open(const RoutesScreen())),
           const SizedBox(height: 6),
         ],
       ],
@@ -123,7 +123,7 @@ class HomeScreen extends StatelessWidget {
       view.look,
       onFirst: () => open(const ThroughScreen()),
       onCity: () => open(const ServersScreen()),
-      onDirect: () => open(const SitesScreen()),
+      onDirect: () => open(const RoutesScreen()),
     );
     if (onTv) return _television(context, view.title, text, notices, toggle, route);
     final icon = onComputer ? 21.0 : 24.0;
@@ -212,7 +212,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                           if (model.news) ...[
                             const SizedBox(height: 12),
-                            _News(onOpen: () => open(const SitesScreen())),
+                            _News(onOpen: () => open(const RoutesScreen())),
                           ],
                           Expanded(
                             child: Center(
@@ -291,7 +291,7 @@ class HomeScreen extends StatelessWidget {
                               ],
                               if (model.news) ...[
                                 const SizedBox(height: 14),
-                                _News(onOpen: () => open(const SitesScreen())),
+                                _News(onOpen: () => open(const RoutesScreen())),
                               ],
                               const Spacer(),
                               const SizedBox(height: 12),
@@ -363,7 +363,7 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 14),
               Rows([
                 for (final (title, text, screen) in [
-                  (tr('Сайты и программы', 'Sites and programs'), waysText(model), const WaysScreen()),
+                  (tr('Сайты и программы', 'Sites and programs'), waysText(model), const RoutesScreen()),
                   (tr('Свои подключения', 'Your own connections'), ownText(model), const OwnScreen()),
                 ])
                   RowTile(

@@ -36,14 +36,17 @@ type fakeCore struct {
 	starts   int
 	settings core.Settings
 	silent   bool
+	deaf     string // the city that does not answer
 	ownDown  string
 	ways     map[string]string
 	first    string // the server before the city
 	listed   bool
+	others   []map[string]any
 	picking  bool
 	picked   string
 	proxy    string
 	visits   []map[string]string
+	opens    map[string]string // the connection, and what a site does there
 }
 
 func (f *fakeCore) start(_, _, settings string) error {
@@ -71,13 +74,13 @@ func (f *fakeCore) status() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	health, delay := "ok", 45
-	if f.silent {
+	if f.silent || f.deaf != "" && f.city() == f.deaf {
 		health, delay = "down", 0
 	}
 	name := f.city() + "/outline"
 	text, _ := json.Marshal(map[string]any{
 		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed, "picking": f.picking, "picked": f.picked, "ways": f.ways,
-		"entry": f.first, "entryDown": f.first != "" && f.silent,
+		"others": f.others, "entry": f.first, "entryDown": f.first != "" && f.silent,
 		"upTotal": 10, "downTotal": 20,
 	})
 	return string(text)
@@ -107,7 +110,7 @@ func newComputer(t *testing.T) *computer {
 	}
 	v := opened(t, "https://hub.example.com")
 	pc := &computer{t: t, v: v, core: &fakeCore{}, io: cli.IO{Env: func(string) string { return "" }, Environ: func() []string { return nil }}}
-	usual := []any{startDesktop, coreStatus, coreConnections, coreProbe}
+	usual := []any{startDesktop, coreStatus, coreConnections, coreProbe, coreOpens, corePast}
 	startDesktop, coreStatus = pc.core.start, pc.core.status
 	coreConnections = func() string {
 		text, _ := json.Marshal(pc.core.visits)
@@ -119,9 +122,12 @@ func newComputer(t *testing.T) *computer {
 		}
 		return `{"ms": 120}`
 	}
+	corePast = func(_, what string) string { return `{"id": "` + what + `", ` + pc.core.opens["-"] + `}` }
+	coreOpens = func(_, _, _, name, what string) string { return `{"id": "` + what + `", ` + pc.core.opens[name] + `}` }
 	t.Cleanup(func() {
 		listener.Close()
 		v.wait(func() {})
+		coreOpens, corePast = usual[4].(func(_, _, _, _, _ string) string), usual[5].(func(_, _ string) string)
 		startDesktop, coreStatus = usual[0].(func(_, _, _ string) error), usual[1].(func() string)
 		coreConnections, coreProbe = usual[2].(func() string), usual[3].(func(_, _, _, _ string) string)
 	})

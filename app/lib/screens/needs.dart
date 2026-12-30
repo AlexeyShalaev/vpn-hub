@@ -10,10 +10,9 @@ import '../native.dart';
 import '../needs.dart';
 import '../ui.dart';
 import '../ways.dart';
-import 'traffic.dart';
 import 'ways.dart';
 
-String get needsTitle => tr('Что идёт через VPN', 'What uses the VPN');
+String get needsTitle => tr('Трафик по сервисам', 'Traffic of services');
 String get _days => tr('за 30 дней', 'in 30 days');
 
 /// What took the traffic in the last month, the largest first, and which way each service goes.
@@ -108,22 +107,6 @@ class _NeedsScreenState extends State<NeedsScreen> {
         if (model.needs.containsKey(key)) _Line(key, value, 0, 0),
     ];
     final shown = _all || lines.length <= _short + 1 ? lines : lines.take(_short).toList();
-    final now = Rows([
-      RowTile(
-        tr('Открыто сейчас', 'Open now'),
-        subtitle: tr('Сайты, которые открыты в эту минуту', 'The sites that are open this minute'),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TrafficScreen())),
-      ),
-      if (model.usage || model.hubs.isNotEmpty)
-        RowTile(
-          settingsTitle,
-          subtitle: tr('Что помнит это устройство и что хаб', 'What this device remembers and what the hub does'),
-          onTap: () async {
-            await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CountingScreen()));
-            await _load();
-          },
-        ),
-    ]);
     return Page2(
       title: needsTitle,
       intro: !model.usage
@@ -161,7 +144,7 @@ class _NeedsScreenState extends State<NeedsScreen> {
             for (final line in shown)
               RowTile(
                 line.name,
-                leading: _wayIcon(context, past: line.past(model)),
+                leading: wayIcon(context, past: line.past(model)),
                 subtitle: line.text(model),
                 value: line.all == 0 ? null : bytes(line.all),
                 onTap: () => _open(line.id, line.name),
@@ -182,7 +165,17 @@ class _NeedsScreenState extends State<NeedsScreen> {
             ),
             rest,
           ),
-        now,
+        if (model.usage || model.hubs.isNotEmpty)
+          Rows([
+            RowTile(
+              settingsTitle,
+              subtitle: tr('Что помнит это устройство и что хаб', 'What this device remembers and what the hub does'),
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CountingScreen()));
+                await _load();
+              },
+            ),
+          ]),
       ],
     );
   }
@@ -204,17 +197,22 @@ class _NeedsScreenState extends State<NeedsScreen> {
       if (items.where((i) => kinds.contains(i.kind)).toList() case final some when some.isNotEmpty)
         RowTile(
           title,
-          leading: _wayIcon(context, past: some.fold(0, (n, i) => n + i.direct) > some.fold(0, (n, i) => n + i.vpn)),
+          leading: wayIcon(
+            context,
+            past: some.fold(0, (n, i) => n + i.direct) > some.fold(0, (n, i) => n + i.vpn),
+            spoken: true,
+          ),
           subtitle: about.isNotEmpty ? about : some.take(3).map((i) => i.name).join(', '),
           value: bytes(some.fold<int>(0, (n, i) => n + i.vpn + i.direct)),
         ),
   ];
 }
 
-Widget _wayIcon(BuildContext context, {required bool past}) => Icon(
+/// The words of the row say the way too. Only where they do not, the icon is [spoken]: it would come before the name.
+Widget wayIcon(BuildContext context, {required bool past, bool spoken = false}) => Icon(
   past ? Icons.public_rounded : Icons.shield_outlined,
   color: past ? context.c.direct : context.c.ok,
-  semanticLabel: past ? needText(Need.direct) : needText(Need.vpn),
+  semanticLabel: !spoken ? null : needText(past ? Need.direct : Need.vpn),
 );
 
 String get countedText => tr(
@@ -326,7 +324,8 @@ class _ServiceScreenState extends State<ServiceScreen> {
   Service? _service;
   Used? _used;
   Past? _doubt; // is not remembered for the network
-  bool _led = false, _checking = false;
+  Way? _way; // a city of its own
+  bool _checking = false;
 
   @override
   void initState() {
@@ -349,19 +348,37 @@ class _ServiceScreenState extends State<ServiceScreen> {
   Future<void> _load() async {
     final model = _model;
     try {
-      final service = await Native.aboutService(widget.id);
-      final led = service != null && !onIPhone && (await model.led(service.sites.take(100))).isNotEmpty;
+      var service = await Native.aboutService(widget.id);
+      if (service?.id != widget.id) service = null; // a part of a bigger site has a way of its own
+      final way = await model.leading(widget.id, service?.kind ?? 'site', service?.sites ?? [widget.id]);
       final used = model.usage ? (await Native.used(30)).items.where((i) => i.id == widget.id).firstOrNull : null;
       await model.lookPast();
       if (!mounted) return;
       setState(() {
         _service = service;
-        _led = led;
+        _way = way;
         _used = used;
       });
     } on PlatformException {
       // the service is starting again
     }
+  }
+
+  List<String> get _sites => _service?.sites ?? [widget.id];
+
+  Future<void> _go(Need? need) async {
+    final model = _model;
+    if (_way != null) await model.release(widget.id, _sites);
+    await model.need(widget.id, need);
+    await _load();
+  }
+
+  Future<void> _chooseCity() async {
+    final ready = readySets.contains(widget.id);
+    final way =
+        _way ?? Way(set: ready ? widget.id : '', sites: ready ? const [] : [..._sites], title: widget.name, server: '');
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => WhereScreen(way)));
+    if (mounted) await _load();
   }
 
   Future<void> _check() async {
@@ -378,14 +395,16 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final model = context.model, id = widget.id, used = _used, need = model.needs[widget.id];
+    final model = context.model, id = widget.id, used = _used, way = _way;
+    // the older lists have sites too
+    final need = model.needs[id] ?? model.listed(id), wide = way != null && !way.leads(id, _sites);
     final line = _Line(id, widget.name, used?.vpn ?? 0, used?.direct ?? 0);
     final past = _doubt ?? model.past[id], known = need != null || line.all > 0;
-    final chosen = need ?? (known ? (line.past(model) ? Need.direct : Need.vpn) : null);
+    final chosen = way != null ? null : need ?? (known ? (line.past(model) ? Need.direct : Need.vpn) : null);
     final bad = past != null && past.result != 'opens' && past.result != 'unsure';
     final place = model.status.off ? null : model.serverInUse;
     final seen = place == null ? '' : (place.location.isEmpty ? place.name : place.location);
-    final note = _led
+    final note = way != null
         ? null
         : need == Need.direct && bad
         ? tr(
@@ -406,20 +425,20 @@ class _ServiceScreenState extends State<ServiceScreen> {
           ? null
           : '${bytes(line.all)} $_days, ${line.vpn >= line.direct ? tr('через VPN', 'in the VPN') : tr('напрямую', 'direct')}',
       children: [
-        if (_led)
+        if (wide)
           Rows([
             RowTile(
               tr('Идёт своим путём', 'Goes its own way'),
-              subtitle: tr('Так выбрано в «Свой путь»', 'Chosen in "Own ways"'),
+              subtitle: '${way.what}. ${aboutWay(model, way)}',
               onTap: () async {
-                await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const WaysScreen()));
+                await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => WayScreen(way.id)));
                 await _load();
               },
             ),
           ])
         else
           Rows(title: tr('Куда пускать', 'Which way'), note: note, [
-            for (final (way, about) in [
+            for (final (one, about) in [
               (
                 Need.vpn,
                 seen.isEmpty
@@ -441,15 +460,25 @@ class _ServiceScreenState extends State<ServiceScreen> {
                 ),
               ),
             ])
-              ChoiceTile(needText(way), subtitle: about, selected: chosen == way, onTap: () => model.need(id, way)),
-            if (need != null)
+              ChoiceTile(needText(one), subtitle: about, selected: chosen == one, onTap: () => _go(one)),
+            if (!onIPhone)
+              ChoiceTile(
+                tr('Через один город', 'Through one city'),
+                subtitle: way == null
+                    ? tr('Всегда через него, что бы ни было выбрано', 'Always through it, whatever else is chosen')
+                    : aboutWay(model, way),
+                selected: way != null,
+                onTap: _chooseCity,
+              ),
+            if (need != null || way != null)
               RowTile(
                 tr('Как в общих настройках', 'As in the general settings'),
                 leading: Icon(Icons.undo_rounded, color: context.c.text2),
                 trailing: const SizedBox.shrink(),
-                onTap: () => model.need(id, null),
+                onTap: () => _go(null),
               ),
           ]),
+        if (way != null && !wide) WayDetails(way, after: _load),
         Rows(
           title: tr('Без VPN в этой сети', 'Without the VPN in this network'),
           note: tr(
@@ -467,7 +496,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
               ),
           ],
         ),
-        if (!_led && model.sharedHub != null)
+        if (way == null && model.sharedHub != null)
           Rows([
             if (model.shared.on)
               SwitchTile(
@@ -728,8 +757,8 @@ class CountingScreen extends StatelessWidget {
       context,
       title: tr('Перенести прежние списки?', 'Move the older lists?'),
       text: tr(
-        'Сайты, которые вы добавили сами ($count), станут общими для всех ваших устройств. Искать их теперь надо в «$needsTitle». Подсети останутся на месте.',
-        'The sites you have added yourself ($count) become common for all your devices. From now on they are in "$needsTitle". Networks stay where they are.',
+        'Сайты, которые вы добавили сами ($count), станут общими для всех ваших устройств. Они останутся в «Что куда идёт». Подсети останутся на месте.',
+        'The sites you have added yourself ($count) become common for all your devices. They stay in "What goes where". Networks stay where they are.',
       ),
       action: tr('Перенести', 'Move'),
       danger: false,
@@ -894,8 +923,8 @@ class _AdviceSheetState extends State<AdviceSheet> {
               first: true,
               onPressed: () => _answer(
                 tr(
-                  '${a.name} теперь идёт напрямую. Вернуть можно в «Что идёт через VPN»',
-                  '${a.name} goes direct now. You can change it in "What uses the VPN"',
+                  '${a.name} теперь идёт напрямую. Вернуть можно в «Что куда идёт»',
+                  '${a.name} goes direct now. You can change it in "What goes where"',
                 ),
                 (model) async {
                   await model.need(a.id, Need.auto);

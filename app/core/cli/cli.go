@@ -59,17 +59,19 @@ type cli struct {
 	json    bool
 	flags   map[string]string
 	link    client.Link
+	draft   *draft // while a plan is made
 	exit    int
 }
 
 // The flags, and whether a value follows.
-var flags = map[string]bool{"--json": false, "--help": false, "--yes": false, "--follow": false, "--timeout": true, "--code": true, "--name": true, "--to": true, "--protocol": true}
+var flags = map[string]bool{"--json": false, "--help": false, "--yes": false, "--follow": false, "--timeout": true, "--code": true, "--name": true, "--to": true, "--protocol": true, "--app": true, "--about": true, "--read-only": false, "--chat": false}
 
 var short = map[string]string{"-h": "--help", "-y": "--yes", "-f": "--follow"}
 
 // Run does what the arguments say and gives the exit code.
 func Run(args []string, version string, io IO) int {
 	c := &cli{IO: io, version: version, flags: map[string]string{}}
+	defer c.link.Close() // the helper of the window goes on after this
 	if len(args) > 0 && args[0] == "__complete" {
 		c.complete(args[1:])
 		return fine
@@ -79,10 +81,7 @@ func Run(args []string, version string, io IO) int {
 	if err == nil {
 		return c.exit
 	}
-	told := &problem{failed, "failed", err.Error()}
-	if !errors.As(err, &told) && errors.Is(err, client.ErrNoService) {
-		told = c.noService(err)
-	}
+	told := c.told(err)
 	if c.json {
 		_ = c.print(map[string]any{"error": map[string]string{"code": told.id, "message": told.text}})
 	} else {

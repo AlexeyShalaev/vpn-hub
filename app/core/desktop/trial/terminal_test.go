@@ -3,6 +3,7 @@
 package trial
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -153,6 +154,10 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	terminal(t, 0, "city", "auto")
 	goes("the automatic choice", plain, true, false)
 	terminal(t, 0, "cities")
+	compared := terminalJSON(t, 0, "compare", site)
+	if cities, _ := compared["cities"].([]any); len(cities) != 2 || cities[0].(map[string]any)["result"] != "opens" || cities[1].(map[string]any)["result"] != "opens" {
+		t.Error("through both cities:", compared)
+	}
 	terminal(t, 0, "check")
 	terminal(t, 0, "version")
 	if lines := terminalJSON(t, 0, "logs")["lines"].([]any); len(lines) < 5 {
@@ -180,7 +185,50 @@ func inTheTerminal(t *testing.T, w *window, first *vpnServer, hub *fakeHub, save
 	}
 	terminal(t, 0, "on")
 	goes("connected by the terminal", plain, true, false)
+	forAnAssistant(t, w)
 	if words := completed(t, "city ams"); words != nil && !slices.Contains(words, "amsterdam") {
 		t.Error("the completion:", words)
+	}
+}
+
+// forAnAssistant is what a program with AI and the window do with the command that is installed.
+func forAnAssistant(t *testing.T, w *window) {
+	t.Helper()
+	inWindow := func(in string, args ...string) (out map[string]any) {
+		if err := json.Unmarshal(w.ask("terminal", map[string]any{"args": args, "in": in, "language": "en"}), &out); err != nil {
+			t.Error(args, err)
+		}
+		return out
+	}
+	path, _ := inWindow("", "assistants")["command"].(string)
+	server := exec.Command(path, "mcp", "--read-only")
+	in, err := server.StdinPipe()
+	must(t, err)
+	out, err := server.StdoutPipe()
+	must(t, err)
+	must(t, server.Start())
+	fmt.Fprintln(in, `{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "trial", "version": "1"}}}`)
+	fmt.Fprintln(in, `{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "snapshot", "arguments": {}}}`)
+	answers := bufio.NewReader(out)
+	for range 2 {
+		if line, err := answers.ReadString('\n'); err != nil || !strings.Contains(line, `"result"`) || strings.Contains(line, `"isError":true`) || strings.Contains(line, password) {
+			t.Error("the MCP server:", line, err)
+		}
+	}
+	must(t, in.Close())
+	must(t, server.Wait())
+
+	const answer = "I would do this:\n```\ndirect add assistant.example\n```\n"
+	if got := inWindow(answer, "plan", "-"); fmt.Sprint(got["commands"]) != "[map[changes:true command:direct add assistant.example]]" {
+		t.Error(got)
+	}
+	if got := inWindow(answer, "apply", "-", "--yes"); got["applied"] != true {
+		t.Error(got)
+	}
+	if text := terminal(t, 0, "why", "assistant.example"); !strings.Contains(text, "assistant.example") || strings.Contains(text, "no rule") {
+		t.Error(text)
+	}
+	if got := inWindow("", "undo"); got["undone"] == nil {
+		t.Error(got)
 	}
 }

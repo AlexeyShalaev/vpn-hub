@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"crypto/rand"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -84,5 +85,62 @@ func (c *cli) openProxy(a *app) error {
 		return err
 	}
 	a.Core.Proxy = "" // what was loaded is old
+	return nil
+}
+
+func proxyCommand() command {
+	return command{
+		name: "proxy", args: "[on|off|new-password]", about: [2]string{"прокси для программ на этом компьютере", "the proxy for programs on this computer"},
+		more: [2]string{
+			"Программа, которая ходит через него, всегда попадает в VPN. Пароль терминал не показывает, он виден в окне: «Подключение» → «Прокси для программ». Командам пароль передаёт vpnhub run.",
+			"A program that uses it is always in the VPN. The terminal does not show the password, the window does: Connection → Proxy for programs. vpnhub run hands it to a command."},
+		examples: []string{"vpnhub proxy", "vpnhub proxy on", "vpnhub proxy new-password"}, run: (*cli).proxy,
+	}
+}
+
+func (c *cli) proxy(args []string) error {
+	if len(args) > 0 {
+		if err := c.nothingMore(args[1:]); err != nil {
+			return err
+		}
+		if !slices.Contains([]string{yes, no, "new-password"}, args[0]) {
+			return c.misused(c.tr("нужно on, off или new-password", "on, off or new-password is needed"))
+		}
+		err := c.edit(again, func(state map[string]any) {
+			proxy := proxyIn(state)
+			if args[0] == "new-password" {
+				proxy["password"] = rand.Text()[:20]
+			} else {
+				proxy["on"] = args[0] == yes
+			}
+		})
+		if err != nil {
+			return err
+		}
+	}
+	a, err := c.load()
+	if err != nil {
+		return err
+	}
+	port := a.Proxy.Port
+	if port == 0 {
+		port = usualPort
+	}
+	address := fmt.Sprintf("127.0.0.1:%d", port)
+	if c.json {
+		var state *string // open, busy
+		if a.Core.Proxy != "" {
+			state = &a.Core.Proxy
+		}
+		return c.print(map[string]any{"on": a.Proxy.On, "address": address, "user": "vpnhub", "state": state})
+	}
+	switch {
+	case !a.Proxy.On:
+		c.say(c.tr("Прокси для программ выключен", "The proxy for programs is off"))
+	case a.Core.Proxy == "busy":
+		c.say(address + c.tr(": порт занят другой программой. Выберите другой: vpnhub settings proxy-port 11081", ": another program holds the port. Choose another one: vpnhub settings proxy-port 11081"))
+	default:
+		c.say(address + c.tr(", имя vpnhub, пароль виден в окне", ", the name is vpnhub, the password is in the window"))
+	}
 	return nil
 }

@@ -19,7 +19,8 @@ func ownFile(t *testing.T, server *vpnServer, more func(t *testing.T)) {
 	output("adb", "shell", "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/cluster.conf")
 	server.forget()
 
-	openPage(t, "Settings", "Your own connections")
+	openPage(t, "Settings", "Connection")
+	openPage(t, "Connection", "Your own connections")
 	tap(t, "Your own connections")
 	tap(t, "Add")
 	photo(t, "5-own-add")
@@ -57,9 +58,9 @@ func ownFile(t *testing.T, server *vpnServer, more func(t *testing.T)) {
 		t.Error("the rest must go as usual:", code, address)
 	}
 	back := func() { adb(t, "shell", "input", "keyevent", "BACK"); time.Sleep(time.Second) }
-	back()
-	back()
-	back()
+	for range 4 {
+		back()
+	}
 	look(t, "cluster: through your own file")
 	photo(t, "5-own-home")
 	t.Run("several ways at the same time", more)

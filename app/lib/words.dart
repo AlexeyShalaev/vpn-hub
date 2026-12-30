@@ -193,7 +193,8 @@ String bypassText(AppModel model) {
   final apps = onIPhone ? 0 : (model.onlyApps ? model.vpnApps.length : model.apps.length);
   final appsText = count(apps, ('приложение', 'приложения', 'приложений'), ('app', 'apps'));
   if (model.onlySites) {
-    final sites = count(model.vpnSites.length, ('сайт', 'сайта', 'сайтов'), ('site', 'sites'));
+    final chosen = model.vpnSites.length + model.needs.keys.where((id) => model.needNow(id) == Need.vpn).length;
+    final sites = count(chosen, ('сайт', 'сайта', 'сайтов'), ('site', 'sites'));
     return tr('Через VPN только $sites', 'Only $sites in the VPN');
   }
   if (model.onlyApps && apps > 0) return tr('Через VPN только $appsText', 'Only $appsText in the VPN');

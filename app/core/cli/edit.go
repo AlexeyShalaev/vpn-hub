@@ -2,8 +2,10 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"runtime"
 	"slices"
+	"strings"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
@@ -29,6 +31,10 @@ func (c *cli) edit(takes takes, edit func(state map[string]any)) error {
 	if err := c.change(edit); err != nil {
 		return err
 	}
+	return c.take(takes)
+}
+
+func (c *cli) take(takes takes) error {
 	switch takes {
 	case atOnce:
 		return c.ask("guard", nil, nil)
@@ -80,9 +86,22 @@ func without(list any, gone []string) []string {
 	return slices.DeleteFunc(texts(list), func(one string) bool { return slices.Contains(gone, one) })
 }
 
-// sitesOf cleans what the person has typed: links, addresses and names.
+const mostSites = 5000
+
+// sitesOf cleans what the person has typed: links, addresses and names. A single - stands for the standard input, with a
+// site on each line or the file that Amnezia saves. What is not a site is left out there.
 func (c *cli) sitesOf(typed []string) ([]string, error) {
 	sites := []string{}
+	if len(typed) == 1 && typed[0] == "-" {
+		text, err := io.ReadAll(io.LimitReader(c.In, longestBackup))
+		if err != nil {
+			return nil, err
+		}
+		if sites, err = c.goodSites(sitesInFile(string(text))); err == nil && len(sites) == 0 {
+			err = c.misused(c.tr("в файле нет сайтов", "there are no sites in the file"))
+		}
+		return sites, err
+	}
 	for _, text := range typed {
 		var clean *string
 		if err := c.ask("site", text, &clean); err != nil {
@@ -96,4 +115,27 @@ func (c *cli) sitesOf(typed []string) ([]string, error) {
 		}
 	}
 	return sites, nil
+}
+
+// sitesInFile is SitesScreen.parseFile of the window.
+func sitesInFile(text string) (sites []string) {
+	var list []any
+	if json.Unmarshal([]byte(text), &list) == nil {
+		for _, one := range list {
+			switch one := one.(type) {
+			case string:
+				sites = append(sites, one)
+			case map[string]any:
+				if name, ok := one["hostname"].(string); ok {
+					sites = append(sites, name)
+				}
+			}
+		}
+		return sites
+	}
+	for line := range strings.Lines(text) {
+		line, _, _ = strings.Cut(line, "#")
+		sites = append(sites, strings.Fields(line)...)
+	}
+	return sites
 }

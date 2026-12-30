@@ -15,8 +15,8 @@ func needCommands() []command {
 		{
 			name: "need", args: "[<service|site>] [vpn|direct|auto|usual|check]", about: [2]string{"какому сервису нужен VPN, а какому нет", "which service needs the VPN and which does not"},
 			more: [2]string{
-				"Сервис — это youtube, spotify или любой его сайт, с ним меняются все его адреса. auto — напрямую в тех сетях, где он открывается без VPN, и через VPN в остальных. usual убирает выбор. check проверяет, открывается ли сервис в этой сети без VPN, это до 30 секунд. VPN при этом не переподключается.",
-				"A service is youtube, spotify or any site of it, and all its addresses go along. auto goes direct in the networks where it opens without the VPN and through the VPN in all others. usual takes the choice away. check finds out whether it opens in this network without the VPN, which takes up to 30 seconds. The VPN does not connect again for any of this."},
+				"Сервис — это youtube, spotify или любой его сайт, с ним меняются все его адреса. auto — напрямую в тех сетях, где он открывается без VPN, и через VPN в остальных. usual убирает выбор. check проверяет, открывается ли сервис в этой сети без VPN, это до 30 секунд. Проверка идёт мимо VPN, поэтому провайдер увидит имя сайта. VPN при этом не переподключается.",
+				"A service is youtube, spotify or any site of it, and all its addresses go along. auto goes direct in the networks where it opens without the VPN and through the VPN in all others. usual takes the choice away. check finds out whether it opens in this network without the VPN, which takes up to 30 seconds. The check goes past the VPN, so the provider sees the name of the site. The VPN does not connect again for any of this."},
 			examples: []string{"vpnhub need", "vpnhub need youtube", "vpnhub need youtube check", "vpnhub need youtube auto"}, run: (*cli).need,
 		},
 		{
@@ -25,6 +25,13 @@ func needCommands() []command {
 				"Без числа — за 30 дней, больше не хранится. Счёт включает vpnhub settings count-traffic on. Числа остаются на этом компьютере, forget стирает их.",
 				"Without a number it is about 30 days, nothing older is kept. vpnhub settings count-traffic on turns the counting on. The numbers stay on this computer, forget erases them."},
 			examples: []string{"vpnhub traffic", "vpnhub traffic 7", "vpnhub traffic forget"}, run: (*cli).traffic,
+		},
+		{
+			name: "advice", args: "[yes|later|never]", about: [2]string{"совет приложения, чему VPN не нужен", "the advice of the app about what may do without the VPN"},
+			more: [2]string{
+				"Приложение находит сервис, который занимает много, если счёт включён и окно запущено. yes пускает его напрямую там, где он открывается без VPN, later отвечает «не сейчас», never просит больше не советовать про него.",
+				"The app finds a service that takes much while the counting is on and the window runs. yes lets it go direct where it opens without the VPN, later says not now, never asks for no more advice about it."},
+			examples: []string{"vpnhub advice", "vpnhub advice yes"}, run: (*cli).advice,
 		},
 		{
 			name: "connections", about: [2]string{"что открыто сейчас и каким путём", "what is open now, and which way it goes"},
@@ -182,6 +189,7 @@ func (c *cli) need(args []string) error {
 			if err := c.edit(atOnce, func(state map[string]any) { chooseNeed(state, about.ID, way) }); err != nil {
 				return err
 			}
+			c.shareSoon()
 			if a, err = c.load(); err != nil {
 				return err
 			}
@@ -199,7 +207,7 @@ func (c *cli) need(args []string) error {
 	return err
 }
 
-// chooseNeed is need and Shared.touch of the window: the other devices of the person hear about it through the hub.
+// chooseNeed is AppModel.need: the other devices of the person hear about it through the hub.
 func chooseNeed(state map[string]any, id, way string) {
 	needs, _ := state["services"].(map[string]any)
 	if needs == nil {
@@ -209,18 +217,7 @@ func chooseNeed(state map[string]any, id, way string) {
 	if delete(needs, id); way != usual {
 		needs[id] = way
 	}
-	shared, _ := state["shared"].(map[string]any)
-	if shared == nil {
-		shared = map[string]any{"hub": "", "revision": 0, "on": true, "alone": []string{}}
-		state["shared"] = shared
-	}
-	at, _ := shared["at"].(map[string]any)
-	if at == nil {
-		at = map[string]any{}
-		shared["at"] = at
-	}
-	at[id] = max(int(time.Now().Unix()), whole(at[id])+1) // two changes in one second must differ
-	shared["unsent"] = with(shared["unsent"], []string{id})
+	touch(state, id)
 }
 
 const keptDays = 30 // the same as usageDays in core/usage.go
@@ -311,6 +308,69 @@ func (c *cli) bytes(n int64) string {
 		return fmt.Sprintf("%.0f %s", size, units[i])
 	}
 	return fmt.Sprintf("%.1f %s", size, units[i])
+}
+
+const adviceStays = 3 * 24 * time.Hour // see Advice.stays in lib/needs.dart
+
+func (c *cli) advice(args []string) error {
+	state, err := c.state()
+	if err != nil {
+		return err
+	}
+	saved, _ := state["advice"].(map[string]any)
+	id, _ := saved["id"].(string)
+	name, _ := saved["name"].(string)
+	at := time.UnixMilli(int64(whole(saved["at"])))
+	waits := id != "" && state["usage"] == true && saved["answered"] != true && needsIn(state)[id] == "" && time.Since(at).Abs() < adviceStays
+	if len(args) > 0 {
+		if err := c.nothingMore(args[1:]); err != nil {
+			return err
+		}
+		if !slices.Contains([]string{"yes", "later", "never"}, args[0]) {
+			return c.misused(c.tr("ответ — yes, later или never", "the answer is yes, later or never"))
+		}
+		if !waits {
+			return c.failed("no_advice", "совета сейчас нет", "there is no advice now")
+		}
+		err := c.edit(atOnce, func(state map[string]any) {
+			if saved, _ := state["advice"].(map[string]any); saved != nil {
+				saved["answered"] = true
+			}
+			switch args[0] {
+			case "yes":
+				chooseNeed(state, id, "auto")
+			case "never":
+				state["quiet"] = append(without(state["quiet"], []string{id}), id)
+			}
+		})
+		if err != nil {
+			return err
+		}
+		if args[0] == "yes" {
+			c.shareSoon()
+		}
+		if state, err = c.state(); err != nil {
+			return err
+		}
+		waits = false
+	}
+	if c.json {
+		out := map[string]any{"advice": nil, "quiet": texts(state["quiet"])}
+		if waits {
+			out["advice"] = map[string]any{"id": id, "name": plain(name), "vpnBytes": whole(saved["vpn"]), "allBytes": whole(saved["all"]), "at": at.UTC().Format(time.RFC3339)}
+		}
+		return c.print(out)
+	}
+	switch {
+	case waits:
+		c.say(plain(name) + c.tr(" занял ", " took ") + c.bytes(int64(whole(saved["vpn"]))) + c.tr(" из ", " of ") + c.bytes(int64(whole(saved["all"]))) +
+			c.tr(". Проверить, открывается ли он без VPN: vpnhub need "+id+" check. Согласиться: vpnhub advice yes", ". To check whether it opens without the VPN: vpnhub need "+id+" check. To agree: vpnhub advice yes"))
+	case len(args) > 0:
+		c.say(c.tr("Хорошо", "All right"))
+	default:
+		c.say(c.tr("Совета сейчас нет", "There is no advice now"))
+	}
+	return nil
 }
 
 // open is one line for each site and way: a page opens many connections.

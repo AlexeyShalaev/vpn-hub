@@ -60,7 +60,8 @@ type passedOne struct {
 	ID     string    `json:"id,omitempty"` // of the service, or the site; only in an answer
 	Result string    `json:"result"`
 	Why    string    `json:"why,omitempty"`
-	Bytes  int64     `json:"bytes"` // over one connection
+	Bytes  int64     `json:"bytes"`        // over one connection
+	MS     int64     `json:"ms,omitempty"` // to the answer
 	At     time.Time `json:"at"`
 }
 
@@ -77,7 +78,7 @@ var passed passedBook
 // JSON: {"id": "youtube", "result": "opens", "bytes": 48211, "at": "…"}. It takes up to half a minute. A doubt is never "opens".
 func OpensPast(home, what string) string {
 	place, here := placeNow(), networks.Load()
-	id, one := lookPast(what)
+	id, one := lookFor(what, pastWay)
 	one.At = clock().Truncate(time.Second)
 	if networks.Load() != here || placeNow() != place {
 		one = passedOne{Result: pastUnsure, Why: "network", At: one.At}
@@ -89,6 +90,28 @@ func OpensPast(home, what string) string {
 	one.ID = id
 	text, _ := json.Marshal(one)
 	return string(text)
+}
+
+// OpensThrough is the same check through one connection of the VPN ("server id/protocol id"), with the VPN on and off. "unsure"
+// and "network" mean that the connection itself does not work. Nothing is kept: the answer is about that server.
+func OpensThrough(home, profileJSON, settingsJSON, name, what string) string {
+	one := passedOne{Result: pastUnsure, Why: "network"}
+	if proxy, done, err := probed(home, profileJSON, settingsJSON, name); err == nil {
+		one = lookThrough(connector(proxy.DialContext), what)
+		done()
+	}
+	one.At = clock().Truncate(time.Second)
+	text, _ := json.Marshal(one)
+	return string(text)
+}
+
+func lookThrough(dial dialContext, what string) passedOne {
+	if !networkWorks(dial) { // a dead server would take half a minute
+		return passedOne{Result: pastUnsure, Why: "network"}
+	}
+	id, one := lookFor(what, func() dialContext { return dial })
+	one.ID = id
+	return one
 }
 
 // OpenedPast gives as JSON what is known about this network without asking anybody: {"youtube": {"result": …}, …}.
@@ -184,8 +207,8 @@ func pastWay() dialContext {
 	return func(ctx context.Context, _, address string) (net.Conn, error) { return Dial(ctx, "tcp4", address) }
 }
 
-// lookPast gives the id that the answer is kept under too.
-func lookPast(what string) (string, passedOne) {
+// lookFor gives the id that the answer is kept under too.
+func lookFor(what string, way func() dialContext) (string, passedOne) {
 	pages := []string{}
 	if one, ok := services()[what]; ok {
 		pages = one.pages
@@ -195,7 +218,7 @@ func lookPast(what string) (string, passedOne) {
 	if len(pages) == 0 {
 		return "", passedOne{Result: pastUnsure, Why: "address"}
 	}
-	dial := pastWay()
+	dial := way()
 	answers := make(chan passedOne, len(pages))
 	for _, page := range pages {
 		go func() { answers <- lookTwice(dial, page) }()
@@ -334,7 +357,10 @@ func look(dial dialContext, page, agent string) passedOne {
 	}
 	defer client.CloseIdleConnections()
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { at("frozen") }})
-	says := func(result, why string) passedOne { return passedOne{Result: result, Why: why, Bytes: all.most.Load()} }
+	started, answered := time.Now(), int64(0)
+	says := func(result, why string) passedOne {
+		return passedOne{Result: result, Why: why, Bytes: all.most.Load(), MS: answered}
+	}
 	failed := func() passedOne {
 		if why := *step.Load(); why != "frozen" || time.Since(time.Unix(0, all.last.Load())) >= pastQuiet || ctx.Err() == nil {
 			return says(pastCloses, why)
@@ -357,6 +383,7 @@ func look(dial dialContext, page, agent string) passedOne {
 		}
 		if first.IsZero() {
 			first = time.Now()
+			answered = max(1, first.Sub(started).Milliseconds())
 		}
 		if one, ok := judge(answer, onlyAnswer); !ok {
 			answer.Body.Close()

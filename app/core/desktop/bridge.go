@@ -1,16 +1,20 @@
 package desktop
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
+	"os"
+	"strings"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/cli"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
 
 // Bridge connects the window with the service: the window starts this program and talks to it over the
 // standard input and output. What must happen on behalf of the person (their programs, their browser) is
 // done here and not by the service, which has all rights.
-func Bridge(in io.Reader, out io.Writer) {
+func Bridge(in io.Reader, out io.Writer, version string) {
 	var line client.Link
 	answer(in, out, func(method string, args json.RawMessage) (any, error) {
 		if method == "web" {
@@ -20,9 +24,29 @@ func Bridge(in io.Reader, out io.Writer) {
 			}
 			return client.Web(ask)
 		}
+		if method == "terminal" {
+			return terminal(args, version)
+		}
 		if result, done, err := asPerson(method, args); done {
 			return result, err
 		}
 		return line.Ask(method, args)
 	})
+}
+
+// terminal carries out a command of the command line and gives its JSON. What the window has in common with it, plans for
+// one, is written only there.
+func terminal(args json.RawMessage, version string) (json.RawMessage, error) {
+	var ask struct {
+		Args         []string
+		In, Language string
+	}
+	if err := json.Unmarshal(args, &ask); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	cli.Run(append([]string{"--json"}, ask.Args...), version, cli.IO{
+		In: strings.NewReader(ask.In), Out: &out, Err: io.Discard, Env: os.Getenv, Environ: os.Environ, Language: ask.Language,
+	})
+	return json.RawMessage(bytes.TrimSpace(out.Bytes())), nil
 }

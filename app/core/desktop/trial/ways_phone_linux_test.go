@@ -94,20 +94,24 @@ func ownWays(t *testing.T, android int, first *vpnServer, address string, hub *f
 		}
 		t.Error(what, "does not go its way:", code)
 	}
-	openPage(t, "Settings", "Own ways")
-	tap(t, "Own ways")
-	tap(t, "Add")
-	look(t, "What gets a way of its own")
-	photo(t, "5-ways-what")
-	tap(t, "YouTube")
-	look(t, "Where")
-	photo(t, "5-ways-where")
-	tap(t, "Лондон")
+	openPage(t, "Settings", "What goes where")
+	openPage(t, "What goes where", "Everything else")
+	// city leaves the page of a service, a site or an app with a city of its own
+	city := func(name string) {
+		t.Helper()
+		tap(t, "Through one city")
+		look(t, "Where")
+		photo(t, "5-ways-where")
+		tap(t, name)
+		look(t, "Through one city\nThrough "+name)
+		photo(t, "5-ways-page")
+		back(1)
+	}
+	seek(t, "youtube", "YouTube\nThe service")
+	city("Лондон")
 	look(t, "YouTube\nThrough Лондон")
-	tap(t, "Add")
-	tap(t, "Sites")
-	addSite(t, android, "python.org")
-	tap(t, "Осло")
+	seek(t, "python.org", "python.org\nThe site")
+	city("Осло")
 	look(t, "python.org\nThrough Осло")
 	photo(t, "5-ways")
 	count := 2
@@ -121,17 +125,8 @@ func ownWays(t *testing.T, android int, first *vpnServer, address string, hub *f
 		uid := regexp.MustCompile(`(?:userId|appId)=(\d+)`).FindStringSubmatch(adb(t, "shell", "dumpsys", "package", player))[1]
 		adb(t, "shell", "cmd deviceidle whitelist +"+player) // Android gives no network to an app that nobody has opened
 		it = "su " + uid + "," + uid + ",3003"
-		tap(t, "Add")
-		tap(t, "An app")
-		for range 5 {
-			if found, _ := find(4*time.Second, "Listed app"); found != nil {
-				break
-			}
-			adb(t, "shell", "input", "swipe", "540", "1500", "540", "900", "400")
-		}
-		photo(t, "5-ways-app")
-		tap(t, "Listed app")
-		tap(t, "Осло")
+		seek(t, "Listed", "Listed app\nAn app")
+		city("Осло")
 		look(t, "Listed app\nThrough Осло")
 		count++
 	}
@@ -171,11 +166,17 @@ func ownWays(t *testing.T, android int, first *vpnServer, address string, hub *f
 		_, err := s.open(addresses[s])
 		must(t, err)
 	}
-	openPage(t, "Settings", "Own ways")
-	tap(t, "Own ways")
+	openPage(t, "Settings", "What goes where")
+	openPage(t, "What goes where", "Everything else")
 	for range count {
-		tap(t, "YouTube\n", "python.org\n", "Listed app\n")
-		tap(t, "Remove this way")
+		row, before := look(t, "YouTube\nThrough", "python.org\nThrough", "python.org\nОсло", "Listed app\nThrough", "Listed app\nОсло"), "In the VPN"
+		if strings.HasPrefix(row.Text+row.About, "python.org") {
+			before = "Direct"
+		}
+		touch(t, row)
+		look(t, "Which way")
+		tap(t, before)
+		back(1)
 		time.Sleep(2 * time.Second)
 	}
 	back(2)

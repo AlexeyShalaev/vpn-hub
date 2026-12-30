@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -122,4 +123,34 @@ func AboutService(what string) string {
 	}
 	text, _ := json.Marshal(about)
 	return string(text)
+}
+
+// FindServices looks for a service while the person types its name: a word of the name begins with the text. It gives the
+// interface as JSON [{"id": "youtube", "kind": "video", "name": "YouTube"}], the closest first, without the networks that
+// carry sites of everybody.
+func FindServices(text string) string {
+	type found struct {
+		ID    string `json:"id"`
+		Kind  string `json:"kind"`
+		Name  string `json:"name"`
+		place int
+	}
+	all := []found{}
+	if text = strings.ToLower(strings.TrimSpace(text)); text != "" {
+		for _, one := range services() {
+			name := strings.ToLower(one.Name)
+			place := strings.Index(" "+name, " "+text)
+			if place < 0 && strings.HasPrefix(one.ID, text) {
+				place = len(name)
+			}
+			if place >= 0 && one.Kind != sharedKind {
+				all = append(all, found{one.ID, one.Kind, one.Name, place})
+			}
+		}
+	}
+	slices.SortFunc(all, func(a, b found) int {
+		return cmp.Or(cmp.Compare(a.place, b.place), cmp.Compare(len(a.Name), len(b.Name)), cmp.Compare(a.Name, b.Name))
+	})
+	out, _ := json.Marshal(all)
+	return string(out)
 }
