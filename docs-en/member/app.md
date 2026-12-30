@@ -707,6 +707,11 @@ The search does not always help. It cannot open a server whose address is blocke
 of permitted sites. There is nothing to change for Hysteria2, Outline and OpenVPN. The app does not touch what you have set in
 "Connection" yourself. You can turn the search off in the same place.
 
+A program does not download files while the VPN is on? VPN Hub gives programs temporary addresses of sites, 198.18.x.x, and
+knows by them where to lead each site. Some programs, such as Ollama, do not connect to such addresses. The app notices this
+and gives the real address to such a program, and the site goes the same way as before. If it did not work the first time,
+try the download again in a few seconds. This works on computers.
+
 ### What the app tells the hub {#reports}
 
 The app tells its hub which of the hub's servers respond. This is how the owner learns that a server is blocked and changes

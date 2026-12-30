@@ -136,6 +136,7 @@ func tellAround(before, now *surroundings) {
 		letDNS(now.ruled)
 	}
 	whose.forget()
+	refused.forget()
 	for _, card := range now.cards {
 		if !slices.ContainsFunc(before.cards, func(old neighbour) bool { return old.Card == card.Card }) {
 			note("another VPN: %s, %d networks, %d DNS servers, all traffic: %v", card.Card, len(card.Networks), len(card.DNS), card.whole())
@@ -240,6 +241,7 @@ func (besideRule) Match(m *C.Metadata, helper C.RuleMatchHelper) (bool, string) 
 	if m.Type != C.TUN {
 		return false, "DIRECT"
 	}
+	refused.connected(m)
 	found := m.NetWork == C.UDP && toPeer(m)
 	if found = found || ofVPN(m, helper); found {
 		rememberServer(m.DstIP)
@@ -319,6 +321,11 @@ func (s besideDNS) ServeMsg(ctx context.Context, question *D.Msg) (*D.Msg, error
 	}
 	if now := around.Load(); now != nil {
 		if answer := now.answer(ctx, name, question); answer != nil {
+			return answer, nil
+		}
+	}
+	if question.Question[0].Qtype == D.TypeA && refused.asked(name, time.Now()) {
+		if answer := realAnswer(ctx, name, question); answer != nil {
 			return answer, nil
 		}
 	}
