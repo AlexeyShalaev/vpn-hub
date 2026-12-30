@@ -286,8 +286,9 @@ function GetConfigModal({
     const selected = formats.find((f) => f.id === fmt) ?? formats[0];
     const shownText = selected?.text ?? cfg.text;
     const shownQr = selected?.qr ?? cfg.uri;
+    const platform = devices?.find((d) => d.id === deviceId)?.platform;
     // deep-link «Открыть в приложении» по формату конфига (vpn://, vless://, hy2://, ss://).
-    const deepLink = selected ? deepLinkFor(selected.text, target.vpn) : null;
+    const deepLink = selected ? deepLinkFor(selected.text, target.vpn, platform) : null;
     return (
       <Modal
         title={title}
@@ -374,7 +375,8 @@ function GetConfigModal({
             <a href={deepLink.href} rel="noopener" style={{ textDecoration: "none", width: "100%" }}>
               <Btn variant="primary" block>
                 <Icon name="external" size={16} />
-                {t("setup.openInApp")} · {deepLink.app.name}
+                {t("setup.openInApp")}
+                {deepLink.app && ` · ${deepLink.app.name}`}
               </Btn>
             </a>
           </div>

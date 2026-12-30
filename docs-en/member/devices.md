@@ -91,6 +91,9 @@ Apps built on the mihomo core understand the link:
 All your servers appear in the app, and with them the item **"Automatic"**. It stays on one server and moves to the next
 one only when that server stops responding.
 
+If the owner has limited your traffic, the app shows next to the link how much you have used and how much there is. The
+limit counts on every server apart, and here you see the sum for all your servers.
+
 !!! warning "The link is your access"
     The panel shows it once. Anyone who has it uses the VPN in your name. If the link gets lost or into the wrong hands,
     delete the device and create a new one.

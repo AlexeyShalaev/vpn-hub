@@ -70,6 +70,56 @@ def differences() -> Iterator[str]:
         yield "overrides/home.html and home.en.html: the front pages differ"
 
 
+def about(page: Path) -> str:
+    """Return the first sentence of the text, without its markup."""
+    text = re.sub(r"\A---\n.*?\n---\n", "", page.read_text(encoding="utf-8"), flags=re.S)
+    other = re.compile(r"\s*(#|!|\||<|>|`{3}|\?{3}|={3}|[-*] |\d+\. )")  # headings, pictures, tables, lists
+    prose = next((part for part in re.split(r"\n\s*\n", text) if part.strip() and not other.match(part)), "")
+    plain = re.sub(r"\[([^]]*)\]\([^)]*\)", r"\1", " ".join(prose.split())).replace("**", "")
+    if not plain:
+        sys.exit(f"{page.relative_to(ROOT)}: no text that llms.txt could show")
+    return re.split(r"(?<=[.!?]) ", plain)[0]
+
+
+def llms() -> None:
+    """Write llms.txt, the map of the site for AI assistants (llmstxt.org), and next to the pages their Markdown."""
+    ru, en = (
+        tomllib.loads((ROOT / f).read_text(encoding="utf-8"))["project"] for f in ("zensical.toml", "zensical.en.toml")
+    )
+
+    def pages(items: list[dict]) -> Iterator[tuple[str, str]]:
+        for item in items:
+            for title, value in item.items():
+                yield from pages(value) if isinstance(value, list) else [(title, value)]
+
+    first, last, sections = [], [], []
+    for project, source, sub, language in ((en, EN, "en/", "English"), (ru, RU, "", "Русский")):
+        for item in project["nav"]:
+            ((section, value),) = item.items()
+            lines = []
+            for title, page in pages(value) if isinstance(value, list) else [(section, value)]:
+                copy = SITE / sub / page
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source / page, copy)
+                link = f"- [{title}]({ru['site_url']}{sub}{page})"
+                if page == "member/ai.md":
+                    first.append(f"{link}: {about(source / page)}")
+                elif page == "changelog.md":
+                    last.append(link)
+                elif page != "index.md":  # the front page has no text of its own
+                    lines.append(f"{link}: {about(source / page)}")
+            if lines:
+                sections.append(f"## {language}: {section}\n\n" + "\n".join(lines))
+    head = (
+        f"# VPN Hub\n\n> {en['site_description']}.\n\n"
+        "Every page is here in English and in Russian. On a computer with the VPN Hub app the command `vpnhub ai`"
+        " prints a guide for an AI assistant that fits the version of the app."
+        " Start with it when you help with a VPN there."
+    )
+    sections = ["## AI assistants\n\n" + "\n".join(first), *sections, "## Optional\n\n" + "\n".join(last)]
+    (SITE / "llms.txt").write_text("\n\n".join([head, *sections]) + "\n", encoding="utf-8")
+
+
 def build() -> None:
     zensical = ["zensical"] if shutil.which("zensical") else ["uvx", "zensical"]
     subprocess.run([sys.executable, ROOT / "scripts/gen_changelog.py", "--site"], check=True)
@@ -93,6 +143,7 @@ def build() -> None:
             return loc[0] + "".join(links)
 
         sitemap.write_text(re.sub(r"<loc>(.*?)</loc>", twins, text), encoding="utf-8")
+    llms()
 
 
 def main() -> None:

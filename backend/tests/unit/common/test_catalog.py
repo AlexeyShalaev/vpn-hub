@@ -14,6 +14,7 @@ from vpnhub.common.catalog import (
     VPN_LABELS,
     clients_for,
 )
+from vpnhub.core.i18n import MESSAGES
 
 pytestmark = pytest.mark.unit
 
@@ -66,7 +67,7 @@ def test__clients_for__known_combo__returns_exact_catalog_entry() -> None:
 
     # Assert
     assert result is CLIENTS[vpn_type][platform]
-    assert result[0]["name"] == "AmneziaVPN"
+    assert result[0]["name"] == "DefaultVPN"
 
 
 def test__clients_for__outline_router__returns_empty_list() -> None:
@@ -211,3 +212,17 @@ def test__clients__top_level_keys__match_supported_vpn_types() -> None:
 
     # Assert
     assert keys == expected
+
+
+def test__clients__notes__have_a_text_in_both_languages() -> None:
+    for platforms in CLIENTS.values():
+        for clients in platforms.values():
+            for note in (client["note"] for client in clients if "note" in client):
+                assert MESSAGES[f"say.{note}"].keys() == {"ru", "en"}
+
+
+def test__clients__iphone__first_what_the_russian_app_store_has() -> None:
+    for vpn_type, platforms in CLIENTS.items():
+        missing = [client.get("note") == "app_not_in_russia" for client in platforms["ios"]]
+        assert missing == sorted(missing), vpn_type
+        assert not missing[0], vpn_type
