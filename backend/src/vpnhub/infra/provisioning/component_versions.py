@@ -33,7 +33,7 @@ from vpnhub.infra.updates import parse_version
 LATEST_COMPONENT_VERSIONS: dict[str, str] = {
     "xray": "v25.8.3",
     "xray_xhttp": "v25.8.3",
-    "hysteria2": "v2.6.2",
+    "hysteria2": "v2.14.1",
 }
 
 # proto_id → команда внутри контейнера, печатающая версию бинарника.

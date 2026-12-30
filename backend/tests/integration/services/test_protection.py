@@ -526,11 +526,11 @@ async def test_preview_reports_impact_without_writing(uow, settings, session_mak
 # ---- HTTP contract of POST /servers/{sid}/protection -------------------------------------
 
 
-async def _post(app, path: str, body: object) -> tuple[int, dict]:
+async def _post(app, path: str, body: object, method: str = "POST") -> tuple[int, dict]:
     raw = json.dumps(body).encode()
     scope = {
         "type": "http",
-        "method": "POST",
+        "method": method,
         "path": path,
         "raw_path": path.encode(),
         "headers": [(b"content-type", b"application/json"), (b"x-requested-with", b"test")],

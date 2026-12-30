@@ -1001,7 +1001,7 @@ export function ServerDetailScreen() {
     refetchInterval: (query) => {
       const s = query.state.data as Server | undefined;
       // свежесозданный сервер (ещё не проверен) — ждём авто-пинг/синк, опрашиваем чуть чаще
-      if (s?.status === "unknown") return 10000;
+      if (s?.status === "unknown" || s?.outside?.running) return 10000;
       return isUpdating(s?.system) || s?.protocols?.some((p) => p.state === "installing") ? 10000 : 60000;
     },
   });

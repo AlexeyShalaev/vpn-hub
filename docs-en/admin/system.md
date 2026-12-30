@@ -111,6 +111,19 @@ in by face or fingerprint belongs to one domain, so add it again in the panel at
 0.26 or newer, others stay at the old address. Subscription links for other programs also lead to the address where they were
 copied.
 
+## Check from other networks {#outside}
+
+When the hub stops seeing a server, its owner can press ["Check from Russia and Europe"](../owner/servers.md#outside).
+The switch **"Check automatically"** does this without the button, for the servers of all owners. It is off from the start.
+
+- A check starts when the hub has failed to reach a server three times in a row, once for every such silence. If there is no
+  conclusion, the hub tries again, three times at most and not more often than once an hour.
+- The address and the port of the server go to the open service [Globalping](https://globalping.io), without names of servers or
+  people. The result there is open to anybody who has the number of the check, and the service may publish it.
+- One address of a hub gets 250 answers an hour, and one check takes 11 to 22 of them.
+- The [terms of Globalping](https://globalping.io/terms) allow personal, non-commercial use.
+- The hub changes nothing by itself: it shows the conclusion on Overview and on the server's page.
+
 ## About instance
 
 A reference block: the edition, the image, the build date and the address of the instance. This data is useful when you ask

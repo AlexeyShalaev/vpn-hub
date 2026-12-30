@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { attention, onlineNow } from "./attention";
 import { tFor } from "./i18n";
-import { reachLines, reachTitle } from "./reach";
+import { reachView } from "./reach";
 import { systemState } from "./serverSystem";
-import type { Monitoring, MonitoringClient, Protocol, Reach, Server, ServerSystem } from "./types";
+import type { Monitoring, MonitoringClient, OutsideCode, Protocol, Reach, Server, ServerSystem } from "./types";
 
 const server = (id: string, over: Partial<Server> = {}): Server =>
   ({ id, name: id, status: "online", protocols: [], vpns: [], ...over }) as Server;
@@ -96,13 +96,28 @@ describe("attention: what the apps of the family say", () => {
     expect(off.map((x) => x.id)).toEqual(["down:a"]);
   });
 
+  it("says what other networks saw of a server the hub does not see, once", () => {
+    const seen = (code: OutsideCode, fresh = true) => {
+      const result = { at: 1, proto: "xray", port: 443, code, fresh, nets: [] };
+      const outside = { running: false, failed: null, result, target: { proto: "xray", port: 443 } };
+      const list = attention([server("a", { status: "offline", outside, reach: reach({ hubSees: false }) })], []);
+      return list.map((x) => [x.id, x.title.key, x.bad]);
+    };
+    expect(seen("closed")).toEqual([["down:a", "attention.outside.closed", true]]);
+    expect(seen("partly")).toEqual([["down:a", "attention.outside.partly", true]]);
+    expect(seen("open")).toEqual([["down:a", "attention.outside.open", false]]);
+    for (const code of ["nowhere", "unknown"] as const)
+      expect(seen(code)).toEqual([["down:a", "attention.down", true]]);
+    expect(seen("open", false)).toEqual([["down:a", "attention.down", true]]);
+  });
+
   it("writes every conclusion in both languages without holes", () => {
     for (const lang of ["ru", "en"] as const)
       for (const code of ["blocked", "some", "protocol", "one", "off", "stopped", "fine"] as const)
         for (const networks of [["mobile"], ["other"], ["mobile", "other"]] as Reach["networks"][]) {
           const r = reach({ code, networks, fineOn: networks.length === 1 ? ["other"] : [], unknownOn: ["mobile"] });
-          const text = [reachTitle(tFor(lang), r), ...reachLines(tFor(lang), r, () => "12:00")].join(" ");
-          expect(text).not.toMatch(/undefined|[{}]/);
+          const view = reachView(tFor(lang), lang, server("a", { reach: r }), () => "12:00");
+          expect([view?.title, ...(view?.lines ?? [])].join(" ")).not.toMatch(/undefined|[{}]/);
         }
   });
 });

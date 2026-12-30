@@ -259,6 +259,14 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Не похоже на сайт, адрес или подсеть: {value}",
         "en": "Not a site, an address or a subnet: {value}",
     },
+    "outside.not_public": {
+        "ru": "У сервера нет публичного адреса: из других сетей его не проверить",
+        "en": "The server has no public address: other networks cannot check it",
+    },
+    "outside.limit": {
+        "ru": "Проверки на этот час закончились. Попробуйте через {minutes} мин.",
+        "en": "No checks are left for this hour. Try again in {minutes} min.",
+    },
     "appLists.absent": {
         "ru": "Такого списка нет",
         "en": "There is no such list",

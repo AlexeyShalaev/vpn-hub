@@ -36,6 +36,7 @@ import type {
   MyTelegram,
   MyUsage,
   Notice,
+  Outside,
   Passkey,
   PasskeyConfig,
   Pool,
@@ -121,6 +122,8 @@ export const changeProtection = (server: Server, mode: NonNullable<Server["prote
 export const reportVpn = (id: string, report: import("./types").VpnReport) =>
   http.post<{ ok: true }>(`/servers/${id}/vpn-report`, report);
 export const checkServer = (id: string) => http.post<Server>(`/servers/${id}/check`);
+// ответ — только начало проверки, итог приходит вместе с сервером
+export const checkOutside = (id: string) => http.post<Outside>(`/servers/${id}/outside`);
 // миграция на новый VPS: новые SSH-реквизиты + фоновая переустановка установленных протоколов;
 // выданные конфиги помечаются revoked (перевыдача — материал сервера генерится заново)
 export const migrateServer = (
@@ -385,6 +388,8 @@ export const hubAddresses = () => http.get<HubAddresses>("/client/addresses");
 export const saveHubAddresses = (items: string[]) => http.put<HubAddresses>("/client/addresses", { items });
 export const checkHubAddress = (url: string) =>
   http.post<{ answer: AddressAnswer }>("/client/addresses/check", { url });
+export const outsideCheck = () => http.get<{ on: boolean }>("/admin/system/outside-check");
+export const saveOutsideCheck = (on: boolean) => http.put<{ on: boolean }>("/admin/system/outside-check", { on });
 export const adminUsers = () => http.get<AdminUser[]>("/admin/users");
 export const adminUpdateUser = (id: string, b: Record<string, unknown>) =>
   http.patch<AdminUser>(`/admin/users/${id}`, b);

@@ -30,6 +30,7 @@ DIRECT_SITES = "hub.direct_sites"
 APP_LISTS = "hub.app_lists"
 APP_NOTICE = "hub.app_notice"
 HUB_ADDRESSES = "hub.addresses"
+OUTSIDE_CHECK = "hub.outside_check"
 TELEGRAM_INSTALL = "telegram.install"
 TELEGRAM_REMOVE = "telegram.remove"
 TELEGRAM_LINK = "telegram.link"
@@ -61,6 +62,10 @@ LABELS: dict[str, dict[Lang, str]] = {
     },
     APP_NOTICE: {"ru": "Объявление в приложениях", "en": "Announcement in the apps"},
     HUB_ADDRESSES: {"ru": "Изменены запасные адреса хаба", "en": "Spare addresses of the hub changed"},
+    OUTSIDE_CHECK: {
+        "ru": "Включена или выключена проверка серверов из других сетей",
+        "en": "Checks of servers from other networks turned on or off",
+    },
     TELEGRAM_INSTALL: {"ru": "Установка прокси для Telegram", "en": "Telegram proxy installed"},
     TELEGRAM_REMOVE: {"ru": "Удалён прокси для Telegram", "en": "Telegram proxy removed"},
     TELEGRAM_LINK: {"ru": "Выдана ссылка для Telegram", "en": "Link for Telegram issued"},

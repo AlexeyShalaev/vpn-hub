@@ -1,4 +1,5 @@
 import type { TKey } from "./i18n";
+import { freshCode } from "./outside";
 import { isArchived } from "./serverArchive";
 import { isUpdating, systemAttention } from "./serverSystem";
 import type { FinanceServerRow, Monitoring, MonitoringClient, Server, SystemInfo } from "./types";
@@ -28,15 +29,17 @@ export function attention(
   const out: Attention[] = [];
   for (const s of live) {
     // перезапускается по просьбе владельца: ход виден на странице сервера
-    if (s.status === "offline" && !isUpdating(s.system))
-      out.push({
-        id: `down:${s.id}`,
-        bad: true,
-        title: { key: "attention.down", vars: { name: s.name } },
-        sub: { key: "attention.downSub" },
-        action: "attention.look",
-        to: { screen: "server", params: { serverId: s.id } },
-      });
+    if (s.status !== "offline" || isUpdating(s.system)) continue;
+    const code = freshCode(s);
+    const alive = code === "closed" || code === "partly" || code === "open" ? code : null; // так ответили другие сети
+    out.push({
+      id: `down:${s.id}`,
+      bad: alive !== "open",
+      title: { key: alive ? `attention.outside.${alive}` : "attention.down", vars: { name: s.name } },
+      sub: { key: alive ? `attention.outside.${alive}Sub` : "attention.downSub" },
+      action: "attention.look",
+      to: { screen: "server", params: { serverId: s.id } },
+    });
   }
   for (const s of live) {
     if (!s.passwordExpired || s.status === "offline") continue;
@@ -62,6 +65,7 @@ export function attention(
   }
   for (const s of live) {
     const r = s.reach;
+    if (s.status === "offline") continue; // уже сказано выше
     if (!r || !["blocked", "some", "protocol", "stopped"].includes(r.code)) continue; // одно устройство — ещё не беда
     const mobile = r.code === "blocked" && r.networks.length === 1 && r.networks[0] === "mobile";
     const code = r.code as "blocked" | "some" | "protocol" | "stopped";

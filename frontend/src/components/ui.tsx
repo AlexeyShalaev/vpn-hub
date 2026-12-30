@@ -193,6 +193,12 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   moon: <path d="M21 12.8A8 8 0 1 1 11.2 3a6 6 0 0 0 9.8 9.8z" />,
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18" />
+    </>
+  ),
   search: (
     <>
       <circle cx="11" cy="11" r="7" />

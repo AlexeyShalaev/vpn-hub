@@ -1,0 +1,98 @@
+{
+ "id": "measurement-no_name",
+ "type": "ping",
+ "status": "finished",
+ "createdAt": "2026-12-30T13:09:35.719Z",
+ "updatedAt": "2026-12-30T13:09:35.802Z",
+ "target": "hub.example.com",
+ "probesCount": 2,
+ "locations": [
+  {
+   "country": "RU",
+   "tags": [
+    "eyeball-network"
+   ]
+  },
+  {
+   "country": "DE"
+  }
+ ],
+ "measurementOptions": {
+  "protocol": "TCP",
+  "port": 443
+ },
+ "results": [
+  {
+   "probe": {
+    "continent": "AS",
+    "region": "Eastern Europe",
+    "country": "RU",
+    "state": null,
+    "city": "Moscow",
+    "asn": 16262,
+    "longitude": 0,
+    "latitude": 0,
+    "network": "Datacheap",
+    "tags": [
+     "eyeball-network"
+    ],
+    "resolvers": [
+     "198.51.100.53"
+    ]
+   },
+   "result": {
+    "status": "failed",
+    "failureSource": "target",
+    "rawOutput": "queryA ENODATA hub.example.com",
+    "resolvedAddress": null,
+    "resolvedHostname": null,
+    "timings": [],
+    "stats": {
+     "min": null,
+     "max": null,
+     "avg": null,
+     "total": null,
+     "loss": null,
+     "rcv": null,
+     "drop": null
+    }
+   }
+  },
+  {
+   "probe": {
+    "continent": "EU",
+    "region": "Western Europe",
+    "country": "DE",
+    "state": null,
+    "city": "Falkenstein",
+    "asn": 24940,
+    "longitude": 0,
+    "latitude": 0,
+    "network": "Hetzner Online",
+    "tags": [
+     "datacenter-network"
+    ],
+    "resolvers": [
+     "198.51.100.53"
+    ]
+   },
+   "result": {
+    "status": "failed",
+    "failureSource": "target",
+    "rawOutput": "queryA ENODATA hub.example.com",
+    "resolvedAddress": null,
+    "resolvedHostname": null,
+    "timings": [],
+    "stats": {
+     "min": null,
+     "max": null,
+     "avg": null,
+     "total": null,
+     "loss": null,
+     "rcv": null,
+     "drop": null
+    }
+   }
+  }
+ ]
+}

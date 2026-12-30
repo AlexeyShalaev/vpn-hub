@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type TFunc, type TKey, useT } from "../lib/i18n";
+import { freshCode } from "../lib/outside";
 import { protoLabel } from "../lib/protoLabel";
 import * as q from "../lib/queries";
-import { helpedLines, reachLines, reachTitle, reachTone } from "../lib/reach";
+import { helpedLines, reachView } from "../lib/reach";
 import type { AddressCheck, AddressInfo, Server } from "../lib/types";
 import { useStore } from "../store";
+import { OutsideCheck } from "./OutsideCheck";
 import { Btn, Field, Icon, Modal, Spinner } from "./ui";
 
 const when = (lang: string) => (at: number) =>
@@ -37,8 +39,8 @@ export function ReachCard({ server, disabled }: { server: Server; disabled: bool
     onError: (e) => toast(message(t, e)),
     onSettled: () => qc.invalidateQueries({ queryKey: ["server-address", server.id] }),
   });
-  const r = server.reach;
-  const tone = r ? reachTone(r) : "neutral";
+  const view = reachView(t, lang, server, when(lang));
+  const newAddress = server.reach?.code === "blocked" || freshCode(server) === "closed";
   const helped = helpedLines(t, server.helped);
   const broken = (info?.chains ?? []).filter((c) => !c.ok);
 
@@ -47,16 +49,17 @@ export function ReachCard({ server, disabled }: { server: Server; disabled: bool
       <h3 className="section-label" style={{ margin: 0 }}>
         {t("reach.section")}
       </h3>
-      {r ? (
-        <div className={`reach ${tone}`}>
-          <b>{reachTitle(t, r)}</b>
-          {reachLines(t, r, when(lang)).map((line) => (
+      {view ? (
+        <div className={`reach ${view.tone}`} role="status">
+          <b>{view.title}</b>
+          {view.lines.map((line) => (
             <p key={line}>{line}</p>
           ))}
         </div>
       ) : (
         <p className="muted small">{t("reach.none")}</p>
       )}
+      <OutsideCheck server={server} date={when(lang)} />
       {helped.length > 0 && (
         <div className="stack" style={{ gap: 6 }}>
           <b>{t("reach.helped")}</b>
@@ -86,12 +89,7 @@ export function ReachCard({ server, disabled }: { server: Server; disabled: bool
               {t("address.back")}
             </Btn>
           )}
-          <Btn
-            sm
-            variant={r?.code === "blocked" ? "primary" : "default"}
-            disabled={disabled}
-            onClick={() => setMoving("")}
-          >
+          <Btn sm variant={newAddress ? "primary" : "default"} disabled={disabled} onClick={() => setMoving("")}>
             <Icon name="edit" size={15} />
             {t("address.change")}
           </Btn>

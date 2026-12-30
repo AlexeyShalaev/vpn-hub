@@ -38,6 +38,7 @@ const (
 	tick         = 5 * time.Second
 	refreshEvery = time.Hour
 	retryEvery   = 5 * time.Minute  // while the hub has nothing to connect to
+	lookEvery    = 30 * time.Second // whether the moment is quiet
 	nextSetAfter = 15 * time.Second // without an answer from any connection of the current set
 	allSetsAgain = 2 * time.Minute  // the same when every set has been tried: most likely the network has no internet
 )
@@ -68,6 +69,7 @@ type Phone struct {
 	round    int
 	sets     int
 	leave    chan struct{}
+	later    bool // a newer profile waits for a quiet moment, see core.CanWait
 }
 
 // Open is the first call. The folder belongs to both programs, system is the name and version of iOS.
@@ -163,7 +165,7 @@ func (p *Phone) connect(again bool) error {
 	if !p.on {
 		p.since = time.Now().UnixMilli()
 	}
-	p.on, p.why, p.hubID, p.revision = true, "", plan.HubID, plan.Revision
+	p.on, p.why, p.hubID, p.revision, p.later = true, "", plan.HubID, plan.Revision, false
 	_ = p.store.Delete(whyFile)
 	return nil
 }
@@ -244,6 +246,7 @@ func (p *Phone) keep(leave chan struct{}) {
 	asked, works := time.Now().Round(0).Add(tick-refreshEvery), time.Now().Round(0) // clocks that go on while the phone sleeps
 	least, tried, network := uint64(1<<62), 0, ""
 	soon := hub.SoonAfter // until the next question while no server answers
+	var looked time.Time  // at a newer profile that waits
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
 	for {
@@ -258,7 +261,7 @@ func (p *Phone) keep(leave chan struct{}) {
 			_ = p.store.Write(memoryFile, fmt.Sprintf("%s: %.1f MB of memory were left", now.Format("02.01 15:04:05"), float64(left)/(1<<20)))
 		}
 		p.mu.Lock()
-		why, sets, card := p.why, p.sets, p.card
+		why, sets, card, later := p.why, p.sets, p.card, p.later
 		p.mu.Unlock()
 		health, patience := core.Health(), nextSetAfter
 		if health == "ok" || card != network {
@@ -288,6 +291,10 @@ func (p *Phone) keep(leave chan struct{}) {
 		} else {
 			soon = hub.SoonAfter
 		}
+		if later && (silent || now.Sub(looked) >= lookEvery) {
+			looked = now
+			p.apply(hub.Same)
+		}
 		if now.Sub(asked) >= wait || p.hubs.News() {
 			if asked = now; silent {
 				soon = min(2*soon, retryEvery)
@@ -308,14 +315,25 @@ func (p *Phone) refresh(hubID string) string {
 	if err != nil || st.Active != hubID {
 		return result
 	}
-	plan, err := p.store.Plan()
+	p.apply(result)
+	return result
+}
+
+// apply connects again when the profile that the core runs is not the saved one any more. A change that touches nothing in
+// use waits for a quiet moment.
+func (p *Phone) apply(result string) {
+	plan, err := p.plan()
 	p.mu.Lock()
-	changed := result == hub.Revoked || p.why != "" || (err == nil && plan.Revision != p.revision)
+	must := result == hub.Revoked || p.why != ""
+	fresh := err == nil && plan.Revision != p.revision
 	p.mu.Unlock()
-	if changed {
+	later := !must && fresh && core.CanWait(plan.Profile, plan.Settings)
+	p.mu.Lock()
+	p.later = later
+	p.mu.Unlock()
+	if must || fresh && !later {
 		p.again()
 	}
-	return result
 }
 
 // Call answers a request of the interface with JSON. The methods are the ones of lib/native.dart.
