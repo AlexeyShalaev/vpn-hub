@@ -1,4 +1,5 @@
-# Builds the package of the app for Linux and tries it like app-windows.yml does.
+# Builds the packages of the app for Linux and tries them like app-windows.yml does: the .deb on Ubuntu, the .rpm on Fedora and
+# openSUSE.
 name: App for Linux
 
 on:
@@ -18,8 +19,14 @@ env:
 
 jobs:
   linux:
-    name: Package
-    runs-on: ubuntu-22.04 # the package works on this version and newer ones
+    name: Package (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # the packages work on this version and newer ones
+          - { arch: x64, os: ubuntu-22.04, package: vpn-hub }
+          - { arch: ARM64, os: ubuntu-22.04-arm, package: vpn-hub-arm64 }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
       run:
@@ -31,29 +38,55 @@ jobs:
           go-version-file: app/core/go.mod
           cache-dependency-path: app/core/go.sum
       - uses: subosito/flutter-action@v2
+        if: matrix.arch == 'x64'
         with:
           channel: stable
           flutter-version: "3.50.1"
           cache: true
+      - name: Flutter for ARM64 # there is no archive with it, but the sources load everything that is needed
+        if: matrix.arch == 'ARM64'
+        run: |
+          git clone -q --depth 1 -b 3.50.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
       - name: Libraries
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq clang cmake ninja-build pkg-config libgtk-3-dev libayatana-appindicator3-dev \
-            desktop-file-utils
+            desktop-file-utils rpm
       - name: Build
         run: |
           tool/build_linux.sh
           desktop-file-validate linux/setup/*.desktop
       - uses: actions/upload-artifact@v7
         with:
-          name: vpn-hub-deb
-          path: app/build/linux-setup/vpn-hub.deb
+          name: packages-${{ matrix.package }}
+          path: |
+            app/build/linux-setup/${{ matrix.package }}.deb
+            app/build/linux-setup/${{ matrix.package }}.rpm
+      # it trusts another key and looks for new versions on the computer itself, see trial/rpm_linux_test.go
+      - name: An old .rpm for the trial
+        run: |
+          key=$(cd core && go run -tags $TAGS ./cmd/sign-update new ../build/linux-setup/trial.key)
+          root=build/linux-setup/root desktop=github.com/AlexeyShalaev/vpn-hub/app/core/desktop
+          rm -r $root/DEBIAN
+          echo rpm >$root/opt/vpn-hub/package
+          (cd core && CGO_ENABLED=0 go build -trimpath -tags $TAGS -o ../$root/opt/vpn-hub/vpnhub-service \
+            -ldflags "-s -w -X main.version=0.0.1 -X $desktop.updateKey=$key -X $desktop.updateFrom=http://127.0.0.1:18099" ./cmd/vpnhub-service)
+          tool/pack_rpm.sh $root 0.0.1 build/linux-setup/old.rpm
+      - uses: actions/upload-artifact@v7
+        with:
+          name: old-${{ matrix.package }}
+          retention-days: 3
+          path: |
+            app/build/linux-setup/old.rpm
+            app/build/linux-setup/trial.key
       - name: Service tests
         working-directory: app/core
         run: |
           go vet -tags $TAGS,trial ./cli ./cmd/... ./desktop/...
           go test -timeout 20m -tags $TAGS . ./desktop ./desktop/programs ./cli
-          CGO_ENABLED=0 GOARCH=386 go test -short -tags $TAGS . # some phones are 32-bit
+          [ "$(uname -m)" != x86_64 ] || CGO_ENABLED=0 GOARCH=386 go test -short -tags $TAGS . # some phones are 32-bit
           go test -tags $TAGS -c -o core.test .
           sudo unshare -n env OWN_NETWORK=1 ./core.test -test.v -test.run Routing
 
@@ -64,6 +97,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+        package: [vpn-hub]
+        include:
+          - { os: ubuntu-24.04-arm, package: vpn-hub-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     defaults:
@@ -77,7 +113,7 @@ jobs:
           cache-dependency-path: app/core/go.sum
       - uses: actions/download-artifact@v8
         with:
-          name: vpn-hub-deb
+          name: packages-${{ matrix.package }}
           path: app/build/linux-setup
       - name: A screen, a mouse and a panel
         run: |
@@ -86,13 +122,19 @@ jobs:
             gir1.2-gtk-3.0 gir1.2-dbusmenu-gtk3-0.4 notification-daemon x11-xkb-utils
       - name: Install
         run: |
-          sudo apt-get install -yq ./build/linux-setup/vpn-hub.deb
+          sudo apt-get install -yq ./build/linux-setup/${{ matrix.package }}.deb
           sleep 2
           systemctl status vpn-hub.service
           systemd-analyze verify vpn-hub.service
       - name: The version that people have now
         shell: bash
-        run: curl -fsSL --retry 5 --create-dirs -o "$RUNNER_TEMP/published/vpn-hub.deb" https://github.com/${{ github.repository }}/releases/download/app-latest/vpn-hub.deb
+        run: |
+          file=$RUNNER_TEMP/published/${{ matrix.package }}.deb
+          if curl -fsSL --retry 5 --create-dirs -o "$file" https://github.com/${{ github.repository }}/releases/download/app-latest/${{ matrix.package }}.deb; then
+            echo "PUBLISHED=$file" >>"$GITHUB_ENV"
+          else
+            [ ${{ matrix.package }} != vpn-hub ] # the one for ARM64 has not been published yet
+          fi
       - name: Trial of the menu, the hotkey and the messages
         working-directory: app/core/desktop/trial
         env:
@@ -116,7 +158,7 @@ jobs:
       - name: Another VPN for the trial
         run: sudo apt-get install -yq --no-install-recommends wireguard-tools
       - name: AmneziaVPN for the trial
-        if: github.event_name == 'workflow_dispatch' # 100 MB from others, too much for every pull request
+        if: github.event_name == 'workflow_dispatch' && matrix.package == 'vpn-hub' # 100 MB from others, too much for every pull request
         run: |
           file="$RUNNER_TEMP/amnezia.run"
           curl -fsSL --retry 5 -o "$file" https://github.com/amnezia-vpn/amnezia-client/releases/download/5.1.1.10/AmneziaVPN_5.1.1.10_linux_x64.run
@@ -130,8 +172,7 @@ jobs:
       - name: Trial
         working-directory: app/core/desktop/trial
         env:
-          SETUP: ${{ github.workspace }}/app/build/linux-setup/vpn-hub.deb
-          PUBLISHED: ${{ runner.temp }}/published/vpn-hub.deb
+          SETUP: ${{ github.workspace }}/app/build/linux-setup/${{ matrix.package }}.deb
           SHOTS: ${{ github.workspace }}/shots
           DISPLAY: ":9"
           LANG: C.UTF-8
@@ -164,4 +205,50 @@ jobs:
         with:
           name: shots-${{ matrix.os }}
           path: shots
+          if-no-files-found: ignore
+
+  rpm:
+    name: Trial of the .rpm (${{ matrix.system }})
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Fedora, os: ubuntu-24.04, package: vpn-hub, run: ./rpm_vm.sh }
+          - { system: Fedora on ARM64, os: ubuntu-24.04-arm, package: vpn-hub-arm64, run: "./rpm_container.sh fedora:45" }
+          - { system: openSUSE, os: ubuntu-24.04, package: vpn-hub, run: "./rpm_container.sh opensuse/tumbleweed" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app/core/desktop/trial
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "*-${{ matrix.package }}"
+          merge-multiple: true
+          path: packages
+      - name: A virtual computer
+        if: matrix.run == './rpm_vm.sh'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - name: Trial
+        run: |
+          mkdir trial
+          CGO_ENABLED=0 go test -c -o trial/trial.test -tags $TAGS,trial .
+          cp *.sh panel.py trial/
+          cp "$GITHUB_WORKSPACE/packages/${{ matrix.package }}.rpm" trial/new.rpm
+          cp "$GITHUB_WORKSPACE/packages/old.rpm" "$GITHUB_WORKSPACE/packages/trial.key" trial/
+          ${{ matrix.run }} trial
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-rpm-${{ matrix.system }}
+          path: app/core/desktop/trial/trial/shots
           if-no-files-found: ignore

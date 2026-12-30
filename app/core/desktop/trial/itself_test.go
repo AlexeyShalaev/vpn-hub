@@ -23,11 +23,19 @@ import (
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
 )
 
+// signed is the entry of the installer in app.json.
+func signed(installer []byte, version string, key ed25519.PrivateKey) desktop.Build {
+	hash := sha256.Sum256(installer)
+	build := desktop.Build{Version: version, Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
+	build.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(key, build.Signed(desktop.System())))
+	return build
+}
+
 // updateByItself puts an old service in the place of the installed one. It trusts another key and looks for new
 // versions here, and finds the real installer. A person then clicks in the window, and everything else happens by
 // itself. At the end the installed app is the real one again.
 func updateByItself(t *testing.T) {
-	system := map[string]string{"windows": "windows", "darwin": "macos", "linux": "linux"}[runtime.GOOS]
+	system := desktop.System()
 	var device struct{ Version string }
 	must(t, json.Unmarshal(openWindow(t).ask("device", nil), &device))
 
@@ -35,16 +43,14 @@ func updateByItself(t *testing.T) {
 	must(t, err)
 	installer, err := os.ReadFile(os.Getenv("SETUP"))
 	must(t, err)
-	hash := sha256.Sum256(installer)
-	build := desktop.Build{Version: device.Version, Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
-	build.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(private, build.Signed(system)))
+	build := signed(installer, device.Version, private)
 	damaged := atomic.Bool{}
 	damaged.Store(true)
 	files := http.NewServeMux()
 	files.HandleFunc("/app.json", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"builds": map[string]any{system: build}})
 	})
-	files.HandleFunc("/"+desktop.UpdateFiles[runtime.GOOS], func(w http.ResponseWriter, _ *http.Request) {
+	files.HandleFunc("/"+desktop.UpdateFiles[system], func(w http.ResponseWriter, _ *http.Request) {
 		if damaged.Load() {
 			_, _ = w.Write(append([]byte{^installer[0]}, installer[1:]...))
 			return

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Puts a tested build on the page that people download from:
 #   tool/publish.sh android vpn-hub.apk
+#   tool/publish.sh linux-arm64-rpm vpn-hub-arm64.rpm
 # The page is the prerelease `app-latest`. Its links never change, only the files behind them, and app.json
 # tells the installed apps which version is there. Computers install it themselves when it has a signature: the
 # key is outside the repository, in ../.signing or in $UPDATE_KEY. The hubs skip prereleases, so they do not take it for theirs.
@@ -11,8 +12,14 @@ case $system in
   android) name=vpn-hub.apk ;;
   windows) name=vpn-hub-setup.exe ;;
   macos) name=vpn-hub.pkg ;;
-  linux) name=vpn-hub.deb ;;
+  linux) name=vpn-hub.deb ;; # the names stand in core/desktop/update.go too
+  linux-arm64) name=vpn-hub-arm64.deb ;;
+  linux-rpm) name=vpn-hub.rpm ;;
+  linux-arm64-rpm) name=vpn-hub-arm64.rpm ;;
   *) echo "no such system: $system" >&2; exit 1 ;;
+esac
+case $system in linux*) # four files that differ only in the name: a wrong one would get a good signature
+  [ "$(basename "$file")" = "$name" ] || { echo "$system needs $name" >&2; exit 1; } ;;
 esac
 version=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)

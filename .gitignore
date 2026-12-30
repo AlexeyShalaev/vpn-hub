@@ -131,6 +131,7 @@ dmypy.json
 .ruff_cache/
 
 # --- VPN Hub (app-specific) ---
+!/app/linux/setup/vpn-hub.spec
 # node / frontend
 frontend/node_modules/
 frontend/dist/

@@ -1,15 +1,21 @@
 #!/bin/sh
-# Builds the package for Debian, Ubuntu and their relatives into build/linux-setup. Needs a Linux with Flutter, Go
-# and: clang cmake ninja-build pkg-config libgtk-3-dev libayatana-appindicator3-dev.
+# Builds two packages into build/linux-setup, for the processor of this computer (x64 or ARM64): the .deb for Debian, Ubuntu
+# and their relatives, the .rpm for Fedora and openSUSE. Needs Debian or Ubuntu with Flutter, Go and: clang cmake ninja-build
+# pkg-config libgtk-3-dev libayatana-appindicator3-dev rpm.
 # A package built on an old system also works on newer ones, not the other way round.
 set -eu
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)
 arch=$(dpkg --print-architecture)
+case $arch in
+  amd64) name=vpn-hub ;;
+  arm64) name=vpn-hub-arm64 ;; # the names stand in core/desktop/update.go too
+  *) echo "no package for $arch" >&2; exit 1 ;;
+esac
 id=io.github.alexeyshalaev.vpnhub
 root=build/linux-setup/root
 rm -rf build/linux-setup
-mkdir -p "$root/opt" "$root/DEBIAN" "$root/etc/xdg/autostart" "$root/usr/bin" "$root/usr/lib/systemd/system" \
+mkdir -p "$root/opt" "$root/etc/xdg/autostart" "$root/usr/bin" "$root/usr/lib/systemd/system" \
   "$root/usr/share/applications" "$root/usr/share/doc/vpn-hub"
 
 flutter build linux --release
@@ -33,7 +39,17 @@ for size in 32 64 128 256 512; do
   cp "macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_$size.png" "$root/usr/share/icons/hicolor/${size}x$size/apps/$id.png"
 done
 
+# the service must know which package brings its next version, see core/desktop/update.go
+echo rpm >"$root/opt/vpn-hub/package"
+find "$root" -type d -exec chmod 755 {} +
+find "$root" -type f -exec chmod u=rwX,go=rX {} +
+chmod 755 "$root/opt/vpn-hub/vpnhub" "$root/opt/vpn-hub/vpnhub-service" "$root/usr/bin/vpnhub"
+tool/pack_rpm.sh "$root" "$version" "build/linux-setup/$name.rpm"
+
+echo deb >"$root/opt/vpn-hub/package"
+mkdir "$root/DEBIAN"
 cp linux/setup/postinst linux/setup/prerm linux/setup/postrm "$root/DEBIAN/"
+chmod 755 "$root/DEBIAN" "$root/DEBIAN/"*
 # libegl1 and libgles2 are opened by Flutter when the window starts, so ldd does not name them
 cat >"$root/DEBIAN/control" <<END
 Package: vpn-hub
@@ -49,9 +65,6 @@ Recommends: nftables, pkexec | policykit-1
 Description: VPN with one switch for all servers of your VPN Hub
  Enter the address of your hub, sign in, and servers and keys appear by themselves.
 END
-find "$root" -type d -exec chmod 755 {} +
-find "$root/opt" "$root/usr" "$root/etc" -type f -exec chmod u=rwX,go=rX {} +
-chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm" "$root/DEBIAN/postrm" "$root/opt/vpn-hub/vpnhub" "$root/opt/vpn-hub/vpnhub-service" \
-  "$root/usr/bin/vpnhub"
-dpkg-deb --root-owner-group --build "$root" build/linux-setup/vpn-hub.deb
-ls -l build/linux-setup/*.deb
+chmod 644 "$root/DEBIAN/control"
+dpkg-deb --root-owner-group --build "$root" "build/linux-setup/$name.deb"
+ls -l build/linux-setup/*.deb build/linux-setup/*.rpm

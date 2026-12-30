@@ -32,8 +32,12 @@ var (
 	updateFrom = "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest"
 )
 
-// UpdateFiles are the names of the installers on the page with the releases.
-var UpdateFiles = map[string]string{"windows": "vpn-hub-setup.exe", "darwin": "vpn-hub.pkg", "linux": "vpn-hub.deb"}
+// UpdateFiles are the names of the installers on the page with the releases, see System. The versions up to 0.24 know only
+// the first three, so these stay what they are.
+var UpdateFiles = map[string]string{
+	"windows": "vpn-hub-setup.exe", "macos": "vpn-hub.pkg", "linux": "vpn-hub.deb",
+	"linux-arm64": "vpn-hub-arm64.deb", "linux-rpm": "vpn-hub.rpm", "linux-arm64-rpm": "vpn-hub-arm64.rpm",
+}
 
 // Build is a signed installer in app.json.
 type Build struct {
@@ -112,8 +116,8 @@ func (v *VPN) places() []string {
 
 // offer finds a newer version. Nothing but the request itself tells anything about the person.
 func (v *VPN) offer() (build Build, place string, err error) {
-	if runtime.GOOS == "linux" && runtime.GOARCH != "amd64" {
-		return build, "", errOld // there is only one package
+	if UpdateFiles[System()] == "" {
+		return build, "", errOld // somebody has built it for a processor that we have no package for
 	}
 	err = errors.New("nobody answers")
 	for _, place := range v.places() {
@@ -127,11 +131,11 @@ func (v *VPN) offer() (build Build, place string, err error) {
 		if e := json.Unmarshal(text, &list); e != nil {
 			continue
 		}
-		build, ok := list.Builds[system()]
+		build, ok := list.Builds[System()]
 		if !ok {
 			return build, "", errOld
 		}
-		if err = build.Check(system(), v.Version); err == nil || errors.Is(err, errOld) {
+		if err = build.Check(System(), v.Version); err == nil || errors.Is(err, errOld) {
 			return build, place, err
 		}
 		log.Printf("the list of versions: %v", err)
@@ -139,10 +143,24 @@ func (v *VPN) offer() (build Build, place string, err error) {
 	return build, "", err
 }
 
-// system is the name of this system in app.json, the same as in lib/update.dart.
-func system() string {
-	if runtime.GOOS == "darwin" {
+// packageKind is written by tool/build_linux.sh. Old packages have no such file, they are all .deb.
+var packageKind = "/opt/vpn-hub/package"
+
+// System is the name of this system in app.json, the same as in lib/update.dart. On Linux the processor and the kind
+// of the package belong to it: the signature then holds for no other one.
+func System() string {
+	switch runtime.GOOS {
+	case "darwin":
 		return "macos"
+	case "linux":
+		name := "linux"
+		if runtime.GOARCH != "amd64" {
+			name += "-" + runtime.GOARCH
+		}
+		if kind, _ := os.ReadFile(packageKind); strings.TrimSpace(string(kind)) == "rpm" {
+			name += "-rpm"
+		}
+		return name
 	}
 	return runtime.GOOS
 }
@@ -217,8 +235,9 @@ func (v *VPN) update() error {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
-	file := filepath.Join(dir, UpdateFiles[runtime.GOOS])
-	err = v.loadFile(place+"/"+UpdateFiles[runtime.GOOS], file, build)
+	name := UpdateFiles[System()]
+	file := filepath.Join(dir, name)
+	err = v.loadFile(place+"/"+name, file, build)
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		log.Printf("version %s is not loaded: %v", build.Version, err)

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -16,9 +17,22 @@ final looksForUpdates = !onIPhone && (kReleaseMode || const bool.hasEnvironment(
 final _file = switch (Platform.operatingSystem) {
   'windows' => 'vpn-hub-setup.exe',
   'macos' => 'vpn-hub.pkg',
-  'linux' => 'vpn-hub.deb',
+  'linux' => linuxFile(arm: Abi.current() == Abi.linuxArm64, kind: _packageKind()),
   _ => 'vpn-hub.apk',
 };
+
+/// The names are the same as in core/desktop/update.go.
+String linuxFile({required bool arm, required String kind}) =>
+    'vpn-hub${arm ? '-arm64' : ''}.${kind.trim() == 'rpm' ? 'rpm' : 'deb'}';
+
+/// Written by tool/build_linux.sh. The packages before it were all .deb.
+String _packageKind() {
+  try {
+    return File('/opt/vpn-hub/package').readAsStringSync();
+  } on FileSystemException {
+    return 'deb';
+  }
+}
 
 /// A version offered for download, such as "0.2.0", and where its file is.
 typedef Offer = ({String version, String page});

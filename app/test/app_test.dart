@@ -1725,6 +1725,17 @@ void main() {
     }
   });
 
+  test('the service and the window mean the same file for Linux', () {
+    final service = File('core/desktop/update.go').readAsStringSync();
+    for (final (arm, kind, system, file) in [
+      (false, 'deb\n', 'linux', 'vpn-hub.deb'), (true, 'deb\n', 'linux-arm64', 'vpn-hub-arm64.deb'), //
+      (false, 'rpm\n', 'linux-rpm', 'vpn-hub.rpm'), (true, 'rpm\n', 'linux-arm64-rpm', 'vpn-hub-arm64.rpm'),
+    ]) {
+      expect(linuxFile(arm: arm, kind: kind), file);
+      expect(service, contains('"$system": "$file"'));
+    }
+  });
+
   testWidgets('a new version is offered on the main screen and in the settings', (tester) async {
     final phone = Phone(
       {
