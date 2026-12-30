@@ -89,6 +89,7 @@ func TestRPM(t *testing.T) {
 	}
 	startService(t)
 	*w = *openWindow(t)
+	save(false) // the server of this trial is closed too, unlike in lock_test.go
 	w.until("on after a start of the service", working)
 	through()
 

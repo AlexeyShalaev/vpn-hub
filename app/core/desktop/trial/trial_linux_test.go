@@ -172,7 +172,7 @@ func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
 	}
 }
 
-func setupLog() string { return output("journalctl", "--no-pager", "-u", "vpn-hub-update") }
+func setupLog() string { return output("sudo", "journalctl", "--no-pager", "-u", "vpn-hub-update") }
 
 func serviceExists() bool { return exec.Command("systemctl", "cat", service).Run() == nil }
 
