@@ -78,7 +78,10 @@ export function AppsScreen() {
             <a key={app.name} className="setting" href={app.url} target="_blank" rel="noopener">
               <span className="setting-text">
                 <b>{app.name}</b>
-                <span>{t(app.about)}</span>
+                <span>
+                  {t(app.about)}
+                  {app.note && `. ${t(app.note)}`}
+                </span>
               </span>
               <Icon name="external" size={17} />
             </a>
