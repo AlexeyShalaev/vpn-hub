@@ -1094,6 +1094,7 @@ const ru = {
   "newDevice.copied": "Ссылка скопирована",
   "newDevice.open": "Открыть в приложении",
   "newDevice.openIn": "Открыть в {name}",
+  "newDevice.incyStore": "В российском App Store её нет, нужна учётная запись другой страны.",
   "newDevice.incyNote":
     "INCY первую минуту может быть пустой, серверы появятся сами. Город в ней выбираете вы: каждый протокол стоит отдельной строкой, и на другой сервер она сама не переходит.",
   "newDevice.noHttps":
@@ -3684,6 +3685,7 @@ const en = {
   "newDevice.copied": "Link copied",
   "newDevice.open": "Open in the app",
   "newDevice.openIn": "Open in {name}",
+  "newDevice.incyStore": "The Russian App Store does not have it, an account of another country is needed.",
   "newDevice.incyNote":
     "INCY may stay empty for the first minute, the servers appear by themselves. You choose the city there: every protocol is a separate line, and it does not move to another server on its own.",
   "newDevice.noHttps":

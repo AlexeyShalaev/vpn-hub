@@ -185,6 +185,7 @@ export function LinkReady({ link, platform, owner }: { link: string; platform: P
       </div>
       <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, margin: 0 }}>
         {t("newDevice.incyNote")}
+        {platform === "ios" && ` ${t("newDevice.incyStore")}`}
       </p>
       {link.startsWith("http:") && (
         <p style={{ fontSize: 13, lineHeight: 1.5, margin: 0, color: "var(--danger)" }}>{t("newDevice.noHttps")}</p>

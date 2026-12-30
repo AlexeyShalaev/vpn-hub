@@ -101,7 +101,8 @@ limit counts on every server apart, and here you see the sum for all your server
 ### INCY {#incy}
 
 [INCY](https://github.com/INCY-DEV/incy-platforms#downloads) is made by other people, and we do not answer for it. It takes
-the very same link: the hub recognises INCY and gives it the servers in a form it understands.
+the very same link: the hub recognises INCY and gives it the servers in a form it understands. The Russian App Store does
+not have INCY: with such an account take Clash Mi on an iPhone.
 
 1. Press **"Open in INCY"** in the panel. Or copy the link and press "Paste" in INCY.
 2. Wait about a minute: INCY may be empty while the hub creates the keys. The servers appear by themselves.
