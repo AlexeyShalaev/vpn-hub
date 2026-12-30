@@ -58,7 +58,7 @@ func (c *cli) completion(args []string) error {
 
 var nextWords = map[string][]string{
 	"programs": {"all", "add", "remove"}, "others": {"off", "leave", "ask"}, "hubs": {"use", "rename", "address", "remove", "refresh"}, "notice": {"done"},
-	"shared": {"on", "off", "sync", "hub", "alone", "together", "lists"}, "backup": {"save", "load", "reset"}, "proxy": {"on", "off", "new-password"},
+	"shared": {"on", "off", "sync", "hub", "alone", "together", "lists"}, "backup": {"save", "load", "reset"}, "move": {"give", "take"}, "proxy": {"on", "off", "new-password"},
 	"subs":   {"update", "servers", "rename", "remove"},
 	"advice": {"yes", "later", "never"}, "ask": {"done"}, "assistants": {"connect", "disconnect"},
 }

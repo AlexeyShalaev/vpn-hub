@@ -1233,7 +1233,7 @@ void main() {
     await tap(tester, find.byIcon(Icons.tune_rounded));
     await tap(tester, find.text('Приложение'));
     await tap(tester, find.text('Перенос и сброс'));
-    await tap(tester, find.text('Сохранить в файл'));
+    await tap(tester, find.text('Сохранить настройки в файл'));
     final file = phone.saved!;
     expect(file, isNot(contains('t-a')));
     expect(file, isNot(contains('a.example')));
@@ -1247,10 +1247,10 @@ void main() {
     await model.change(() => chosenLanguage = 'ru'); // the language is back to the one of the test machine
     await tester.pump();
     phone.file = '[1]';
-    await tap(tester, find.text('Взять из файла'));
+    await tap(tester, find.text('Взять настройки из файла'));
     expect(find.text('Это не файл настроек VPN Hub'), findsOneWidget);
     phone.file = file;
-    await tap(tester, find.text('Взять из файла'));
+    await tap(tester, find.text('Взять настройки из файла'));
     expect(
       [model.sites, model.vpnSites, model.lists, model.apps, model.appsInside, model.inside],
       [

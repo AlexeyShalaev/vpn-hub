@@ -632,8 +632,10 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 			return clean, nil
 		}
 		return nil, nil
-	case "own", "ownName", "ownLook", "ownProbe", "ownLoad":
+	case "own", "ownName", "ownLook", "ownProbe", "ownLoad", "ownMerge":
 		return own(method, text, args), nil
+	case "letIn": // another device at home comes with connections and settings, see core/move
+		return nil, letIn()
 	case "otherOff": // the card of another VPN, see core/beside_name.go
 		return nil, core.TurnOffOther(text)
 	case "led":

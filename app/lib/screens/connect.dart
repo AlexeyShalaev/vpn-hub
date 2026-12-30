@@ -7,11 +7,13 @@ import '../browser.dart';
 import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
+import '../moving.dart';
 import '../native.dart';
 import '../pairing.dart';
 import '../tv.dart';
 import '../ui.dart';
 import '../words.dart';
+import 'move.dart';
 import 'tv.dart';
 
 /// The first screen, also for one more hub.
@@ -32,7 +34,8 @@ class ConnectScreen extends StatelessWidget {
       context,
       MaterialPageRoute(
         builder: (_) => ScanScreen<Object>(
-          read: (text) => parseInvitation(text) ?? parseTv(text) ?? (isTvHubPage(text, hubs) ? text : null),
+          read: (text) =>
+              parseInvitation(text) ?? parseTv(text) ?? parseMove(text) ?? (isTvHubPage(text, hubs) ? text : null),
           hint: tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
           wrong: tr(
             'Это другой код. Нужен код из панели VPN Hub',
@@ -48,6 +51,8 @@ class ConnectScreen extends StatelessWidget {
         await Navigator.push(context, MaterialPageRoute(builder: (_) => ConfirmScreen(invitation)));
       case final TvCall call:
         await Navigator.push(context, MaterialPageRoute(builder: (_) => ConnectTvScreen(call)));
+      case final MoveCall call:
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => MoveScreen.met(call)));
       case final String page:
         await Native.openUrl(page);
     }
@@ -98,7 +103,15 @@ class ConnectScreen extends StatelessWidget {
               quiet: !onComputer,
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddressScreen())),
             ),
-            const SizedBox(height: 14),
+            if (context.model.hubs.isEmpty && !onIPhone) ...[
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () =>
+                    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const MoveScreen(gives: false))),
+                child: Text(tr('Перенести с другого устройства', 'Move from another device')),
+              ),
+            ],
+            const SizedBox(height: 10),
             Text(
               trDevice(
                 'Панель открыта на этом телефоне? Нажмите в ней «Открыть в приложении».',
@@ -186,8 +199,9 @@ class _ScanScreenState<T extends Object> extends State<ScanScreen<T>> {
 
 /// The address, then the phone and password or the code.
 class AddressScreen extends StatefulWidget {
-  const AddressScreen({super.key, this.known});
+  const AddressScreen({super.key, this.known, this.start});
   final String? known; // the hub of a television that asks only for a code
+  final String? start; // the person has chosen this hub already
 
   @override
   State<AddressScreen> createState() => _AddressScreenState();
@@ -201,6 +215,15 @@ class _AddressScreenState extends State<AddressScreen> {
   BrowserSignIn? _browser; // null for a hub without a page for this
   bool _busy = false, _opened = false, _hidden = true;
   bool _byCode = onTv; // a password is long for a remote
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.start case final start?) {
+      _address.text = start;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _next());
+    }
+  }
 
   @override
   void dispose() {

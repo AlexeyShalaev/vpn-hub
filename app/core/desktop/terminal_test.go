@@ -87,10 +87,11 @@ func (f *fakeCore) status() string {
 }
 
 type computer struct {
-	t    *testing.T
-	v    *VPN
-	core *fakeCore
-	io   cli.IO
+	t     *testing.T
+	v     *VPN
+	core  *fakeCore
+	io    cli.IO
+	letIn int // how often the firewall was opened
 }
 
 func newComputer(t *testing.T) *computer {
@@ -131,6 +132,9 @@ func newComputer(t *testing.T) *computer {
 		startDesktop, coreStatus = usual[0].(func(_, _, _ string) error), usual[1].(func() string)
 		coreConnections, coreProbe = usual[2].(func() string), usual[3].(func(_, _, _, _ string) string)
 	})
+	usualDoor := letIn
+	letIn = func() error { pc.letIn++; return nil } // never the real firewall
+	t.Cleanup(func() { letIn = usualDoor })
 	go func() { _ = v.Serve(listener) }()
 	pc.save(`{"hubs": [{"id": "h1", "url": "https://hub.example.com", "name": "Дом", "token": "secret-token", "server": "", "protocols": {}, "hubSites": true}],
 		"active": "h1", "sites": ["old.example"], "lists": ["banks"], "future": {"kept": 1.50}, "proxy": {"on": false, "port": 11080, "password": "secret-password"}}`)

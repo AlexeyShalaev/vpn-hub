@@ -96,7 +96,7 @@ class _TvScreenState extends State<TvScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final call = _wait?.call;
-    return _CodeScreen(
+    return CodeScreen(
       code: call == null ? null : tvCode(call),
       number: call == null ? null : tvNumber(call.challenge),
       title: tr('Подключите телевизор', 'Connect the TV'),
@@ -173,7 +173,7 @@ class _TvHubScreenState extends State<TvHubScreen> {
   @override
   Widget build(BuildContext context) {
     final challenge = challengeOf(_secret);
-    return _CodeScreen(
+    return CodeScreen(
       code: tvHubPage(widget.url, challenge, context.model.device['name'] ?? ''),
       number: tvNumber(challenge),
       title: hostOf(widget.url),
@@ -197,8 +197,9 @@ class _TvHubScreenState extends State<TvHubScreen> {
 }
 
 /// A large code on the left, what to do with it on the right.
-class _CodeScreen extends StatelessWidget {
-  const _CodeScreen({
+class CodeScreen extends StatelessWidget {
+  const CodeScreen({
+    super.key,
     required this.code,
     required this.number,
     required this.title,
@@ -220,28 +221,7 @@ class _CodeScreen extends StatelessWidget {
         children: [
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 476),
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: Semantics(
-                image: true,
-                label: tr('Код для камеры телефона', 'The code for the camera of a phone'),
-                child: Container(
-                  padding: const EdgeInsets.all(26), // a code needs a light margin
-                  decoration: BoxDecoration(
-                    color: instead == null ? Colors.white : context.c.surface,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: switch (code) {
-                    final text? => CustomPaint(painter: _QrPainter(text)),
-                    null => Center(
-                      child: instead == null
-                          ? const CircularProgressIndicator()
-                          : Text(instead!, textAlign: TextAlign.center, style: Styles.row),
-                    ),
-                  },
-                ),
-              ),
-            ),
+            child: AspectRatio(aspectRatio: 1, child: CodePicture(code, instead: instead)),
           ),
           const SizedBox(width: 48),
           Expanded(
@@ -316,6 +296,33 @@ class _CodeScreen extends StatelessWidget {
           ),
         ],
       ),
+    ),
+  );
+}
+
+/// A code for the camera, or [instead] in its place.
+class CodePicture extends StatelessWidget {
+  const CodePicture(this.code, {super.key, this.instead});
+  final String? code, instead;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    image: true,
+    label: tr('Код для камеры телефона', 'The code for the camera of a phone'),
+    child: Container(
+      padding: const EdgeInsets.all(26), // a code needs a light margin
+      decoration: BoxDecoration(
+        color: instead == null ? Colors.white : context.c.surface,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: switch (code) {
+        final text? => CustomPaint(painter: _QrPainter(text)),
+        null => Center(
+          child: instead == null
+              ? const CircularProgressIndicator()
+              : Text(instead!, textAlign: TextAlign.center, style: Styles.row),
+        ),
+      },
     ),
   );
 }

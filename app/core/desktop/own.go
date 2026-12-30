@@ -26,6 +26,8 @@ func own(method, text string, args json.RawMessage) any {
 		return probeOwn(string(args))
 	case "ownLoad": // the list of servers behind a link
 		return loadOwn(string(args))
+	case "ownMerge": // connections from another device
+		return core.MergeOwn(string(args))
 	}
 	ask := map[string]any{}
 	_ = json.Unmarshal(args, &ask)
@@ -34,7 +36,11 @@ func own(method, text string, args json.RawMessage) any {
 	return core.LookOwn(string(question))
 }
 
-var probeOwn, loadOwn = core.ProbeOwn, core.LoadOwn // tests replace them
+// Tests replace them.
+var (
+	probeOwn, loadOwn = core.ProbeOwn, core.LoadOwn
+	letIn             = openFirewall
+)
 
 // homeNetworks are the networks around the computer. The system reaches them itself, whatever the VPN says.
 func homeNetworks() []string {

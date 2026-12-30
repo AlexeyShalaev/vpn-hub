@@ -18,6 +18,9 @@ func unseal(sealed []byte) ([]byte, error) { return sealed, nil }
 // Listen opens the place where the window finds the service.
 func Listen() (net.Listener, error) { return listen(client.Path) }
 
+// openFirewall has something to do only on Windows, see firewall_windows.go.
+func openFirewall() error { return nil }
+
 func listen(path string) (net.Listener, error) {
 	_ = os.Remove(path) // left by a run that was interrupted
 	listener, err := net.Listen("unix", path)

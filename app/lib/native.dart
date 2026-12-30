@@ -281,6 +281,14 @@ class Native {
   static Future<Map<String, dynamic>> ownLook(Map<String, Object> ask) async =>
       jsonDecode((await _call<String>('ownLook', jsonEncode(ask)))!) as Map<String, dynamic>;
 
+  /// Puts connections of another device to those of this one, see core/own_merge.go.
+  static Future<Map<String, dynamic>> ownMerge(Map<String, Object?> ask) async =>
+      jsonDecode((await _call<String>('ownMerge', jsonEncode(ask)))!) as Map<String, dynamic>;
+
+  /// The meeting with another device at home, see core/move/do.go. Some answers wait for a person.
+  static Future<Map<String, dynamic>> move(Map<String, Object?> ask) async =>
+      jsonDecode((await _call<String>('move', jsonEncode(ask)))!) as Map<String, dynamic>;
+
   /// Turns off another VPN of this computer by its card, see core/beside_name.go. Throws when only its program can.
   static Future<void> otherOff(String card) => _call('otherOff', card);
 

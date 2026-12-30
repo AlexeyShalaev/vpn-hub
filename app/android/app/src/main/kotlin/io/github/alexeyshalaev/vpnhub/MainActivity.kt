@@ -31,11 +31,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** Everything the interface asks from Android goes through one channel. */
 class MainActivity : FlutterActivity() {
     private val background = Executors.newFixedThreadPool(4)
+    private val waiting = Executors.newCachedThreadPool() // for what waits for a person
     private val main = Handler(Looper.getMainLooper())
     private val store by lazy { Store(applicationContext) }
     private var channel: MethodChannel? = null
@@ -104,6 +106,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         background.shutdown()
+        waiting.shutdown()
         super.onDestroy()
     }
 
@@ -211,6 +214,8 @@ class MainActivity : FlutterActivity() {
             "ownName" -> inBackground(result) { runCatching { Core.normalizeOwnName(text) }.getOrNull() }
             "ownProbe" -> inBackground(result) { Core.probeOwn(text) }
             "ownLoad" -> inBackground(result) { Core.loadOwn(text) }
+            "ownMerge" -> inBackground(result) { Core.mergeOwn(text) }
+            "move" -> inBackground(result, waiting) { Core.move(text) }
             "ownLook" -> inBackground(result) {
                 Core.lookOwn(JSONObject(text).put("home", JSONArray(homeNetworks())).toString())
             }
@@ -256,8 +261,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun inBackground(result: MethodChannel.Result, task: () -> Any?) {
-        background.execute {
+    private fun inBackground(result: MethodChannel.Result, on: ExecutorService = background, task: () -> Any?) {
+        on.execute {
             val answer = runCatching(task)
             main.post {
                 answer.fold(

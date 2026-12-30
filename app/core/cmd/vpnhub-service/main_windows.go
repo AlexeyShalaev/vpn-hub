@@ -35,6 +35,7 @@ func main() {
 	case "leave":
 		err = leave()
 	case "uninstall":
+		desktop.LetNobodyIn()
 		err = errors.Join(leave(), core.OpenInternet())
 	case "open":
 		var dir string

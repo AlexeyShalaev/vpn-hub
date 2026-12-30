@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'browser.dart';
 import 'i18n.dart';
 import 'model.dart';
+import 'moving.dart';
 import 'native.dart';
 import 'notice.dart';
 import 'own.dart';
@@ -17,6 +18,7 @@ import 'screens/blocked.dart';
 import 'screens/connect.dart';
 import 'screens/help.dart';
 import 'screens/home.dart';
+import 'screens/move.dart';
 import 'screens/others.dart';
 import 'screens/pause.dart';
 import 'screens/servers.dart';
@@ -349,9 +351,14 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       }
       return;
     }
-    final call = onComputer || onTv ? null : parseTv(link), invitation = parseInvitation(link);
-    if (call == null && invitation == null) return;
-    final screen = call == null ? ConfirmScreen(invitation!) : ConnectTvScreen(call);
+    final call = onComputer || onTv ? null : parseTv(link), move = onIPhone ? null : parseMove(link);
+    final invitation = parseInvitation(link);
+    if (call == null && move == null && invitation == null) return;
+    final screen = call != null
+        ? ConnectTvScreen(call)
+        : move != null
+        ? MoveScreen.met(move)
+        : ConfirmScreen(invitation!);
     _soon((navigator) => navigator.push(MaterialPageRoute(builder: (_) => screen)));
   }
 
