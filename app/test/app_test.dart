@@ -1233,7 +1233,7 @@ void main() {
     await tap(tester, find.byIcon(Icons.tune_rounded));
     await tap(tester, find.text('Приложение'));
     await tap(tester, find.text('Перенос и сброс'));
-    await tap(tester, find.text('Сохранить в файл'));
+    await tap(tester, find.text('Сохранить настройки в файл'));
     final file = phone.saved!;
     expect(file, isNot(contains('t-a')));
     expect(file, isNot(contains('a.example')));
@@ -1247,10 +1247,10 @@ void main() {
     await model.change(() => chosenLanguage = 'ru'); // the language is back to the one of the test machine
     await tester.pump();
     phone.file = '[1]';
-    await tap(tester, find.text('Взять из файла'));
+    await tap(tester, find.text('Взять настройки из файла'));
     expect(find.text('Это не файл настроек VPN Hub'), findsOneWidget);
     phone.file = file;
-    await tap(tester, find.text('Взять из файла'));
+    await tap(tester, find.text('Взять настройки из файла'));
     expect(
       [model.sites, model.vpnSites, model.lists, model.apps, model.appsInside, model.inside],
       [
@@ -1722,6 +1722,17 @@ void main() {
       ('0.1.0', false), ('0.0.9', false), (null, false), ('', false), ('0.2', false), ('0.2.0-beta', false),
     ]) {
       expect(isNewer(offered, '0.1.0'), newer, reason: '$offered');
+    }
+  });
+
+  test('the service and the window mean the same file for Linux', () {
+    final service = File('core/desktop/update.go').readAsStringSync();
+    for (final (arm, kind, system, file) in [
+      (false, 'deb\n', 'linux', 'vpn-hub.deb'), (true, 'deb\n', 'linux-arm64', 'vpn-hub-arm64.deb'), //
+      (false, 'rpm\n', 'linux-rpm', 'vpn-hub.rpm'), (true, 'rpm\n', 'linux-arm64-rpm', 'vpn-hub-arm64.rpm'),
+    ]) {
+      expect(linuxFile(arm: arm, kind: kind), file);
+      expect(service, contains('"$system": "$file"'));
     }
   });
 

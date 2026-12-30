@@ -29,6 +29,7 @@
     <string name="channel_answer">Answers to requests for help</string>
     <string name="answer_title">The owner has answered</string>
     <string name="answer_text">Tap to see the answer</string>
+    <string name="channel_notice">Announcements of the owner</string>
     <string name="channel_updated">New version installed</string>
     <string name="updated">The app is updated. Tap to open it</string>
     <string name="channel_new">New versions</string>

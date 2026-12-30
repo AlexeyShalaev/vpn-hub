@@ -179,27 +179,34 @@
     }
   }
 
-  /** The code on a television opens the page /tv/#…, and the app takes what stands after #. */
-  class TvLink extends HTMLElement {
-    connectedCallback() {
-      const code = new URLSearchParams(location.hash.slice(1));
-      const link = document.createElement("a");
-      if (!code.get("c") || !code.get("k") || !code.get("a")) {
-        this.textContent = tr(
-          "Откройте VPN Hub на телевизоре и наведите камеру телефона на код: он приведёт сюда.",
-          "Open VPN Hub on the TV and point the camera of the phone at the code: it leads here.",
-        );
-        return;
+  /** The code on a screen opens the page /tv/#… or /move/#…, and the app takes what stands after #. */
+  const appLink = (what, needed, without) =>
+    class extends HTMLElement {
+      connectedCallback() {
+        const code = new URLSearchParams(location.hash.slice(1));
+        if (!needed.every((part) => code.get(part))) {
+          this.textContent = without;
+          return;
+        }
+        const link = document.createElement("a");
+        link.className = "md-button md-button--primary";
+        link.href = `vpnhub://${what}?${code}`;
+        link.textContent = tr("Открыть приложение", "Open the app");
+        this.replaceChildren(link);
       }
-      link.className = "md-button md-button--primary";
-      link.href = `vpnhub://tv?${code}`;
-      link.textContent = tr("Открыть приложение", "Open the app");
-      this.replaceChildren(link);
-    }
-  }
+    };
+  const TvLink = appLink("tv", ["c", "k", "a"], tr(
+    "Откройте VPN Hub на телевизоре и наведите камеру телефона на код: он приведёт сюда.",
+    "Open VPN Hub on the TV and point the camera of the phone at the code: it leads here.",
+  ));
+  const MoveLink = appLink("move", ["k", "a"], tr(
+    "Откройте в приложении «Настройки» → «Перенос и сброс» и наведите камеру телефона на код: он приведёт сюда.",
+    "Open \"Settings\" → \"Moving and reset\" in the app and point the camera of the phone at the code: it leads here.",
+  ));
 
   customElements.define("vpn-demo", VpnDemo);
   customElements.define("tv-link", TvLink);
+  customElements.define("move-link", MoveLink);
   customElements.define("os-name", OsName);
   customElements.define("copy-line", CopyLine);
 }

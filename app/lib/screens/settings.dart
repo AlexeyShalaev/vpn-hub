@@ -17,6 +17,7 @@ import 'check.dart';
 import 'help.dart';
 import 'hotkey.dart';
 import 'hubs.dart';
+import 'move.dart';
 import 'needs.dart';
 import 'others.dart';
 import 'own.dart';
@@ -434,7 +435,7 @@ List<Group> _connection(BuildContext context) {
             subtitle: ownSettingsText(model),
             onTap: () => _open(context, const OwnScreen()),
           ),
-          words: 'wireguard vless файл ключ работа учёба file key work school',
+          words: 'wireguard vless trojan vmess shadowsocks hysteria файл ключ подписка ссылка работа учёба file key subscription link work school',
         ),
       if (model.status.others.isNotEmpty)
         (
@@ -530,10 +531,10 @@ List<Group> _app(BuildContext context) {
         ),
       (
         tile: RowTile(
-          lacks.contains('files')
+          onIPhone
               ? tr('Вернуть исходные настройки', 'Back to the default settings')
               : tr('Перенос и сброс', 'Moving and reset'),
-          onTap: lacks.contains('files') ? () => _reset(context, model) : () => _open(context, const MovingScreen()),
+          onTap: onIPhone ? () => _reset(context, model) : () => _open(context, const MovingScreen()),
         ),
         words: 'перенос настроек резервная копия файл backup file transfer defaults',
       ),
@@ -623,7 +624,7 @@ List<Group> _help(BuildContext context) => [
   ]),
 ];
 
-/// The settings as a file, and the way back to the usual ones.
+/// To another device and from it, the settings as a file, and the way back to the usual ones.
 class MovingScreen extends StatelessWidget {
   const MovingScreen({super.key});
 
@@ -636,24 +637,53 @@ class MovingScreen extends StatelessWidget {
 
 List<Group> _moving(BuildContext context) {
   final model = context.model;
-  if (lacks.contains('files')) return const [];
+  if (onIPhone) return const [];
   return [
     card(
-      note: trDevice(
-        'Списки сайтов, DNS и вид для другого устройства. Хабы и ключи в файл не попадают',
-        'Lists of sites, DNS and the look for another device. Hubs and keys are not in the file',
+      note: tr(
+        'Свои подключения вместе с ключами и настройки, напрямую по домашней сети',
+        'Your own connections with their keys and the settings, straight through the home network',
       ),
       [
         (
-          tile: RowTile(tr('Сохранить в файл', 'Save to a file'), onTap: () => _export(context, model)),
-          words: 'настройки резервная копия экспорт settings backup export',
+          tile: RowTile(
+            tr('Передать на другое устройство', 'Give to another device'),
+            onTap: () => _open(context, const MoveScreen(gives: true)),
+          ),
+          words: 'перенести отправить новый телефон подключения ключи настройки код move send new phone keys code',
         ),
         (
-          tile: RowTile(tr('Взять из файла', 'Take from a file'), onTap: () => _import(context, model)),
-          words: 'настройки восстановить импорт settings restore import',
+          tile: RowTile(
+            tr('Получить с другого устройства', 'Get from another device'),
+            onTap: () => _open(context, const MoveScreen(gives: false)),
+          ),
+          words: 'перенести взять старый телефон подключения ключи настройки код move receive old phone keys code',
         ),
       ],
     ),
+    if (!lacks.contains('files'))
+      card(
+        note: trDevice(
+          'Списки сайтов, DNS и вид. Хабы и ключи в файл не попадают',
+          'Lists of sites, DNS and the look. Hubs and keys are not in the file',
+        ),
+        [
+          (
+            tile: RowTile(
+              tr('Сохранить настройки в файл', 'Save the settings to a file'),
+              onTap: () => _export(context, model),
+            ),
+            words: 'резервная копия экспорт backup export',
+          ),
+          (
+            tile: RowTile(
+              tr('Взять настройки из файла', 'Take the settings from a file'),
+              onTap: () => _import(context, model),
+            ),
+            words: 'восстановить импорт restore import',
+          ),
+        ],
+      ),
     card([
       (
         tile: RowTile(tr('Вернуть исходные', 'Back to the defaults'), onTap: () => _reset(context, model)),

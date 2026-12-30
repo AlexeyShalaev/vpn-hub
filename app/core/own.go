@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,7 +29,7 @@ import (
 // This file is about the WireGuard files of the person: a cluster of a study project, a router at home. A file with a few
 // networks works next to the servers of the hub: its networks go through it and nowhere else, also when its server is
 // silent, or the addresses and names inside would reach strangers. A file for the whole internet is one more city, and so
-// is a key of Xray, see own_link.go.
+// is a key of another protocol, see own_link.go.
 
 // Own is such a file in the settings, without what the app has no use for.
 type Own struct {
@@ -39,6 +40,10 @@ type Own struct {
 	Names    []string       `json:"names"`    // sites inside, with their subdomains; the person changes them
 	DNS      []string       `json:"dns"`      // servers inside the networks
 	Core     map[string]any `json:"core"`     // the connection, like those of a hub
+
+	// The list that it came with, and its name there, see own_list.go. Empty for a single file or key.
+	From string `json:"from,omitempty"`
+	Item string `json:"item,omitempty"`
 }
 
 const everything = "0.0.0.0/0"
@@ -55,16 +60,14 @@ var ownID = regexp.MustCompile(`^own-[a-z0-9]{4,32}$`)
 
 // protocol is the second half of the name of its connection when it is the city.
 func (o Own) protocol() string {
-	if o.Core["type"] == "vless" {
-		return "vless"
-	}
-	return "wireguard"
+	kind, _ := o.Core["type"].(string)
+	return kind
 }
 
 // connection gives the connection for the core. False means that it cannot be used.
 func (o Own) connection() (map[string]any, bool) {
 	conn, ok := cleanConnection(o.Core)
-	if ok && conn["type"] == "vless" {
+	if ok && in(keyTypes, o.protocol()) {
 		port, _ := conn["port"].(float64)
 		server, _ := conn["server"].(string)
 		conn["udp"] = true
@@ -154,7 +157,7 @@ func (set Settings) ownParts() ownParts {
 		}
 		if ok {
 			set.tune(conn)
-			if own.protocol() == "vless" {
+			if own.protocol() != "wireguard" {
 				set.vary(conn)
 			}
 			conn["name"] = way
@@ -220,17 +223,20 @@ func (w wrongFile) Error() string { return w[1] }
 
 func wrong(ru, en string) error { return wrongFile{ru, en} }
 
-// OwnFile reads a file for the interface: {"own": {…}, "ignored": ["PostUp"]} or {"error": {"ru": "…", "en": "…"}}.
+// OwnFile reads a file for the interface: {"own": {…}, "ignored": ["PostUp"]} or {"error": {"ru": "…", "en": "…"}}. For
+// several keys it gives a list, see ownList, and for the address of a list {"link": "https://…"}.
 func OwnFile(text string) string {
-	own, ignored, err := ReadOwn(text)
-	out := map[string]any{"own": own, "ignored": ignored}
-	if err != nil {
-		texts := wrongFile{err.Error(), err.Error()}
-		_ = errors.As(err, &texts)
-		out = map[string]any{"error": map[string]string{"ru": texts[0], "en": texts[1]}}
+	if link := linkOf(text); link != "" {
+		return asJSON(map[string]string{"link": link})
 	}
-	answer, _ := json.Marshal(out)
-	return string(answer)
+	own, ignored, err := ReadOwn(text)
+	if err == nil {
+		return asJSON(map[string]any{"own": own, "ignored": ignored})
+	}
+	if list, bad := readServers(text); bad == nil && (len(list.List) > 0 || len(list.Skipped) > 1) {
+		return asJSON(list)
+	}
+	return asJSON(map[string]any{"error": textsOf(err)})
 }
 
 const amneziaNumbers, amneziaTexts = "jc jmin jmax s1 s2 s3 s4", "h1 h2 h3 h4 i1 i2 i3 i4 i5"
@@ -246,7 +252,7 @@ func ReadOwn(text string) (own Own, ignored []string, err error) {
 			return own, nil, err
 		}
 	}
-	if trimmed := strings.TrimSpace(text); len(trimmed) >= 8 && strings.EqualFold(trimmed[:8], "vless://") {
+	if trimmed := strings.TrimSpace(text); isKey(trimmed) {
 		name := own.Name
 		if own, ignored, err = ReadLink(trimmed); own.Name == "" {
 			own.Name = name
@@ -270,6 +276,8 @@ func ReadOwn(text string) (own Own, ignored []string, err error) {
 			section = strings.ToLower(strings.Trim(line, "[] \t"))
 			if section == "peer" {
 				peers++
+			} else if section == "device" { // of AmneziaWG 3, about the same device
+				section = "interface"
 			}
 			continue
 		}
@@ -279,7 +287,7 @@ func ReadOwn(text string) (own Own, ignored []string, err error) {
 		option := strings.TrimPrefix(key, "interface.")
 		switch {
 		case !found || section == "" || len(name) > 40:
-		case in("address dns privatekey mtu", option) || in(amneziaNumbers+" "+amneziaTexts, option),
+		case in("address dns privatekey mtu", option) || in(amneziaNumbers+" "+amneziaTexts, option) || awg3Line(option),
 			in("peer.publickey peer.presharedkey peer.endpoint peer.allowedips peer.persistentkeepalive", key):
 			if value == "" {
 				continue
@@ -362,7 +370,12 @@ func ReadOwn(text string) (own Own, ignored []string, err error) {
 		}
 	}
 	for option, key := range map[string]string{"mtu": "mtu", "peer.persistentkeepalive": "persistent-keepalive"} {
-		if text := first(option); text != "" && !strings.EqualFold(text, "off") {
+		text := first(option)
+		if option != "mtu" { // a range since AmneziaWG 3; the core wants one number
+			text, _, _ = strings.Cut(strings.Trim(text, "()"), "-")
+			text = strings.TrimSpace(text)
+		}
+		if text != "" && !strings.EqualFold(text, "off") {
 			number, err := strconv.ParseUint(text, 10, 16)
 			if err != nil {
 				return own, nil, wrongLine(option)
@@ -385,6 +398,17 @@ func ReadOwn(text string) (own Own, ignored []string, err error) {
 			amnezia[option] = text
 		}
 	}
+	for line, name := range awg3 {
+		if text := first(strings.ToLower(line)); text != "" {
+			value, ok := awg3Value(name, text)
+			if !ok {
+				return own, nil, wrong("Непонятное значение в строке "+line, "The value in the line "+line+" is not clear")
+			}
+			if value != nil {
+				amnezia[name] = value
+			}
+		}
+	}
 	if len(amnezia) > 0 {
 		core["amnezia-wg-option"] = amnezia
 	}
@@ -393,6 +417,35 @@ func ReadOwn(text string) (own Own, ignored []string, err error) {
 			"The file has numbers that no connection can work with. Check MTU, Jc, Jmin, Jmax and S1–S4")
 	}
 	return own, ignored, nil
+}
+
+func awg3Line(option string) bool {
+	for line := range awg3 {
+		if strings.EqualFold(line, option) {
+			return true
+		}
+	}
+	return false
+}
+
+// awg3Value understands what stands in such a line. Nil is for one that switches something off.
+func awg3Value(name, text string) (value any, ok bool) {
+	text = strings.Join(strings.Fields(text), "")
+	if name == headerKey {
+		if key, err := hex.DecodeString(text); err == nil && len(key) == 32 {
+			text = base64.StdEncoding.EncodeToString(key)
+		}
+		return text, keyFits(text)
+	}
+	text = strings.ToLower(text)
+	if in("0 0-0 off no false disabled", text) {
+		return nil, true
+	}
+	if in(awg3Switches, name) {
+		return true, in("on yes true 1 enabled", text)
+	}
+	_, ok = saneRange(awg3Range, text)
+	return text, ok
 }
 
 func wrongLine(option string) error {
@@ -543,6 +596,7 @@ func newOwnWay(settings map[string]any, out C.Dialer) (*ownWay, error) {
 	settings = maps.Clone(settings)
 	delete(settings, "names")
 	way := &ownWay{names: names, road: &road{out: out, greeting: 148 + padding, answer: make(chan struct{}, 1)}}
+	way.road.tails = fmt.Sprint(amnezia["random-trailers"]) == "true"
 	proxy, err := adapter.ParseProxy(settings, adapter.WithDialerForAPI(way.road))
 	if err == nil {
 		way.ProxyAdapter = proxy.Adapter()
@@ -571,7 +625,8 @@ func watchOwn(whole *adapter.Proxy, settings map[string]any, through C.Dialer) e
 // nobody uses stays silent.
 type road struct {
 	out      C.Dialer
-	greeting int // how long the first packet is
+	greeting int  // how long the first packet is
+	tails    bool // and that is only the least, see greets
 	answer   chan struct{}
 
 	mu      sync.Mutex
@@ -621,13 +676,21 @@ func (c watchedConn) SetWriteBuffer(size int) error {
 }
 
 func (c watchedConn) Write(packet []byte) (int, error) {
-	if len(packet) == c.road.greeting {
-		c.road.mu.Lock()
-		c.road.greets++
-		c.road.greeted = time.Now()
-		c.road.mu.Unlock()
-	}
+	c.road.sent(len(packet), time.Now())
 	return c.Conn.Write(packet)
+}
+
+// With tails of any length a greeting looks like all the rest. But while the server is silent there is nothing else, and
+// the next one comes after five seconds.
+const nextGreeting = 4 * time.Second
+
+func (r *road) sent(size int, now time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if size == r.greeting || r.tails && size > r.greeting && now.Sub(r.greeted) > nextGreeting {
+		r.greets++
+		r.greeted = now
+	}
 }
 
 func (c watchedConn) Read(packet []byte) (int, error) {
@@ -648,10 +711,14 @@ func (c watchedConn) Read(packet []byte) (int, error) {
 func (r *road) health() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	usual := 1
+	if r.tails { // a program that only sends gets a word back from the server every ten seconds
+		usual = 3
+	}
 	switch {
-	case r.greets > 1 && time.Since(r.greeted) < forgotten:
+	case r.greets > usual && time.Since(r.greeted) < forgotten:
 		return "down"
-	case !r.heard.IsZero() && r.greets < 2:
+	case !r.heard.IsZero() && r.greets <= usual:
 		return "ok"
 	}
 	return ""
@@ -674,7 +741,7 @@ func ownHealth(proxies map[string]C.Proxy) map[string]string {
 	for id, way := range ownWays(proxies) {
 		out[id] = way.road.health()
 	}
-	if city, protocol, _ := strings.Cut(inUse(proxies), "/"); ownID.MatchString(city) && protocol == "vless" {
+	if city, protocol, _ := strings.Cut(inUse(proxies), "/"); ownID.MatchString(city) && protocol != "wireguard" {
 		if _, _, health := state(proxies); health != "checking" { // it is checked like a city of the hub
 			out[city] = health
 		}
@@ -728,7 +795,7 @@ func ProbeOwn(text string) string {
 	if err := json.Unmarshal([]byte(text), &own); err != nil {
 		return probeAnswer(0, err)
 	}
-	if own.protocol() == "vless" {
+	if own.protocol() != "wireguard" {
 		return own.probeLink()
 	}
 	way := ownWays(tunnel.Proxies())[own.ID] // a second connection with the same keys would break the one in use

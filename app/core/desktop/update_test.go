@@ -11,14 +11,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
-	if runtime.GOOS == "linux" && runtime.GOARCH != "amd64" {
+	if UpdateFiles[System()] == "" {
 		t.Skip("there is no package for it")
 	}
 	public, private, _ := ed25519.GenerateKey(nil)
@@ -33,7 +32,7 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 	var offered Build
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/app.json" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"windows": "9.9.9", "builds": map[string]Build{system(): offered}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"windows": "9.9.9", "builds": map[string]Build{System(): offered}})
 			return
 		}
 		_, _ = w.Write(served)
@@ -44,10 +43,10 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 	v := opened(t, server.URL)
 	v.Version = "0.6.0"
 
-	changed := build(private, system(), "0.6.1")
+	changed := build(private, System(), "0.6.1")
 	changed.Version = "0.7.0"
 	other := "windows"
-	if system() == other {
+	if System() == other {
 		other = "linux"
 	}
 	for name, one := range map[string]struct {
@@ -55,23 +54,23 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 		served string
 		good   bool
 	}{
-		"good":                      {build(private, system(), "0.6.1"), "the new version", true},
-		"a signature of a stranger": {build(stranger, system(), "0.6.1"), "the new version", false},
+		"good":                      {build(private, System(), "0.6.1"), "the new version", true},
+		"a signature of a stranger": {build(stranger, System(), "0.6.1"), "the new version", false},
 		"for another system":        {build(private, other, "0.6.1"), "the new version", false},
 		"another version":           {changed, "the new version", false},
-		"older":                     {build(private, system(), "0.5.9"), "the new version", false},
-		"the same":                  {build(private, system(), "0.6.0"), "the new version", false},
+		"older":                     {build(private, System(), "0.5.9"), "the new version", false},
+		"the same":                  {build(private, System(), "0.6.0"), "the new version", false},
 		"no signature":              {Build{Version: "0.6.1", Size: 15}, "the new version", false},
-		"another file":              {build(private, system(), "0.6.1"), "the bad version", false},
-		"a longer file":             {build(private, system(), "0.6.1"), "the new version and more", false},
-		"a shorter file":            {build(private, system(), "0.6.1"), "the new", false},
+		"another file":              {build(private, System(), "0.6.1"), "the bad version", false},
+		"a longer file":             {build(private, System(), "0.6.1"), "the new version and more", false},
+		"a shorter file":            {build(private, System(), "0.6.1"), "the new", false},
 	} {
 		offered, served = one.build, []byte(one.served)
 		err := v.update()
 		if (err == nil) != one.good || (v.ready != "") != one.good {
 			t.Errorf("%s: %v, ready %q", name, err, v.ready)
 		}
-		left, e := os.ReadFile(filepath.Join(v.updateDir(), UpdateFiles[runtime.GOOS]))
+		left, e := os.ReadFile(filepath.Join(v.updateDir(), UpdateFiles[System()]))
 		if one.good && string(left) != "the new version" {
 			t.Errorf("%s: %q %v", name, left, e)
 		}
@@ -83,11 +82,11 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 		}
 		v.ready = ""
 	}
-	offered = build(private, system(), "0.5.9")
+	offered = build(private, System(), "0.5.9")
 	if version, err := v.Handle("offer", nil); err != nil || version != "" {
 		t.Error("an old version is no news:", version, err)
 	}
-	offered = build(private, system(), "0.10.0")
+	offered = build(private, System(), "0.10.0")
 	if version, err := v.Handle("offer", nil); err != nil || version != "0.10.0" {
 		t.Error(version, err)
 	}
@@ -98,18 +97,18 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 }
 
 func TestNewVersionsWaitForAQuietMoment(t *testing.T) {
-	if runtime.GOOS == "linux" && runtime.GOARCH != "amd64" {
+	if UpdateFiles[System()] == "" {
 		t.Skip("there is no package for it")
 	}
 	public, private, _ := ed25519.GenerateKey(nil)
 	installer := []byte("the new version")
 	hash := sha256.Sum256(installer)
 	offered := Build{Version: "1.3.0", Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
-	offered.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(private, offered.Signed(system())))
+	offered.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(private, offered.Signed(System())))
 	loads := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/app.json" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"builds": map[string]Build{system(): offered}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"builds": map[string]Build{System(): offered}})
 			return
 		}
 		loads++

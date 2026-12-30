@@ -220,9 +220,12 @@ class Native {
     return (result: one['result'] as String, why: one['why'] as String? ?? '', at: DateTime.parse(one['at'] as String));
   }
 
-  /// Gives new choices about ads, fraud, allowed names, counting and whole services to a running VPN, without a new
+  /// Gives new choices about ads, fraud, allowed names, counting, whole services and guests to a running VPN, without a new
   /// connection.
   static Future<void> guard() => _call('guard');
+
+  /// Devices at home may come in here too, see core/guests.go.
+  static Future<void> guestsHere() => _call('guestsHere');
 
   /// What was closed since the VPN is on, the last first.
   static Future<List<Closed>> closed() async => [
@@ -261,9 +264,33 @@ class Native {
     }
   }
 
+  /// Loads the list of servers behind the link of a subscription, see core/own_list.go. [files] came from it before.
+  static Future<OwnList> ownLoad(String url, [List<Own> files = const []]) async {
+    try {
+      final ask = {
+        'url': url,
+        'own': [for (final o in files) o.toJson()],
+      };
+      return OwnList(jsonDecode((await _call<String>('ownLoad', jsonEncode(ask)))!) as Map<String, dynamic>);
+    } on PlatformException catch (e) {
+      debugPrint('subscription: ${e.message}');
+      return OwnList(const {
+        'error': {'ru': 'Список не загрузился. Попробуйте ещё раз', 'en': 'The list did not load. Try once more'},
+      });
+    }
+  }
+
   /// See [OwnFiles.obstacles].
   static Future<Map<String, dynamic>> ownLook(Map<String, Object> ask) async =>
       jsonDecode((await _call<String>('ownLook', jsonEncode(ask)))!) as Map<String, dynamic>;
+
+  /// Puts connections of another device to those of this one, see core/own_merge.go.
+  static Future<Map<String, dynamic>> ownMerge(Map<String, Object?> ask) async =>
+      jsonDecode((await _call<String>('ownMerge', jsonEncode(ask)))!) as Map<String, dynamic>;
+
+  /// The meeting with another device at home, see core/move/do.go. Some answers wait for a person.
+  static Future<Map<String, dynamic>> move(Map<String, Object?> ask) async =>
+      jsonDecode((await _call<String>('move', jsonEncode(ask)))!) as Map<String, dynamic>;
 
   /// Turns off another VPN of this computer by its card, see core/beside_name.go. Throws when only its program can.
   static Future<void> otherOff(String card) => _call('otherOff', card);

@@ -60,7 +60,7 @@ class ConnectionCheck extends ChangeNotifier {
     results.clear();
     hub = null;
     notifyListeners();
-    final asked = Api.answers(chosen.url).then((ok) {
+    final asked = Api.answers(chosen.at).then((ok) {
       if (gone()) return;
       hub = ok;
       notifyListeners();

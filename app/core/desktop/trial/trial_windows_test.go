@@ -263,6 +263,9 @@ func remove(t *testing.T) {
 	run(t, filepath.Join(program, "unins000.exe"), setupArgs...)
 	for range 30 { // it goes on in a copy of itself
 		if _, err := os.Stat(program); err != nil {
+			if firewallKnowsUs() {
+				t.Error("the rule of the firewall stays after the app")
+			}
 			return
 		}
 		time.Sleep(time.Second)

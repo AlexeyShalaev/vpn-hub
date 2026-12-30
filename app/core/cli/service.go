@@ -23,6 +23,7 @@ type status struct {
 	Core   struct {
 		Health             string // ok, down, checking
 		Proxy, Beside      string
+		Guests             *guestsNow
 		Others             []otherVPN
 		Entry              string // the server that stands before the city, and its protocol
 		EntryDown          bool
@@ -51,12 +52,24 @@ type choices struct {
 	Usage     bool
 	LeftVPNs  []string `json:"leftVpns"`
 	Own       []*ownFile
+	Subs      []*sub
 	Ways      []*ownWay
 	Proxy     struct {
 		On       bool
 		Port     int
 		Password string
 	}
+	Guests struct {
+		On       bool
+		Port     int
+		Password string
+		Devices  []guestDevice
+	}
+}
+
+type guestDevice struct {
+	Card string `json:"card"`
+	Name string `json:"name"`
 }
 
 type hub struct {
@@ -66,7 +79,11 @@ type hub struct {
 	Protocols                             map[string]string
 	Order, Skipped                        []string // of the automatic choice
 	ProtocolOrder, ProtocolSkipped        map[string][]string
+	Heard                                 string // the announcement that the person has closed
 
+	at        string   // where it has answered last
+	addresses []string // all that it has named, the main one first
+	notice    *notice  // what its owner says to everybody
 	revoked   bool
 	takesHelp bool
 	request   *helpRequest // to the owner
@@ -161,13 +178,17 @@ func plain(text string) string {
 // loadHub reads the last answer of the hub, which the service keeps.
 func (c *cli) loadHub(h *hub) error {
 	text := ""
+	h.at = h.URL
 	if err := c.ask("read", "profile-"+h.ID, &text); err != nil || text == "" {
 		return err
 	}
 	var saved struct {
-		Revoked bool
-		Profile struct {
+		Revoked      bool
+		Address, URL string // see core/addresses.go
+		Profile      struct {
 			DirectSites []string
+			Addresses   []string
+			Notice      json.RawMessage
 			Help        *struct{ Request json.RawMessage }
 			Servers     []json.RawMessage
 		}
@@ -179,6 +200,15 @@ func (c *cli) loadHub(h *hub) error {
 		h.takesHelp = true
 		if json.Unmarshal(help.Request, &h.request) != nil { // a newer hub may say it in a way that this version does not know
 			h.request = nil
+		}
+	}
+	if json.Unmarshal(saved.Profile.Notice, &h.notice) != nil {
+		h.notice = nil
+	}
+	h.addresses = saved.Profile.Addresses
+	if saved.URL == h.URL && saved.Address != "" { // else the person has just typed another one
+		if h.at = saved.Address; len(h.addresses) > 0 && h.addresses[0] == h.at {
+			h.URL = h.at // the hub has moved, the window writes it down
 		}
 	}
 	h.revoked, h.sites, h.servers = saved.Revoked, saved.Profile.DirectSites, []*server{}

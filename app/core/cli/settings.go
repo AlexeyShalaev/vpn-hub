@@ -141,7 +141,7 @@ func settings() []setting {
 	if system == "windows" {
 		hotkey = "ctrl+alt+shift+v"
 	}
-	return []setting{
+	return slices.Concat([]setting{
 		yesNo("autostart", "autoStart", true, byItself, "включать VPN вместе с компьютером, если он был включён", "turn the VPN on with the computer when it was on before"),
 		yesNo("lock", "lock", false, byItself, "без VPN интернета нет: пока он включён, но не работает, программы не выходят в интернет", "no internet without the VPN: while it is on and does not work, no program gets out"),
 		yesNo("home-network", "lan", true, again, "принтер, телевизор и роутер доступны при включённом VPN", "the printer, the television and the router stay reachable while the VPN is on"),
@@ -198,22 +198,8 @@ func settings() []setting {
 			},
 			set: func(_ *cli, state map[string]any, value string) { proxyIn(state)["on"] = value == yes },
 		},
-		{
-			name: "proxy-port", about: [2]string{"порт этого прокси", "the port of this proxy"}, takes: again, usual: strconv.Itoa(usualPort),
-			hint: [2]string{"число от 1024 до 65535", "a number from 1024 to 65535"},
-			get: func(state map[string]any) string {
-				proxy, _ := state["proxy"].(map[string]any)
-				if n := whole(proxy["port"]); n > 0 {
-					return strconv.Itoa(n)
-				}
-				return strconv.Itoa(usualPort)
-			},
-			clean: func(_ *cli, value string) (string, bool) {
-				n, err := strconv.Atoi(value)
-				return strconv.Itoa(n), err == nil && n >= 1024 && n <= 65535
-			},
-			set: func(_ *cli, state map[string]any, value string) { proxyIn(state)["port"], _ = strconv.Atoi(value) },
-		},
+		portOf("proxy-port", "proxy", usualPort, again, proxyIn, "порт этого прокси", "the port of this proxy"),
+	}, guestSettings(), []setting{
 		yesNo("reports", "reports", true, byItself, "сообщать хабу, какие его серверы не отвечают. Сайтов там нет", "tell the hub which of its servers do not answer. Never sites"),
 		yesNo("auto-update", "autoUpdate", true, byItself, "обновлять приложение автоматически", "install new versions of the app by itself"),
 		number("own-pause", "pause", 1, 24*60, byItself, "своя длина паузы в окне, в минутах", "your own length of a pause in the window, in minutes"),
@@ -241,7 +227,7 @@ func settings() []setting {
 		},
 		oneOf("theme", "theme", "system", "system", byItself, []string{"system", "light", "dark"}, "вид окна", "the look of the window"),
 		oneOf("language", "language", "system", "system", byItself, []string{"system", "ru", "en"}, "язык окна", "the language of the window"),
-	}
+	})
 }
 
 var hotkeyKey = regexp.MustCompile(`^([a-z0-9]|f[1-9]|f1[0-2])$`)

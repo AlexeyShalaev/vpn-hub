@@ -52,8 +52,14 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	besideDNS{}.stand()
 	leaveOthers()
 	leaveOthers = watchOthers()
-	shutDoor = closeDoor
+	shutDoor = func() {
+		closeDoor()
+		closeGuests()
+	}
 	moveDoor(doorOf(settingsJSON))
+	guests.Lock()
+	defer guests.Unlock()
+	moveGuests(home, guestsOf(settingsJSON))
 	return nil
 }
 

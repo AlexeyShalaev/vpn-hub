@@ -61,6 +61,15 @@ type State struct {
 		core.Door
 		On bool `json:"on"`
 	} `json:"proxy"`
+	Guests struct { // devices at home without the app, see core/guests.go
+		On       bool   `json:"on"`
+		Port     int    `json:"port"`
+		Password string `json:"password"`
+		Devices  []struct {
+			Card string `json:"card"`
+			Name string `json:"name"`
+		} `json:"devices"`
+	} `json:"guests"`
 }
 
 func (s State) reports() bool { return s.Reports == nil || *s.Reports }
@@ -71,6 +80,10 @@ type Saved struct {
 	FetchedAt int64           `json:"fetchedAt,omitempty"`
 	Profile   json.RawMessage `json:"profile,omitempty"`
 	Revoked   bool            `json:"revoked,omitempty"`
+
+	// where it came from, and what the choices of the person had as the address then, see core/addresses.go
+	Address string `json:"address,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 // Revision changes together with the connections.
@@ -100,6 +113,12 @@ func (s *Store) Saved(hubID string) (Saved, error) {
 		return out, err
 	}
 	return out, json.Unmarshal([]byte(text), &out)
+}
+
+// At gives the address where the hub has answered last.
+func (s *Store) At(h Hub) string {
+	saved, _ := s.Read("profile-" + h.ID)
+	return core.HubAt(saved, h.URL)
 }
 
 // Hub finds a hub by its id.
@@ -170,6 +189,14 @@ func (st State) settings(h Hub) (string, error) {
 	if st.Proxy.On {
 		door = st.Proxy.Door
 	}
+	guests := map[string]any{}
+	if st.Guests.On {
+		known := []string{}
+		for _, one := range st.Guests.Devices {
+			known = append(known, one.Card)
+		}
+		guests = map[string]any{"port": st.Guests.Port, "password": st.Guests.Password, "known": known}
+	}
 	hubs := []string{}
 	for _, one := range st.Hubs {
 		hubs = append(hubs, one.URL)
@@ -178,7 +205,7 @@ func (st State) settings(h Hub) (string, error) {
 		"server": h.Server, "protocols": h.Protocols, "order": h.Order, "skipped": h.Skipped, "through": h.Through,
 		"protocolOrder": h.ProtocolOrder, "protocolSkipped": h.ProtocolSkipped,
 		"hubSites": h.HubSites, "onlySites": st.OnlySites, "sites": sites, "inside": st.Inside, "lists": st.Lists, "lan": st.LAN == nil || *st.LAN, "dns": st.DNS, "noAds": st.NoAds,
-		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door, "own": st.Own, "ways": st.Ways, "usage": st.Usage, "services": st.Services,
+		"onlyApps": st.OnlyApps, "apps": apps, "proxy": door, "guests": guests, "own": st.Own, "ways": st.Ways, "usage": st.Usage, "services": st.Services,
 		"fraud": st.Fraud == nil || *st.Fraud, "allowed": st.Allowed, "hub": h.ID, "hubs": hubs,
 		"mtu": st.MTU, "browser": st.Browser, "up": st.Up, "down": st.Down, "pick": st.Pick,
 	})

@@ -13,10 +13,14 @@ import '../words.dart';
 import 'connect.dart';
 import 'others.dart';
 import 'servers.dart';
+import 'subs.dart';
 
 String ownSettingsText(AppModel model) => model.own.isEmpty
-    ? tr('Файл WireGuard или ключ VLESS', 'A WireGuard file or a VLESS key')
-    : model.own.map((o) => o.name).join(', ');
+    ? tr('Файл WireGuard, ключ или подписка', 'A WireGuard file, a key or a subscription')
+    : [
+        ...model.own.where((o) => model.sub(o.from) == null).map((o) => o.name),
+        ...model.subs.map((s) => s.name),
+      ].join(', ');
 
 /// One quiet line on the main screen: what else works next to the VPN.
 class OwnLine extends StatelessWidget {
@@ -30,51 +34,77 @@ class OwnLine extends StatelessWidget {
   }
 }
 
-/// The WireGuard files of the person.
+/// The WireGuard files, keys and subscriptions of the person.
 class OwnScreen extends StatelessWidget {
   const OwnScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final model = context.model;
+    final model = context.model, alone = [...model.own.where((o) => model.sub(o.from) == null)];
     return Page2(
       title: tr('Свои подключения', 'Your own connections'),
       intro: tr(
-        'Файл WireGuard от рабочей сети, учебного проекта или домашнего роутера: через него идут только его сети, остальное как обычно. Ключ vless:// или AmneziaVPN станет ещё одним городом.',
-        'A WireGuard file for a network at work, a study project or a router at home: only its networks go through it, the rest as usual. A vless:// key or one of AmneziaVPN becomes one more city.',
+        'Файл WireGuard от рабочей сети, учебного проекта или домашнего роутера: через него идут только его сети, остальное как обычно. Ключ или подписка купленного VPN станет ещё одним городом.',
+        'A WireGuard file for a network at work, a study project or a router at home: only its networks go through it, the rest as usual. A key or a subscription of a VPN you have bought becomes one more city.',
       ),
       bottom: BigButton(tr('Добавить', 'Add'), onPressed: () => addOwn(context)),
       children: [
-        if (model.own.isNotEmpty)
+        if (alone.isNotEmpty)
           Rows(
             note: model.status.off && model.ownNetworks.isNotEmpty
                 ? tr('Работают, пока включён VPN.', 'They work while the VPN is on.')
                 : null,
-            [
-              for (final o in model.own)
-                RowTile(
-                  o.name,
-                  subtitle: _about(model, o),
-                  subtitleColor: model.ownSilent(o) ? context.c.warn : null,
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OwnFileScreen(o.id))),
-                  trailing: Semantics(
-                    label: o.name,
-                    child: ExcludeFocus(
-                      excluding: onTv,
-                      child: Switch(value: o.on, onChanged: (on) => turnOwn(context, o, on)),
-                    ),
-                  ),
-                ),
-            ],
+            [for (final o in alone) OwnTile(o)],
           ),
+        if (model.subs.isNotEmpty)
+          Rows(title: tr('Подписки', 'Subscriptions'), [
+            for (final sub in model.subs)
+              RowTile(
+                sub.name,
+                subtitle: [
+                  count(model.filesOf(sub).length, ('сервер', 'сервера', 'серверов'), ('server', 'servers')),
+                  if (subText(sub) case final text when text.isNotEmpty) text,
+                ].join(', '),
+                subtitleColor: sub.over || sub.spent ? context.c.warn : null,
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SubScreen(sub.id))),
+              ),
+          ]),
       ],
     );
   }
+}
+
+/// One file or key with its switch.
+class OwnTile extends StatelessWidget {
+  const OwnTile(this.own, {super.key});
+  final Own own;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model, gone = model.sub(own.from)?.gone.contains(own.id) ?? false;
+    return RowTile(
+      own.name,
+      subtitle: gone ? goneText : _about(model, own),
+      subtitleColor: gone || model.ownSilent(own) ? context.c.warn : null,
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OwnFileScreen(own.id))),
+      trailing: Semantics(
+        label: own.name,
+        child: ExcludeFocus(
+          excluding: onTv,
+          child: Switch(value: own.on, onChanged: (on) => turnOwn(context, own, on)),
+        ),
+      ),
+    );
+  }
+
+  static String get goneText => tr('В подписке этого сервера больше нет', 'The subscription no longer has this server');
 
   static String _about(AppModel model, Own o) => !o.on
       ? tr('Выключено', 'Off')
       : model.ownSilent(o) && (!o.whole || model.active?.server == o.id || model.leadsWays(o))
       ? tr('Сервер не отвечает', 'The server does not answer')
+      : o.whole && o.from.isNotEmpty
+      ? protocolName(o.proto)
       : o.whole
       ? tr('Весь интернет: есть в списке городов', 'The whole internet: it is among the cities')
       : [...o.networks, ...o.names].take(3).join(', ');
@@ -102,8 +132,8 @@ Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
           const SizedBox(height: 14),
           Rows(
             note: tr(
-              'Подойдёт файл .conf от WireGuard и AmneziaWG, ключ vless:// от Xray или vpn:// от AmneziaVPN. Ключи останутся только на этом устройстве.',
-              'A .conf file of WireGuard or AmneziaWG, a vless:// key of Xray, or a vpn:// key of AmneziaVPN. The keys stay on this device only.',
+              'Подойдёт файл .conf от WireGuard и AmneziaWG, ключ vless://, trojan://, vmess://, ss://, hysteria2:// или vpn:// и ссылка на подписку https://. Всё это останется только на этом устройстве.',
+              'A .conf file of WireGuard or AmneziaWG, a vless://, trojan://, vmess://, ss://, hysteria2:// or vpn:// key, or the https:// link of a subscription. All of it stays on this device only.',
             ),
             [
               for (final (id, icon, text) in [
@@ -136,9 +166,9 @@ Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
     case 'text':
       text = await askText(
         context,
-        title: tr('Текст файла или ключ', 'Text of the file, or the key'),
+        title: tr('Файл, ключ или ссылка', 'A file, a key or a link'),
         action: tr('Дальше', 'Next'),
-        hint: '[Interface]\nPrivateKey = …\n\n${tr('или', 'or')} vless://…, vpn://…',
+        hint: '[Interface]\nPrivateKey = …\n\n${tr('или', 'or')} vless://…, https://…',
         lines: 8,
         check: (text) async => (await Native.own(text)).error(language),
       );
@@ -149,12 +179,12 @@ Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
           builder: (_) => ScanScreen(
             read: (text) => _known.hasMatch(text) ? text : null,
             hint: tr(
-              'Наведите камеру на QR-код WireGuard или Xray',
-              'Point the camera at the QR code of WireGuard or Xray',
+              'Наведите камеру на QR-код с ключом, файлом WireGuard или ссылкой на подписку',
+              'Point the camera at the QR code of a key, a WireGuard file or a subscription',
             ),
             wrong: tr(
-              'Это другой код, в нём нет ни файла WireGuard, ни ключа',
-              'This is another code, it has no WireGuard file and no key',
+              'Это другой код, в нём нет ни файла WireGuard, ни ключа, ни ссылки',
+              'This is another code, it has no WireGuard file, no key and no link',
             ),
             instead: tr('Выберите файл или вставьте его текст.', 'Choose the file or paste its text.'),
           ),
@@ -164,21 +194,17 @@ Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
   if (text == null || !context.mounted) return;
   final answer = await Native.own(text);
   if (!context.mounted) return;
-  if (answer.error(language) case final error?) {
-    return showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('Не подходит', 'This does not fit'), style: Styles.sheet),
-        content: Text(error, style: Styles.body(context)),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Понятно', 'Got it')))],
-      ),
-    );
+  if (answer.error(language) case final error?) return notFitting(context, error);
+  if (answer.link.isNotEmpty) return addSub(context, answer.link);
+  if (answer.list case final list?) {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => ListScreen(list)));
+    return;
   }
   name = [
     name,
     answer.name,
     instead?.tunnel ?? '',
-  ].firstWhere((n) => n.isNotEmpty && n.length <= _longest, orElse: () => '');
+  ].firstWhere((n) => n.isNotEmpty && n.length <= longestName, orElse: () => '');
   final own = answer.own('');
   own.name = model.freeName(
     name.isNotEmpty
@@ -204,6 +230,15 @@ Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
   await Navigator.push(context, MaterialPageRoute(builder: (_) => NewOwnScreen(own, answer, instead: instead)));
 }
 
+Future<void> notFitting(BuildContext context, String why) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: Text(tr('Не подходит', 'This does not fit'), style: Styles.sheet),
+    content: Text(why, style: Styles.body(context)),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Понятно', 'Got it')))],
+  ),
+);
+
 /// Where the person finds the keys of another VPN. The app does not look into the stores of other programs.
 String _whereFrom(OtherVpn o) => switch (o.program) {
   'AmneziaVPN' => tr(
@@ -215,15 +250,15 @@ String _whereFrom(OtherVpn o) => switch (o.program) {
     'The .conf file that you set it up with. Or press Edit at the tunnel in ${o.program}, copy the whole text and paste it here.',
   ),
   _ => tr(
-    'Подойдёт файл .conf или ключ vless:// или vpn://, с которым вы его настраивали. Перенести можно WireGuard, AmneziaWG и Xray.',
-    'The .conf file or the vless:// or vpn:// key that you set it up with. WireGuard, AmneziaWG and Xray can be moved.',
+    'Подойдёт файл .conf, ключ или ссылка на подписку, с которыми вы его настраивали. Перенести можно WireGuard, AmneziaWG, Xray, Shadowsocks и Hysteria2.',
+    'The .conf file, the key or the link of the subscription that you set it up with. WireGuard, AmneziaWG, Xray, Shadowsocks and Hysteria2 can be moved.',
   ),
 };
 
-const _longest = 40;
-final _known = RegExp(r'\[interface\]|^\s*(vless|vpn)://', caseSensitive: false);
+const longestName = 40;
+final _known = RegExp(r'\[interface\]|^\s*(vless|vpn|trojan|vmess|ss|hysteria2|hy2|https?)://', caseSensitive: false);
 
-String? _wrongName(AppModel model, String name, {String? except}) => name.isEmpty || name.length > _longest
+String? _wrongName(AppModel model, String name, {String? except}) => name.isEmpty || name.length > longestName
     ? tr('От 1 до 40 знаков', '1 to 40 characters')
     : model.own.any((o) => o.id != except && o.name.toLowerCase() == name.toLowerCase())
     ? tr('Такое название уже есть', 'There is such a name already')
@@ -337,6 +372,13 @@ class _NewOwnScreenState extends State<NewOwnScreen> {
             tr(
               'Команды из файла (${answer.commands.join(', ')}) приложение не выполняет.',
               'The app does not run the commands of the file (${answer.commands.join(', ')}).',
+            ),
+          ),
+        if (answer.unchecked)
+          _Note(
+            tr(
+              'Ключ просит не проверять сертификат сервера. Приложение проверяет его всегда, иначе сервер можно подменить. Если подключение не заработает, попросите ключ с настоящим сертификатом.',
+              'The key asks not to check the certificate of the server. The app always checks it, or somebody else could take the place of the server. If the connection does not work, ask for a key with a valid certificate.',
             ),
           ),
         if (answer.rest.isNotEmpty)

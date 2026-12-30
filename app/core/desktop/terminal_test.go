@@ -45,6 +45,7 @@ type fakeCore struct {
 	picking  bool
 	picked   string
 	proxy    string
+	guests   any
 	visits   []map[string]string
 	opens    map[string]string // the connection, and what a site does there
 }
@@ -79,7 +80,7 @@ func (f *fakeCore) status() string {
 	}
 	name := f.city() + "/outline"
 	text, _ := json.Marshal(map[string]any{
-		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed, "picking": f.picking, "picked": f.picked, "ways": f.ways,
+		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "guests": f.guests, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed, "picking": f.picking, "picked": f.picked, "ways": f.ways,
 		"others": f.others, "entry": f.first, "entryDown": f.first != "" && f.silent,
 		"upTotal": 10, "downTotal": 20,
 	})
@@ -87,10 +88,11 @@ func (f *fakeCore) status() string {
 }
 
 type computer struct {
-	t    *testing.T
-	v    *VPN
-	core *fakeCore
-	io   cli.IO
+	t     *testing.T
+	v     *VPN
+	core  *fakeCore
+	io    cli.IO
+	letIn int // how often the firewall was opened
 }
 
 func newComputer(t *testing.T) *computer {
@@ -131,6 +133,9 @@ func newComputer(t *testing.T) *computer {
 		startDesktop, coreStatus = usual[0].(func(_, _, _ string) error), usual[1].(func() string)
 		coreConnections, coreProbe = usual[2].(func() string), usual[3].(func(_, _, _, _ string) string)
 	})
+	usualDoor := letIn
+	letIn = func() error { pc.letIn++; return nil } // never the real firewall
+	t.Cleanup(func() { letIn = usualDoor })
 	go func() { _ = v.Serve(listener) }()
 	pc.save(`{"hubs": [{"id": "h1", "url": "https://hub.example.com", "name": "Дом", "token": "secret-token", "server": "", "protocols": {}, "hubSites": true}],
 		"active": "h1", "sites": ["old.example"], "lists": ["banks"], "future": {"kept": 1.50}, "proxy": {"on": false, "port": 11080, "password": "secret-password"}}`)

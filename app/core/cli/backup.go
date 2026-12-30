@@ -42,7 +42,7 @@ func (c *cli) backup(args []string) error {
 			return err
 		}
 		err = c.edit(again, func(state map[string]any) {
-			kept := []string{"hubs", "active", "own", "reports", "usage"}
+			kept := []string{"hubs", "active", "own", "subs", "reports", "usage"}
 			maps.DeleteFunc(state, func(key string, _ any) bool { return !slices.Contains(kept, key) })
 			state["lists"], state["ruApps"] = []string{"banks", "gov", "ru"}, true
 		})
@@ -66,17 +66,22 @@ func systemInFile() string {
 	return system
 }
 
+// settingsOf leaves out keys, passwords and what is only about this computer.
+func settingsOf(state map[string]any) map[string]any {
+	state = maps.Clone(state)
+	for _, key := range []string{"hubs", "own", "subs", "proxy", "guests", "news", "advice", "usage", "shared", "leftVpns", "lock", "active"} {
+		delete(state, key)
+	}
+	state["vpnHubSettings"], state["system"] = 1, systemInFile()
+	return state
+}
+
 func (c *cli) saveBackup(file string) error {
 	state, err := c.state()
 	if err != nil {
 		return err
 	}
-	// keys, passwords and what is only about this computer
-	for _, key := range []string{"hubs", "own", "proxy", "news", "advice", "usage", "shared", "leftVpns", "lock", "active"} {
-		delete(state, key)
-	}
-	state["vpnHubSettings"], state["system"] = 1, systemInFile()
-	text, err := json.MarshalIndent(state, "", "  ")
+	text, err := json.MarshalIndent(settingsOf(state), "", "  ")
 	if err != nil {
 		return err
 	}
@@ -112,6 +117,11 @@ func (c *cli) loadBackup(name string) error {
 	if err != nil || json.Unmarshal(text, &file) != nil || whole(file["vpnHubSettings"]) == 0 {
 		return c.failed("bad_file", "это не файл настроек VPN Hub", "this is not a file with VPN Hub settings")
 	}
+	return c.takeSettings(file)
+}
+
+// takeSettings puts the settings of a file, or of another device, in the place of those here.
+func (c *cli) takeSettings(file map[string]any) error {
 	a, err := c.load()
 	if err != nil {
 		return err
@@ -141,7 +151,7 @@ func (c *cli) loadBackup(name string) error {
 	}
 	values := map[string]string{}
 	for _, one := range settings() {
-		if slices.Contains([]string{"lock", "count-traffic", "proxy", "proxy-port", "own-pause", "direct-hub"}, one.name) || // about this computer
+		if slices.Contains([]string{"lock", "count-traffic", "proxy", "proxy-port", "guests", "guests-port", "own-pause", "direct-hub"}, one.name) || // about this computer
 			!same && slices.Contains([]string{"autostart", "hotkey", "only-programs"}, one.name) || one.name == "reports" && file["reports"] == nil {
 			continue
 		}

@@ -490,22 +490,28 @@ class HubVpnService : VpnService(), Host {
         if (Vpn.state != Vpn.State.ON) return
         val now = SystemClock.elapsedRealtime()
         val hurry = Vpn.error.isNotEmpty() || lost()
-        if (!hurry && refreshedAt != 0L && now - refreshedAt < 3_500_000 && !HubApi(this).news()) return
         val hubId = Plan.chosenHub(this) ?: return
+        if (!hurry && refreshedAt != 0L && now - refreshedAt < 3_500_000 && !HubApi(this).news()) {
+            return apply(hubId)
+        }
         val result = HubApi(this).refresh(hubId)
         if (result == HubApi.Result.OFFLINE) return
         refreshedAt = now
         if (result != HubApi.Result.SAME) HubWidget.update(this)
-        worker.submitSafely {
-            if (Vpn.state != Vpn.State.ON || Plan.chosenHub(this) != hubId) return@submitSafely
-            // the interface may have saved a newer profile a moment before this VPN was started
-            val changed = result == HubApi.Result.REVOKED || Plan.load(this)?.revision != revision
-            if (changed || Vpn.error.isNotEmpty()) connect()
-        }
+        apply(hubId, result)
+    }
+
+    /** Takes the saved profile, unless it can wait for a quiet moment. [result] is what the hub has just said, if it was asked. */
+    private fun apply(hubId: String, result: HubApi.Result? = null) = worker.submitSafely {
+        if (Vpn.state != Vpn.State.ON || Plan.chosenHub(this) != hubId) return@submitSafely
+        // the interface may have saved a newer profile a moment before this VPN was started
+        val changed = result == HubApi.Result.REVOKED || Plan.load(this)?.let { it.revision != revision && !it.canWait() } ?: true
+        if (changed || (result != null && Vpn.error.isNotEmpty())) connect()
     }
 
     private fun refreshLost() {
         if (!lost()) return
+        if (Vpn.error.isEmpty()) Plan.chosenHub(this)?.let { apply(it) } // a newer profile that has been waiting may help
         val wait = lostAt + 30_000 - SystemClock.elapsedRealtime()
         if (wait > 0) {
             if (!asksSoon) network.schedule({ asksSoon = false; runCatching(::refreshLost) }, wait, TimeUnit.MILLISECONDS)

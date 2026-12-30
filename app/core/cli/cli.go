@@ -64,7 +64,7 @@ type cli struct {
 }
 
 // The flags, and whether a value follows.
-var flags = map[string]bool{"--json": false, "--help": false, "--yes": false, "--follow": false, "--timeout": true, "--code": true, "--name": true, "--to": true, "--protocol": true, "--app": true, "--about": true, "--read-only": false, "--chat": false}
+var flags = map[string]bool{"--json": false, "--help": false, "--yes": false, "--follow": false, "--timeout": true, "--code": true, "--name": true, "--servers": true, "--to": true, "--protocol": true, "--app": true, "--about": true, "--read-only": false, "--chat": false, "--only": true}
 
 var short = map[string]string{"-h": "--help", "-y": "--yes", "-f": "--follow"}
 

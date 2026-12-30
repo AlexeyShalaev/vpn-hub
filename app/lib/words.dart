@@ -17,6 +17,9 @@ String protocolName(String id) =>
       'openvpn': 'OpenVPN',
       'wireguard': 'WireGuard',
       'vless': 'VLESS',
+      'trojan': 'Trojan',
+      'vmess': 'VMess',
+      'ss': 'Shadowsocks',
     }[id] ??
     id;
 

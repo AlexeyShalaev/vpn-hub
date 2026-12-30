@@ -19,6 +19,7 @@ import (
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
 )
 
 const profile = `{"schema": 1, "revision": "r1", "device": {"name": "PC"}, "servers": [{"id": "s1", "name": "A", "state": "ready",
@@ -250,4 +251,40 @@ func TestTheOrderOfTheServersReachesTheVPN(t *testing.T) {
 			t.Error(plan.Settings, "is without", part)
 		}
 	}
+}
+
+func TestANewServerOfTheHubDoesNotBreakTheConnection(t *testing.T) {
+	v, starts, waits := opened(t, "https://hub.example.com"), 0, true
+	usual := []any{startDesktop, coreCanWait}
+	startDesktop = func(string, string, string) error { starts++; return nil }
+	coreCanWait = func(string, string) bool { return waits }
+	t.Cleanup(func() {
+		v.wait(func() {})
+		startDesktop, coreCanWait = usual[0].(func(_, _, _ string) error), usual[1].(func(_, _ string) bool)
+	})
+	hears := func(result, revision string, want int, later bool) {
+		t.Helper()
+		if err := v.store.Write("profile-h1", `{"profile": `+strings.Replace(twoCities, `"r1"`, `"`+revision+`"`, 1)+`}`); err != nil {
+			t.Fatal(err)
+		}
+		v.apply("h1", result)
+		v.wait(func() {})
+		if starts != want || v.isLater() != later {
+			t.Error(result, revision, "starts:", starts, "waits:", v.isLater())
+		}
+	}
+	hears(hub.Updated, "r1", 0, false) // the VPN is off
+	v.start()
+	hears(hub.Same, "r1", 1, false)
+	hears(hub.Updated, "r2", 1, true)
+	hears(hub.Same, "r2", 1, true)
+	hears(hub.Updated, "r1", 1, false) // the owner has thought better of it
+	hears(hub.Updated, "r3", 1, true)
+	waits = false
+	hears(hub.Same, "r3", 2, false)
+	waits = true
+	hears(hub.Updated, "r4", 2, true)
+	v.restart() // the person has chosen something
+	hears(hub.Same, "r4", 3, false)
+	hears(hub.Revoked, "r4", 4, false)
 }

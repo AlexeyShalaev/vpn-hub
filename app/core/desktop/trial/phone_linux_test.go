@@ -439,12 +439,11 @@ func TestPhone(t *testing.T) {
 		refresh(fmt.Sprintf(`, {"id": "s2", "name": "Осло", "location": "Норвегия", "state": "ready", "connections": [{"proto": "outline",
 			"state": "ready", "core": {"type": "ss", "server": %q, "port": %s, "cipher": "chacha20-ietf-poly1305", "password": %q, "udp": false}}]}`,
 			computer, port, password))
-		for started := time.Now(); next.countAll() == 0; time.Sleep(time.Second) { // the phone checks the new server
-			if time.Since(started) > 40*time.Second {
-				t.Fatal("the phone does not know the new server")
-			}
-		}
 		throughTheVPN(t, 20*time.Second)
+		time.Sleep(5 * time.Second)
+		if next.countAll() != 0 {
+			t.Error("one more server has broken what was open, see core/later.go")
+		}
 		way.cut.Store(true)
 		started := time.Now()
 		for next.count("example.com") == 0 && time.Since(started) < time.Minute {
@@ -452,7 +451,7 @@ func TestPhone(t *testing.T) {
 			t.Logf("after %.1f s: %s", time.Since(started).Seconds(), code)
 		}
 		took := time.Since(started)
-		if t.Logf("%.1f s without the internet", took.Seconds()); took > 15*time.Second { // seven, and the emulated phone is slow
+		if t.Logf("%.1f s without the internet", took.Seconds()); took > 20*time.Second { // ten, and the emulated phone is slow
 			t.Error("too long")
 		}
 		photo(t, "6-another-server")

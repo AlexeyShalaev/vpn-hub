@@ -9,13 +9,16 @@ import 'package:flutter/widgets.dart';
 
 import 'api.dart';
 import 'help.dart';
+import 'guests.dart';
 import 'hotkey.dart';
 import 'i18n.dart';
 import 'native.dart';
 import 'others.dart';
 import 'needs.dart';
+import 'notice.dart';
 import 'shared.dart';
 import 'own.dart';
+import 'pairing.dart';
 import 'update.dart';
 import 'ways.dart';
 
@@ -26,6 +29,7 @@ class Hub {
     required this.name,
     required this.token,
     this.user = '',
+    this.heard = '',
     this.hubSites = true,
     this.server = '',
     this.through = '',
@@ -51,6 +55,7 @@ class Hub {
         name: j['name'] as String,
         token: j['token'] as String,
         user: j['user'] as String? ?? '',
+        heard: j['heard'] as String? ?? '',
         hubSites: j['hubSites'] as bool? ?? true,
         server: j['server'] as String? ?? '',
         through: j['through'] as String? ?? '',
@@ -67,8 +72,21 @@ class Hub {
         if (value is List) '$key': [...value.whereType<String>()],
   };
 
-  final String id, url, token, user;
+  final String id, token, user;
+  String url; // the main address, or the one that the person has typed
   String name;
+  String heard; // the announcement that the person has closed, see lib/notice.dart
+
+  /// Where the hub has answered last, see core/addresses.go.
+  String get at => _at ?? url;
+  String? _at;
+
+  void moveTo(String next) {
+    if (name == hostOf(url)) name = hostOf(next);
+    url = next;
+    _at = null;
+  }
+
   bool hubSites; // take the list of sites past the VPN that the owner of the hub suggests
   String server; // empty: chosen automatically
   String through; // the server that stands before it: an id, [anyServer], or empty for the straight way
@@ -121,11 +139,14 @@ class Hub {
     protocolOrder.clear();
     protocolSkipped.clear();
     takeSettings(saved, sites: true);
+    if (url != saved.url) _at = null;
+    url = saved.url;
   }
 
   void takeSettings(Hub other, {bool sites = false}) {
     if (sites) hubSites = other.hubSites;
     name = other.name;
+    heard = other.heard;
     server = other.server;
     through = other.through;
     protocols.addAll(other.protocols);
@@ -136,7 +157,7 @@ class Hub {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id, 'url': url, 'name': name, 'token': token, 'user': user, //
+    'id': id, 'url': url, 'name': name, 'token': token, 'user': user, if (heard.isNotEmpty) 'heard': heard, //
     'hubSites': hubSites, 'server': server, 'through': through, 'protocols': protocols, //
     'order': order, 'skipped': [...skipped], //
     'protocolOrder': protocolOrder,
@@ -210,6 +231,10 @@ typedef HubList = ({int count, DateTime at});
 class Profile {
   Profile.fromJson(Map<String, dynamic> j)
     : revoked = j['revoked'] == true,
+      address = j['address'] as String? ?? '',
+      url = j['url'] as String? ?? '',
+      addresses = [...?((j['profile'] as Map?)?['addresses'] as List?)?.whereType<String>()],
+      notice = Notice.read((j['profile'] as Map?)?['notice']),
       fetchedAt = DateTime.fromMillisecondsSinceEpoch(j['fetchedAt'] as int? ?? 0),
       device = ((j['profile'] as Map?)?['device'] as Map?)?['name'] as String? ?? '',
       sites = ((j['profile'] as Map?)?['directSites'] as List?)?.cast<String>() ?? const [],
@@ -237,6 +262,10 @@ class Profile {
   }
 
   final bool revoked;
+  final String address; // that has answered
+  final String url; // of the hub at that time
+  final List<String> addresses; // all of the hub, the main one first; empty when there is only one
+  final Notice? notice;
   final DateTime fetchedAt;
   final String device;
   final List<String> sites;
@@ -333,6 +362,12 @@ class Status {
 
   /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
   bool get proxyBusy => _core['proxy'] == 'busy';
+
+  /// The door for devices at home. Null while nobody is wanted, or the VPN is off.
+  late final guests = switch (_core['guests']) {
+    final Map<String, dynamic> now when state == 'on' => GuestsNow(now),
+    _ => null,
+  };
 
   /// Another VPN on this computer: "split" has its own networks only, "both" wants everything but the internet goes
   /// through us, "theirs" has it, "names" no site opens. Empty without one, see core/beside.go.
@@ -435,6 +470,8 @@ const longestPause = 24 * 60; // the same as in core/desktop/pause.go
 class AppModel extends ChangeNotifier {
   final hubs = <Hub>[];
   final own = <Own>[]; // WireGuard files of the person
+  final subs = <Sub>[]; // links to lists of servers
+  final subTried = <String, DateTime>{}; // when each was asked last, also in vain
   final ways = <Way>[]; // what goes to a server of its own
   final profiles = <String, Profile>{};
   final offline = <String>{}; // hubs that did not answer the last time
@@ -469,6 +506,7 @@ class AppModel extends ChangeNotifier {
   String dns = '', theme = 'system';
   final tuning = Tuning();
   final proxy = LocalProxy();
+  final guests = Guests();
 
   static const _usualLists = ['banks', 'gov', 'ru'];
 
@@ -527,7 +565,7 @@ class AppModel extends ChangeNotifier {
     final now = at ?? DateTime.now();
     if (!again && now.isBefore(_askForUpdate)) return;
     _askForUpdate = now.add(const Duration(hours: 12));
-    final offered = await ask(active?.url);
+    final offered = await ask(active?.at);
     _updateMisses = offered == null ? _updateMisses + 1 : 0;
     if (offered == null) {
       // the network often stumbles while the VPN is being turned on, and nobody should wait an hour for that
@@ -547,7 +585,7 @@ class AppModel extends ChangeNotifier {
     updating = true;
     notifyListeners();
     try {
-      await Native.update(updateFiles(active?.url));
+      await Native.update(updateFiles(active?.at));
       if (onComputer) await openAgain();
       if (!await Native.install()) {
         updating = false;
@@ -683,6 +721,10 @@ class AppModel extends ChangeNotifier {
     own
       ..clear()
       ..addAll(files);
+    final links = [for (final s in (j['subs'] as List?) ?? const []) Sub.fromJson(s as Map<String, dynamic>)];
+    subs
+      ..clear()
+      ..addAll(links);
     final led = [for (final w in (j['ways'] as List?) ?? const []) Way.fromJson(w as Map<String, dynamic>)];
     ways
       ..clear()
@@ -729,6 +771,7 @@ class AppModel extends ChangeNotifier {
     theme = j['theme'] as String? ?? 'system';
     tuning._become(Tuning.fromJson(j));
     proxy._become(LocalProxy.fromJson(j['proxy']));
+    guests.become(j['guests']);
     chosenLanguage = j['language'] as String? ?? 'system';
   }
 
@@ -738,6 +781,7 @@ class AppModel extends ChangeNotifier {
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside, //
     if (news) 'news': true,
     if (own.isNotEmpty) 'own': [for (final o in own) o.toJson()],
+    if (subs.isNotEmpty) 'subs': [for (final s in subs) s.toJson()],
     if (ways.isNotEmpty) 'ways': [for (final w in ways) w.toJson()],
     if (leftVpns.isNotEmpty) 'leftVpns': leftVpns,
     'lan': lan,
@@ -757,6 +801,7 @@ class AppModel extends ChangeNotifier {
     if (ownPause > 0) 'pause': ownPause,
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
+    if (!guests.isUsual) 'guests': guests.toJson(),
   };
 
   Future<void> _saving = Future.value();
@@ -1068,7 +1113,7 @@ class AppModel extends ChangeNotifier {
   /// A phone is one device of a hub, so connecting to the same hub again replaces the older connection.
   /// A VPN that is on stays with its hub: the new one has no keys yet.
   Future<void> add(Hub hub, {bool keepSites = false}) async {
-    final older = hubs.where((h) => h.url == hub.url).toList();
+    final older = hubs.where((h) => addressesOf(h).contains(hub.url)).toList();
     if (older.firstOrNull case final same?) hub.takeSettings(same, sites: keepSites);
     final busy = !status.off && !older.any((h) => h.id == status.hub), before = activeId;
     void join() {
@@ -1091,6 +1136,15 @@ class AppModel extends ChangeNotifier {
     for (final h in older) {
       await remove(h);
     }
+  }
+
+  Set<String> addressesOf(Hub hub) => {hub.url, ...?profile(hub)?.addresses};
+
+  /// The person knows another address of the same hub. Throws an [ApiError] when the hub is not there.
+  Future<void> move(Hub hub, String typed) async {
+    final url = await Api.sameHub(hub, typed);
+    await change(() => hub.moveTo(url), reconnect: false);
+    await refresh(hub);
   }
 
   /// Forgets the hub on this phone and tells the hub. False when the hub could not be told.
@@ -1122,7 +1176,15 @@ class AppModel extends ChangeNotifier {
     try {
       final text = await Native.read('profile-${hub.id}');
       if (text == null || !hubs.contains(hub)) return;
-      profiles[hub.id] = Profile.fromJson(jsonDecode(text) as Map<String, dynamic>);
+      final known = profiles[hub.id] = Profile.fromJson(jsonDecode(text) as Map<String, dynamic>);
+      if (known.url != hub.url) return; // the person has just typed another address
+      if (known.address.isNotEmpty) hub._at = known.address;
+      final main = known.addresses.firstOrNull;
+      if (main != null && main != hub.url && main == known.address) {
+        unawaited(
+          change(() => hub.moveTo(main), reconnect: false),
+        ); // the hub has moved, and nobody has to sign in again
+      }
     } catch (e) {
       debugPrint('profile of ${hub.id}: $e'); // one bad hub must not stop the app from opening
     }

@@ -664,6 +664,22 @@ export interface AuditEvent {
   meta: Record<string, unknown>;
 }
 
+/** Объявление администратора: в приложениях и в панели участников. */
+export interface Notice {
+  id: string;
+  text: string;
+  at: number;
+  until: number;
+}
+
+export interface HubAddresses {
+  main: string | null;
+  items: string[];
+  max: number;
+}
+/** Кто отвечает по адресу: этот хаб, другой сайт или никто. */
+export type AddressAnswer = "ok" | "other" | "silent";
+
 export interface AppLists {
   on: boolean;
   lists: { ads?: { count: number; at: number }; fraud?: { count: number; at: number } };

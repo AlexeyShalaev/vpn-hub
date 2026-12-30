@@ -25,6 +25,8 @@ const (
 type Answer struct {
 	Code       int
 	Body, Etag string
+
+	header http.Header
 }
 
 // Fetch loads a page through the running VPN. The app itself stays outside of its own VPN, so this is its
@@ -39,12 +41,13 @@ func Fetch(url, headersJSON string) (*Answer, error) {
 	return answer, err
 }
 
-// what the core runs, for fetchByOthers
+// what the core runs, for fetchByOthers and CanWait
 var atWork struct{ home, profile, settings string }
 
 // runs is called by every start of the core.
 func runs(home, profileJSON, settingsJSON string) {
 	atWork.home, atWork.profile, atWork.settings = home, profileJSON, settingsJSON
+	calm.since = time.Time{}
 	sights.runs(profileJSON)
 	picks.runs(home, settingsJSON)
 	CountUsage(home, settingsJSON)
@@ -98,12 +101,17 @@ func FetchDirect(url, headersJSON string) (*Answer, error) {
 // FetchHub asks a hub, also while the VPN is off: past the VPN first, and through it when the address of the hub is blocked
 // here.
 func FetchHub(url, headersJSON string) (*Answer, error) {
+	answer, err := FetchPast(url, headersJSON)
+	if err != nil && Running() {
+		answer, err = Fetch(url, headersJSON)
+	}
+	return answer, err
+}
+
+// FetchPast loads a page past the VPN, whether it is on or off.
+func FetchPast(url, headersJSON string) (*Answer, error) {
 	if Running() {
-		answer, err := FetchDirect(url, headersJSON)
-		if err != nil {
-			answer, err = Fetch(url, headersJSON)
-		}
-		return answer, err
+		return FetchDirect(url, headersJSON)
 	}
 	return ask(&http.Client{
 		CheckRedirect: noRedirect,
@@ -154,7 +162,7 @@ func ask(client *http.Client, limit time.Duration, url, headersJSON string) (*An
 	if len(body) > fetchLimit {
 		return nil, errors.New("answer too large")
 	}
-	return &Answer{Code: answer.StatusCode, Body: string(body), Etag: answer.Header.Get("ETag")}, nil
+	return &Answer{Code: answer.StatusCode, Body: string(body), Etag: answer.Header.Get("ETag"), header: answer.Header}, nil
 }
 
 type (

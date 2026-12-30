@@ -5,6 +5,9 @@ import {
   appRequestFromHash,
   codeFromHash,
   fromHub,
+  LINUX_PACKAGES,
+  linuxCommands,
+  linuxPackage,
   MAC_COMMAND,
   pairAppUrl,
   pairPageUrl,
@@ -85,6 +88,17 @@ describe("pairing", () => {
     expect(MAC_COMMAND).toContain(` ${APP_DOWNLOAD.mac} && sudo installer `);
   });
 
+  it("guesses the package for Linux and tells how to install it", () => {
+    const of = (system: string) => linuxPackage(`Mozilla/5.0 (X11; ${system}; rv:140.0) Gecko/20100101 Firefox/140.0`);
+    expect(of("Linux x86_64").url).toBe(APP_DOWNLOAD.linux);
+    expect(of("Ubuntu; Linux aarch64").url).toMatch(/\/vpn-hub-arm64\.deb$/);
+    expect(of("Fedora; Linux x86_64").url).toMatch(/\/vpn-hub\.rpm$/);
+    expect(of("Fedora; Linux aarch64").url).toMatch(/\/vpn-hub-arm64\.rpm$/);
+    expect(new Set(LINUX_PACKAGES.map((p) => fromHub(p.url))).size).toBe(4);
+    expect(linuxCommands(of("Linux x86_64"))).toEqual(["sudo apt install ./vpn-hub.deb"]);
+    expect(linuxCommands(of("Fedora; Linux x86_64"))[0]).toBe("sudo dnf install ./vpn-hub.rpm");
+  });
+
   it("has no file for the systems without the app", () => {
     expect(appFile("android")).toMatch(/vpn-hub\.apk$/);
     expect(appFile("ios")).toBeUndefined();
@@ -102,7 +116,8 @@ describe("pairing", () => {
     expect(ua("iPhone; CPU iPhone OS 26_0 like Mac OS X")).toBe("ios");
     expect(ua("Macintosh; Intel Mac OS X 10_15_7")).toBe("mac");
     expect(ua("X11; Ubuntu; Linux x86_64; rv:140.0")).toBe("linux");
-    expect(ua("X11; Linux aarch64")).toBeNull();
+    expect(ua("X11; Linux aarch64")).toBe("linux");
+    expect(ua("X11; Linux armv7l")).toBeNull();
     expect(visitorPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe("ios"); // iPad
   });
 });

@@ -103,6 +103,12 @@ func (c *cluster) answerNames(on net.PacketConn) {
 // openCluster starts the server. The numbers of AmneziaWG are optional.
 func openCluster(t *testing.T, numbers string) *cluster {
 	t.Helper()
+	return openClusterWith(t, strings.ToLower(strings.ReplaceAll(numbers, " ", "")), numbers)
+}
+
+// openClusterWith takes the settings of AmneziaWG as the program of the server has them, and as they stand in the file.
+func openClusterWith(t *testing.T, settingsOfServer, numbers string) *cluster {
+	t.Helper()
 	fail := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -114,7 +120,7 @@ func openCluster(t *testing.T, numbers string) *cluster {
 	clientKey, clientPublic := pair(t)
 	port := nextPort()
 	settings := fmt.Sprintf("private_key=%s\nlisten_port=%d\n%spublic_key=%s\nallowed_ip=10.8.0.2/32\n",
-		hex.EncodeToString(serverKey), port, strings.ToLower(strings.ReplaceAll(numbers, " ", "")), hex.EncodeToString(clientPublic))
+		hex.EncodeToString(serverKey), port, settingsOfServer, hex.EncodeToString(clientPublic))
 	c.start = func() {
 		web, names := netip.MustParseAddr("10.66.0.5"), netip.MustParseAddr("10.66.0.53")
 		network, err := mipstack.New(mipstack.Config{LocalAddresses: []netip.Prefix{netip.PrefixFrom(web, 32), netip.PrefixFrom(names, 32)}, MTU: 1408})

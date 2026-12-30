@@ -16,6 +16,7 @@ from vpnhub.infra.providers_store import ProviderStore
 from vpnhub.infra.uow import Uow, build_uow
 from vpnhub.services.admin import AdminService
 from vpnhub.services.app_lists import AppListService
+from vpnhub.services.app_notice import NoticeService
 from vpnhub.services.app_provisioning import AppProvisioner
 from vpnhub.services.audit import AuditService
 from vpnhub.services.auth import AuthService
@@ -29,6 +30,7 @@ from vpnhub.services.finance import FinanceService
 from vpnhub.services.groups import GroupService
 from vpnhub.services.help import HelpService
 from vpnhub.services.hostmetrics import HostMetricsService
+from vpnhub.services.hub_addresses import HubAddressService
 from vpnhub.services.me import MeService
 from vpnhub.services.metrics import MetricsService
 from vpnhub.services.multihop import ChainService
@@ -118,6 +120,8 @@ class AppProvider(Provider):
     direct_sites = provide(DirectSiteService)
     route_choices = provide(RouteChoiceService)
     app_lists = provide(AppListService)
+    app_notice = provide(NoticeService)
+    hub_addresses = provide(HubAddressService)
     me = provide(MeService)
     admin = provide(AdminService)
     backups = provide(BackupService)

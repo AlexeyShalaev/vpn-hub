@@ -56,7 +56,8 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     'Counting: ${model.usage}, chosen for services: ${[for (final n in Need.values) '${model.needs.values.where((v) => v == n).length} ${n.id}'].join(', ')}',
     if (model.own.isNotEmpty)
       'Own connections: ${model.own.length}, on: ${model.own.where((o) => o.on).length}, '
-          'for the whole internet: ${model.own.where((o) => o.whole).length}, silent: ${model.own.where(model.ownSilent).length}',
+          'for the whole internet: ${model.own.where((o) => o.whole).length}, silent: ${model.own.where(model.ownSilent).length}, '
+          'subscriptions: ${model.subs.length}',
     for (final w in model.ways) // what the person visits is private, a ready set is not
       'Own way: ${w.set.isNotEmpty
               ? w.set
@@ -70,7 +71,8 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
             WayState.closed => 'silent, closed',
           }}',
     'Tuning: packet ${model.tuning.mtu}, browser ${model.tuning.browser}, speed ${model.tuning.down}/${model.tuning.up}, finds others by itself: ${model.tuning.pick}, '
-        'proxy: ${model.proxy.on}${status.proxyBusy ? ', its port is busy' : ''}',
+        'proxy: ${model.proxy.on}${status.proxyBusy ? ', its port is busy' : ''}, '
+        'guests: ${model.guests.on}${status.guests == null ? '' : ', ${status.guests!.state}'}',
     for (final s in servers) ...[
       '',
       '${s.name}: ${s.state}${s.reason == null ? '' : ', ${s.reason}'}',

@@ -149,6 +149,43 @@ server {
 
 ---
 
+## Второй домен {#second-domain}
+
+Нужен, чтобы дать хабу [запасной адрес](../admin/system.md#addresses) или перевезти его на новый домен. Заведите второму
+домену `A`-запись на тот же сервер, а дальше:
+
+=== "Caddy"
+
+    Перечислите оба домена в `.env` через запятую с пробелом и выполните `docker compose up -d`. Сертификат для
+    второго Caddy получит сам.
+
+    ```sh title=".env"
+    VPNHUB_DOMAIN="vpn.example.com, hub.example.net"
+    VPNHUB_BASE_URL=https://vpn.example.com
+    ```
+
+=== "Traefik"
+
+    ```yaml
+    - "traefik.http.routers.vpnhub.rule=Host(`vpn.example.com`) || Host(`hub.example.net`)"
+    ```
+
+=== "nginx"
+
+    Добавьте имя в `server_name` и выпустите сертификат на оба домена.
+
+    ```nginx
+    server_name vpn.example.com hub.example.net;
+    ```
+
+=== "Kubernetes"
+
+    Добавьте в Ingress второе правило с тем же сервисом и второй домен в `tls.hosts`.
+
+`VPNHUB_BASE_URL` остаётся один, это основной адрес. Второй впишите в панели: **Система** → **«Адреса хаба»**.
+
+---
+
 ## Заголовки и HTTPS
 
 Внешнюю схему и адрес приложение берёт из `VPNHUB_BASE_URL`, а **не** из заголовков прокси. Задайте в

@@ -21,9 +21,12 @@ Or take the file here:
 | Android 8 and newer | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) | To allow installing from the browser: the app is not on Google Play |
 | Windows 10 and 11 | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) | It warns about an unknown app: press **"More info"**, then **"Run anyway"** |
 | macOS 12 and newer | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) | The Mac warns that it could not verify the file. Press **"Done"**, not "Move to Trash". Then open "System Settings" → "Privacy & Security", scroll down and press **"Open Anyway"** |
-| Ubuntu 22.04, Debian 12 and newer, 64-bit | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) | The administrator password. In a terminal: `sudo apt install ./vpn-hub.deb` |
+| Ubuntu 22.04, Debian 12 and newer | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb), for ARM64 [vpn-hub-arm64.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-arm64.deb) | The administrator password. In a terminal: `sudo apt install ./vpn-hub.deb` |
+| Fedora | [vpn-hub.rpm](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.rpm), for ARM64 [vpn-hub-arm64.rpm](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-arm64.rpm) | The administrator password. In a terminal: `sudo dnf install ./vpn-hub.rpm` |
+| openSUSE Tumbleweed | The same files as for Fedora | The administrator password. In a terminal: `sudo zypper install --allow-unsigned-rpm ./vpn-hub.rpm` |
 
-The app does not work on Windows 8 and older systems.
+The app does not work on Windows 8 and older systems. On Linux it needs systemd and a 64-bit processor. The command `uname -m` tells which
+one you have: `x86_64` is the ordinary file, `aarch64` is the file for ARM64. There is no package for Arch and other systems.
 
 ### Windows: with one command {#windows-command}
 
@@ -83,7 +86,7 @@ phone and password of the panel.
 
 Click the icon, and the window opens near the clock. Click somewhere else, and it hides. The right mouse button opens a
 menu. On Linux the icon shows only the menu. If the Linux panel has no place for icons, the window closes completely, and
-the VPN goes on working.
+the VPN goes on working. Fedora with GNOME is like that: the icon appears there with the GNOME extension AppIndicator.
 
 ### On a TV {#tv}
 
@@ -161,7 +164,9 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Decide what goes [direct, past the VPN](#direct): Russian services, your own sites and apps. Or the other way round: only what you chose goes through the VPN | Press the orange caption on the main screen |
 | Give YouTube, single sites or a program [a city of their own](#ways), while the rest goes as usual | "Settings" → "What goes where" → a site or a program → "Through one city", except on iPhone |
 | Connect several hubs | "Settings" → "Hubs" |
+| Read an announcement of the owner, for example about work at night | The card on the main screen. Press the cross when you have read it |
 | Open a network at work or school with your WireGuard file, without turning the VPN off | ["Settings" → "Connection" → "Your own connections"](#own) |
+| Add a VPN you have bought as one more city: a key or [a subscription](#own-subs) | The same place |
 | Find out why it does not work, repair it with one button or [write to the owner](#help) | "Help me" on the main screen when the VPN does not work, and always in "Settings" → "Help" |
 | Leave the setup to an [AI assistant](ai.md) | "Settings" → "AI assistant", only on a computer |
 | Check which ways work in this network | "Settings" → "Help" → "Check the connection" |
@@ -172,10 +177,11 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Not let programs go to the internet past the VPN if it breaks off | ["Settings" → "Protection" → "No internet without the VPN"](#lock), only on a computer. On Android this is a system setting: "Keep the VPN on" |
 | Repair a slow or breaking connection in one network | "Settings" → "Connection" → "For bad networks": the way of connecting, the packet size, the look of Xray, the speed for Hysteria2 |
 | Lead one program of the computer through the VPN | "Settings" → "Connection" → "Proxy for programs". Enter the login and password in the settings of the program itself |
+| Share the VPN with [a console, a television or a guest](guests.md) without the app | "Settings" → "Connection" → "Share the VPN", only on a computer |
 | Turn the VPN on, change the city and check the connection with commands, in a script or over SSH | The command `vpnhub`: [the app in the terminal](terminal.md) |
 | Update without you. If you do not want to wait, press the green arrow at the top of the main screen | "Settings" → "The app" → "Update automatically" |
 | Find any setting by a word: "bank", "slow", "printer" | The search at the top of "Settings", except on a TV |
-| Move your settings to another device | "Settings" → "The app" → "Moving and reset" |
+| [Move your own connections and settings](#move) to another device | "Settings" → "The app" → "Moving and reset" |
 
 ## What goes direct {#direct}
 
@@ -519,22 +525,26 @@ This does not work on a phone: Android and iOS keep only one VPN on. On Android 
 off. If that one then turns on by itself, switch off "Always-on VPN" for it: phone settings → VPN → the gear next to it. An
 iPhone does not tell about other VPNs. If another one turns on by itself, switch off automatic connection in its app.
 
-## Your own connections: WireGuard and VLESS {#own}
+## Your own connections: files, keys and subscriptions {#own}
 
 Were you given a WireGuard file at work, at school or for a home server, for example `cluster.conf`? Add it to the app, and
-the internal network opens together with your usual VPN. You need no second program and no switching.
+the internal network opens together with your usual VPN. You need no second program and no switching. A key or a
+subscription of a VPN you have bought becomes one more city.
 
-**"Settings" → "Connection" → "Your own connections" → "Add".** Choose the file or paste its text; on a phone you can also scan a QR code.
-You can have several files, each with its own switch. You need a connected hub and the VPN turned on. There is no such
-section on iPhone yet.
+**"Settings" → "Connection" → "Your own connections" → "Add".** Choose the file or paste its text, a key or a link; on a phone you can also
+scan a QR code. You can have several connections, each with its own switch. You need a connected hub and the VPN turned on.
+There is no such section on iPhone yet.
 
 | What will do | Details |
 |---|---|
-| A `.conf` file | WireGuard and AmneziaWG |
-| A `vless://` key | Xray with Reality or TLS: plain, XHTTP, WebSocket and gRPC. It always becomes one more city |
+| A `.conf` file | WireGuard and AmneziaWG, 3.0 and 3.1 too |
+| A `vless://` key | Xray with Reality or TLS: plain, XHTTP, WebSocket and gRPC |
+| `trojan://`, `vmess://`, `ss://`, `hysteria2://` keys | Trojan, VMess, Shadowsocks without additions (`plugin`) and Hysteria2, also with changing ports |
 | A `vpn://` key from AmneziaVPN | If it holds AmneziaWG, WireGuard or XRay |
+| A link `https://…` or a list of keys | [A subscription](#own-subs): several servers at once |
 
-`vless://` keys without encryption, Amnezia subscription keys and keys with full access to a server will not do.
+A key always becomes one more city. Keys without encryption or with old ciphers, Amnezia subscription keys and keys with
+full access to a server will not do. The app always checks the certificate of the server, even if the key asks not to.
 
 A WireGuard file itself says what goes through it, in the line `AllowedIPs`:
 
@@ -545,6 +555,25 @@ A WireGuard file itself says what goes through it, in the line `AllowedIPs`:
   You do not have to use it as a city, you can also give it only some sites: ["A city of its own"](#ways).
   You can go to it [through another server](#through) too. The first server cannot reach an address of your home network
   such as `192.168.1.1`, so `Endpoint` needs an address from the internet.
+
+### A subscription {#own-subs}
+
+People who sell a VPN, and friends with a server of their own, often give you a link `https://…` instead of a key. A list
+of servers stands behind it, and the keys in it change now and then.
+
+1. "Your own connections" → "Add" → "Paste the text", paste the link.
+2. Mark the servers you need. Each becomes a city of its own. If there are five or fewer, all are marked already.
+3. Press **"Add"** and choose the city as usual. "Automatic" does not take the cities of a subscription.
+
+The app loads the list again by itself twice a day while it is open, and sooner if a server has fallen silent. New keys
+start to work by themselves. Press the subscription to update it now, to see the traffic left and the last day (if the
+seller tells them), or to choose other servers.
+
+Has a server gone from the list? "The subscription no longer has this server" appears next to it. Remove it or choose
+another one. Servers that the app cannot work with, TUIC for example, are in the line "Not usable" together with the reason.
+
+The link of a subscription opens your keys, so guard it like a password. The app opens only `https://`: over `http://`
+anybody on the way would see the keys.
 
 ### Names inside the network {#own-names}
 
@@ -561,13 +590,49 @@ not in the list.
 | What you see | What to do |
 |---|---|
 | "The server does not answer" | Turn off this same file in another program and on another device: one file works in only one place. Did not help? Ask the person who gave you the file. The addresses of this network do not open for now: the app does not let them go another way. The rest of the VPN works |
+| A city of a subscription does not answer | Open the subscription and press "Update": the keys may have changed. Check the last day and the traffic there too |
+| "The link does not open" | Check your internet. While the VPN is on, the app tries both directly and through the VPN |
 | It opens by address but not by name | Add the name in "Names inside" |
 | "The same networks" | Two files lead to the same networks, and only one can be on. The app asks which one |
 | "The network around the computer has the same addresses" | Your home or a café has the same addresses as the file. On a computer they open in the local network, and on Android through the file. Connect to another network |
 | On Android one app does not see the internal network | It goes [past the VPN](#direct). Take it back into the VPN |
 
-The keys from the file are kept only on this device, encrypted. They are neither in "Moving and reset" nor in a problem
-report. Remove the connection, and the keys are erased. The app does not run commands from the file, such as `PostUp`.
+The keys and the links are kept only on this device, encrypted. They are neither in the file with the settings nor in a
+problem report. [The app itself gives them](#move) to another device of yours. Remove the connection, and the keys are erased. The app does not run commands from the file, such as `PostUp`.
+
+## Move to another device {#move}
+
+Have you bought a new phone, or do you want the same connections on the computer and the TV? The app hands over your own
+connections with their keys, and the settings: lists of sites, own ways, DNS and the look. All of it goes straight through
+the home network, encrypted: neither the hub nor the internet sees it.
+
+One device shows a code and the other one reads it. Only a phone can scan, so a computer and a TV show the code.
+
+1. Connect both devices to the same home network.
+2. On the device that gets everything, open **"Settings" → "The app" → "Moving and reset"** and press **"Get from another
+   device"**. A code appears. A new phone without a hub has this button on its first screen: **"Move from another
+   device"**.
+3. On the old phone press **"Give to another device"** in the same place, choose what to give, and scan the code.
+4. On the new device press **"Take"**.
+
+Do you move **from a computer or a TV** to a phone? Then it is the other way round: press "Give to another device" and "Show
+a code" on them, and "Get from another device" and **"Scan the code"** on the phone. From a computer **to another
+computer**: press "Copy the link" under the code and open it on the second one. The [command](terminal.md#move)
+`vpnhub move` can do the same.
+
+- Connections come next to those that are already there. The same ones do not appear twice, they get the new keys.
+- Settings take the place of the old ones. You do not want that? Turn them off before you press "Take".
+- Lists of programs move only to the same system.
+- Connect the hub on the new device yourself: every device has keys of its own. If it has no hub yet, the app offers to
+  sign in to the same one.
+- A WireGuard file is usually made for one device. When it is on at two of them, both keep losing the connection.
+
+**The devices do not see each other?** A guest Wi-Fi often keeps them apart, connect to the usual one. Check that "Home
+network" is on in "Settings" → "Connection". On Linux a firewall of its own may be in the way.
+
+!!! warning "The code opens the keys"
+    It is valid for 10 minutes and only once, and the app asks before it gives anything. Still, send neither a picture of
+    the code nor the link to anybody.
 
 ## No internet without the VPN {#lock}
 
@@ -660,6 +725,9 @@ It goes back to the previous city when that one has worked without failures for 
 has no internet, the app changes nothing and waits.
 
 The owner has changed the address of a server? The app takes the new one by itself, there is nothing to press or download.
+
+The hub itself has moved? Most often the app finds that out by itself too. If it has not, ask the owner for the new address and
+enter it: "Settings" → "Hubs" → "Address". You do not have to sign in again.
 
 A city says "Seems blocked"? This is how the hub speaks of a server that other devices cannot reach either. "Automatic" takes
 it last. You can choose it yourself: it may work in your network.

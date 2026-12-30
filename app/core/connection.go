@@ -1,7 +1,9 @@
 package core
 
 import (
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -12,14 +14,19 @@ import (
 var fields = map[string]string{
 	"wireguard": "ip private-key public-key pre-shared-key allowed-ips persistent-keepalive mtu udp " +
 		"remote-dns-resolve dns amnezia-wg-option",
-	"vless": "uuid flow udp tls servername client-fingerprint reality-opts.public-key reality-opts.short-id " +
-		"reality-opts.support-x25519mlkem768 network xhttp-opts.path xhttp-opts.mode xhttp-opts.reuse-settings " +
-		"xhttp-opts.host ws-opts.path ws-opts.headers ws-opts.v2ray-http-upgrade grpc-opts.grpc-service-name alpn encryption",
-	"hysteria2": "password sni fingerprint obfs obfs-password",
+	"vless":     "uuid flow servername encryption xhttp-opts.path xhttp-opts.mode xhttp-opts.reuse-settings xhttp-opts.host " + overTLS,
+	"hysteria2": "password sni fingerprint obfs obfs-password ports hop-interval",
 	"ss":        "cipher password udp",
 	"openvpn": "proto cipher auth ca cert key tls-auth key-direction mtu udp " +
 		"remote-dns-resolve dns",
+	// only in the keys of the person, see own_link.go
+	"trojan": "password sni " + overTLS,
+	"vmess": "uuid alterId cipher servername ws-opts.max-early-data ws-opts.early-data-header-name h2-opts.path h2-opts.host " +
+		"http-opts.path http-opts.headers " + overTLS,
 }
+
+const overTLS = "udp tls alpn client-fingerprint fingerprint reality-opts.public-key reality-opts.short-id " +
+	"reality-opts.support-x25519mlkem768 network ws-opts.path ws-opts.headers ws-opts.v2ray-http-upgrade grpc-opts.grpc-service-name"
 
 func cleanConnection(received map[string]any) (map[string]any, bool) {
 	kind, _ := received["type"].(string)
@@ -48,6 +55,9 @@ func cleanConnection(received map[string]any) (map[string]any, bool) {
 			}
 			out[outer].(map[string]any)[inner] = value
 		}
+	}
+	if seconds, ok := out["hop-interval"].(float64); ok { // the hub gives a number, a key may have a range
+		out["hop-interval"] = strconv.FormatFloat(seconds, 'f', -1, 64)
 	}
 	if !sane(out) {
 		return nil, false
@@ -86,8 +96,53 @@ var (
 	reuseRange = regexp.MustCompile(`^([0-9]{1,6})(?:-([0-9]{1,6}))?$`)
 )
 
+const headerSalt = 12 // bytes, HeaderCipherNonceSize of the core
+
 // The size of random data inside a packet of AmneziaWG 2: <r 100>, <rc 10>, <rd 10>.
 var randomSize = regexp.MustCompile(`<\s*[a-z]+\s+([0-9]+)\s*>`)
+
+// awg3 are the lines that a file of AmneziaWG has since version 3, and how the core calls them. All but the key and the
+// last two are a number or a range.
+var awg3 = map[string]string{
+	"HeaderProtectionKey": headerKey, "ContentPaddingAddition": "content-padding-addition",
+	"RekeyAfterTime": "rekey-after-time", "RekeyTimeout": "rekey-timeout", "RejectAfterTime": "reject-after-time",
+	"KeepaliveTimeout": "keepalive-timeout", "MaxHandshakeAttempts": "max-handshake-attempts",
+	"RandomTrailers": "random-trailers", "DisableCookies": "disable-cookies",
+}
+
+const headerKey, awg3Switches = "header-protection-key", "random-trailers disable-cookies"
+
+var awg3Range = regexp.MustCompile(`^([0-9]{1,5})(?:-([0-9]{1,5}))?$`)
+
+// saneRange tells whether it is a number, or two with the smaller one first, and gives that one.
+func saneRange(pattern *regexp.Regexp, value any) (low int, ok bool) {
+	text, _ := value.(string)
+	numbers := pattern.FindStringSubmatch(text)
+	if numbers == nil {
+		return 0, false
+	}
+	low, _ = strconv.Atoi(numbers[1])
+	high, err := strconv.Atoi(numbers[2])
+	return low, err != nil || low <= high
+}
+
+// The ports that a connection of Hysteria2 changes: 443,20000-30000.
+var portList = regexp.MustCompile(`^[0-9]{1,5}(-[0-9]{1,5})?(,[0-9]{1,5}(-[0-9]{1,5})?){0,31}$`)
+
+func sanePorts(value any) bool {
+	text, _ := value.(string)
+	if !portList.MatchString(text) {
+		return false
+	}
+	for _, part := range strings.Split(text, ",") {
+		first, last, _ := strings.Cut(part, "-")
+		low, err := strconv.ParseUint(first, 10, 16)
+		if high, bad := strconv.ParseUint(last, 10, 16); err != nil || low == 0 || last != "" && (bad != nil || high < low) {
+			return false
+		}
+	}
+	return true
+}
 
 // sane stops values that would crash the core or leave the traffic open. The core meets most of them only when
 // the connection starts, and a crash there would come back after every restart.
@@ -108,6 +163,17 @@ func sane(conn map[string]any) bool {
 		if cipher == "" || strings.EqualFold(cipher, "none") {
 			return false
 		}
+	case "vmess": // it encrypts by itself, but the person may have switched that off
+		if conn["tls"] != true && !in("auto aes-128-gcm chacha20-poly1305", strings.ToLower(cipher)) || !within(conn["alterId"], 0, 65535) {
+			return false
+		}
+	case "hysteria2":
+		if conn["ports"] != nil && !sanePorts(conn["ports"]) {
+			return false
+		}
+		if _, ok := saneRange(reuseRange, conn["hop-interval"]); conn["hop-interval"] != nil && !ok {
+			return false
+		}
 	}
 	if opts, _ := conn["reality-opts"].(map[string]any); opts["support-x25519mlkem768"] != nil {
 		if _, ok := opts["support-x25519mlkem768"].(bool); !ok {
@@ -120,13 +186,7 @@ func sane(conn map[string]any) bool {
 			return false
 		}
 		for name, value := range settings {
-			text, _ := value.(string)
-			numbers := reuseRange.FindStringSubmatch(text)
-			if !in(reuse, name) || numbers == nil {
-				return false
-			}
-			low, _ := strconv.Atoi(numbers[1])
-			if high, err := strconv.Atoi(numbers[2]); err == nil && high < low {
+			if _, ok := saneRange(reuseRange, value); !ok || !in(reuse, name) {
 				return false
 			}
 		}
@@ -152,6 +212,16 @@ func sane(conn map[string]any) bool {
 				n, err := strconv.Atoi(size[1])
 				ok = ok && err == nil && n <= 1500
 			}
+		case name == headerKey:
+			ok = keyFits(value)
+			for _, padding := range []string{"s1", "s2", "s3", "s4"} { // it takes a part of them
+				size, _ := awg[padding].(float64)
+				ok = ok && size >= headerSalt
+			}
+		case in(awg3Switches, name):
+			_, ok = value.(bool)
+		case slices.Contains(slices.Collect(maps.Values(awg3)), name):
+			_, ok = saneRange(awg3Range, value)
 		default: // "version" and "itime"
 			ok = within(value, 0, 1<<31)
 		}

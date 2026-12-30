@@ -30,6 +30,7 @@ const (
 const (
 	refreshEvery = time.Hour
 	retryEvery   = 5 * time.Minute  // while the hub has nothing to connect to
+	lookEvery    = 30 * time.Second // whether the moment is quiet
 	firstRetry   = 5 * time.Second  // after a reconnect failed, then longer and longer
 	stuckAfter   = 90 * time.Second // switching takes a few seconds, on a slow computer up to twenty
 )
@@ -52,11 +53,14 @@ type VPN struct {
 	broken   bool   // it was on and could not be connected again
 	paused   *pause // see pause.go
 	due      bool   // a pause has ended while there was no service
+	later    bool   // a newer profile waits for a quiet moment, see core.CanWait
 
 	pausing sync.Mutex // whoever changes the file of the pause
 
 	locking sync.Mutex // see lock.go
 	closed  atomic.Bool
+
+	reachable atomic.Bool // the firewall lets the devices at home in
 
 	updating     sync.Mutex   // see update.go
 	ready        string       // the checked installer
@@ -232,6 +236,7 @@ func (v *VPN) connect() {
 		v.unusable("no_server")
 		return
 	}
+	v.openFor(p)
 	if err := v.startCore(p); err != nil {
 		v.shutDown("failed")
 		return
@@ -241,6 +246,7 @@ func (v *VPN) connect() {
 		v.since = time.Now().UnixMilli()
 	}
 	v.state, v.err, v.hubID, v.revision, v.broken = on, "", p.HubID, p.Revision, false
+	v.later = false
 	v.mu.Unlock()
 	v.remember(true)
 	v.forgetPause()
@@ -250,7 +256,7 @@ func (v *VPN) connect() {
 // Tests have no VPN and replace these.
 var (
 	coreStatus, coreConnections, coreProbe, coreOpens = core.Status, core.Connections, core.Probe, core.OpensThrough
-	corePast                                          = core.OpensPast
+	corePast, coreCanWait                             = core.OpensPast, core.CanWait
 
 	startDesktop = core.StartDesktop
 	awaitOldCard = core.AwaitOldCard
@@ -313,7 +319,7 @@ func (v *VPN) remember(isOn bool) {
 }
 
 func (v *VPN) keepFresh() {
-	var last, lastTry time.Time
+	var last, lastTry, lastLook time.Time
 	pause, counted, soon := firstRetry, true, hub.SoonAfter // soon: until the next question while no server answers
 	for range time.Tick(5 * time.Second) {
 		if !v.isWanted() {
@@ -335,7 +341,12 @@ func (v *VPN) keepFresh() {
 			continue
 		}
 		if state == on && core.DNSMoved() {
+			log.Print("another network with other DNS servers, the VPN starts again")
 			v.restart()
+		}
+		if v.isLater() && (time.Since(lastLook) >= lookEvery || hub.Lost()) {
+			lastLook = time.Now()
+			v.apply(v.chosen(), hub.Same)
 		}
 		if state != on && !(v.closed.Load() && why == "no_server") {
 			continue
@@ -374,11 +385,25 @@ func (v *VPN) client() hub.Client {
 	return hub.Client{Store: &v.store, Version: v.Version, OS: osVersion()}
 }
 
-// guard applies the choices about ads, fraud, allowed names, counting and whole services without a new start of the VPN.
+// openFor lets the devices at home reach the proxy for them, see core/guests.go.
+func (v *VPN) openFor(p hub.Plan) {
+	if !core.WantsGuests(p.Settings) || !v.reachable.CompareAndSwap(false, true) {
+		return
+	}
+	if err := letIn(); err != nil {
+		log.Printf("devices at home may not reach this computer: %v", err)
+		v.reachable.Store(false)
+	}
+}
+
+// guard applies the choices about ads, fraud, allowed names, counting, whole services and guests without a new start of the
+// VPN.
 func (v *VPN) guard() error {
 	p, err := v.store.Plan()
 	if err == nil {
 		core.CountUsage(v.home, p.Settings) // also while the VPN is off: without the permission the file goes away
+		v.openFor(p)
+		core.LetGuests(v.home, p.Settings) // and this remembers the network where the person has asked for it
 	}
 	if state, _ := v.now(); state != off {
 		if err != nil {
@@ -390,7 +415,8 @@ func (v *VPN) guard() error {
 	return nil
 }
 
-// apply reconnects a running VPN when the profile it runs is not the saved one any more.
+// apply reconnects a running VPN when the profile it runs is not the saved one any more. A change that touches nothing
+// in use waits for a quiet moment.
 func (v *VPN) apply(hubID, result string) {
 	v.jobs <- func() {
 		state, why := v.now()
@@ -398,10 +424,35 @@ func (v *VPN) apply(hubID, result string) {
 			return
 		}
 		p, err := v.store.Plan()
-		if result == hub.Revoked || why != "" || (err == nil && p.Revision != v.runs()) {
-			v.connect()
+		switch {
+		case result == hub.Revoked || why != "":
+			log.Print("the hub has news about the keys, the VPN starts again")
+		case err != nil || p.Revision == v.runs():
+			v.setLater(false)
+			return
+		case coreCanWait(p.Profile, p.Settings):
+			if v.setLater(true) {
+				log.Print("the hub has changed the servers, but nothing that is in use: this waits for a quiet moment")
+			}
+			return
+		default:
+			log.Print("the hub has changed the servers, the VPN starts again")
 		}
+		v.connect()
 	}
+}
+
+func (v *VPN) isLater() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.later && v.state == on
+}
+
+func (v *VPN) setLater(later bool) (changed bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	changed, v.later = v.later != later, later
+	return changed
 }
 
 func (v *VPN) now() (state, why string) {
@@ -503,6 +554,20 @@ func (v *VPN) save(args json.RawMessage) (bool, error) {
 // The command line says this with "start", "restart" and "stop": it goes on when that is done.
 const untilDone = "wait"
 
+// Without the window and the service "vpnhub-service open" says this with "stop".
+const openAnyway = "open"
+
+// whoSays is for the log: a VPN that goes off must not be a riddle.
+func whoSays(text string) string {
+	switch text {
+	case untilDone:
+		return "the command line"
+	case openAnyway:
+		return "vpnhub-service open"
+	}
+	return "the window"
+}
+
 func (v *VPN) until(what string) {
 	if what == untilDone {
 		v.wait(func() {})
@@ -540,15 +605,20 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		}
 		return result, nil
 	case "start":
+		log.Printf("on, says %s", whoSays(text))
 		v.start()
 		v.until(text)
 		return true, nil
 	case "restart":
+		log.Printf("new choices, says %s", whoSays(text))
 		v.restart()
 		v.until(text)
 		return nil, nil
 	case "guard":
 		return nil, v.guard()
+	case "guestsHere": // also in this network
+		core.GuestsHere()
+		return nil, nil
 	case "closed":
 		return core.Closed(), nil
 	case "pause":
@@ -558,6 +628,7 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		}
 		return nil, v.pauseFor(time.Duration(seconds) * time.Second)
 	case "stop":
+		log.Printf("off, says %s", whoSays(text))
 		v.stop()
 		v.until(text)
 		return nil, nil
@@ -632,8 +703,10 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 			return clean, nil
 		}
 		return nil, nil
-	case "own", "ownName", "ownLook", "ownProbe":
+	case "own", "ownName", "ownLook", "ownProbe", "ownLoad", "ownMerge":
 		return own(method, text, args), nil
+	case "letIn": // another device at home comes with connections and settings, see core/move
+		return nil, letIn()
 	case "otherOff": // the card of another VPN, see core/beside_name.go
 		return nil, core.TurnOffOther(text)
 	case "led":

@@ -170,6 +170,63 @@ func TestHubsFromATerminal(t *testing.T) {
 	}
 }
 
+// The hub has moved, or answers at a spare address, and its owner says something to everybody.
+func TestAnotherAddressAndAnnouncementsFromATerminal(t *testing.T) {
+	pc := newComputer(t)
+	said := ""
+	profile := func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"code": "UNAUTHORIZED", "message": "Sign in again"}`)
+			return
+		}
+		_, _ = io.WriteString(w, strings.Replace(twoCities, "{", "{"+said, 1))
+	}
+	hubAt := func(answer http.HandlerFunc) string {
+		routes := http.NewServeMux()
+		routes.HandleFunc("GET /api/v1/client/info", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"app": "vpn-hub"}`) })
+		routes.HandleFunc("GET /api/v1/client/profile", answer)
+		server := httptest.NewServer(routes)
+		t.Cleanup(server.Close)
+		return server.URL
+	}
+	pc.at(http.NewServeMux())
+	next := hubAt(profile)
+	other := hubAt(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"code": "UNAUTHORIZED", "message": "Sign in again"}`)
+	})
+
+	pc.run(2, "hubs", "address", "Дом")
+	pc.run(2, "hubs", "address", "Дом", "--to", "not an address")
+	pc.expect(pc.run(1, "hubs", "address", "Дом", "--to", other), "another hub is at this address")
+	pc.expect(pc.run(0, "hubs", "address", "Дом", "--to", next), next)
+	if h := pc.saved()["hubs"].([]any)[0].(map[string]any); h["url"] != next || h["token"] != "secret-token" || h["name"] != "Дом" {
+		t.Error(h)
+	}
+
+	pc.expect(pc.run(0, "notice"), "no announcements")
+	now := time.Now().Unix()
+	said = fmt.Sprintf(`"addresses": [%q, "https://spare.example.com"], "notice": {"id": "n1", "text": "No VPN tonight\u001b[2J", "at": %d, "until": %d},`, next, now, now+3600)
+	pc.run(0, "hubs", "refresh")
+	if h := pc.json(0, "hubs")["hubs"].([]any)[0].(map[string]any); fmt.Sprint(h["url"], h["otherAddresses"]) != next+"[https://spare.example.com]" {
+		t.Error(h)
+	}
+	pc.run(0, "hubs", "refresh", "spare.example.com")
+	pc.expect(pc.run(3), "Дом", "No VPN tonight[2J\n", "vpnhub notice done")
+	if got := pc.json(3)["notices"].([]any); len(got) != 1 || got[0].(map[string]any)["text"] != "No VPN tonight[2J" {
+		t.Error(got)
+	}
+	pc.expect(pc.run(0, "notice", "done"), "no announcements")
+	if got := pc.run(3); strings.Contains(got, "tonight") {
+		t.Error("closed and still here:", got)
+	}
+	said = strings.Replace(said, `"n1"`, `"n2"`, 1)
+	pc.run(0, "hubs", "refresh")
+	pc.expect(pc.run(0, "notice"), "tonight")
+	pc.run(2, "notice", "close")
+}
+
 func TestProgramsFromATerminal(t *testing.T) {
 	defer func(usual func() ([]programs.Program, error)) { cli.Installed = usual }(cli.Installed)
 	browser, player, file := "/opt/browser/", "/opt/player/", "/opt/other/run"

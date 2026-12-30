@@ -47,7 +47,7 @@ func TestTheTerminalKnowsEveryChoiceOfTheWindow(t *testing.T) {
 	// a choice that a command of its own changes, or why there is none
 	other := map[string]string{
 		"hubs": "connect, city, auto, through, protocols", "active": "city", "sites": "direct", "inside": "direct", "vpnSites": "only",
-		"allowed": "allow", "services": "need", "shared": "shared", "ways": "ways", "own": "import, own", "advice": "advice",
+		"allowed": "allow", "services": "need", "shared": "shared", "ways": "ways", "own": "import, own", "subs": "import, subs", "advice": "advice",
 		"ruApps": "only on a phone", "appsInside": "only on a phone", "news": "a message in the window",
 		"apps": "programs", "vpnApps": "programs", "leftVpns": "others", "quiet": "advice",
 	}
@@ -57,7 +57,7 @@ func TestTheTerminalKnowsEveryChoiceOfTheWindow(t *testing.T) {
 		one := one.(map[string]any)
 		name, now := one["name"].(string), one["value"].(string)
 		next := map[string]string{
-			"dns": "9.9.9.9", "packet-size": "1280", "download-mbit": "100", "upload-mbit": "50", "proxy-port": "12080", "own-pause": "25", "hotkey": "ctrl+shift+k",
+			"dns": "9.9.9.9", "packet-size": "1280", "download-mbit": "100", "upload-mbit": "50", "proxy-port": "12080", "guests-port": "12090", "own-pause": "25", "hotkey": "ctrl+shift+k",
 		}[name]
 		if next == "" {
 			values := one["values"].([]any)

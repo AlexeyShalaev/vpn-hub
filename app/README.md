@@ -109,8 +109,10 @@ open for one socket, `/var/run/vpnhub-widget.sock`, where the service tells what
 "off", "pause" and a city (`core/desktop/widget_darwin.go`): no choices, keys or sites. App groups would need a team of
 Apple, and without one macOS asks the person about them. The app asks macOS to draw the widget again after a change.
 
-The package for Linux is for Debian, Ubuntu and similar systems with systemd: `./tool/build_linux.sh`, tried by
-`.github/workflows/app-linux.yml`. The list of programs there leaves out Flatpak, AppImage and scripts, because a running
+The packages for Linux need systemd: a `.deb` for Debian, Ubuntu and similar systems, a `.rpm` for Fedora and openSUSE.
+`./tool/build_linux.sh` makes both for the processor it runs on, x64 or ARM64. `.github/workflows/app-linux.yml` tries the
+`.deb` on Ubuntu, and the `.rpm` in Fedora on a virtual computer and in containers of Fedora for ARM64 and openSUSE. The
+file `/opt/vpn-hub/package` tells the service which of them brings its next version. The list of programs there leaves out Flatpak, AppImage and scripts, because a running
 one cannot be told from the others. The icon needs a panel that shows such icons; GNOME has them in Ubuntu, elsewhere with
 the extension AppIndicator. Without it the cross closes the window, and the VPN goes on.
 

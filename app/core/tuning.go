@@ -45,8 +45,8 @@ func (t Tuning) tune(conn map[string]any) {
 		if given, ok := conn["mtu"].(float64); t.MTU >= minMTU && (!ok || given > float64(t.MTU)) {
 			conn["mtu"] = min(t.MTU, maxMTU)
 		}
-	case "vless":
-		if look := t.look(); look != "" {
+	case "vless", "trojan", "vmess":
+		if look := t.look(); look != "" && conn["client-fingerprint"] != nil {
 			conn["client-fingerprint"] = look
 		}
 	case "hysteria2":

@@ -12,7 +12,9 @@ String settingsFile(AppModel model, {String? system}) {
   final all = model.toJson()
     ..remove('hubs')
     ..remove('own') // WireGuard files have keys
+    ..remove('subs') // and these links lead to keys
     ..remove('proxy') // it has a password
+    ..remove('guests') // this too
     ..remove('news')
     ..remove('advice') // it tells how much this device has loaded
     ..remove('usage')
@@ -115,6 +117,6 @@ Way _here(AppModel model, Way way) {
 Future<void> resetSettings(AppModel model) => model.change(() {
   final all = model.toJson();
   model.restore({
-    for (final key in const ['hubs', 'active', 'own', 'reports', 'usage']) key: all[key],
+    for (final key in const ['hubs', 'active', 'own', 'subs', 'reports', 'usage']) key: all[key],
   });
 });

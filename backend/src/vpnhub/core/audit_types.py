@@ -28,6 +28,8 @@ DEVICE_CONNECT = "device.connect"
 DEVICE_DISCONNECT = "device.disconnect"
 DIRECT_SITES = "hub.direct_sites"
 APP_LISTS = "hub.app_lists"
+APP_NOTICE = "hub.app_notice"
+HUB_ADDRESSES = "hub.addresses"
 OUTSIDE_CHECK = "hub.outside_check"
 TELEGRAM_INSTALL = "telegram.install"
 TELEGRAM_REMOVE = "telegram.remove"
@@ -58,6 +60,8 @@ LABELS: dict[str, dict[Lang, str]] = {
         "ru": "Включены или выключены списки рекламы и мошенников",
         "en": "Lists of ads and fraud turned on or off",
     },
+    APP_NOTICE: {"ru": "Объявление в приложениях", "en": "Announcement in the apps"},
+    HUB_ADDRESSES: {"ru": "Изменены запасные адреса хаба", "en": "Spare addresses of the hub changed"},
     OUTSIDE_CHECK: {
         "ru": "Включена или выключена проверка серверов из других сетей",
         "en": "Checks of servers from other networks turned on or off",

@@ -57,8 +57,10 @@ func (c *cli) completion(args []string) error {
 }
 
 var nextWords = map[string][]string{
-	"programs": {"all", "add", "remove"}, "others": {"off", "leave", "ask"}, "hubs": {"use", "rename", "remove", "refresh"},
-	"shared": {"on", "off", "sync", "hub", "alone", "together", "lists"}, "backup": {"save", "load", "reset"}, "proxy": {"on", "off", "new-password"},
+	"programs": {"all", "add", "remove"}, "others": {"off", "leave", "ask"}, "hubs": {"use", "rename", "address", "remove", "refresh"}, "notice": {"done"},
+	"shared": {"on", "off", "sync", "hub", "alone", "together", "lists"}, "backup": {"save", "load", "reset"}, "move": {"give", "take"}, "proxy": {"on", "off", "new-password"},
+	"guests": {"on", "off", "password", "new-password", "here", "let", "forget"},
+	"subs":   {"update", "servers", "rename", "remove"},
 	"advice": {"yes", "later", "never"}, "ask": {"done"}, "assistants": {"connect", "disconnect"},
 }
 
@@ -99,7 +101,7 @@ func (c *cli) complete(args []string) {
 				found = append(slices.Clone(found), usual)
 			}
 		}
-	case before[len(before)-1] == "--to", len(before) == 1 && before[0] == "through":
+	case before[len(before)-1] == "--to" && before[0] != "hubs", len(before) == 1 && before[0] == "through":
 		if found = c.citiesFor(typed); before[0] == "through" {
 			found = append(found, no)
 		}
@@ -159,6 +161,12 @@ func (c *cli) complete(args []string) {
 		if a, err := c.load(); err == nil {
 			for _, o := range a.Own {
 				found = append(found, o.Name)
+			}
+		}
+	case len(before) == 2 && before[0] == "subs":
+		if a, err := c.load(); err == nil {
+			for _, s := range a.Subs {
+				found = append(found, s.Name)
 			}
 		}
 	case len(before) == 1 && before[0] == "completion":

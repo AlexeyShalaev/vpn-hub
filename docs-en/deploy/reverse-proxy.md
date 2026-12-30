@@ -149,6 +149,44 @@ In Kubernetes, HTTPS works differently: the **Ingress** terminates TLS, and
 
 ---
 
+## A second domain {#second-domain}
+
+It gives the hub a [spare address](../admin/system.md#addresses), or moves it to a new domain. Give the second domain an `A`
+record with the same server, and then:
+
+=== "Caddy"
+
+    List both domains in `.env` with a comma and a space, and run `docker compose up -d`. Caddy gets the certificate for the
+    second one itself.
+
+    ```sh title=".env"
+    VPNHUB_DOMAIN="vpn.example.com, hub.example.net"
+    VPNHUB_BASE_URL=https://vpn.example.com
+    ```
+
+=== "Traefik"
+
+    ```yaml
+    - "traefik.http.routers.vpnhub.rule=Host(`vpn.example.com`) || Host(`hub.example.net`)"
+    ```
+
+=== "nginx"
+
+    Add the name to `server_name` and issue a certificate for both domains.
+
+    ```nginx
+    server_name vpn.example.com hub.example.net;
+    ```
+
+=== "Kubernetes"
+
+    Add a second rule with the same service to the Ingress, and the second domain to `tls.hosts`.
+
+There is still one `VPNHUB_BASE_URL`, the main address. Enter the second one in the panel: **System** → **"Addresses of the
+hub"**.
+
+---
+
 ## Headers and HTTPS
 
 The app takes its external scheme and address from `VPNHUB_BASE_URL`, **not** from the proxy headers. Set

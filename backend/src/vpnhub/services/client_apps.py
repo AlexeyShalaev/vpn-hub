@@ -26,6 +26,7 @@ from vpnhub.infra.security import hash_token, new_session_token
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services import evidence
 from vpnhub.services.app_lists import offered
+from vpnhub.services.app_notice import app_notice
 from vpnhub.services.app_profile import AppProfile, ServerState, is_active
 from vpnhub.services.app_provisioning import AppProvisioner, failure_reason
 from vpnhub.services.audit import AuditService
@@ -34,6 +35,7 @@ from vpnhub.services.devices import DeviceService, add_device
 from vpnhub.services.diagnostics import DiagnosticService, ReachReport
 from vpnhub.services.direct_sites import direct_sites
 from vpnhub.services.help import person_view
+from vpnhub.services.hub_addresses import hub_addresses
 
 SCHEMA = 1
 PAIRING_TTL = 30 * 60
@@ -368,6 +370,7 @@ class ClientAppService:
             device, views, sites = await self._views(tx, ident.device_id)
             lists = await offered(tx, self.lists)
             asked = person_view(await tx.session.get(m.HelpRequest, device.id))
+            notice, addresses = await app_notice(tx), await hub_addresses(tx, self.settings)
         running = [
             [view.server.id, conn.spec.id, conn.core]
             for view in views
@@ -387,6 +390,8 @@ class ClientAppService:
             "device": {"id": device.id, "name": device.name},
             "directSites": sites,
             "lists": lists,
+            "notice": notice,
+            "addresses": addresses,
             # the key itself tells the app that this Hub takes requests for help
             "help": {"request": asked},
             "servers": [

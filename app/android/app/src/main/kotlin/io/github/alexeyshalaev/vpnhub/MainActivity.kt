@@ -31,11 +31,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** Everything the interface asks from Android goes through one channel. */
 class MainActivity : FlutterActivity() {
     private val background = Executors.newFixedThreadPool(4)
+    private val patient = Executors.newCachedThreadPool() // for what waits for a person
     private val main = Handler(Looper.getMainLooper())
     private val store by lazy { Store(applicationContext) }
     private var channel: MethodChannel? = null
@@ -72,7 +74,11 @@ class MainActivity : FlutterActivity() {
         super.onStart()
         AutoUpdate.plan(this)
         Vpn.watched = true
-        getSystemService(NotificationManager::class.java).cancel(HubApi.ANSWER_NOTE) // the main screen tells it now
+        // the main screen tells it now
+        getSystemService(NotificationManager::class.java).run {
+            cancel(HubApi.ANSWER_NOTE)
+            cancel(HubApi.NOTICE_NOTE)
+        }
         Pause.goOn(this) // if Android has closed the service
         HubWidget.update(this) // the permission may have changed in the settings of the phone
     }
@@ -100,6 +106,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         background.shutdown()
+        patient.shutdown()
         super.onDestroy()
     }
 
@@ -148,7 +155,9 @@ class MainActivity : FlutterActivity() {
             "refresh" -> inBackground(result) {
                 val outcome = HubApi(applicationContext).refresh(text)
                 val changed = outcome == HubApi.Result.UPDATED || outcome == HubApi.Result.REVOKED
-                if (changed && Plan.chosenHub(this) == text) Vpn.restart(applicationContext)
+                // the service looks for a quiet moment every five minutes
+                val waits = outcome == HubApi.Result.UPDATED && Vpn.error.isEmpty() && Plan.load(this)?.canWait() == true
+                if (changed && !waits && Plan.chosenHub(this) == text) Vpn.restart(applicationContext)
                 if (changed) HubWidget.update(this)
                 outcome.name.lowercase()
             }
@@ -206,6 +215,9 @@ class MainActivity : FlutterActivity() {
             "own" -> inBackground(result) { Core.ownFile(text) }
             "ownName" -> inBackground(result) { runCatching { Core.normalizeOwnName(text) }.getOrNull() }
             "ownProbe" -> inBackground(result) { Core.probeOwn(text) }
+            "ownLoad" -> inBackground(result) { Core.loadOwn(text) }
+            "ownMerge" -> inBackground(result) { Core.mergeOwn(text) }
+            "move" -> inBackground(result, patient) { Core.move(text) }
             "ownLook" -> inBackground(result) {
                 Core.lookOwn(JSONObject(text).put("home", JSONArray(homeNetworks())).toString())
             }
@@ -251,8 +263,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun inBackground(result: MethodChannel.Result, task: () -> Any?) {
-        background.execute {
+    private fun inBackground(result: MethodChannel.Result, on: ExecutorService = background, task: () -> Any?) {
+        on.execute {
             val answer = runCatching(task)
             main.post {
                 answer.fold(

@@ -103,6 +103,7 @@ func TestOwnFilesFromATerminal(t *testing.T) {
 	pc.expect(run(1, "import", filepath.Join(dir, "none.conf")), "не получилось открыть")
 	pc.io.In = strings.NewReader(fileFor("10.1.0.0/16"))
 	run(2, "import", "-")
+	pc.io.In = strings.NewReader(fileFor("10.1.0.0/16"))
 	pc.expect(run(0, "import", "-", "--name", "Стенд"), "Стенд: включён")
 	run(2, "import")
 	run(2, "own", "rename", "x")

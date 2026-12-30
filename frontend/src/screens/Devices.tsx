@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConnectDeviceModal, canConnect, NewDeviceModal } from "../components/NewDevice";
+import { NoticeBanner } from "../components/NoticeCard";
 import { RouteMap } from "../components/RouteMap";
 import { Btn, Icon, Modal, ScreenHeader, Spinner } from "../components/ui";
 import { type TFunc, useT } from "../lib/i18n";
@@ -314,6 +315,8 @@ export function DevicesScreen() {
           )
         }
       />
+
+      <NoticeBanner />
 
       {(devices.length > 0 || view.cities.length > 0) && (
         <div>

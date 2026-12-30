@@ -9,6 +9,7 @@ import (
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core/cli"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/move"
 )
 
 // Bridge connects the window with the service: the window starts this program and talks to it over the
@@ -26,6 +27,18 @@ func Bridge(in io.Reader, out io.Writer, version string) {
 		}
 		if method == "terminal" {
 			return terminal(args, version)
+		}
+		if method == "move" { // nobody at home needs to reach the service with all its rights
+			ask := ""
+			if err := json.Unmarshal(args, &ask); err != nil {
+				return nil, err
+			}
+			if move.Listens(ask) {
+				if _, err := line.Ask("letIn", nil); err != nil {
+					return nil, err
+				}
+			}
+			return move.Do(ask)
 		}
 		if result, done, err := asPerson(method, args); done {
 			return result, err

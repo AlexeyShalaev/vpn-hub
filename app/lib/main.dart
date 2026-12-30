@@ -8,13 +8,17 @@ import 'package:material_ui/material_ui.dart';
 import 'browser.dart';
 import 'i18n.dart';
 import 'model.dart';
+import 'moving.dart';
 import 'native.dart';
+import 'notice.dart';
+import 'own.dart';
 import 'pairing.dart';
 import 'remote.dart';
 import 'screens/blocked.dart';
 import 'screens/connect.dart';
 import 'screens/help.dart';
 import 'screens/home.dart';
+import 'screens/move.dart';
 import 'screens/others.dart';
 import 'screens/pause.dart';
 import 'screens/servers.dart';
@@ -174,10 +178,12 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (looksForUpdates) model.checkUpdate();
     model.seekAdvice();
     model.shareChoice();
+    model.refreshSubs();
   }
 
   String _tray = '', _widget = '', _trouble = '', _hotkey = '';
   final _answers = <String, DateTime?>{}; // when the owner of each hub has answered
+  final _notices = <String, String?>{}; // the last announcement of each hub
   DateTime? _closed; // the last site of fraud that the person was told about
   bool? _asked; // the hotkey was pressed to turn the VPN on or off, and the person does not know yet what came out
   late final _screens = _Screens(onComputer ? _updateTray : () {});
@@ -249,6 +255,12 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
         );
       }
       _answers[hub.id] = at;
+
+      final said = model.notice(hub);
+      if (said != null && _notices.containsKey(hub.id) && _notices[hub.id] != said.id) {
+        Native.notify(hub.name, said.text);
+      }
+      if (model.profile(hub) != null) _notices[hub.id] = said?.id;
     }
   }
 
@@ -307,6 +319,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (looksForUpdates && _ticks % 5 == 0) model.checkUpdate(); // it knows itself when to ask
     if (_ticks % 60 == 0) model.seekAdvice(); // it does too
     if (_ticks % 600 == 0) model.shareChoice(); // another device may have chosen something
+    if (_ticks % 60 == 0) model.refreshSubs(); // it knows itself which one is old
     if (model.hotkeyState == 'taken' && _ticks % 60 == 0) model.takeHotkey(); // the other program may be gone
     for (final hub in [...model.hubs]) {
       final profile = model.profile(hub);
@@ -338,9 +351,14 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       }
       return;
     }
-    final call = onComputer || onTv ? null : parseTv(link), invitation = parseInvitation(link);
-    if (call == null && invitation == null) return;
-    final screen = call == null ? ConfirmScreen(invitation!) : ConnectTvScreen(call);
+    final call = onComputer || onTv ? null : parseTv(link), move = onIPhone ? null : parseMove(link);
+    final invitation = parseInvitation(link);
+    if (call == null && move == null && invitation == null) return;
+    final screen = call != null
+        ? ConnectTvScreen(call)
+        : move != null
+        ? MoveScreen.met(move)
+        : ConfirmScreen(invitation!);
     _soon((navigator) => navigator.push(MaterialPageRoute(builder: (_) => screen)));
   }
 

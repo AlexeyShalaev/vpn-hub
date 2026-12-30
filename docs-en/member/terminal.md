@@ -91,14 +91,18 @@ command asks you to write more letters.
 | `vpnhub proxy` | Shows the proxy for programs. `on`, `off` and `new-password` change it |
 | `vpnhub others` | Shows [other VPNs](#others) on the computer. `off`, `leave` and `ask` decide what to do about them |
 | `vpnhub backup` | [Saves the settings to a file](#backup), takes them from a file or goes back to the defaults |
+| `vpnhub guests` | [Shares the VPN](#guests) with a console, a television or a guest without the app |
+| `vpnhub move` | [Gives your own connections and settings](#move) to another device, or takes them from it |
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
-| `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `refresh` and `remove` change them |
+| `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `address`, `refresh` and `remove` change them |
+| `vpnhub notice` | Shows the announcements of the owner of the hub, `done` closes them. `vpnhub status` shows them too |
 | `vpnhub ask <message>` | [Tells the owner of the hub](#ask) that the VPN does not work. Without a message, shows the answer |
-| `vpnhub import <file or key>` | Adds [a WireGuard file or a `vless://` key of your own](#own) |
+| `vpnhub import <file, key or link>` | Adds [a WireGuard file, a key](#own) or [a subscription](#subs) of your own |
 | `vpnhub own` | Shows your own files. `on`, `off`, `rename` and `remove` turn them on, turn them off, rename and remove them |
+| `vpnhub subs` | Shows the [subscriptions](#subs). `update`, `servers`, `rename` and `remove` load them again, change the servers, rename and remove them |
 | `vpnhub run -- <command>` | Runs one command through the VPN |
-| `vpnhub logs` | Shows the last events, with `-f` waits for new ones |
+| `vpnhub logs` | Shows the last events: who has turned the VPN off and why it has connected again. With `-f` waits for new ones |
 | `vpnhub update` | Installs a new version of the app. On Windows, running `vpnhub` commands are closed when this happens |
 | `vpnhub version` | Shows the version |
 | `vpnhub completion <shell>` | Turns on completion with Tab |
@@ -270,6 +274,7 @@ on takes the change by itself, one that is off stays off.
 | `looks-like` | The browser that Xray looks like | `chrome`, `firefox`, `safari`, `random` |
 | `download-mbit`, `upload-mbit` | The speed for Hysteria2 | from 1 to 10000 |
 | `proxy`, `proxy-port` | The proxy for programs and its port | `on`, `off`; from 1024 to 65535 |
+| `guests`, `guests-port` | [Shares the VPN](#guests) with consoles, televisions and guests, and the port for them | `on`, `off`; from 1024 to 65535 |
 | `reports` | Tells the hub which of its servers do not answer | `on`, `off` |
 | `auto-update` | Installs new versions of the app by itself | `on`, `off` |
 | `own-pause` | Your own length of a pause in the window | from 1 to 1440 minutes |
@@ -286,6 +291,21 @@ $ vpnhub backup load vpn-hub-settings.json
 This is the same file as in the window: the lists of sites, own ways, DNS and the look. It has no hubs, keys or passwords.
 Another computer may take it too, but the lists of programs move only to the same system. `vpnhub backup reset` goes back to
 the default settings: the lists are erased, while hubs, your own files and keys stay.
+
+### Move to another device {#move}
+
+```console
+$ vpnhub move give
+$ vpnhub move take 'https://alexeyshalaev.github.io/vpn-hub/move/#…'
+```
+
+Your own connections with their keys, and the settings, go [straight through the home network](app.md#move). The first
+command shows a code for the camera of a phone and a link for another computer, and waits for 10 minutes. The second one
+takes what is given by the link. The other way round works too: `take` without a link shows a code, and a phone or
+`vpnhub move give '<link>'` gives.
+
+`--only connections` moves only the connections, `--only settings` only the settings. The command asks whom to give to and
+what to take; `--yes` says yes at once. The link opens the keys: send it to nobody.
 
 ## Other VPNs {#others}
 
@@ -324,6 +344,8 @@ administrator rights:
 
 - `vpnhub hubs use Cottage` moves the VPN to another hub.
 - `vpnhub hubs rename Cottage --name Home` changes the name, which is seen only here.
+- `vpnhub hubs address Cottage --to new.example.com` helps when the hub has moved and the app has not found out by itself. You
+  do not have to sign in again.
 - `vpnhub hubs refresh` asks the hubs for news.
 - `vpnhub hubs remove Cottage` disconnects the computer from the hub and erases the keys. To come back you need a new code.
 
@@ -354,15 +376,33 @@ Only the networks from its `AllowedIPs` go through the file, and with `0.0.0.0/0
 [in the description of the app](app.md#own).
 
 - Instead of a `.conf` file, a text file with a `vpn://` key from AmneziaVPN will do.
-- You can also pass a `vless://` or `vpn://` key itself, in quotes: `vpnhub import 'vless://…'`. It stays in the history of
-  the terminal. Put the key into a file to avoid that.
-- `vpnhub import -` reads the file from the standard input, then `--name` is needed.
+- You can also pass a `vless://`, `trojan://`, `vmess://`, `ss://`, `hysteria2://` or `vpn://` key itself, in quotes:
+  `vpnhub import 'vless://…'`. It stays in the history of the terminal. Put the key into a file to avoid that.
+- `vpnhub import -` reads the file from the standard input. A WireGuard file then needs `--name`.
 - `vpnhub own names <name>` shows the names that the app looks up on the DNS server from the file. With names at the end,
   it replaces the whole list.
 - The networks are the same as in another file that is on? `import` adds the new file turned off, and `own on` asks you.
   With `--yes`, the new one is turned on and the previous one is turned off.
 - `vpnhub own rename Cluster --name Work` changes the name.
 - `vpnhub own remove` erases the keys too.
+
+## Subscriptions {#subs}
+
+```console
+$ vpnhub import 'https://seller.example/sub/…' --servers 'Berlin, Riga'
+$ vpnhub city Berlin
+$ vpnhub subs update
+```
+
+[A subscription](app.md#own-subs) is a link to a list of servers. Each chosen server becomes a city.
+
+- Without `--servers` all servers are taken if there are five or fewer. If there are more, the command names them and asks you
+  to choose. A part of a name is enough, `--servers all` takes all.
+- `vpnhub subs` shows the traffic left, the last day, the time of the update and the servers. The link itself is never shown.
+- `vpnhub subs update` loads the lists again and takes new keys. The window of the app does it by itself twice a day. On a
+  computer without a window, run the command on a schedule.
+- `vpnhub subs servers <name>` shows the servers of the list. With `--servers`, it changes the choice.
+- `vpnhub subs remove <name>` erases the link and its servers.
 
 ## One command through the VPN {#run}
 
@@ -377,10 +417,23 @@ does not show the password of the proxy, the window does. `vpnhub proxy new-pass
 - **These do not:** ssh and git over `ssh`, ping, dig, many Node.js programs and almost all programs with windows. They go
   their usual way, and `vpnhub` does not find out about it.
 
+## Share the VPN {#guests}
+
+```console
+$ vpnhub guests on
+192.168.1.5, port 11090, the name is vpnhub. The password: vpnhub guests password
+Asks to come in without a password: 192.168.1.35. To let it in: vpnhub guests let 192.168.1.35
+$ vpnhub guests let 192.168.1.35 PlayStation
+```
+
+[A console, a television or a guest](guests.md) without the app goes online through this computer while its VPN is on.
+`password` shows the password, `new-password` changes it, and `forget PlayStation` closes the door. In another network
+sharing is closed until you run `vpnhub guests here`.
+
 ## For scripts {#scripts}
 
 `--json` works with any command. New fields may be added, but the existing ones keep their names and meaning. The answers
-contain no tokens, keys or passwords.
+contain no tokens, keys or passwords, except the one of `vpnhub guests password`.
 
 `vpnhub status --json`; `on`, `off`, `toggle`, `pause` and `city` give the same answer:
 
@@ -419,7 +472,7 @@ contain no tokens, keys or passwords.
 | `internetClosed` | `true` if there is no internet at all now: the VPN does not work, and [without it the internet is closed](#closed) |
 | `lookingForSettings` | `true` while the app is finding settings for this network |
 | `foundSettings` | What was found: the look of Xray `firefox`, `safari` or `chrome`, the start of AmneziaWG `quic`, `noise` or `plain`, small packets `small`. `null` if the usual ones work |
-| `own` | [WireGuard files of your own](#own): `id`, `name`, `on`, `city` (`true` if the file is for the whole internet), `networks`, `names`, `health` (`ok`, `down`, or `null` if nobody has used it for a long time) |
+| `own` | [WireGuard files of your own](#own): `id`, `name`, `on`, `city` (`true` if the file is for the whole internet), `networks`, `names`, `health` (`ok`, `down`, or `null` if nobody has used it for a long time), `subscription` (the name of the subscription or `null`) |
 | `ways` | [Ways of their own](app.md#ways) for sites and programs: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `title` (the name of the service or the program), `city`, `protocol` (`null` if it is chosen automatically), `state` (`ok`; `usual` if the city does not answer and the sites go the usual way; `closed` if your own file does not answer; `null` if nobody has used it for a long time) |
 
 | `problem` | Reason |
@@ -464,6 +517,7 @@ The other commands:
 | `proxy` | `on`, `address`, `user`, `state` (`open`, `busy` or `null`) |
 | `others` | The list `others`: `id`, `name`, `clashes` (it is in the way), `canTurnOff`, `work` (it looks like the VPN of a company), `left` (it is left as it is) |
 | `backup` | `done`. `backup save -` prints the file itself |
+| `move` | `done` (`give` or `take`), `device`, the lists of names `added`, `renewed` and `off` (turned off: another connection has the same networks), `settings`. The link is printed earlier, to the standard error |
 | `hubs` | The list `hubs`: `id`, `name`, `url`, `account`, `active`, `disconnected` (the hub has disconnected this computer) |
 | `ask` | `request`: `null`, or `at`, `about`, `text`, `state` (`waiting`, `answered`, `closed`), `answer`, `offer` (what the owner advises) |
 | `check` | `works`, `hubAnswers`, `hub` and the list `connections`: `city`, `protocol`, `ms`, `problem` |
@@ -471,6 +525,9 @@ The other commands:
 | `connect` | `hub` and the list `cities`: `id`, `name`, `location`, `ready` |
 | `import`, `own on` | The fields of the file, as in `own` of `status`, and also `answers` (the server has answered), `sameAsHome` (the same addresses exist around the computer), `ignored` (lines that were left out) |
 | `own`, `own off`, `own rename`, `own remove` | The list `own`. `own names` answers with the fields of one file |
+| `import` with a link or a list of keys | `sub` (the subscription or `null`), the list `own`, `skipped` (servers that did not fit: `name`, `why`) |
+| `subs`, `subs update`, `subs rename`, `subs remove`, `subs servers --servers` | The list `subs`: `id`, `name`, `updated`, `usedBytes`, `limitBytes`, `expires`, `site`, `support`, `servers`, `gone` (what the list has no more) |
+| `subs servers` | The lists `servers` (`name`, `protocol`, `chosen`) and `skipped` |
 | `logs` | The list `lines`, with `-f` one answer `{"line": "…"}` per line |
 | `update` | `version`, `available`, `installing` |
 | `version` | `version`, `service`, `system` |
@@ -510,7 +567,7 @@ separated with tabs. In a terminal, the variable `NO_COLOR` turns the color off.
 
 ## Completion with Tab {#completion}
 
-Commands, cities, services and settings are completed. On Linux, with the `.deb` package, this already works if completion is turned on in the
+Commands, cities, services and settings are completed. On Linux this already works if completion is turned on in the
 shell itself. Otherwise add a line to the settings file:
 
 - **zsh**, `~/.zshrc`: `autoload -Uz compinit && compinit; source <(vpnhub completion zsh)`

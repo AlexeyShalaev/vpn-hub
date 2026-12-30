@@ -70,7 +70,7 @@ func commands() []command {
 		programsCommand(),
 	}, needCommands(), blockedCommands(), []command{
 		whyCommand(), compareCommand(),
-		settingsCommand(), proxyCommand(), sharedCommand(), othersCommand(),
+		settingsCommand(), proxyCommand(), guestsCommand(), sharedCommand(), othersCommand(),
 		{
 			name: "check", args: "[<site>]", about: [2]string{"проверить соединение или путь одного сайта", "check the connection, or the way of one site"},
 			more: [2]string{
@@ -85,7 +85,7 @@ func commands() []command {
 				`The link and the code are in the panel: "My VPN" → "Add a device" → "VPN Hub app". With only the address of the hub a browser opens, sign in there.`},
 			examples: []string{"vpnhub connect hub.example.com", "vpnhub connect hub.example.com --code ABCD2345", "vpnhub connect 'https://hub.example.com/pair#ABCD2345' --yes"}, run: (*cli).connect,
 		},
-		hubsCommand(), askCommand(),
+		hubsCommand(), noticeCommand(), askCommand(),
 		{
 			name: "run", args: "-- <command>", flags: []string{"--yes"}, about: [2]string{"выполнить одну команду через VPN, мимо всех исключений", "run one command through the VPN, whatever goes past it"},
 			more: [2]string{
@@ -98,8 +98,8 @@ func commands() []command {
 			more:     [2]string{"Паролей, ключей и посещённых сайтов в них нет. С -f показывает новые, пока не нажать Ctrl+C.", "There are no passwords, keys or visited sites in them. With -f it shows new ones until Ctrl+C."},
 			examples: []string{"vpnhub logs", "vpnhub logs -f"}, run: (*cli).logs,
 		},
-		ownCommands()[0], ownCommands()[1],
-		backupCommand(),
+		ownCommands()[0], ownCommands()[1], ownCommands()[2],
+		backupCommand(), moveCommand(),
 	}, planCommands(), aiCommands(), []command{
 		{name: "update", about: [2]string{"поставить новую версию приложения", "install a new version of the app"}, examples: []string{"vpnhub update"}, run: (*cli).update},
 		{name: "version", about: [2]string{"версия", "the version"}, examples: []string{"vpnhub version"}, run: (*cli).showVersion},
@@ -215,24 +215,25 @@ func hubOf(h *hub) *hubJSON {
 }
 
 type statusJSON struct {
-	State      string    `json:"state"`
-	Working    bool      `json:"working"`
-	Problem    *string   `json:"problem"`
-	City       *cityJSON `json:"city"`
-	Chosen     *cityJSON `json:"chosen"`
-	Through    *cityJSON `json:"through"`
-	Protocol   *string   `json:"protocol"`
-	DelayMS    *int      `json:"delayMs"`
-	Hub        *hubJSON  `json:"hub"`
-	Since      *string   `json:"since"`
-	Paused     *string   `json:"pausedUntil"`
-	Downloaded int64     `json:"downloadedBytes"`
-	Uploaded   int64     `json:"uploadedBytes"`
-	Closed     bool      `json:"internetClosed"`
-	Picking    bool      `json:"lookingForSettings"`
-	Picked     *string   `json:"foundSettings"`
-	Own        []ownJSON `json:"own"`
-	Ways       []wayJSON `json:"ways"`
+	State      string       `json:"state"`
+	Working    bool         `json:"working"`
+	Problem    *string      `json:"problem"`
+	City       *cityJSON    `json:"city"`
+	Chosen     *cityJSON    `json:"chosen"`
+	Through    *cityJSON    `json:"through"`
+	Protocol   *string      `json:"protocol"`
+	DelayMS    *int         `json:"delayMs"`
+	Hub        *hubJSON     `json:"hub"`
+	Since      *string      `json:"since"`
+	Paused     *string      `json:"pausedUntil"`
+	Downloaded int64        `json:"downloadedBytes"`
+	Uploaded   int64        `json:"uploadedBytes"`
+	Closed     bool         `json:"internetClosed"`
+	Picking    bool         `json:"lookingForSettings"`
+	Picked     *string      `json:"foundSettings"`
+	Own        []ownJSON    `json:"own"`
+	Ways       []wayJSON    `json:"ways"`
+	Notices    []noticeJSON `json:"notices"`
 }
 
 // tell prints the VPN as it is now: one line, or the same object for every command that changes it.
@@ -244,7 +245,7 @@ func (c *cli) tell(a *app) error {
 	}
 	out := statusJSON{
 		State: now.state, Working: now.working, Chosen: cityOf(a.chosen()), Hub: hubOf(a.active()),
-		Downloaded: a.Core.DownTotal, Uploaded: a.Core.UpTotal, Closed: now.closed, Own: a.ownList(), Ways: a.wayList(),
+		Downloaded: a.Core.DownTotal, Uploaded: a.Core.UpTotal, Closed: now.closed, Own: a.ownList(), Ways: a.wayList(), Notices: a.noticeList(),
 	}
 	if now.problem != "" {
 		out.Problem = &now.problem
@@ -303,6 +304,9 @@ func (c *cli) showStatus(args []string) error {
 		for _, w := range a.Ways {
 			c.say(c.wayLine(a, w))
 		}
+	}
+	if !c.json {
+		c.sayNotices(a)
 	}
 	return nil
 }
@@ -838,7 +842,7 @@ type tried struct {
 func (c *cli) tryAll(h *hub) (ways []tried, hubAnswers bool) {
 	found := make([][]tried, len(h.servers))
 	var all sync.WaitGroup
-	all.Go(func() { _, err := c.api(http.MethodGet, h.URL+"/api/v1/client/info", nil, ""); hubAnswers = err == nil })
+	all.Go(func() { _, err := c.api(http.MethodGet, h.at+"/api/v1/client/info", nil, ""); hubAnswers = err == nil })
 	for i, s := range h.servers {
 		all.Go(func() { // the ways of one server in turn: they compete for the same line
 			for _, way := range s.Connections {

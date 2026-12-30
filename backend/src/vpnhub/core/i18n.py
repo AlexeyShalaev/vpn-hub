@@ -271,6 +271,33 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Такого списка нет",
         "en": "There is no such list",
     },
+    "notice.text": {
+        "ru": "Напишите текст, не длиннее {max} знаков",
+        "en": "Write a text of at most {max} characters",
+    },
+    "notice.hours": {
+        "ru": "Показывать объявление можно от часа до месяца",
+        "en": "An announcement can stay from an hour to a month",
+    },
+    "hubAddress.invalid": {
+        "ru": "Это не адрес для хаба: {value}. Нужен домен с https, например https://hub.example.com",
+        "en": "This cannot be an address of the hub: {value}. It has to be a domain with https, such as "
+        "https://hub.example.com",
+    },
+    "hubAddress.too_many": {
+        "ru": "Запасных адресов может быть не больше {max}",
+        "en": "There can be at most {max} spare addresses",
+    },
+    "hubAddress.no_main": {
+        "ru": "Сначала задайте основной адрес: VPNHUB_BASE_URL в настройках установки хаба, с https",
+        "en": "Set the main address first: VPNHUB_BASE_URL in the deployment settings of the hub, with https",
+    },
+    "hubAddress.other": {
+        "ru": "По адресу {value} отвечает не этот хаб. Приложения отдали бы туда свои ключи входа, поэтому список "
+        "не сохранён",
+        "en": "It is not this hub that answers at {value}. The apps would bring their sign-in keys there, so the "
+        "list is not saved",
+    },
     "directSites.too_many": {
         "ru": "В списке может быть не больше {max} строк",
         "en": "The list can hold at most {max} entries",

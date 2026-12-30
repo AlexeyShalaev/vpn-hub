@@ -18,10 +18,12 @@ from starlette.types import Receive, Scope, Send
 from vpnhub.api.deps import client_meta, rate_limit, require_admin, require_user, service
 from vpnhub.infra.app_files import APP_FILES, AppFile, open_app_file
 from vpnhub.services.app_lists import AppListService
+from vpnhub.services.app_notice import NoticeService
 from vpnhub.services.auth import Identity
 from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppIdentity, AppInfo, ClientAppService
 from vpnhub.services.direct_sites import DirectSiteService
 from vpnhub.services.help import TEXT, HelpService
+from vpnhub.services.hub_addresses import HubAddressService
 from vpnhub.services.route_choices import RouteChoiceService
 
 router = APIRouter(prefix="/api/v1/client", tags=["client"])
@@ -32,6 +34,8 @@ _PRIVATE = {"Cache-Control": "private, no-store"}
 _FILE_SECONDS = 15 * 60
 logger = logging.getLogger("vpnhub.client")
 Apps = Depends(service(ClientAppService))
+Notices = Depends(service(NoticeService))
+Addresses = Depends(service(HubAddressService))
 
 
 class PairingIn(BaseModel):
@@ -84,6 +88,19 @@ class ListsIn(BaseModel):
     on: bool
 
 
+class NoticeIn(BaseModel):
+    text: str = Field("", max_length=2000)
+    hours: int = 24
+
+
+class AddressesIn(BaseModel):
+    items: list[str] = Field(default_factory=list, max_length=20)
+
+
+class AddressIn(BaseModel):
+    url: str = Field("", max_length=300)
+
+
 class HelpIn(BaseModel):
     kind: str = Field("", max_length=16)
     text: str = Field("", max_length=TEXT)
@@ -116,9 +133,10 @@ async def require_app(request: Request, svc: ClientAppService = Apps) -> AppIden
 
 
 @router.get("/info")
-async def info() -> dict:
-    """Lets the app tell a VPN Hub address from any other site before asking for a password."""
-    return {"app": "vpn-hub", "api": API_LEVEL, "login": ["code", "password", "browser", "waiting"]}
+async def info(svc: HubAddressService = Addresses) -> dict:
+    """Lets the app tell a VPN Hub from any other site before asking for a password, and this hub from another one."""
+    ways = ["code", "password", "browser", "waiting"]
+    return {"app": "vpn-hub", "hub": svc.own_id, "api": API_LEVEL, "login": ways}
 
 
 class AppFileResponse(StreamingResponse):
@@ -317,3 +335,36 @@ async def subscription(token: str, svc: ClientAppService = Apps) -> PlainTextRes
             "Profile-Update-Interval": "1",  # hours
         },
     )
+
+
+@router.get("/notice")
+async def get_notice(_: Identity = Depends(require_user), svc: NoticeService = Notices) -> dict:
+    """The panel shows it too: a person with an iPhone may have no app of the hub."""
+    return await svc.current()
+
+
+@router.put("/notice")
+async def put_notice(body: NoticeIn, ident: Identity = Depends(require_admin), svc: NoticeService = Notices) -> dict:
+    return await svc.say(ident, body.text, body.hours)
+
+
+@router.delete("/notice")
+async def delete_notice(ident: Identity = Depends(require_admin), svc: NoticeService = Notices) -> dict:
+    return await svc.take_back(ident)
+
+
+@router.get("/addresses", dependencies=[Depends(require_admin)])
+async def get_addresses(svc: HubAddressService = Addresses) -> dict:
+    return await svc.current()
+
+
+@router.put("/addresses", dependencies=[Depends(rate_limit("hub-addresses", 30, 300))])
+async def put_addresses(
+    body: AddressesIn, ident: Identity = Depends(require_admin), svc: HubAddressService = Addresses
+) -> dict:
+    return await svc.replace(ident, body.items)
+
+
+@router.post("/addresses/check", dependencies=[Depends(require_admin), Depends(rate_limit("hub-addresses", 30, 300))])
+async def check_address(body: AddressIn, svc: HubAddressService = Addresses) -> dict:
+    return {"answer": await svc.check(body.url)}

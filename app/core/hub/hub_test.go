@@ -7,7 +7,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const profile = `{"schema": 1, "revision": "r1", "servers": [{"id": "s1", "state": "ready", "connections": []}]}`
@@ -78,14 +82,77 @@ func TestBrokenAnswerIsNotSaved(t *testing.T) {
 	}
 }
 
-func TestAddressesForTheToken(t *testing.T) {
-	for address, want := range map[string]bool{
-		"https://hub.example.com": true, "http://127.0.0.1:8000": true,
-		"http://hub.example.com": false, "file:///etc/passwd": false, "http://127.0.0.1.example.com": false, "": false,
-	} {
-		if AllowedAddress(address) != want {
-			t.Error(address)
+// site is a hub at one more address. What it says can change while the test runs.
+type site struct {
+	*httptest.Server
+	code  int
+	body  string
+	wait  time.Duration
+	asked atomic.Int32
+}
+
+func opensSite(t *testing.T, code int, body string) *site {
+	s := &site{code: code, body: body}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		s.asked.Add(1)
+		code, body := s.code, s.body
+		time.Sleep(s.wait)
+		w.WriteHeader(code)
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestTheHubIsReachedAtItsOtherAddresses(t *testing.T) {
+	defer func(before time.Duration) { headStart = before }(headStart)
+	headStart = 100 * time.Millisecond
+	first, second := opensSite(t, 200, ""), opensSite(t, 200, "")
+	c := opened(t, first.URL)
+	naming := func(revision string, listed ...*site) string {
+		text := []string{}
+		for _, one := range listed {
+			text = append(text, strconv.Quote(one.URL))
 		}
+		return fmt.Sprintf(`{"revision": %q, "servers": [], "addresses": [%s]}`, revision, strings.Join(text, ","))
+	}
+	at := func(want *site, result, wanted string) {
+		t.Helper()
+		st, _ := c.Store.State()
+		if got := c.Store.At(st.Hubs[0]); got != want.URL || result != wanted {
+			t.Errorf("%s at %s, want %s at %s", result, got, wanted, want.URL)
+		}
+	}
+	both := func(code int, body string) { first.code, first.body, second.code, second.body = code, body, code, body }
+
+	both(200, naming("r1", first, second))
+	at(first, c.Refresh("h1"), Updated)
+	if second.asked.Load() != 0 {
+		t.Error("the spare address is asked without a need")
+	}
+	first.code, first.body = 200, "<html>This name is for sale" // its answer makes no sense
+	at(second, c.Refresh("h1"), Same)
+	first.code, first.body = 401, `{"code": "UNAUTHORIZED"}` // a stranger's hub: the own one still knows this computer
+	at(second, c.Refresh("h1"), Same)
+	both(200, naming("r1", first, second))
+	first.wait = time.Second // slower than the head start
+	at(second, c.Refresh("h1"), Same)
+	first.wait = 0
+	at(first, c.Refresh("h1"), Same)
+
+	both(200, naming("r2", second)) // the hub has moved and gives up the old address
+	at(first, c.Refresh("h1"), Updated)
+	at(second, c.Refresh("h1"), Same)
+	before := first.asked.Load()
+	at(second, c.Refresh("h1"), Same)
+	second.code = 503
+	at(second, c.Refresh("h1"), Offline)
+	if first.asked.Load() != before {
+		t.Error("the token goes to an address that the hub has given up")
+	}
+	both(401, `{"code": "UNAUTHORIZED"}`)
+	if got := c.Refresh("h1"); got != Revoked {
+		t.Error(got)
 	}
 }
 
