@@ -5,42 +5,14 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.34.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.33.0...v0.34.0) (2026-12-30)
+## [0.34.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.33.0...v0.34.0) - 2026-12-30
 
-
-### Features
-
-* an announcement for everybody in the apps, and spare addresses of the hub ([ebeb34f](https://github.com/AlexeyShalaev/vpn-hub/commit/ebeb34f6a3b3c6454b5f45c37f36b45d9c261140))
-* **app:** a whole service gets its own city in the terminal ([b4533e1](https://github.com/AlexeyShalaev/vpn-hub/commit/b4533e1d43c4da6c1acca1147fd1c91e7f0b1d90))
-* **app:** an AI assistant in the settings, for programs and for any chat ([3ceeafa](https://github.com/AlexeyShalaev/vpn-hub/commit/3ceeafa89dfe137ea61b83ea240e6c1bb22594f8))
-* **app:** an AI assistant sets the VPN up, and the settings are short ([f391f84](https://github.com/AlexeyShalaev/vpn-hub/commit/f391f847097852e0e7e5a6f92fdfefadab3984af))
-* **app:** compare where a site opens, without the VPN and through every city ([309dafb](https://github.com/AlexeyShalaev/vpn-hub/commit/309dafbc7fde264956f09a72ff5b34810ac41ca0))
-* **app:** every button of the window has a command in the terminal ([9781fbc](https://github.com/AlexeyShalaev/vpn-hub/commit/9781fbc24b44e75b16c034625ebf3fb8da47ef75))
-* **app:** instructions, plans and a snapshot for an AI assistant in the terminal ([542b1bf](https://github.com/AlexeyShalaev/vpn-hub/commit/542b1bfeef2ad2186b035a68272cd049aac182c3))
-* **app:** keys of other protocols, subscriptions and AmneziaWG 3.1 files ([25e62eb](https://github.com/AlexeyShalaev/vpn-hub/commit/25e62ebab4ba4c5c926a7fab5f2079df2ef2f61c))
-* **app:** Linux packages for ARM64, and .rpm for Fedora and openSUSE ([45250fd](https://github.com/AlexeyShalaev/vpn-hub/commit/45250fdd6b71d8e32831e641c1801436547a9264))
-* **app:** one list of what goes where ([3376f4c](https://github.com/AlexeyShalaev/vpn-hub/commit/3376f4c5d40fa0e9ba7709abd4757e861cf4bcf4))
-* **app:** settings in short parts, with a search ([c4d2763](https://github.com/AlexeyShalaev/vpn-hub/commit/c4d27631137be9b603781c0a3c935ce422302412))
-* **app:** share the VPN with devices without the app, spare addresses of the hub, moving between devices ([05ebbe0](https://github.com/AlexeyShalaev/vpn-hub/commit/05ebbe083909f6c7f6e83b485b114b260706d206))
-* **app:** the terminal changes every setting, own ways, services and the automatic choice ([6ffcd99](https://github.com/AlexeyShalaev/vpn-hub/commit/6ffcd99bfcd007242a63d51b0fcdda69a558421b))
-* **app:** the terminal changes everything that the window does in its settings ([e31a3ed](https://github.com/AlexeyShalaev/vpn-hub/commit/e31a3ed5a7835a1d72b06783baead29657ad1704))
-* ask other people's networks whether an address answers ([2f33c2d](https://github.com/AlexeyShalaev/vpn-hub/commit/2f33c2d569ea56e69ff589a6ee3a5f05927165ce))
-* check a server from Russia and from abroad ([ddda2e6](https://github.com/AlexeyShalaev/vpn-hub/commit/ddda2e6b4d3b2c3024c0c999376e18ed593628f4))
-* check a server from Russia and from abroad, by a button or when it falls silent ([c70b1aa](https://github.com/AlexeyShalaev/vpn-hub/commit/c70b1aaf4fcdf19204a183480c932ffa664f3982))
-* **hysteria2:** a newer version without new keys, and spare ports ([3a23499](https://github.com/AlexeyShalaev/vpn-hub/commit/3a234999198a9045faa4fb11dde2a2f8caeec5d6))
-* **hysteria2:** the update keeps people's keys, and spare UDP ports ([3a51821](https://github.com/AlexeyShalaev/vpn-hub/commit/3a51821bd0ba7fe73f541f57d852a975944df183))
-* show the check from other networks on the page of a server ([daf03d8](https://github.com/AlexeyShalaev/vpn-hub/commit/daf03d8aa3cb0f7355dafb85d908c98653abe1eb))
-* show the traffic and the panel next to the one link in other apps ([cbfe4c3](https://github.com/AlexeyShalaev/vpn-hub/commit/cbfe4c3fe4806ae99e2b0ac742d1295df721f228))
-* the hub hands out the Linux packages for ARM64, Fedora and openSUSE ([1035931](https://github.com/AlexeyShalaev/vpn-hub/commit/103593160574f86da03adf3fe73fe9d2e92ccf10))
-* traffic next to the one link, iPhone apps that Russia has, and llms.txt ([307b569](https://github.com/AlexeyShalaev/vpn-hub/commit/307b56902fb5a8a0c18c6f97258358fe96feb45a))
-
-
-### Bug Fixes
-
-* advise iPhone apps that the Russian App Store has ([a7ebcad](https://github.com/AlexeyShalaev/vpn-hub/commit/a7ebcad579e4f0a386196d285ec70e7c87f2c9d8))
-* **app:** one more server of the hub no longer breaks what is open, and the log tells who turned the VPN off ([68eb76c](https://github.com/AlexeyShalaev/vpn-hub/commit/68eb76c9b310479a0f7a35123813c8405d132bc5))
-* **app:** programs that refuse our made-up addresses get the real ones ([4672cb7](https://github.com/AlexeyShalaev/vpn-hub/commit/4672cb78f5a972a25e4f394b84933a9bca5b4aef))
-* **app:** programs that refuse our made-up addresses get the real ones ([dce143c](https://github.com/AlexeyShalaev/vpn-hub/commit/dce143cf845bc64334c7a7136d5c4d0f5afded82))
+- The button "Check from Russia and Europe" on the page of a server, the "Overview" tab. It tells whether the server is down, closed in Russia, or only out of reach of the hub. The address and the port of the server go to the public service Globalping. The administrator can turn on automatic checks in "System", they are off by default
+- Spare addresses of the hub. When the main one stops opening, the apps move to a spare one by themselves, without signing in again. A hub moves to a new domain the same way. "System" → "Addresses of the hub", needs the app 0.26.0 or newer
+- An announcement for everybody: "System" → "Write to everybody". The text appears in the apps and in "My VPN" and goes away by itself at the time you choose
+- Hysteria2 is updated by a button without losing keys and gets spare ports: when a provider cuts one port, the program moves to another
+- The app for Linux: packages for ARM64, Fedora and openSUSE
+- The one link for all servers shows the traffic and the address of the panel in other apps. For iPhone we suggest apps that the Russian App Store has
 
 ## [0.33.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.32.1...v0.33.0) - 2026-12-29
 
