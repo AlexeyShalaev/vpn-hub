@@ -5,6 +5,15 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.34.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.33.0...v0.34.0) - 2026-12-30
+
+- The button "Check from Russia and Europe" on the page of a server, the "Overview" tab. It tells whether the server is down, closed in Russia, or only out of reach of the hub. The address and the port of the server go to the public service Globalping. The administrator can turn on automatic checks in "System", they are off by default
+- Spare addresses of the hub. When the main one stops opening, the apps move to a spare one by themselves, without signing in again. A hub moves to a new domain the same way. "System" → "Addresses of the hub", needs the app 0.26.0 or newer
+- An announcement for everybody: "System" → "Write to everybody". The text appears in the apps and in "My VPN" and goes away by itself at the time you choose
+- Hysteria2 is updated by a button without losing keys and gets spare ports: when a provider cuts one port, the program moves to another
+- The app for Linux: packages for ARM64, Fedora and openSUSE
+- The one link for all servers shows the traffic and the address of the panel in other apps. For iPhone we suggest apps that the Russian App Store has
+
 ## [0.33.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.32.1...v0.33.0) - 2026-12-29
 
 - One choice on all devices: which services go through the VPN and which go direct. Choose it in the app on a laptop, and the phone does the same. It needs the app 0.23.0 or newer

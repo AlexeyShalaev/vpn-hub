@@ -27,6 +27,36 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.34.0",
+        "date": "2026-12-30",
+        "notes": [
+            {
+                "ru": "Кнопка «Проверить из России и Европы» на странице сервера, вкладка «Основное». Она подскажет, лежит ли сервер, закрыт ли он в России или не достаёт до него только хаб. Адрес и порт сервера при этом уходят открытому сервису Globalping. Автоматическую проверку включает администратор в «Системе», с самого начала она выключена",  # noqa: E501
+                "en": 'The button "Check from Russia and Europe" on the page of a server, the "Overview" tab. It tells whether the server is down, closed in Russia, or only out of reach of the hub. The address and the port of the server go to the public service Globalping. The administrator can turn on automatic checks in "System", they are off by default',  # noqa: E501
+            },
+            {
+                "ru": "Запасные адреса хаба. Если основной перестал открываться, приложения сами перейдут на запасной, и входить заново не нужно. Так же хаб переезжает на новый домен. «Система» → «Адреса хаба», нужно приложение 0.26.0 или новее",  # noqa: E501
+                "en": 'Spare addresses of the hub. When the main one stops opening, the apps move to a spare one by themselves, without signing in again. A hub moves to a new domain the same way. "System" → "Addresses of the hub", needs the app 0.26.0 or newer',  # noqa: E501
+            },
+            {
+                "ru": "Объявление для всех: «Система» → «Написать всем». Текст появится в приложениях и в «Моём VPN» и сам исчезнет в выбранный срок",  # noqa: E501
+                "en": 'An announcement for everybody: "System" → "Write to everybody". The text appears in the apps and in "My VPN" and goes away by itself at the time you choose',  # noqa: E501
+            },
+            {
+                "ru": "Hysteria2 обновляется кнопкой без потери ключей и получает запасные порты: если провайдер режет один порт, программа переходит на другой",  # noqa: E501
+                "en": "Hysteria2 is updated by a button without losing keys and gets spare ports: when a provider cuts one port, the program moves to another",  # noqa: E501
+            },
+            {
+                "ru": "Приложение для Linux: пакеты для ARM64, Fedora и openSUSE",
+                "en": "The app for Linux: packages for ARM64, Fedora and openSUSE",
+            },
+            {
+                "ru": "Одна ссылка на все серверы показывает в других приложениях расход трафика и адрес панели. Для iPhone советуем приложения, которые есть в российском App Store",  # noqa: E501
+                "en": "The one link for all servers shows the traffic and the address of the panel in other apps. For iPhone we suggest apps that the Russian App Store has",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.33.0",
         "date": "2026-12-29",
         "notes": [
