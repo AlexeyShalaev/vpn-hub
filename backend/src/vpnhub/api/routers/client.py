@@ -306,11 +306,13 @@ async def put_lists(
 @links_router.get("/sub/{token}", include_in_schema=False, dependencies=[Depends(rate_limit("client-link", 60, 300))])
 async def subscription(token: str, svc: ClientAppService = Apps) -> PlainTextResponse:
     ident = await svc.resolve(token, KIND_LINK)
+    config, about = await svc.subscription(ident)
     return PlainTextResponse(
-        await svc.subscription(ident),
+        config,
         media_type="text/yaml",
         headers={
             **_PRIVATE,
+            **about,
             "Content-Disposition": 'attachment; filename="VPN Hub"',
             "Profile-Update-Interval": "1",  # hours
         },

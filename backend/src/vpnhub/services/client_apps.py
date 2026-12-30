@@ -10,6 +10,7 @@ import secrets
 import time
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select
 
@@ -410,7 +411,8 @@ class ClientAppService:
         }
         return profile, _digest(profile)
 
-    async def subscription(self, ident: AppIdentity) -> str:
+    async def subscription(self, ident: AppIdentity) -> tuple[str, dict[str, str]]:
+        """The config and the headers that Clash Mi, FlClash and Clash Verge show next to it."""
         async with self.uow.query() as tx:
             _device, views, sites = await self._views(tx, ident.device_id)
             servers = [
@@ -419,7 +421,20 @@ class ClientAppService:
             ]
             user = await tx.session.get(m.User, ident.user_id)
             lang: Lang = "en" if user is not None and user.lang == "en" else "ru"
-            return core_config.subscription(servers, sites, lang)
+            return core_config.subscription(servers, sites, lang), self._about_link(views)
+
+    def _about_link(self, views: list[ServerState]) -> dict[str, str]:
+        headers = {"Profile-Title": "VPN Hub"}
+        panel = self.settings.base_url
+        if panel.isascii() and urlsplit(panel).hostname not in (None, "localhost", "127.0.0.1"):
+            headers["Profile-Web-Page-Url"] = panel
+        # Each server has its own limit, the programs have one line for all of them. "Of 0" would mean no limit, or
+        # nothing at all, so then there is no line.
+        limits = [view.limit for view in views if view.limit]
+        if limits and len(limits) == len(views):
+            upload, download = sum(view.received for view in views), sum(view.sent for view in views)
+            headers["Subscription-Userinfo"] = f"upload={upload}; download={download}; total={sum(limits)}"
+        return headers
 
 
 def _digest(value: Any) -> str:
