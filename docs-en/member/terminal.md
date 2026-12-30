@@ -510,7 +510,7 @@ separated with tabs. In a terminal, the variable `NO_COLOR` turns the color off.
 
 ## Completion with Tab {#completion}
 
-Commands, cities, services and settings are completed. On Linux, with the `.deb` package, this already works if completion is turned on in the
+Commands, cities, services and settings are completed. On Linux this already works if completion is turned on in the
 shell itself. Otherwise add a line to the settings file:
 
 - **zsh**, `~/.zshrc`: `autoload -Uz compinit && compinit; source <(vpnhub completion zsh)`

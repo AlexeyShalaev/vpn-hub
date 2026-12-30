@@ -17,6 +17,26 @@ export const APP_DOWNLOAD: Record<AppSystem, string> = {
 export const MAC_COMMAND = `curl -fL -o "$TMPDIR/vpn-hub.pkg" ${APP_DOWNLOAD.mac} && sudo installer -pkg "$TMPDIR/vpn-hub.pkg" -target / && open "/Applications/VPN Hub.app"`;
 /** То же для Windows: SmartScreen проверяет файлы, на которых браузер поставил отметку «из интернета». */
 export const WINDOWS_COMMAND = `curl.exe -fL -o "$env:TEMP\\vpn-hub-setup.exe" ${APP_DOWNLOAD.windows}; if ($?) { Start-Process "$env:TEMP\\vpn-hub-setup.exe" }`;
+/** Пакеты для Linux. Названия систем и команды на всех языках одинаковы. */
+export const LINUX_PACKAGES = [
+  { systems: "Ubuntu, Debian", arm: false, rpm: false, url: APP_DOWNLOAD.linux },
+  { systems: "Fedora, openSUSE", arm: false, rpm: true, url: `${FILES}/vpn-hub.rpm` },
+  { systems: "Ubuntu, Debian", arm: true, rpm: false, url: `${FILES}/vpn-hub-arm64.deb` },
+  { systems: "Fedora, openSUSE", arm: true, rpm: true, url: `${FILES}/vpn-hub-arm64.rpm` },
+] as const;
+export type LinuxPackage = (typeof LINUX_PACKAGES)[number];
+/** Самый вероятный пакет. Chrome не называет ни систему, ни процессор, поэтому человек может выбрать другой. */
+export const linuxPackage = (userAgent: string): LinuxPackage =>
+  LINUX_PACKAGES.find(
+    (p) => p.arm === /aarch64/.test(userAgent) && p.rpm === /Fedora|SUSE/i.test(userAgent),
+  ) as LinuxPackage;
+/** Что набрать в терминале в папке со скачанным файлом. */
+export function linuxCommands({ rpm, url }: LinuxPackage): string[] {
+  const file = `./${url.slice(FILES.length + 1)}`;
+  return rpm
+    ? [`sudo dnf install ${file}`, `sudo zypper install --allow-unsigned-rpm ${file}`]
+    : [`sudo apt install ${file}`];
+}
 export const appFile = (platform: Device["platform"]): string | undefined =>
   APP_SYSTEMS.includes(platform as AppSystem) ? APP_DOWNLOAD[platform as AppSystem] : undefined;
 
@@ -27,8 +47,7 @@ export function visitorPlatform(userAgent: string, touchPoints = 0): Exclude<Dev
   if (/Android/.test(userAgent)) return "android";
   if (/Macintosh/.test(userAgent)) return "mac";
   if (/Windows NT/.test(userAgent)) return "windows";
-  // сборка есть только для обычных 64-битных компьютеров
-  return /Linux x86_64/.test(userAgent) ? "linux" : null;
+  return /Linux (x86_64|aarch64)/.test(userAgent) ? "linux" : null; // для 32-битных компьютеров сборки нет
 }
 
 /** Содержимое QR. Код стоит после `#`, поэтому не попадает в журналы сервера и прокси. */

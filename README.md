@@ -62,7 +62,8 @@ curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy
 | Android 8 и новее, ARM | [vpn-hub.apk](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.apk) |
 | Windows 10 и 11, x64; Windows 11 на ARM | [vpn-hub-setup.exe](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-setup.exe) |
 | macOS 12 и новее, Apple и Intel | [vpn-hub.pkg](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.pkg) |
-| Ubuntu 22.04, Debian 12 и новее, x64 | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb) |
+| Ubuntu 22.04, Debian 12 и новее | [vpn-hub.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.deb), ARM64: [vpn-hub-arm64.deb](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-arm64.deb) |
+| Fedora, openSUSE Tumbleweed | [vpn-hub.rpm](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub.rpm), ARM64: [vpn-hub-arm64.rpm](https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest/vpn-hub-arm64.rpm) |
 
 Те же файлы раздаёт сама панель на странице `/app`.
 

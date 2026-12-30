@@ -84,7 +84,13 @@ export function CodeReady({ code, platform, owner }: { code: string; platform: P
       <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
         <li>
           {t(phone ? "newDevice.codeStepInstall" : "newDevice.codeStepInstallPc")}{" "}
-          <a href={appFile(platform)} style={{ fontWeight: 600 }}>
+          {/* для Linux пакетов несколько, их выбирают на странице приложения */}
+          <a
+            {...(platform === "linux"
+              ? { href: "/app", target: "_blank", rel: "noopener" }
+              : { href: appFile(platform) })}
+            style={{ fontWeight: 600 }}
+          >
             {phone ? t("newDevice.codeDownload") : t("newDevice.codeDownloadPc", { system: SYSTEM[platform] })}
           </a>
         </li>
