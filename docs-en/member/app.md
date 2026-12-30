@@ -174,6 +174,7 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Not let programs go to the internet past the VPN if it breaks off | ["Settings" → "Protection" → "No internet without the VPN"](#lock), only on a computer. On Android this is a system setting: "Keep the VPN on" |
 | Repair a slow or breaking connection in one network | "Settings" → "Connection" → "For bad networks": the way of connecting, the packet size, the look of Xray, the speed for Hysteria2 |
 | Lead one program of the computer through the VPN | "Settings" → "Connection" → "Proxy for programs". Enter the login and password in the settings of the program itself |
+| Share the VPN with [a console, a television or a guest](guests.md) without the app | "Settings" → "Connection" → "Share the VPN", only on a computer |
 | Turn the VPN on, change the city and check the connection with commands, in a script or over SSH | The command `vpnhub`: [the app in the terminal](terminal.md) |
 | Update without you. If you do not want to wait, press the green arrow at the top of the main screen | "Settings" → "The app" → "Update automatically" |
 | Find any setting by a word: "bank", "slow", "printer" | The search at the top of "Settings", except on a TV |

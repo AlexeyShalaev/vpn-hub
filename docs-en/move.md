@@ -17,7 +17,7 @@ search:
 1. Press **"Open the app"**. Both devices must be in the same home network.
 2. The app says what moves and where. Confirm on both devices.
 
-**The button opens nothing?** Install the [VPN Hub app](member/app.md) version 0.27 or newer. Then point the camera at the
+**The button opens nothing?** Install the [VPN Hub app](member/app.md) version 0.26 or newer. Then point the camera at the
 code again.
 
 !!! warning "Did somebody send you the code or the link?"

@@ -91,6 +91,7 @@ command asks you to write more letters.
 | `vpnhub proxy` | Shows the proxy for programs. `on`, `off` and `new-password` change it |
 | `vpnhub others` | Shows [other VPNs](#others) on the computer. `off`, `leave` and `ask` decide what to do about them |
 | `vpnhub backup` | [Saves the settings to a file](#backup), takes them from a file or goes back to the defaults |
+| `vpnhub guests` | [Shares the VPN](#guests) with a console, a television or a guest without the app |
 | `vpnhub move` | [Gives your own connections and settings](#move) to another device, or takes them from it |
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
@@ -273,6 +274,7 @@ on takes the change by itself, one that is off stays off.
 | `looks-like` | The browser that Xray looks like | `chrome`, `firefox`, `safari`, `random` |
 | `download-mbit`, `upload-mbit` | The speed for Hysteria2 | from 1 to 10000 |
 | `proxy`, `proxy-port` | The proxy for programs and its port | `on`, `off`; from 1024 to 65535 |
+| `guests`, `guests-port` | [Shares the VPN](#guests) with consoles, televisions and guests, and the port for them | `on`, `off`; from 1024 to 65535 |
 | `reports` | Tells the hub which of its servers do not answer | `on`, `off` |
 | `auto-update` | Installs new versions of the app by itself | `on`, `off` |
 | `own-pause` | Your own length of a pause in the window | from 1 to 1440 minutes |
@@ -415,10 +417,23 @@ does not show the password of the proxy, the window does. `vpnhub proxy new-pass
 - **These do not:** ssh and git over `ssh`, ping, dig, many Node.js programs and almost all programs with windows. They go
   their usual way, and `vpnhub` does not find out about it.
 
+## Share the VPN {#guests}
+
+```console
+$ vpnhub guests on
+192.168.1.5, port 11090, the name is vpnhub. The password: vpnhub guests password
+Asks to come in without a password: 192.168.1.35. To let it in: vpnhub guests let 192.168.1.35
+$ vpnhub guests let 192.168.1.35 PlayStation
+```
+
+[A console, a television or a guest](guests.md) without the app goes online through this computer while its VPN is on.
+`password` shows the password, `new-password` changes it, and `forget PlayStation` closes the door. In another network
+sharing is closed until you run `vpnhub guests here`.
+
 ## For scripts {#scripts}
 
 `--json` works with any command. New fields may be added, but the existing ones keep their names and meaning. The answers
-contain no tokens, keys or passwords.
+contain no tokens, keys or passwords, except the one of `vpnhub guests password`.
 
 `vpnhub status --json`; `on`, `off`, `toggle`, `pause` and `city` give the same answer:
 
