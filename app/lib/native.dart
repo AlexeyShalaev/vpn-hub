@@ -220,9 +220,12 @@ class Native {
     return (result: one['result'] as String, why: one['why'] as String? ?? '', at: DateTime.parse(one['at'] as String));
   }
 
-  /// Gives new choices about ads, fraud, allowed names, counting and whole services to a running VPN, without a new
+  /// Gives new choices about ads, fraud, allowed names, counting, whole services and guests to a running VPN, without a new
   /// connection.
   static Future<void> guard() => _call('guard');
+
+  /// Devices at home may come in here too, see core/guests.go.
+  static Future<void> guestsHere() => _call('guestsHere');
 
   /// What was closed since the VPN is on, the last first.
   static Future<List<Closed>> closed() async => [

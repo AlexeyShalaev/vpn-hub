@@ -23,6 +23,7 @@ type status struct {
 	Core   struct {
 		Health             string // ok, down, checking
 		Proxy, Beside      string
+		Guests             *guestsNow
 		Others             []otherVPN
 		Entry              string // the server that stands before the city, and its protocol
 		EntryDown          bool
@@ -58,6 +59,17 @@ type choices struct {
 		Port     int
 		Password string
 	}
+	Guests struct {
+		On       bool
+		Port     int
+		Password string
+		Devices  []guestDevice
+	}
+}
+
+type guestDevice struct {
+	Card string `json:"card"`
+	Name string `json:"name"`
 }
 
 type hub struct {

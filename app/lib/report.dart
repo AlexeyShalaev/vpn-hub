@@ -71,7 +71,8 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
             WayState.closed => 'silent, closed',
           }}',
     'Tuning: packet ${model.tuning.mtu}, browser ${model.tuning.browser}, speed ${model.tuning.down}/${model.tuning.up}, finds others by itself: ${model.tuning.pick}, '
-        'proxy: ${model.proxy.on}${status.proxyBusy ? ', its port is busy' : ''}',
+        'proxy: ${model.proxy.on}${status.proxyBusy ? ', its port is busy' : ''}, '
+        'guests: ${model.guests.on}${status.guests == null ? '' : ', ${status.guests!.state}'}',
     for (final s in servers) ...[
       '',
       '${s.name}: ${s.state}${s.reason == null ? '' : ', ${s.reason}'}',

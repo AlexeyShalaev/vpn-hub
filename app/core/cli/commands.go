@@ -70,7 +70,7 @@ func commands() []command {
 		programsCommand(),
 	}, needCommands(), blockedCommands(), []command{
 		whyCommand(), compareCommand(),
-		settingsCommand(), proxyCommand(), sharedCommand(), othersCommand(),
+		settingsCommand(), proxyCommand(), guestsCommand(), sharedCommand(), othersCommand(),
 		{
 			name: "check", args: "[<site>]", about: [2]string{"проверить соединение или путь одного сайта", "check the connection, or the way of one site"},
 			more: [2]string{

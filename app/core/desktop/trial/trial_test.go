@@ -83,6 +83,7 @@ type status struct {
 	Pause              int64
 	Core               struct {
 		Health, Beside string
+		Guests         struct{ State, At string }
 		Entry          string
 		Chain          []string
 		Others         []struct {
@@ -125,6 +126,12 @@ func curl(site string, more ...string) (code, address string) {
 	out, _ := exec.Command("curl", append(more, "-4", "-s", "-m", "12", "-o", os.DevNull, "-w", "%{http_code} %{remote_ip}", site)...).Output()
 	code, address, _ = strings.Cut(strings.TrimSpace(string(out)), " ")
 	return answered(site, code), address
+}
+
+// firewallKnowsUs tells whether Windows has a rule for the service.
+func firewallKnowsUs() bool {
+	rules := output("netsh", "advfirewall", "firewall", "show", "rule", "name=VPN Hub", "verbose")
+	return strings.Contains(strings.ToLower(rules), "vpnhub-service.exe")
 }
 
 // own is the same from this program, always over a new connection.
@@ -367,6 +374,35 @@ func TestInstalledApp(t *testing.T) {
 		again()
 		if code, _ := curl("https://www.python.org", "-x", "http://127.0.0.1:11080", "-U", "vpnhub:a long password"); code != "000" {
 			t.Error("the proxy is still there:", code)
+		}
+	})
+
+	part("guests at home", func(t *testing.T) {
+		save("guests", map[string]any{"on": true, "port": 11090, "password": "kf7mx2pq9d"})
+		w.ask("guard", nil)
+		now := w.status().Core.Guests
+		at := now.At
+		if now.State != "open" || at == "" {
+			t.Fatal("the computer does not find its home network while the VPN is on:", now)
+		}
+		if runtime.GOOS == "windows" && !firewallKnowsUs() {
+			t.Error("the firewall stops the guests")
+		}
+		for _, one := range []struct {
+			door, password string
+			in             bool
+		}{{at, "kf7mx2pq9d", true}, {at, "another one", false}, {"127.0.0.1", "kf7mx2pq9d", false}} {
+			before := server.count("www.python.org")
+			code, _ := curl("https://www.python.org", "-x", "http://"+one.door+":11090", "-U", "vpnhub:"+one.password)
+			if in := code == "200" && server.count("www.python.org") > before; in != one.in || !in && code == "200" {
+				t.Error("the door for guests:", one, code)
+			}
+		}
+		save("guests", map[string]any{"on": false})
+		w.ask("guard", nil)
+		if call, err := net.DialTimeout("tcp4", at+":11090", 3*time.Second); err == nil {
+			_ = call.Close()
+			t.Error("the door is still open")
 		}
 	})
 

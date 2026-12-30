@@ -31,7 +31,7 @@ var calm struct {
 func CanWait(profileJSON, settingsJSON string) bool {
 	mu.Lock()
 	defer mu.Unlock()
-	if !running || settingsJSON != atWork.settings {
+	if !running || !sameChoices(settingsJSON, atWork.settings) {
 		return false
 	}
 	proxies := tunnel.Proxies()
@@ -51,6 +51,22 @@ func CanWait(profileJSON, settingsJSON string) bool {
 		calm.since, calm.went = now, went
 	}
 	return now.Sub(calm.since) < quietFor
+}
+
+// sameChoices leaves out what a running VPN takes without a new start, see Guard, CountUsage and LetGuests.
+func sameChoices(one, other string) bool {
+	if one == other {
+		return true
+	}
+	var a, b map[string]any
+	if json.Unmarshal([]byte(one), &a) != nil || json.Unmarshal([]byte(other), &b) != nil {
+		return false
+	}
+	for _, key := range []string{"noAds", "fraud", "allowed", "services", "usage", "guests"} {
+		delete(a, key)
+		delete(b, key)
+	}
+	return reflect.DeepEqual(a, b)
 }
 
 // sameWays compares what is in use, as in "s1/awg", and what the person has asked for by name: when that has not been

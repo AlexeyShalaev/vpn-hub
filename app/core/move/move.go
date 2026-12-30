@@ -19,11 +19,12 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/home"
 )
 
 // Page is what the camera of a phone opens. It has a button that opens the app with the same text. All of it stands after
@@ -97,40 +98,15 @@ func short(name string) string {
 var OneComputer bool
 
 func atHome(address netip.Addr) bool {
-	return address.Is4() && (address.IsPrivate() || address.IsLinkLocalUnicast() || OneComputer && address.IsLoopback())
+	return home.Is(address) || OneComputer && address.Is4() && address.IsLoopback()
 }
 
-// Home are the addresses of this computer in the home network, the likely ones first. A phone tells its own: Android shows
-// them only to Java.
-func Home() (at []string) {
+// Home are the addresses of this computer in the home network. A phone tells its own.
+func Home() []string {
 	if OneComputer {
 		return []string{"127.0.0.1"}
 	}
-	cards, _ := net.Interfaces()
-	for _, card := range cards {
-		if card.Flags&net.FlagUp == 0 || card.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 || virtual(card.Name) {
-			continue
-		}
-		addresses, _ := card.Addrs()
-		for _, one := range addresses {
-			if network, err := netip.ParsePrefix(one.String()); err == nil && atHome(network.Addr()) {
-				at = append(at, network.Addr().String())
-			}
-		}
-	}
-	slices.SortStableFunc(at, func(a, b string) int { return likely(a) - likely(b) })
-	return at
-}
-
-// virtual are networks inside the computer.
-func virtual(card string) bool {
-	card = strings.ToLower(card)
-	return slices.ContainsFunc([]string{"docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "vmware", "virtualbox", "wg", "tun", "utun"},
-		func(start string) bool { return strings.HasPrefix(card, start) })
-}
-
-func likely(address string) int {
-	return slices.IndexFunc([]string{"192.168.", "10.", "172.", ""}, func(start string) bool { return strings.HasPrefix(address, start) })
+	return home.Addresses()
 }
 
 const self = "move.vpnhub"

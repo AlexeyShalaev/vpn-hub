@@ -66,9 +66,17 @@ func TestWhereOwnWaysStand(t *testing.T) {
 	if got := config["ways"]; !reflect.DeepEqual(got, []any{"s1", "s1/xray", "s2"}) {
 		t.Error(got)
 	}
-	door := asText(config["sub-rules"])
-	if !strings.Contains(door, "DOMAIN-SUFFIX,wiki.example,own-whole") || strings.Contains(door, "PROCESS") {
+	special := config["sub-rules"].(map[string]any)
+	if door := asText(special[doorRules]); !strings.Contains(door, "DOMAIN-SUFFIX,wiki.example,own-whole") || strings.Contains(door, "PROCESS") {
 		t.Error("the proxy of a computer:", door)
+	}
+	for _, rule := range []string{"IP-CIDR,203.0.113.0/24,REJECT,no-resolve", "DOMAIN-SUFFIX,wiki.example,REJECT", "DOMAIN-SUFFIX,part.wiki.example,way:0", "RULE-SET,banks,DIRECT"} {
+		if !slices.Contains(special[guestRules].([]any), any(rule)) {
+			t.Error("devices at home without the app lack", rule)
+		}
+	}
+	if guests := asText(special[guestRules]); strings.Contains(guests, "own-") || strings.Contains(guests, "PROCESS") {
+		t.Error("devices at home without the app:", guests)
 	}
 	if way := wayOf(t, asText(settings)); way("wiki.example")+" "+way("t.me")+" "+way("149.154.167.51")+" "+way("example.com")+" "+way("10.66.0.5") != "own-whole way:1 way:1 VPN own-abcd" {
 		t.Error("the core leads elsewhere:", way("wiki.example"), way("t.me"), way("149.154.167.51"), way("example.com"), way("10.66.0.5"))

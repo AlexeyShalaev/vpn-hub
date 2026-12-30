@@ -49,6 +49,7 @@ var (
 	leaveRoutes = func() {}
 	// the proxy for the programs of a computer, see door.go: "open", "busy" or empty
 	doorState atomic.Value
+	guestsNow = func() any { return nil } // the one for devices at home, see guests.go
 	shutDoor  = func() {}
 	// lets programs use the VPN interface while everything else is closed, see lock.go
 	letCard = func() {}
@@ -325,6 +326,7 @@ func parse(home, text string) (*config.Config, error) {
 		return nil, err
 	}
 	openLanes(cfg.Proxies, ways)
+	wary(cfg.SubRules[guestRules])
 	return cfg, nil
 }
 
@@ -342,7 +344,7 @@ func Status() string {
 	}
 	text, _ := json.Marshal(map[string]any{
 		"up": up, "down": down, "upTotal": upTotal, "downTotal": downTotal,
-		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "beside": beside(), "others": others(),
+		"chain": chain, "delays": delays, "health": health, "proxy": doorState.Load(), "guests": guestsNow(), "beside": beside(), "others": others(),
 		"listed": health == "down" && Listed(), "entry": entry, "entryDown": dead, "own": ownHealth(proxies),
 		"ways": waysHealth(proxies), "guard": guardStatus(), "picking": Picking(), "picked": wears(firstOf(proxies)[inUse(firstOf(proxies))]),
 	})

@@ -45,6 +45,7 @@ type fakeCore struct {
 	picking  bool
 	picked   string
 	proxy    string
+	guests   any
 	visits   []map[string]string
 	opens    map[string]string // the connection, and what a site does there
 }
@@ -79,7 +80,7 @@ func (f *fakeCore) status() string {
 	}
 	name := f.city() + "/outline"
 	text, _ := json.Marshal(map[string]any{
-		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed, "picking": f.picking, "picked": f.picked, "ways": f.ways,
+		"health": health, "chain": []string{"VPN", f.city(), name}, "delays": map[string]int{name: delay}, "proxy": f.proxy, "guests": f.guests, "beside": "", "own": map[string]string{f.ownDown: "down"}, "listed": f.listed, "picking": f.picking, "picked": f.picked, "ways": f.ways,
 		"others": f.others, "entry": f.first, "entryDown": f.first != "" && f.silent,
 		"upTotal": 10, "downTotal": 20,
 	})

@@ -68,7 +68,10 @@ func TestANewServerWaitsForAQuietMoment(t *testing.T) {
 	if !CanWait(next, `{}`) {
 		t.Error("it breaks what is open", Status())
 	}
-	if CanWait(next, `{"noAds": true}`) || CanWait(profile("192.0.2.9"), `{}`) {
+	if !CanWait(next, `{"noAds": true, "guests": {"port": 11090}}`) {
+		t.Error("a choice that works at once breaks what is open")
+	}
+	if CanWait(next, `{"lan": true}`) || CanWait(profile("192.0.2.9"), `{}`) {
 		t.Error("other settings or another address wait")
 	}
 	now = now.Add(quietFor - time.Second)

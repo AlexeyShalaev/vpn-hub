@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import 'api.dart';
 import 'help.dart';
+import 'guests.dart';
 import 'hotkey.dart';
 import 'i18n.dart';
 import 'native.dart';
@@ -362,6 +363,12 @@ class Status {
   /// Another program holds the port of the proxy, see lib/screens/tuning.dart.
   bool get proxyBusy => _core['proxy'] == 'busy';
 
+  /// The door for devices at home. Null while nobody is wanted, or the VPN is off.
+  late final guests = switch (_core['guests']) {
+    final Map<String, dynamic> now when state == 'on' => GuestsNow(now),
+    _ => null,
+  };
+
   /// Another VPN on this computer: "split" has its own networks only, "both" wants everything but the internet goes
   /// through us, "theirs" has it, "names" no site opens. Empty without one, see core/beside.go.
   String get beside => _core['beside'] as String? ?? '';
@@ -499,6 +506,7 @@ class AppModel extends ChangeNotifier {
   String dns = '', theme = 'system';
   final tuning = Tuning();
   final proxy = LocalProxy();
+  final guests = Guests();
 
   static const _usualLists = ['banks', 'gov', 'ru'];
 
@@ -763,6 +771,7 @@ class AppModel extends ChangeNotifier {
     theme = j['theme'] as String? ?? 'system';
     tuning._become(Tuning.fromJson(j));
     proxy._become(LocalProxy.fromJson(j['proxy']));
+    guests.become(j['guests']);
     chosenLanguage = j['language'] as String? ?? 'system';
   }
 
@@ -792,6 +801,7 @@ class AppModel extends ChangeNotifier {
     if (ownPause > 0) 'pause': ownPause,
     'dns': dns, 'theme': theme, 'language': chosenLanguage,
     ...tuning.toJson(), if (proxy.password.isNotEmpty) 'proxy': proxy.toJson(),
+    if (!guests.isUsual) 'guests': guests.toJson(),
   };
 
   Future<void> _saving = Future.value();

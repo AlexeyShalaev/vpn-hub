@@ -57,7 +57,7 @@ func TestTheTerminalKnowsEveryChoiceOfTheWindow(t *testing.T) {
 		one := one.(map[string]any)
 		name, now := one["name"].(string), one["value"].(string)
 		next := map[string]string{
-			"dns": "9.9.9.9", "packet-size": "1280", "download-mbit": "100", "upload-mbit": "50", "proxy-port": "12080", "own-pause": "25", "hotkey": "ctrl+shift+k",
+			"dns": "9.9.9.9", "packet-size": "1280", "download-mbit": "100", "upload-mbit": "50", "proxy-port": "12080", "guests-port": "12090", "own-pause": "25", "hotkey": "ctrl+shift+k",
 		}[name]
 		if next == "" {
 			values := one["values"].([]any)

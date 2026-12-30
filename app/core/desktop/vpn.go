@@ -60,6 +60,8 @@ type VPN struct {
 	locking sync.Mutex // see lock.go
 	closed  atomic.Bool
 
+	reachable atomic.Bool // the firewall lets the devices at home in
+
 	updating     sync.Mutex   // see update.go
 	ready        string       // the checked installer
 	readyVersion string       // and what it brings
@@ -234,6 +236,7 @@ func (v *VPN) connect() {
 		v.unusable("no_server")
 		return
 	}
+	v.openFor(p)
 	if err := v.startCore(p); err != nil {
 		v.shutDown("failed")
 		return
@@ -382,11 +385,25 @@ func (v *VPN) client() hub.Client {
 	return hub.Client{Store: &v.store, Version: v.Version, OS: osVersion()}
 }
 
-// guard applies the choices about ads, fraud, allowed names, counting and whole services without a new start of the VPN.
+// openFor lets the devices at home reach the proxy for them, see core/guests.go.
+func (v *VPN) openFor(p hub.Plan) {
+	if !core.WantsGuests(p.Settings) || !v.reachable.CompareAndSwap(false, true) {
+		return
+	}
+	if err := letIn(); err != nil {
+		log.Printf("devices at home may not reach this computer: %v", err)
+		v.reachable.Store(false)
+	}
+}
+
+// guard applies the choices about ads, fraud, allowed names, counting, whole services and guests without a new start of the
+// VPN.
 func (v *VPN) guard() error {
 	p, err := v.store.Plan()
 	if err == nil {
 		core.CountUsage(v.home, p.Settings) // also while the VPN is off: without the permission the file goes away
+		v.openFor(p)
+		core.LetGuests(v.home, p.Settings) // and this remembers the network where the person has asked for it
 	}
 	if state, _ := v.now(); state != off {
 		if err != nil {
@@ -599,6 +616,9 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		return nil, nil
 	case "guard":
 		return nil, v.guard()
+	case "guestsHere": // also in this network
+		core.GuestsHere()
+		return nil, nil
 	case "closed":
 		return core.Closed(), nil
 	case "pause":

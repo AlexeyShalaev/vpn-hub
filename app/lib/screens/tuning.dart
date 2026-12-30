@@ -7,6 +7,7 @@ import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
 import '../words.dart';
+import 'guests.dart';
 import 'servers.dart';
 import 'settings.dart';
 
@@ -126,6 +127,18 @@ List<Group> tuningGroups(BuildContext context) {
     ),
     if (onComputer)
       card([
+        (
+          tile: RowTile(
+            tr('Раздать VPN', 'Share the VPN'),
+            subtitle: tr(
+              'Приставке, телевизору или гостю без приложения',
+              'With a console, a TV or a guest without the app',
+            ),
+            value: model.guests.on ? tr('Включено', 'On') : tr('Выключено', 'Off'),
+            onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const GuestsScreen())),
+          ),
+          words: 'приставка playstation xbox nintendo switch телевизор гость прокси раздача console tv television guest proxy lan socks5 http порт port',
+        ),
         (
           tile: RowTile(
             tr('Прокси для программ', 'Proxy for programs'),

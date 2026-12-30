@@ -14,6 +14,7 @@ String settingsFile(AppModel model, {String? system}) {
     ..remove('own') // WireGuard files have keys
     ..remove('subs') // and these links lead to keys
     ..remove('proxy') // it has a password
+    ..remove('guests') // this too
     ..remove('news')
     ..remove('advice') // it tells how much this device has loaded
     ..remove('usage')

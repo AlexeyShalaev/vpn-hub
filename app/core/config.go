@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -158,11 +159,12 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	// Android tries encrypted DNS with the address we gave it; an instant refusal is better than a timeout
 	rules := []string{"IP-CIDR," + tunPlace.Load().Masked().String() + ",REJECT,no-resolve", "IP-CIDR6,::/0,REJECT,no-resolve"}
 	rules = append(rules, own.rules...)
-	rules = append(rules, "RULE-SET,"+fraudNames+",REJECT")
+	fraud := []string{"RULE-SET," + fraudNames + ",REJECT"}
+	rules = append(rules, fraud...)
 	rules = append(rules, ways.sites...)
 	rules = append(rules, ways.programs...)
 	rules = append(rules, appRules(set.Apps, set.OnlyApps)...)
-	rules = append(rules, needRulesOf()...)
+	bySite := needRulesOf()
 	target, rest := "DIRECT", groupTop
 	sites := set.Sites
 	if set.OnlySites {
@@ -176,13 +178,14 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			if err != nil {
 				continue // a bad line must not switch the VPN off; the app checks lines when they are entered
 			}
-			rules = append(rules, siteRule(clean, target)...)
+			bySite = append(bySite, siteRule(clean, target)...)
 		}
 	}
 	if !set.OnlySites {
 		add(set.Inside, groupTop)
 	}
 	add(sites, target)
+	rules = append(rules, bySite...)
 	if set.LAN {
 		for _, network := range privateNetworks {
 			rules = append(rules, "IP-CIDR,"+network+",DIRECT,no-resolve")
@@ -200,9 +203,10 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	for _, one := range needRules { // and needs.go here
 		providers[one.list] = providers[adNames]
 	}
-	rules = append(rules, "RULE-SET,"+adNames+",REJECT") // the ready lists have whole zones, so it stands before them
-	rules = append(rules, ready...)
-	rules = append(rules, orNothing("MATCH", rest, "")...)
+	last := []string{"RULE-SET," + adNames + ",REJECT"} // the ready lists have whole zones, so it stands before them
+	last = append(last, ready...)
+	last = append(last, orNothing("MATCH", rest, "")...)
+	rules = append(rules, last...)
 
 	if set.DNS != "" {
 		if set.DNS, err = NormalizeDNS(set.DNS); err != nil {
@@ -231,6 +235,10 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			dns["proxy-server-nameserver-policy"] = map[string]any{own.host: through(groupEntry)}
 		}
 	}
+	special := map[string]any{doorRules: slices.Concat(own.rules, fraud, ways.sites, []string{"MATCH," + groupTop})}
+	if runtime.GOOS != "android" && runtime.GOOS != "ios" { // a phone lets nobody in, and has little memory
+		special[guestRules] = slices.Concat(fraud, notToOwn(ways.sites), bySite, last)
+	}
 	config := map[string]any{
 		"mode": "rule", "ipv6": false, "log-level": "error",
 		"profile": map[string]any{"store-selected": false, "store-fake-ip": false},
@@ -246,7 +254,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		},
 		"proxies": append(own.proxies, proxies...), "proxy-groups": groups,
 		"rule-providers": providers, "rules": rules,
-		"sub-rules": map[string]any{doorRules: slices.Concat(own.rules, []string{"RULE-SET," + fraudNames + ",REJECT"}, ways.sites, []string{"MATCH," + groupTop})},
+		"sub-rules": special,
 		waysPart:    ways.targets,
 	}
 	if entries != nil {
@@ -270,6 +278,27 @@ func (set Settings) nameservers(bare bool) []string {
 // doorRules lead everything from the proxy of a computer, see door.go, to the VPN, but the networks of a file of the
 // person to that file, see own.go, and sites with a way of their own there, see ways.go.
 const doorRules = "door"
+
+// guestRules are for the devices at home that have no app, see guests.go: the same choice of sites as on this computer, and
+// nothing of the networks inside the person's own files.
+const guestRules = "guests"
+
+// notToOwn closes the sites that the person sends into a file of their own.
+func notToOwn(rules []string) []string {
+	rules = slices.Clone(rules)
+	for i, rule := range rules {
+		parts := strings.Split(rule, ",")
+		to := len(parts) - 1
+		if parts[to] == "no-resolve" {
+			to--
+		}
+		if strings.HasPrefix(parts[to], "own-") {
+			parts[to] = "REJECT"
+			rules[i] = strings.Join(parts, ",")
+		}
+	}
+	return rules
+}
 
 // usualFilter is what the core itself has there: how Windows finds out whether there is the internet.
 var usualFilter = []string{"dns.msftncsi.com", "www.msftncsi.com", "www.msftconnecttest.com"}

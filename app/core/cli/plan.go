@@ -366,8 +366,10 @@ func withoutKeys(state string) map[string]any {
 			}
 		}
 	}
-	if proxy, ok := out["proxy"].(map[string]any); ok {
-		delete(proxy, "password")
+	for _, key := range []string{"proxy", "guests"} {
+		if door, ok := out[key].(map[string]any); ok {
+			delete(door, "password")
+		}
 	}
 	return out
 }

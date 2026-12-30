@@ -15,5 +15,6 @@ func TestMain(m *testing.M) {
 	if client.Path = `\\.\pipe\vpnhub-test-of-no-service`; runtime.GOOS != "windows" {
 		client.Path = filepath.Join(os.TempDir(), "vpnhub-test-of-no-service")
 	}
+	letIn = func() error { return nil } // never the real firewall
 	os.Exit(m.Run())
 }

@@ -69,7 +69,7 @@ func systemInFile() string {
 // settingsOf leaves out keys, passwords and what is only about this computer.
 func settingsOf(state map[string]any) map[string]any {
 	state = maps.Clone(state)
-	for _, key := range []string{"hubs", "own", "subs", "proxy", "news", "advice", "usage", "shared", "leftVpns", "lock", "active"} {
+	for _, key := range []string{"hubs", "own", "subs", "proxy", "guests", "news", "advice", "usage", "shared", "leftVpns", "lock", "active"} {
 		delete(state, key)
 	}
 	state["vpnHubSettings"], state["system"] = 1, systemInFile()
@@ -151,7 +151,7 @@ func (c *cli) takeSettings(file map[string]any) error {
 	}
 	values := map[string]string{}
 	for _, one := range settings() {
-		if slices.Contains([]string{"lock", "count-traffic", "proxy", "proxy-port", "own-pause", "direct-hub"}, one.name) || // about this computer
+		if slices.Contains([]string{"lock", "count-traffic", "proxy", "proxy-port", "guests", "guests-port", "own-pause", "direct-hub"}, one.name) || // about this computer
 			!same && slices.Contains([]string{"autostart", "hotkey", "only-programs"}, one.name) || one.name == "reports" && file["reports"] == nil {
 			continue
 		}
