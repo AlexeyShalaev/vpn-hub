@@ -104,9 +104,9 @@ func LetGuests(folder, settingsJSON string) {
 
 // GuestsHere opens the door in this network too.
 func GuestsHere() {
+	lookAtHome()
 	guests.Lock()
 	defer guests.Unlock()
-	lookAtHome(true)
 	addPlace()
 }
 
@@ -127,7 +127,8 @@ func moveGuests(folder string, asked Guests) {
 		return
 	}
 	if len(guests.places) == 0 {
-		lookAtHome(true)
+		guests.here, guests.mine = thisHome()
+		guests.looked = time.Now()
 		addPlace()
 	}
 	if !running {
@@ -183,22 +184,43 @@ func closeGuests() {
 	shutGuests()
 }
 
-// lookAtHome finds out which network this is. The caller holds guests.
-func lookAtHome(now bool) {
-	if !now && time.Since(guests.looked) < 10*time.Second {
-		return
+// lookAtHome finds out which network this is. A router that does not answer takes seconds, so nobody holds guests meanwhile.
+func lookAtHome() {
+	here, mine := thisHome()
+	guests.Lock()
+	defer guests.Unlock()
+	guests.looked, guests.here, guests.mine = time.Now(), here, mine
+}
+
+// renewHome does it from time to time. Who does not wait goes on with what was known before.
+func renewHome(wait bool) {
+	guests.Lock()
+	never, old := guests.looked.IsZero(), time.Since(guests.looked) > 10*time.Second
+	if old {
+		guests.looked = time.Now() // one is enough
 	}
-	guests.looked, guests.here, guests.mine = time.Now(), "", netip.Prefix{}
-	router := routerNow()
-	if !router.IsValid() {
-		return
-	}
-	if number := hardware(router); number != "" { // without it any network with the same address would do
-		sum := sha256.Sum256([]byte(router.String() + " " + number))
-		guests.here, guests.mine = hex.EncodeToString(sum[:8]), besideMe(router)
+	guests.Unlock()
+	if old && (wait || never) {
+		lookAtHome()
+	} else if old {
+		go lookAtHome()
 	}
 }
 
+func thisHome() (here string, mine netip.Prefix) {
+	router := routerNow()
+	if !router.IsValid() {
+		return "", mine
+	}
+	number := hardware(router)
+	if number == "" { // without it any network with the same address would do
+		return "", mine
+	}
+	sum := sha256.Sum256([]byte(router.String() + " " + number))
+	return hex.EncodeToString(sum[:8]), besideMe(router)
+}
+
+// addPlace: the caller holds guests.
 func addPlace() {
 	if guests.here == "" || slices.Contains(guests.places, guests.here) {
 		return
@@ -241,9 +263,9 @@ func lets(call net.Conn, open net.Listener) auth.AuthStore {
 	if strings.Trim(number, "0:") == "" {
 		number = ""
 	}
+	renewHome(true)
 	guests.Lock()
 	defer guests.Unlock()
-	lookAtHome(false)
 	if guests.open != open || !slices.Contains(guests.places, guests.here) || guests.mine.Addr() != to || !guests.mine.Contains(from) {
 		return nil
 	}
@@ -329,14 +351,17 @@ func init() { guestsNow = guestsStatus }
 // guestsStatus is nil while the person wants no guests or the VPN is off.
 func guestsStatus() any {
 	guests.Lock()
-	defer guests.Unlock()
-	if guests.busy {
+	open, busy := guests.open != nil, guests.busy
+	guests.Unlock()
+	if busy {
 		return map[string]any{"state": "busy"}
 	}
-	if guests.open == nil {
+	if !open {
 		return nil
 	}
-	lookAtHome(false)
+	renewHome(false)
+	guests.Lock()
+	defer guests.Unlock()
 	state, at := "open", ""
 	if guests.mine.IsValid() {
 		at = guests.mine.Addr().String()

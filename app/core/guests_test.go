@@ -207,6 +207,35 @@ func TestGuestsOnlyAtHome(t *testing.T) {
 	}
 }
 
+func TestTheWindowDoesNotWaitForASilentRouter(t *testing.T) {
+	f := openFlat(t)
+	f.let(f.asked)
+	quick, silent := hardware, make(chan struct{})
+	defer func() { hardware = quick }()
+	hardware = func(of netip.Addr) string { <-silent; return "02:00:00:00:00:03" }
+	guests.Lock()
+	guests.looked = time.Now().Add(-time.Minute)
+	guests.Unlock()
+	said := make(chan string, 1)
+	go func() { state, _ := f.status(); said <- state }()
+	select {
+	case state := <-said:
+		if state != "open" {
+			t.Error("before the router answers:", state)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("the window waits")
+	}
+	close(silent)
+	for range 100 {
+		if state, _ := f.status(); state == "elsewhere" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("the other network was not noticed")
+}
+
 func TestABusyPortOfGuests(t *testing.T) {
 	f := openFlat(t)
 	busy, err := net.Listen("tcp4", fmt.Sprint("127.0.0.1:", f.asked.Port))
