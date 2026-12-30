@@ -38,7 +38,7 @@ CHECK_TIMEOUT_MS = 6000
 CHECK_MAX_FAILED = 2
 GROUP_ALL = "VPN"  # no spaces: the name also goes into the DNS server addresses
 GROUP_AUTO = {"ru": "Авто", "en": "Automatic"}
-_PRIVATE_NETWORKS = (
+PRIVATE_NETWORKS = (
     "10.0.0.0/8",
     "100.64.0.0/10",
     "127.0.0.0/8",
@@ -184,7 +184,7 @@ def openvpn(*, server: str, port: str, transport: str, ca: str, cert: str, key: 
     return out
 
 
-def _unique(name: str, taken: set[str]) -> str:
+def unique(name: str, taken: set[str]) -> str:
     out, n = name, 2
     while out in taken:
         out, n = f"{name} ({n})", n + 1
@@ -223,10 +223,10 @@ def subscription(
     for title, connections in servers:
         if not connections:
             continue
-        group = _unique(title, taken)
+        group = unique(title, taken)
         names = []
         for label, core in connections:
-            name = _unique(f"{group} · {label}", taken)
+            name = unique(f"{group} · {label}", taken)
             proxies.append({"name": name, **core})
             names.append(name)
         groups.append({"name": group, **check, "proxies": names})
@@ -252,7 +252,7 @@ def subscription(
         "proxy-groups": [*top, *groups],
         "rules": [
             *(direct_rule(site) for site in direct_sites),
-            *(f"IP-CIDR,{net},DIRECT,no-resolve" for net in _PRIVATE_NETWORKS),
+            *(f"IP-CIDR,{net},DIRECT,no-resolve" for net in PRIVATE_NETWORKS),
             f"MATCH,{GROUP_ALL}",
         ],
     }

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import time
 from contextlib import nullcontext
+from urllib.parse import unquote
 
 import pytest
 import yaml
+from fastapi import Request
 from sqlalchemy import select, update
 
 from tests.factories.orm import (
@@ -654,15 +657,42 @@ async def test__subscription__tells_the_program_about_the_panel_and_the_traffic(
     assert "Subscription-Userinfo" not in (await svc.subscription(ident))[1]
 
 
-async def test__subscription__the_page_has_these_headers():
+async def test__subscription__incy_gets_the_same_servers_as_links(svc, uow, settings, session_maker, ssh):
+    _owner, member, _server = await _world(session_maker, settings)
+    path = (await svc.create_link(_ident(member), user_id=None, name="iPhone", platform="ios"))["path"]
+    ident = await svc.resolve(path.removeprefix("/sub/"), KIND_LINK)
+    async with seed(session_maker) as s:
+        s.add(m.DirectSite(value="bank.ru", position=0))
+    assert [line.split("/onadd/")[0] for line in (await svc.subscription(ident, as_links=True))[0].splitlines()] == [
+        "incy://routing"
+    ]
+    await AppProvisioner(uow, settings).run_tick()
+    text, about = await svc.subscription(ident, as_links=True)
+    xray, awg, routing = text.splitlines()
+    assert xray.startswith("vless://")
+    assert unquote(xray).endswith("#Амстердам · Xray")
+    assert awg.startswith("awg://")
+    assert unquote(awg).endswith("#Амстердам · AmneziaWG")
+    assert "domain:bank.ru" in base64.b64decode(routing.rsplit("/", 1)[1]).decode()
+    assert about == (await svc.subscription(ident))[1]
+
+
+@pytest.mark.parametrize(
+    ("program", "links"),
+    [("INCY/3.9.13/linux", True), ("incy/1.0", True), ("ClashMeta/1.19", False), ("clash-verge/v2 INCY/1", False)],
+)
+async def test__subscription__the_page_knows_the_program(program, links):
     class Service:
         async def resolve(self, token, kind):
             assert (token, kind) == ("s3cret", KIND_LINK)
 
-        async def subscription(self, _ident):
-            return "proxies: []", {"Profile-Title": "VPN Hub"}
+        async def subscription(self, _ident, *, as_links):
+            return "links" if as_links else "proxies: []", {"Profile-Title": "VPN Hub"}
 
-    answer = await subscription("s3cret", Service())
+    request = Request({"type": "http", "headers": [(b"user-agent", program.encode())]})
+    answer = await subscription("s3cret", request, Service())
+    assert answer.body == (b"links" if links else b"proxies: []")
+    assert answer.media_type == ("text/plain" if links else "text/yaml")
     assert answer.headers["profile-title"] == "VPN Hub"
     assert answer.headers["profile-update-interval"] == "1"
     assert answer.headers["cache-control"] == "private, no-store"

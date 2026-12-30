@@ -21,7 +21,7 @@ from vpnhub.core.i18n import Lang
 from vpnhub.infra.blocklists import BlocklistStore
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import get_event_bus
-from vpnhub.infra.provisioning import core_config
+from vpnhub.infra.provisioning import core_config, link_list
 from vpnhub.infra.security import hash_token, new_session_token
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services import evidence
@@ -416,10 +416,19 @@ class ClientAppService:
         }
         return profile, _digest(profile)
 
-    async def subscription(self, ident: AppIdentity) -> tuple[str, dict[str, str]]:
-        """The config and the headers that Clash Mi, FlClash and Clash Verge show next to it."""
+    async def subscription(self, ident: AppIdentity, *, as_links: bool = False) -> tuple[str, dict[str, str]]:
+        """The config and the headers that the programs show next to it.
+
+        Clash Mi, FlClash and Clash Verge take a Clash config; `as_links` is a list of links for INCY.
+        """
         async with self.uow.query() as tx:
             _device, views, sites = await self._views(tx, ident.device_id)
+            if as_links:
+                lines = [
+                    (view.server.name, [(c.spec, c.artifact) for c in view.connections if c.artifact is not None])
+                    for view in views
+                ]
+                return link_list.subscription(lines, sites), self._about_link(views)
             servers = [
                 (view.server.name, [(c.spec.label, c.core) for c in view.connections if c.core is not None])
                 for view in views

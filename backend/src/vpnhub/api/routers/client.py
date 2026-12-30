@@ -322,12 +322,14 @@ async def put_lists(
 
 
 @links_router.get("/sub/{token}", include_in_schema=False, dependencies=[Depends(rate_limit("client-link", 60, 300))])
-async def subscription(token: str, svc: ClientAppService = Apps) -> PlainTextResponse:
+async def subscription(token: str, request: Request, svc: ClientAppService = Apps) -> PlainTextResponse:
     ident = await svc.resolve(token, KIND_LINK)
-    config, about = await svc.subscription(ident)
+    # INCY says "INCY/<version>/<platform>" and does not read the Clash format; everyone else gets what they always did
+    as_links = request.headers.get("user-agent", "").upper().startswith("INCY/")
+    config, about = await svc.subscription(ident, as_links=as_links)
     return PlainTextResponse(
         config,
-        media_type="text/yaml",
+        media_type="text/plain" if as_links else "text/yaml",
         headers={
             **_PRIVATE,
             **about,

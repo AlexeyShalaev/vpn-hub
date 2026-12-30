@@ -4,7 +4,7 @@ import { useT } from "../lib/i18n";
 import { appFile, pairAppUrl, pairPageUrl, spaced } from "../lib/pairing";
 import { toDataUrl } from "../lib/qr";
 import * as q from "../lib/queries";
-import { installUrl, linkApps } from "../lib/subscription";
+import { incyUrl, installUrl, linkApps } from "../lib/subscription";
 import type { Device } from "../lib/types";
 import { PLATFORM_LABEL } from "../lib/types";
 import { copyText, useStore } from "../store";
@@ -135,6 +135,7 @@ export function LinkReady({ link, platform, owner }: { link: string; platform: P
   const t = useT();
   const toast = useStore((s) => s.toast);
   const [qr, setQr] = useState("");
+  const apps = linkApps(platform);
   useEffect(() => {
     toDataUrl(link, 420).then(setQr, () => setQr(""));
   }, [link]);
@@ -143,9 +144,9 @@ export function LinkReady({ link, platform, owner }: { link: string; platform: P
       <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
         <li>
           {t("newDevice.stepInstall")}{" "}
-          {linkApps(platform).map((app, i) => (
+          {apps.map((app, i) => (
             <span key={app.url}>
-              {i > 0 && ` ${t("newDevice.or")} `}
+              {i > 0 && (i === apps.length - 1 ? ` ${t("newDevice.or")} ` : ", ")}
               <a href={app.url} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>
                 {app.name}
               </a>
@@ -171,14 +172,21 @@ export function LinkReady({ link, platform, owner }: { link: string; platform: P
         style={{ fontFamily: "ui-monospace, monospace", fontSize: 12.5 }}
       />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <Btn onClick={() => copyText(link, toast, t("newDevice.copied"))} style={{ flex: "1 1 180px" }}>
+        <Btn onClick={() => copyText(link, toast, t("newDevice.copied"))} style={{ flex: "1 1 100%" }}>
           <Icon name="copy" size={16} />
           {t("newDevice.copy")}
         </Btn>
-        <a className="btn" href={installUrl(link, "VPN Hub")} style={{ flex: "1 1 180px", justifyContent: "center" }}>
-          {t("newDevice.open")}
+        <a className="btn" href={installUrl(link, "VPN Hub")} style={{ flex: "1 1 160px", justifyContent: "center" }}>
+          {t("newDevice.openIn", { name: platform === "ios" ? "Clash Mi" : "Clash" })}
+        </a>
+        <a className="btn" href={incyUrl(link)} style={{ flex: "1 1 160px", justifyContent: "center" }}>
+          {t("newDevice.openIn", { name: "INCY" })}
         </a>
       </div>
+      <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, margin: 0 }}>
+        {t("newDevice.incyNote")}
+        {platform === "ios" && ` ${t("newDevice.incyStore")}`}
+      </p>
       {link.startsWith("http:") && (
         <p style={{ fontSize: 13, lineHeight: 1.5, margin: 0, color: "var(--danger)" }}>{t("newDevice.noHttps")}</p>
       )}

@@ -16,7 +16,8 @@ from vpnhub.core.errors import DomainError
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning.errors import ProvisioningError
-from vpnhub.infra.provisioning.provisioners import ClientMaterial
+from vpnhub.infra.provisioning.link_list import MakeArtifact
+from vpnhub.infra.provisioning.provisioners import ClientMaterial, ConfigArtifact
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services.access import effective_access
 from vpnhub.services.configs import ConfigService
@@ -46,6 +47,7 @@ class Connection:
     state: State
     reason: str | None = None  # stable code; the app has the texts
     core: dict[str, Any] | None = None
+    artifact: MakeArtifact | None = None  # the same key as a link or a file; set together with `core`
     provisioner: Any = None  # set when the key has to be created
 
     @property
@@ -126,12 +128,16 @@ class AppProfile:
             if config.status == "suspended":
                 return state("suspended", "traffic_limit")
             try:
-                core = self.prov.loaded_provisioner(sp).build_core(
-                    server_ip=server.ip, port=sp.port, client=self.configs.client_from_config(config)
-                )
+                loaded = self.prov.loaded_provisioner(sp)
+                client = self.configs.client_from_config(config)
+                core = loaded.build_core(server_ip=server.ip, port=sp.port, client=client)
             except (ProvisioningError, ValueError):
                 return state("unavailable", "misconfigured")
-            return Connection(spec, sp.port, "ready", core=core)
+
+            def artifact(name: str) -> ConfigArtifact:
+                return loaded.build_artifact(server_ip=server.ip, port=sp.port, server_name=name, client=client)
+
+            return Connection(spec, sp.port, "ready", core=core, artifact=artifact)
 
         # no key yet: can the Hub create one now?
         if view.limit is not None and view.used >= view.limit:
