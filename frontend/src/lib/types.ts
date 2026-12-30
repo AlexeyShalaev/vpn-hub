@@ -789,6 +789,7 @@ export interface VpnAdvancedProtocol {
   externalClients: number;
   params: Record<string, string> | null;
   keys: Record<string, string>;
+  sparePorts?: { range: string; open: boolean } | null; // Hysteria2: UDP ports that lead to the main one
   maxClients: number | null; // мягкий лимит числа конфигов (null = без лимита)
   usedClients: number; // занято: активные конфиги + внешние клиенты
 }

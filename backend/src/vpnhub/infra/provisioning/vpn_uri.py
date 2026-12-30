@@ -373,18 +373,23 @@ def build_hysteria2_url(
     sni: str,
     obfs_password: str = "",
     pin_sha256: str = "",
+    hop_ports: str = "",
     alias: str = "VPNHub",
 ) -> str:
-    """Hysteria2 ссылка: hysteria2://<password>@host:port/?sni=&obfs=&obfs-password=&pinSHA256=#alias.
+    """Hysteria2 ссылка: hysteria2://<password>@host:port/?sni=&obfs=&obfs-password=&pinSHA256=&mport=#alias.
 
     pinSHA256 (hex с двоеточиями) закрепляет self-signed серт вместо публичного CA — двоеточия
     оставляем как есть (safe=':'), их формат ждут клиенты Hysteria2.
+    mport — запасные порты ("20000-20999"). Официальная форма host:443,20000-20999 ломает разбор ссылки
+    в программах, которые о ней не знают, а незнакомый параметр они просто пропускают.
     """
     params = [("sni", sni)]
     if obfs_password:
         params += [("obfs", "salamander"), ("obfs-password", obfs_password)]
     if pin_sha256:
         params.append(("pinSHA256", pin_sha256))
+    if hop_ports:
+        params.append(("mport", hop_ports))
 
     def _q(k: str, v: str) -> str:
         return f"{k}={quote(str(v), safe=':' if k == 'pinSHA256' else '')}"

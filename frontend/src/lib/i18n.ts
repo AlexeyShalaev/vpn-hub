@@ -2104,6 +2104,9 @@ const ru = {
   "vpnAdv.revokedSuffix": "отозван",
   "vpnAdv.rotateShortId": "Ротировать shortId",
   "vpnAdv.showExternal": "Показать внешних",
+  "vpnAdv.sparePortsClosed":
+    "Хаб не достучался до запасных портов UDP {range}. Откройте их в файрволе хостинга: через несколько минут хаб проверит их снова и добавит в подключения. Пока всё работает через основной порт.",
+  "vpnAdv.sparePortsOpen": "Запасные порты: UDP {range}. Программа меняет порт на ходу, если умеет.",
   "vpnAdv.toastConfigRevoked": "Конфиг отозван",
   "vpnAdv.toastExternalRevoked": "Ключ удалён с сервера",
   "vpnAdv.toastLimitUpdated": "Лимит конфигов обновлён",
@@ -4587,6 +4590,9 @@ const en = {
   "vpnAdv.revokedSuffix": "revoked",
   "vpnAdv.rotateShortId": "Rotate shortId",
   "vpnAdv.showExternal": "Show external",
+  "vpnAdv.sparePortsClosed":
+    "The hub got no answer from the spare ports, UDP {range}. Open them in the firewall of the hosting provider: in a few minutes the hub checks them again and adds them to the connections. Until then everything works through the main port.",
+  "vpnAdv.sparePortsOpen": "Spare ports: UDP {range}. A program that can do it changes the port as it goes.",
   "vpnAdv.toastConfigRevoked": "Config revoked",
   "vpnAdv.toastExternalRevoked": "Key removed from the server",
   "vpnAdv.toastLimitUpdated": "Config limit updated",

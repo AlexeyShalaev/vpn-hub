@@ -131,7 +131,7 @@ def vless(
 
 
 def hysteria2(
-    *, server: str, port: str, password: str, sni: str, obfs_password: str, cert_sha256: str
+    *, server: str, port: str, password: str, sni: str, obfs_password: str, cert_sha256: str, hop_ports: str = ""
 ) -> dict[str, Any]:
     # the certificate is self-signed: without its fingerprint the client could only skip the check
     _required(password=password, cert_sha256=cert_sha256)
@@ -145,6 +145,8 @@ def hysteria2(
     }
     if obfs_password:
         out |= {"obfs": "salamander", "obfs-password": obfs_password}
+    if hop_ports:  # a program that knows them does not use `port`; one that does not know them uses only it
+        out |= {"ports": hop_ports, "hop-interval": c.HYSTERIA2_HOP_SECONDS}
     return out
 
 
