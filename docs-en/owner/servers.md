@@ -224,7 +224,7 @@ and says on Overview and on the server's page what happened, since when and on h
 | **Not everybody can reach it** | The server answers some devices and not others. Usually one operator has blocked it | Nothing urgent: the apps will take another city |
 | **Closed:** and the name of a protocol | The server can be reached, but not this way | It is too early to change the address. The apps will take another protocol by themselves; give another one to those who use a file with this protocol |
 | **Does not answer one device** | The reason may be the device itself or its network | Wait: if others get the same, the hub will say so |
-| **Answers nobody** | Neither the hub nor the devices see the server | Look in your account at the hosting provider whether the server is on. A new address will not help |
+| **Answers nobody** | Neither the hub nor the devices see the server. It is off, or its address is blocked | [Check from Russia and Europe](#outside): then it is clear which of the two |
 | **The VPN is stopped on the server** | The server is on, but the protocols on it are not running | Start them on the "Protocols" tab |
 
 While a server is blocked, the apps in "Automatic" take it last, and only in the network where it is blocked. It does not
@@ -246,10 +246,49 @@ the other apps will try it first.
       say "blocked" for nothing. Check over mobile internet.
     - The hub learns about blocking about 10–20 minutes after the devices tried to connect. If nobody turned the VPN
       on, it will not find out.
-    - Is the hub itself in a network where the server is blocked? Then it will say "Answers nobody".
+    - Is the hub itself in a network where the server is blocked? Then it will say "Answers nobody", and a
+      [check from other networks](#outside) tells this from a server that is off.
     - A family of one person with one device will always see "Does not answer one device".
 
 What exactly the app reports and how to turn it off is described [on the page about the app](../member/app.md#reports).
+
+## Check from Russia and Europe {#outside}
+
+When the hub does not see a server, there are two possible reasons: the server is off, or its address is blocked where the hub
+stands. From there they look the same, but they need different things done. The button **"Check from Russia and Europe"** on the
+server's page asks other people's networks about it: six home networks and three data centres in Russia, one network in Germany
+and one in the Netherlands. The answer comes within a minute.
+
+| What it says | Who got an answer | What to do |
+|---|---|---|
+| **It seems to be closed in Russia** | The server answers abroad and nobody in Russia | [Change the address](#address) |
+| **Closed in some networks of Russia** | Two operators or more in Russia get no answer, the others do. The silent ones are named | Change the address if somebody in the family uses these networks |
+| **The server works** | It answers both in Russia and abroad | Nothing: only the hub does not see it. One silent network does not count |
+| **Answers nowhere** | Nobody | Look in your account at the hosting provider whether the server is on and the port is open |
+| **Could not check** | Too few answers: fewer than four networks in Russia, or none abroad | Try again in a few minutes |
+
+Under **"Who got an answer"** there is a list: the city, the operator, whether it is a home network or a data centre, the answer
+and the time. The hub asks the silent networks once more before it draws a conclusion. The conclusion is valid for a day, and only
+for the silence of the server during which it was made. It does not affect the apps: the order of cities in them depends on what
+they see themselves.
+
+**What goes out.** The hub sends the address and the port of the server to the open service [Globalping](https://globalping.io).
+There are no names of servers or people in it. The results are open: anybody who has the number of the check can see them, and the
+service may publish them. Until the button is pressed, the hub sends nothing there. Checks of every server that falls silent,
+without the button, can be [turned on in System](../admin/system.md#outside).
+
+??? info "What this check does not see"
+    - **Protocols over UDP.** Only TCP can be asked: that is Xray and Outline. AmneziaWG and Hysteria2 cannot be checked this way.
+      If a server has only those, the hub asks SSH: it shows whether the address can be reached. The protection of the server may
+      close the SSH port for strangers, and then its silence means nothing.
+    - **Mobile internet.** Globalping has almost no such networks in Russia, and some of the networks marked as home ones are in fact
+      hosting providers. So the reports of the family's apps matter more.
+    - **A cut after the start.** Sometimes a provider lets a connection open and then cuts the transfer. The check will say
+      "answers".
+    - **More than 250 answers an hour.** That is how many one address gets for free, and one check takes 11 to 22 of them. When they
+      run out, the hub says at what time you can check again.
+
+    The [terms of Globalping](https://globalping.io/terms) allow personal, non-commercial use.
 
 ## Changing the address {#address}
 
