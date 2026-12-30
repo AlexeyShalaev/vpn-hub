@@ -40,22 +40,29 @@ _O = "https://getoutline.org/get-started/"
 _V = "https://openvpn.net/client/"
 _H = "https://hiddify.com/"  # универсальный бесплатный клиент под Hysteria2/Xray на всех ОС
 
+# `note` is a text of core/i18n.py, "say.<note>". For iPhone the apps that the Russian App Store has stand first.
+# Checked on 30.12.2026 with https://itunes.apple.com/lookup?id=<id>&country=ru
 CLIENTS: dict[str, dict[str, list[dict]]] = {
     "amnezia": {
         "ios": [
-            {"name": "AmneziaVPN", "store": "App Store", "url": "https://apps.apple.com/app/amneziavpn/id1600529900"},
+            {
+                "name": "DefaultVPN",
+                "store": "App Store",
+                "note": "app_amnezia_keys",
+                "url": "https://apps.apple.com/ru/app/defaultvpn/id6744725017",
+            },
             {
                 "name": "AmneziaWG",
                 "store": "App Store",
-                "note": "облегчённый, только WireGuard",
+                "note": "app_light",
                 "url": "https://apps.apple.com/app/amneziawg/id6478942365",
                 "wgOnly": True,
             },
             {
-                "name": "DefaultVPN",
+                "name": "AmneziaVPN",
                 "store": "App Store",
-                "note": "альтернативный клиент",
-                "url": "https://apps.apple.com/ru/app/defaultvpn/id6744725017",
+                "note": "app_not_in_russia",
+                "url": "https://apps.apple.com/app/amneziavpn/id1600529900",
             },
         ],
         "android": [
@@ -67,7 +74,7 @@ CLIENTS: dict[str, dict[str, list[dict]]] = {
             {
                 "name": "AmneziaWG",
                 "store": "Google Play",
-                "note": "облегчённый, только WireGuard",
+                "note": "app_light",
                 "url": "https://play.google.com/store/apps/details?id=org.amnezia.awg",
                 "wgOnly": True,
             },
@@ -79,7 +86,7 @@ CLIENTS: dict[str, dict[str, list[dict]]] = {
             {
                 "name": "AmneziaWG",
                 "store": "OpenWrt / Keenetic",
-                "note": "настройка через прошивку",
+                "note": "app_firmware",
                 "url": "https://docs.amnezia.org/documentation/instructions/openwrt-os-awg/",
                 "wgOnly": True,
             }
@@ -125,12 +132,13 @@ CLIENTS: dict[str, dict[str, list[dict]]] = {
     },
     "hysteria2": {
         "ios": [
+            {"name": "Karing", "store": "App Store", "url": "https://apps.apple.com/app/karing/id6472431552"},
             {
                 "name": "Hiddify",
                 "store": "App Store",
+                "note": "app_not_in_russia",
                 "url": "https://apps.apple.com/app/hiddify-proxy-vpn/id6596777532",
             },
-            {"name": "Karing", "store": "App Store", "url": "https://apps.apple.com/app/karing/id6472431552"},
         ],
         "android": [
             {
@@ -141,7 +149,7 @@ CLIENTS: dict[str, dict[str, list[dict]]] = {
             {
                 "name": "NekoBox",
                 "store": "GitHub",
-                "note": "альтернативный клиент",
+                "note": "app_other",
                 "url": "https://github.com/MatsuriDayo/NekoBoxForAndroid/releases",
             },
         ],

@@ -185,7 +185,7 @@ documentation said on December 21, 2026.
 | Platform | Checked by the panel | Documented | Unknown |
 |---|---|---|---|
 | Android | No | 3.1 needs the [AmneziaVPN](https://amnezia.org/downloads) app 5.0.2.1 or newer ([guide](https://docs.amnezia.org/documentation/instructions/new-amneziawg-selfhosted/)). There is a separate [AmneziaWG](https://play.google.com/store/apps/details?id=org.amnezia.awg) app for .conf files ([list of apps](https://docs.amnezia.org/documentation/alternative-clients/)) | The minimum app version for the Legacy and 2.0 profiles |
-| iOS | No | AmneziaVPN 5.0.2.1+ for 3.1; the [AmneziaWG](https://apps.apple.com/app/amneziawg/id6478942365) app | The minimum version for Legacy and 2.0 |
+| iOS | No | AmneziaVPN 5.0.2.1+ for 3.1, it is [not in the Russian App Store](../member/get-config.md#iphone); the [AmneziaWG](https://apps.apple.com/app/amneziawg/id6478942365) app | The minimum version for Legacy and 2.0 |
 | Windows | No | AmneziaVPN 5.0.2.1+ for 3.1; the [amneziawg-windows-client](https://github.com/amnezia-vpn/amneziawg-windows-client/releases/latest) client | The minimum version for Legacy and 2.0 |
 | macOS | No | AmneziaVPN 5.0.2.1+ for 3.1; the AmneziaWG app from the App Store (the same one as for iOS) | The minimum version for Legacy and 2.0 |
 | Keenetic / Netcraze | No | For 3.1, KeeneticOS or NDMS 5.2 and newer are recommended ([guide](https://docs.amnezia.org/documentation/instructions/keenetic-os-awg/)) | Support for the Legacy and 2.0 profiles by firmware version |

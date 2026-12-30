@@ -21,6 +21,7 @@ from tests.factories.orm import (
     make_user,
     seed,
 )
+from vpnhub.api.routers.client import subscription
 from vpnhub.core.errors import BadRequest, DomainError, Forbidden, NotFound, Unauthorized
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.provisioning.awg_params import generate as gen_awg_params
@@ -608,15 +609,60 @@ async def test__subscription__ready_connections_only(svc, uow, settings, session
     _owner, member, _server = await _world(session_maker, settings)
     path = (await svc.create_link(_ident(member), user_id=None, name="iPhone", platform="ios"))["path"]
     ident = await svc.resolve(path.removeprefix("/sub/"), KIND_LINK)
-    empty = yaml.safe_load(await svc.subscription(ident))
+    empty = yaml.safe_load((await svc.subscription(ident))[0])
     assert empty["proxies"] == []
     async with seed(session_maker) as s:
         s.add(m.DirectSite(value="bank.ru", position=0))
     await AppProvisioner(uow, settings).run_tick()
-    config = yaml.safe_load(await svc.subscription(ident))
+    config = yaml.safe_load((await svc.subscription(ident))[0])
     assert [p["name"] for p in config["proxies"]] == ["Амстердам · Xray", "Амстердам · AmneziaWG"]
     assert config["rules"][0] == "DOMAIN-SUFFIX,bank.ru,DIRECT"
     assert config["proxy-groups"][0]["proxies"][0] == "Авто"
     async with seed(session_maker) as s:
         await s.execute(update(m.User).where(m.User.id == member.id).values(lang="en"))
-    assert yaml.safe_load(await svc.subscription(ident))["proxy-groups"][0]["proxies"][0] == "Automatic"
+    assert yaml.safe_load((await svc.subscription(ident))[0])["proxy-groups"][0]["proxies"][0] == "Automatic"
+
+
+async def test__subscription__tells_the_program_about_the_panel_and_the_traffic(svc, settings, session_maker):
+    from vpnhub.services.limits import period_start
+
+    _owner, member, server = await _world(session_maker, settings)
+    path = (await svc.create_link(_ident(member), user_id=None, name="iPhone", platform="ios"))["path"]
+    ident = await svc.resolve(path.removeprefix("/sub/"), KIND_LINK)
+    async with seed(session_maker) as s:
+        s.add(
+            m.TrafficUsage(
+                server_id=server.id,
+                user_id=member.id,
+                period_start=period_start(time.time(), None),
+                rx_bytes=10,
+                tx_bytes=50,
+                updated_at=time.time(),
+            )
+        )
+    # the address of the panel is not set and nobody limits the traffic
+    assert (await svc.subscription(ident))[1] == {"Profile-Title": "VPN Hub"}
+
+    settings.base_url = "https://hub.example.com"
+    await _set(session_maker, m.GroupMember, m.GroupMember.user_id == member.id, max_bytes=1000)
+    assert (await svc.subscription(ident))[1] == {
+        "Profile-Title": "VPN Hub",
+        "Profile-Web-Page-Url": "https://hub.example.com",
+        "Subscription-Userinfo": "upload=10; download=50; total=1000",
+    }
+    await _set(session_maker, m.GroupMember, m.GroupMember.user_id == member.id, max_bytes=0)
+    assert "Subscription-Userinfo" not in (await svc.subscription(ident))[1]
+
+
+async def test__subscription__the_page_has_these_headers():
+    class Service:
+        async def resolve(self, token, kind):
+            assert (token, kind) == ("s3cret", KIND_LINK)
+
+        async def subscription(self, _ident):
+            return "proxies: []", {"Profile-Title": "VPN Hub"}
+
+    answer = await subscription("s3cret", Service())
+    assert answer.headers["profile-title"] == "VPN Hub"
+    assert answer.headers["profile-update-interval"] == "1"
+    assert answer.headers["cache-control"] == "private, no-store"

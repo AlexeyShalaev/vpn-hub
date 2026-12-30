@@ -42,6 +42,19 @@
     сервере. При повторном открытии выдаётся тот же ключ, а не новый. Если ключ отозвали —
     следующее получение выпустит его заново.
 
+## Чем открыть ключ на iPhone {#iphone}
+
+Проще всего взять [одну ссылку на все серверы](iphone.md): ключи тогда не нужны. А для отдельных ключей подойдёт не всё, что есть на
+других системах: части программ нет в российском App Store. Мы проверяли 30.12.2026.
+
+| Ключ | Есть в российском App Store | Нет в нём |
+|---|---|---|
+| Amnezia, `vpn://` | [DefaultVPN](https://apps.apple.com/ru/app/defaultvpn/id6744725017) | AmneziaVPN |
+| WireGuard, `.conf` | [AmneziaWG](https://apps.apple.com/app/amneziawg/id6478942365) | |
+| `vless://` и `hysteria2://` | [Karing](https://apps.apple.com/app/karing/id6472431552) | Hiddify, Streisand, v2RayTun |
+| Outline, `ss://` | [Outline](https://apps.apple.com/app/outline-app/id1356177741) | |
+| OpenVPN, `.ovpn` | [OpenVPN Connect](https://apps.apple.com/app/openvpn-connect/id590379981) | |
+
 ## Особенности по типам VPN
 
 ### Amnezia

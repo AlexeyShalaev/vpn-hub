@@ -56,9 +56,14 @@ class Connection:
 @dataclass
 class ServerState:
     server: m.Server
-    used: int
+    received: int  # from the person, in this period
+    sent: int
     limit: int | None
     connections: list[Connection] = field(default_factory=list)
+
+    @property
+    def used(self) -> int:
+        return self.received + self.sent
 
     @property
     def state(self) -> State:
@@ -91,10 +96,10 @@ class AppProfile:
             server: m.Server | None = await tx.servers.get(server_id)
             if server is None or server.archived_at is not None:
                 continue
-            rx, sent = await period_usage(
+            received, sent = await period_usage(
                 tx.session, server_id, device.user_id, period_start(time.time(), server.billing_day)
             )
-            view = ServerState(server, rx + sent, limit)
+            view = ServerState(server, received, sent, limit)
             for sp in sorted(server.protocols, key=lambda p: _order(p.proto)):
                 if sp.installed and sp.vendor in vendors and sp.proto in pc.PROTOCOLS:
                     view.connections.append(await self._connection(tx, device, view, sp, failure))

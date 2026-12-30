@@ -174,7 +174,12 @@ async def test__generate__peek__lists_protocols_without_provisioning(uow, settin
     assert set(res["protos"]) >= {"AmneziaWG", "Xray"}
     # bundle — установленные склеиваемые протоколы (awg/xray), одной кнопкой «все сразу» в UI
     assert set(res["bundle"]) == {"AmneziaWG", "Xray"}
-    assert len(res["clients"]) > 0
+    # для ключа AmneziaWG есть и облегчённое приложение; подписи уже на языке человека
+    assert [(c["name"], c["note"]) for c in res["clients"]] == [
+        ("DefaultVPN", "открывает ключи Amnezia"),
+        ("AmneziaWG", "облегчённый, только WireGuard"),
+        ("AmneziaVPN", "в российском App Store его нет"),
+    ]
     # никакого провижининга: DeviceConfig для устройства не создан
     async with uow.query() as tx:
         rows = (

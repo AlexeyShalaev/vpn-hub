@@ -115,4 +115,5 @@ and sites.
 The assistant runs the same commands as you do, so VPN Hub cannot forbid it anything apart. It is the assistant that asks for your
 permission: keep its confirmation of commands on if you want to see each of them.
 
-All commands are described on the page [The app in a terminal](terminal.md).
+All commands are described on the page [The app in a terminal](terminal.md). To an assistant that reads sites give the contents of
+this documentation for AI: [llms.txt](https://alexeyshalaev.github.io/vpn-hub/llms.txt).

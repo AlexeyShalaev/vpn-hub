@@ -44,6 +44,14 @@ from vpnhub.services.provisioning import PROVISIONED_VENDORS, ProvisioningServic
 _BUNDLABLE_AMNEZIA = ("awg", "awg_legacy", "xray")
 
 
+def _apps_for(vpn_type: str, platform: str, kind: str) -> list[dict]:
+    return [
+        app | ({"note": say(f"say.{app['note']}")} if "note" in app else {})
+        for app in clients_for(vpn_type, platform)
+        if kind != "xray" or not app.get("wgOnly")
+    ]
+
+
 def _amnezia_formats(artifact: Any, server_name: str, proto_id: str) -> list[dict]:
     """Форматы экспорта как в клиенте Amnezia: файл .vpn (приложение) и/или нативный .conf / vless."""
     base = (server_name or "amnezia").replace(" ", "_")
@@ -290,9 +298,6 @@ class ConfigService:
         # peek: только метаданные для выбора в модалке (протоколы + приложения) — БЕЗ провижининга
         # (не создаём клиента и не собираем бандл, иначе выбор устройства/протокола сам бы выдал конфиг).
         if peek:
-            clients = clients_for(vpn_type, platform)
-            if spec.kind == "xray":
-                clients = [c for c in clients if not c.get("wgOnly")]
             return {
                 "type": vpn_type,
                 "proto": spec.label,
@@ -300,7 +305,7 @@ class ConfigService:
                 "text": "",
                 "uri": "",
                 "hint": "",
-                "clients": clients,
+                "clients": _apps_for(vpn_type, platform, spec.kind),
                 "protos": installed_labels,
                 "bundle": bundle_labels,
                 "serverId": server_id,
@@ -330,9 +335,6 @@ class ConfigService:
         is_amnezia_single = vpn_type == pc.VENDOR_AMNEZIA and not (bundle and spec.id in _BUNDLABLE_AMNEZIA)
         display_name = f"{server_name} · {spec.label}" if is_amnezia_single else server_name
         artifact = prov_obj.build_artifact(server_ip=server_ip, port=port, server_name=display_name, client=client)
-        clients = clients_for(vpn_type, platform)
-        if spec.kind == "xray":
-            clients = [c for c in clients if not c.get("wgOnly")]
         text = artifact.conf_text or artifact.vless_url
         uri = artifact.vpn_url or artifact.vless_url
         formats = _provisioned_formats(vpn_type, artifact, server_name, spec.id)
@@ -354,7 +356,7 @@ class ConfigService:
             "text": text,
             "uri": uri,
             "hint": artifact.hint,
-            "clients": clients,
+            "clients": _apps_for(vpn_type, platform, spec.kind),
             "protos": installed_labels,
             "bundle": bundle_labels,
             "serverId": server_id,

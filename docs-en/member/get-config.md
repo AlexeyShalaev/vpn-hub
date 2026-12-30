@@ -43,6 +43,19 @@ At the bottom there is a **hint** for this particular VPN that tells you how to 
     it again, you get the same key and not a new one. If the key was revoked, the next time you get it a new one is
     issued.
 
+## What opens a key on iPhone {#iphone}
+
+The easiest way is [one link for all servers](iphone.md): you need no keys then. For separate keys not everything that other
+systems have will do: some of the apps are not in the Russian App Store. We checked on 30 December 2026.
+
+| Key | In the Russian App Store | Not there |
+|---|---|---|
+| Amnezia, `vpn://` | [DefaultVPN](https://apps.apple.com/ru/app/defaultvpn/id6744725017) | AmneziaVPN |
+| WireGuard, `.conf` | [AmneziaWG](https://apps.apple.com/app/amneziawg/id6478942365) | |
+| `vless://` and `hysteria2://` | [Karing](https://apps.apple.com/app/karing/id6472431552) | Hiddify, Streisand, v2RayTun |
+| Outline, `ss://` | [Outline](https://apps.apple.com/app/outline-app/id1356177741) | |
+| OpenVPN, `.ovpn` | [OpenVPN Connect](https://apps.apple.com/app/openvpn-connect/id590379981) | |
+
 ## Differences between the kinds of VPN
 
 ### Amnezia
