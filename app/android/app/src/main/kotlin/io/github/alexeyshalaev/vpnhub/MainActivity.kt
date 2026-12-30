@@ -37,7 +37,7 @@ import java.util.concurrent.Executors
 /** Everything the interface asks from Android goes through one channel. */
 class MainActivity : FlutterActivity() {
     private val background = Executors.newFixedThreadPool(4)
-    private val waiting = Executors.newCachedThreadPool() // for what waits for a person
+    private val patient = Executors.newCachedThreadPool() // for what waits for a person
     private val main = Handler(Looper.getMainLooper())
     private val store by lazy { Store(applicationContext) }
     private var channel: MethodChannel? = null
@@ -106,7 +106,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         background.shutdown()
-        waiting.shutdown()
+        patient.shutdown()
         super.onDestroy()
     }
 
@@ -217,7 +217,7 @@ class MainActivity : FlutterActivity() {
             "ownProbe" -> inBackground(result) { Core.probeOwn(text) }
             "ownLoad" -> inBackground(result) { Core.loadOwn(text) }
             "ownMerge" -> inBackground(result) { Core.mergeOwn(text) }
-            "move" -> inBackground(result, waiting) { Core.move(text) }
+            "move" -> inBackground(result, patient) { Core.move(text) }
             "ownLook" -> inBackground(result) {
                 Core.lookOwn(JSONObject(text).put("home", JSONArray(homeNetworks())).toString())
             }
