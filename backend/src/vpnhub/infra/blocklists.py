@@ -114,11 +114,15 @@ class _OnlyHttps(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def https_opener() -> urllib.request.OpenerDirector:
+    context = ssl.create_default_context(cafile=certifi.where())
+    return urllib.request.build_opener(_OnlyHttps, urllib.request.HTTPSHandler(context=context))
+
+
 def download(url: str, limit: int) -> str:
     if not url.startswith("https://"):
         raise urllib.error.URLError("not https")
-    context = ssl.create_default_context(cafile=certifi.where())
-    opener = urllib.request.build_opener(_OnlyHttps, urllib.request.HTTPSHandler(context=context))
+    opener = https_opener()
     request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})  # noqa: S310 — https only, see above
     until = time.monotonic() + _DEADLINE
     data = bytearray()
