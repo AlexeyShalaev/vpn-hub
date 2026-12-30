@@ -10,6 +10,8 @@ RUN if command -v dnf; then dnf install -yq systemd sudo; else zypper --non-inte
 RUN useradd -m person && echo 'person ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/person
 CMD ["/usr/lib/systemd/systemd"]
 END
+# GTK reads pictures in a sandbox (bwrap), and Ubuntu refuses one to programs that it does not know
+sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
 docker run -d --name trial --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp --stop-signal SIGRTMIN+3 trial
 sleep 5
 docker cp "$folder" trial:/home/person/trial
