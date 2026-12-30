@@ -34,7 +34,7 @@ func TestRPM(t *testing.T) {
 	untilItListens()
 	defer func() {
 		if t.Failed() {
-			t.Log(serviceLog(), setupLog(), network())
+			t.Log(serviceLog(), setupLog(), network(), output("cat", os.Getenv("SHOTS")+"/program.log"))
 		}
 	}()
 	if said := output("systemctl", "is-enabled", service, "vpn-hub-lock.service"); strings.Count(said, "enabled") != 2 {

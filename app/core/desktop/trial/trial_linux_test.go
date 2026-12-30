@@ -66,6 +66,10 @@ func openLink(t *testing.T, link string) {
 func launch(t *testing.T, name string, args ...string) {
 	t.Helper()
 	command := exec.Command(name, args...)
+	if said, err := os.OpenFile(filepath.Join(os.Getenv("SHOTS"), "program.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		defer said.Close()
+		command.Stdout, command.Stderr = said, said
+	}
 	must(t, command.Start())
 	go func() { _ = command.Wait() }()
 }

@@ -7,7 +7,7 @@ if command -v dnf >/dev/null; then
   sudo dnf install -yq xorg-x11-server-Xvfb openbox xdotool wmctrl ImageMagick dbus-daemon bind-utils nftables procps-ng iproute
 else
   sudo zypper --non-interactive --quiet install xorg-x11-server-Xvfb openbox xdotool wmctrl ImageMagick dbus-1-daemon bind-utils \
-    nftables procps iproute2 curl
+    nftables procps iproute2 curl desktop-file-utils shared-mime-info
 fi
 export DISPLAY=:9 LANG=C.UTF-8 SHOTS=$PWD/shots OLD=$PWD/old.rpm SETUP=$PWD/new.rpm TRIAL_KEY=$PWD/trial.key
 mkdir -p "$SHOTS"
