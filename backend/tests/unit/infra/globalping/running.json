@@ -1,0 +1,71 @@
+{
+ "id": "measurement-running",
+ "type": "ping",
+ "status": "in-progress",
+ "createdAt": "2026-12-30T13:09:35.716Z",
+ "updatedAt": "2026-12-30T13:09:35.716Z",
+ "target": "hub.example.com",
+ "probesCount": 2,
+ "locations": [
+  {
+   "country": "RU",
+   "tags": [
+    "eyeball-network"
+   ]
+  },
+  {
+   "country": "DE"
+  }
+ ],
+ "measurementOptions": {
+  "protocol": "TCP"
+ },
+ "results": [
+  {
+   "probe": {
+    "continent": "AS",
+    "region": "Eastern Europe",
+    "country": "RU",
+    "state": null,
+    "city": "Moscow",
+    "asn": 16262,
+    "longitude": 0,
+    "latitude": 0,
+    "network": "Datacheap",
+    "tags": [
+     "eyeball-network"
+    ],
+    "resolvers": [
+     "198.51.100.53"
+    ]
+   },
+   "result": {
+    "status": "in-progress",
+    "rawOutput": ""
+   }
+  },
+  {
+   "probe": {
+    "continent": "EU",
+    "region": "Western Europe",
+    "country": "DE",
+    "state": null,
+    "city": "Falkenstein",
+    "asn": 24940,
+    "longitude": 0,
+    "latitude": 0,
+    "network": "Hetzner Online",
+    "tags": [
+     "datacenter-network"
+    ],
+    "resolvers": [
+     "198.51.100.53"
+    ]
+   },
+   "result": {
+    "status": "in-progress",
+    "rawOutput": ""
+   }
+  }
+ ]
+}

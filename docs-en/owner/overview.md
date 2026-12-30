@@ -12,7 +12,8 @@ that leads straight to the solution.
 | What happened | What to do |
 |---|---|
 | Somebody asks for help | Read what is wrong and [answer](#help) |
-| A server does not respond | Open the server and press "Check". If that does not help, look in your provider's account |
+| A server does not respond | Open the server and press ["Check from Russia and Europe"](servers.md#outside): then it is clear whether it is off or its address is blocked |
+| A server is closed in Russia, in some of its networks, or only the hub does not see it | That is what other networks answered. Open the server: it says [what to do](servers.md#outside) |
 | A server answers the hub only now and then | The server works, but some connections to the hub are lost on the way. [What it means](servers.md#shaky) |
 | A server seems to be blocked, not everybody can reach it, or one protocol is closed | Open the server: it says who gets no answer and [what to do](servers.md#reach) |
 | A protocol is not working | "Fix" opens the protocols of the server with a hint. The hub repairs some of the problems itself |

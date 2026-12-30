@@ -373,6 +373,13 @@ export function VpnAdvancedModal({
                         {t("vpnAdv.errorPrefix", { error: p.error })}
                       </div>
                     )}
+                    {p.sparePorts && (
+                      <div style={{ fontSize: 12.5, color: p.sparePorts.open ? "var(--text-2)" : "var(--warn)" }}>
+                        {t(p.sparePorts.open ? "vpnAdv.sparePortsOpen" : "vpnAdv.sparePortsClosed", {
+                          range: p.sparePorts.range.replace("-", "–"),
+                        })}
+                      </div>
+                    )}
                     {p.awgCompatibility && (
                       <details>
                         <summary style={{ cursor: "pointer" }}>{t("awg.compatibility")}</summary>

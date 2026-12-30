@@ -5,6 +5,7 @@ import { type ChartLine, LineChart } from "../components/chart";
 import { DirectSitesCard } from "../components/DirectSitesCard";
 import { HubAddressesCard } from "../components/HubAddressesCard";
 import { NoticeCard } from "../components/NoticeCard";
+import { OutsideCard } from "../components/OutsideCard";
 import { Btn, FilePicker, Icon, KeyInput, Modal, ScreenHeader, Segmented, Spinner } from "../components/ui";
 import { locale, type TFunc, useT } from "../lib/i18n";
 import * as q from "../lib/queries";
@@ -832,6 +833,7 @@ export function SystemScreen() {
       <HubAddressesCard />
       <DirectSitesCard />
       <AppListsCard />
+      <OutsideCard />
 
       {/* (2b) Хранение метрик: ретеншн по времени/размеру + текущее использование */}
       {sysQ.data?.metrics && (

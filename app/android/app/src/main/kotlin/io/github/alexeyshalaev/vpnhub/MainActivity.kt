@@ -152,7 +152,9 @@ class MainActivity : FlutterActivity() {
             "refresh" -> inBackground(result) {
                 val outcome = HubApi(applicationContext).refresh(text)
                 val changed = outcome == HubApi.Result.UPDATED || outcome == HubApi.Result.REVOKED
-                if (changed && Plan.chosenHub(this) == text) Vpn.restart(applicationContext)
+                // the service looks for a quiet moment every five minutes
+                val waits = outcome == HubApi.Result.UPDATED && Vpn.error.isEmpty() && Plan.load(this)?.canWait() == true
+                if (changed && !waits && Plan.chosenHub(this) == text) Vpn.restart(applicationContext)
                 if (changed) HubWidget.update(this)
                 outcome.name.lowercase()
             }

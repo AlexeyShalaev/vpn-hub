@@ -34,6 +34,7 @@ from vpnhub.services.hub_addresses import HubAddressService
 from vpnhub.services.me import MeService
 from vpnhub.services.metrics import MetricsService
 from vpnhub.services.multihop import ChainService
+from vpnhub.services.outside import OutsideService
 from vpnhub.services.passkeys import PasskeyService
 from vpnhub.services.pools import PoolService
 from vpnhub.services.route_choices import RouteChoiceService
@@ -99,6 +100,10 @@ class AppProvider(Provider):
     @provide
     def server_address(self, uow: Uow, settings: Settings, bus: EventBus) -> ServerAddressService:
         return ServerAddressService(uow, settings, bus)
+
+    @provide
+    def outside(self, uow: Uow, bus: EventBus) -> OutsideService:
+        return OutsideService(uow, bus)
 
     provider_store = provide(ProviderStore)
     auth = provide(AuthService)

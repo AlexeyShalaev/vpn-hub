@@ -158,10 +158,13 @@ class ServerAccessService:
                 if awg and awg["savedProfile"] == "unsupported":
                     params = None
                 keys: dict[str, str] = {}
+                spare: dict[str, str | bool] | None = None  # Hysteria2: the UDP range, and is it given out
                 if p.material_encrypted:
                     try:
                         mat = json.loads(decrypt_secret(self.settings.secret_key, p.material_encrypted))
                         keys = {k: mat[k] for k in _PUBLIC_MATERIAL if mat.get(k)}
+                        if mat.get("hop_ports"):
+                            spare = {"range": mat["hop_ports"], "open": mat.get("hop_host") == s.ip}
                     except Exception:
                         keys = {}
                 spec = pc.spec_by_id(p.proto)
@@ -179,6 +182,7 @@ class ServerAccessService:
                         "params": params,
                         "awgCompatibility": awg,
                         "keys": keys,
+                        "sparePorts": spare,
                         # лимит числа конфигов (soft-cap владельца; null = без лимита) + текущая занятость
                         "maxClients": p.max_clients,
                         "usedClients": await used_clients(tx.session, p),

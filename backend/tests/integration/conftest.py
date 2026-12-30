@@ -74,6 +74,11 @@ def no_dialing_out(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("vpnhub.infra.provisioning.ssh.dial", dial_here)
 
+    def no_globalping(*_: object) -> None:
+        raise AssertionError("a test has asked the real Globalping")
+
+    monkeypatch.setattr("vpnhub.infra.globalping._call", no_globalping)
+
 
 @pytest_asyncio.fixture
 async def engine() -> AsyncIterator[AsyncEngine]:

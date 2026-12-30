@@ -41,6 +41,10 @@ TELEGRAM_CONTAINER = "vpnhub-telegram"
 # запрос (masquerade proxy), а salamander-обфускация прячет сам QUIC от DPI.
 HYSTERIA2_DEFAULT_SNI = "www.bing.com"
 HYSTERIA2_STATE_DIR = "/opt/amnezia/hysteria2"
+# Fixed address of the container in amnezia-dns-net: the rule of the spare ports leads to it (hysteria2/open_ports.sh).
+# Docker gives addresses out from the beginning of the network, the name server of Amnezia has .254.
+HYSTERIA2_ADDRESS = "172.29.172.250"
+HYSTERIA2_HOP_SECONDS = 30  # how often a program changes the port; the default of Hysteria itself
 
 # --- OpenVPN дефолты (protocolConstants.h namespace openvpn) ---
 OPENVPN_SUBNET_IP = "10.8.0.0"

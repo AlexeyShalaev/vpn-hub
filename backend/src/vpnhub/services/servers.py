@@ -134,6 +134,7 @@ class ServerService:
             "reach": evidence.conclude(s, seen),
             "helped": evidence.helped([x for x in seen if x.protocol in installed]) if s.archived_at is None else {},
             "shaky": evidence.shaky(s) if s.archived_at is None else None,
+            "outside": evidence.outside(s) if s.archived_at is None else None,
         }
 
     async def _evidence(self, tx: UowTransaction, s: m.Server) -> dict:
@@ -997,7 +998,9 @@ class ServerService:
         AmneziaWG: пересборка на другую сборку того же профиля из манифеста (awg_builds) после
         предпросмотра и явного подтверждения; ключи, пиры и параметры сохраняются (см. _update_awg).
 
-        Идемпотентная пересборка контейнера: install гоняет `docker build --no-cache --pull`,
+        Hysteria2: новая версия на место старой, ключи людей и сертификат сохраняются (schedule_rebuild).
+
+        Остальные (Xray). Идемпотентная пересборка контейнера: install гоняет `docker build --no-cache --pull`,
         то есть тянет свежий образ/бинарник и пересоздаёт контейнер. Разрешаем только когда
         детект реально видит доступное обновление (иначе — no-op, не трогаем рабочий контейнер).
 
@@ -1023,15 +1026,25 @@ class ServerService:
                 raise BadRequest(key="server.protocol_not_installed")
             if not component_versions.update_available(proto_id, sp.image_version):
                 raise BadRequest(key="server.update_not_available")
-            await prov.mark_installing(tx, sid, spec.vendor, (proto_id,))
+            if spec.kind == "hysteria2":
+                if not sp.running or not sp.material_encrypted:  # the keys are read from the running container
+                    raise BadRequest(key="server.protocol_not_installed_or_stopped")
+                if sp.state == "installing":
+                    raise BadRequest(key="awg.update_in_progress")
+                sp.state, sp.error, sp.error_code = "installing", None, None  # the old one works until the swap
+            else:
+                await prov.mark_installing(tx, sid, spec.vendor, (proto_id,))
             # the rebuild recreates the container: every connection to this protocol restarts
             self._note(tx, owner_id, sid, time.time(), "rebuild", proto_id)
             await tx.session.flush()
             await tx.session.refresh(s)
             result = server_to_dict(s, self._secret(s))
-        prov.schedule_install(
-            sid, spec.vendor, (proto_id,), revision=s.protection_revision
-        )  # rebuild --no-cache --pull → фон
+        if spec.kind == "hysteria2":
+            prov.schedule_rebuild(sid, proto_id, revision=s.protection_revision)
+        else:
+            prov.schedule_install(
+                sid, spec.vendor, (proto_id,), revision=s.protection_revision
+            )  # rebuild --no-cache --pull → фон
         return result
 
     async def _update_awg(

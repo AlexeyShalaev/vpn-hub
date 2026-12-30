@@ -26,6 +26,9 @@ class Plan(
         else -> app in apps || (russian && !closed && app !in inside && Core.isRussianApp(app))
     }
 
+    /** The profile is newer than the running one, but nothing in use has changed: a call must not break because of it. */
+    fun canWait() = Core.canWait(profile, settings)
+
     companion object {
         /** The hub that the VPN should use. It still runs the one before when this one has nothing ready. */
         fun chosenHub(context: Context): String? =
