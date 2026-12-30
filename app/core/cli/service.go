@@ -51,6 +51,7 @@ type choices struct {
 	Usage     bool
 	LeftVPNs  []string `json:"leftVpns"`
 	Own       []*ownFile
+	Subs      []*sub
 	Ways      []*ownWay
 	Proxy     struct {
 		On       bool

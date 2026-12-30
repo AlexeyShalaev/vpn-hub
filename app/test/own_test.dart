@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:vpnhub/own.dart';
 import 'package:vpnhub/report.dart';
 import 'package:vpnhub/screens/own.dart';
 import 'package:vpnhub/screens/servers.dart';
+import 'package:vpnhub/screens/subs.dart';
 import 'package:vpnhub/transfer.dart';
 
 import 'app_test.dart' show Phone, hub, profile, server;
@@ -272,9 +274,167 @@ void main() {
     expect(jsonEncode(p.state), isNot(contains(key)), reason: 'the key goes with the file');
   });
 
+  const link = 'https://seller.example/sub/secret-link';
+
+  Map<String, dynamic> listed(String name, {String password = key}) => {
+    ...file('', name, networks: ['0.0.0.0/0'])..remove('id'), 'item': name, //
+    'core': {'type': 'trojan', 'server': '$name.example.com', 'port': 443, 'password': password},
+  };
+
+  /// Answers like the core, see LoadOwn in core/own_list.go.
+  String loaded(Object? text, List<Map<String, dynamic>> list) {
+    final ask = jsonDecode(text! as String) as Map<String, dynamic>;
+    expect(ask['url'], link);
+    final files = (ask['own'] as List).cast<Map<String, dynamic>>(), now = {for (final one in list) one['item']: one};
+    bool changed(Map<String, dynamic> o) =>
+        now[o['item']] != null && jsonEncode(now[o['item']]!['core']) != jsonEncode(o['core']);
+    return jsonEncode({
+      'title': 'Продавец', 'list': list, //
+      'skipped': [
+        {
+          'name': 'Осло',
+          'why': {'ru': 'Такое подключение приложение не умеет: tuic', 'en': ''},
+        },
+      ],
+      'used': 1 << 30,
+      'limit': 10 << 30,
+      'expires': 1900000000,
+      'site': '',
+      'support': 'https://seller.example/help', //
+      'own': [
+        for (final o in files) {...o, 'core': now[o['item']]?['core'] ?? o['core']},
+      ],
+      'gone': [
+        for (final o in files)
+          if (now[o['item']] == null) o['id'],
+      ],
+      'changed': [
+        for (final o in files)
+          if (changed(o)) o['id'],
+      ],
+    });
+  }
+
+  testWidgets('a subscription: servers are chosen, new keys come by themselves', (tester) async {
+    final p = phone([file('own-aaaa', 'Кластер')]);
+    var list = [listed('Берлин'), listed('Рига')];
+    p.answers['own'] = (_) => jsonEncode({'link': link});
+    p.answers['ownLoad'] = (text) => loaded(text, list);
+    final model = await open(tester, const OwnScreen());
+    tester.view.physicalSize = const Size(400 * 2, 1600 * 2);
+    await tap(tester, 'Добавить');
+    await tap(tester, 'Вставить текст');
+    await tester.enterText(find.byType(TextField), link);
+    await tap(tester, 'Дальше');
+
+    expect(find.widgetWithText(TextField, 'Продавец'), findsOneWidget);
+    await tap(tester, 'Не подходят: 1');
+    expect(find.text('Такое подключение приложение не умеет: tuic'), findsOneWidget);
+    navigator.currentState!.pop();
+    await settle(tester);
+    await tap(tester, 'Рига');
+    await tap(tester, 'Добавить: 1');
+    expect(saved(p).map((o) => o['name']), ['Кластер', 'Берлин']);
+    expect(saved(p).last['id'], matches(RegExp(r'^own-[a-z0-9]{10}$')));
+    expect((p.state!['subs'] as List).single, containsPair('url', link));
+    expect(find.text('1,0 ГБ из 10,0 ГБ'), findsOneWidget);
+    expect(find.text('До 17 марта 2030'), findsOneWidget);
+
+    // the same link once more opens what is there
+    unawaited(addSub(navigator.currentContext!, link));
+    await settle(tester);
+    expect(model.subs, hasLength(1));
+
+    final berlin = model.own.last;
+    await model.choose(model.active!, berlin.id);
+    await model.renameOwn(berlin.id, 'Мой Берлин');
+    p.calls.clear();
+    await model.refreshSubs();
+    expect(p.calls, isNot(contains('ownLoad')), reason: 'it was loaded a moment ago');
+    list = [listed('Берлин', password: 'another'), listed('Рига')];
+    model.subs.single.at = DateTime.now().subtract(const Duration(hours: 13));
+    model.subTried.clear();
+    await model.refreshSubs();
+    await settle(tester);
+    expect(saved(p).last, allOf(containsPair('name', 'Мой Берлин'), containsPair('from', model.subs.single.id)));
+    expect(saved(p).last['core']['password'], 'another');
+    expect(p.calls, containsAllInOrder(['ownLoad', 'save', 'restart']));
+
+    // the server is gone, but its keys stay until the person removes them
+    list = [listed('Рига')];
+    await tap(tester, 'Обновить');
+    expect(find.text('В подписке этого сервера больше нет'), findsOneWidget);
+    await tap(tester, 'Выбрать серверы');
+    await tap(tester, 'Рига');
+    await tap(tester, 'Готово');
+    expect(saved(p).map((o) => o['name']), ['Кластер', 'Мой Берлин', 'Рига']);
+    await tap(tester, 'Выбрать серверы');
+    await tap(tester, 'Рига');
+    await tap(tester, 'Готово');
+    expect(saved(p).map((o) => o['name']), ['Кластер', 'Мой Берлин']);
+
+    p.answers['ownLoad'] = (_) => jsonEncode({
+      'error': {'ru': 'Ссылка не открывается', 'en': ''},
+    });
+    await tap(tester, 'Обновить');
+    expect(find.text('Ссылка не открывается'), findsOneWidget);
+    for (final text in [settingsFile(model), await report(model, const {})]) {
+      for (final secret in ['secret-link', 'seller.example', 'Продавец', 'another']) {
+        expect(text, isNot(contains(secret)));
+      }
+    }
+    await resetSettings(model);
+    expect(model.subs, hasLength(1));
+    chosenLanguage = 'ru'; // it is a setting too
+
+    await tap(tester, 'Удалить');
+    await tap(tester, 'Удалить');
+    expect(jsonEncode(p.state), isNot(contains('seller.example')));
+    expect(saved(p).map((o) => o['name']), ['Кластер']);
+    expect((p.state!['hubs'] as List).single['server'], '', reason: 'this city is gone');
+  });
+
+  testWidgets('several keys at once, and a link that does not open', (tester) async {
+    final p = phone([]);
+    p.answers['own'] = (_) => jsonEncode({
+      'title': '', 'skipped': <Object>[], //
+      'list': [for (var i = 1; i < 15; i++) listed('Город $i')],
+    });
+    await open(tester, const OwnScreen());
+    await tap(tester, 'Добавить');
+    await tap(tester, 'Вставить текст');
+    await tester.enterText(find.byType(TextField), 'trojan://a\ntrojan://b');
+    await tap(tester, 'Дальше');
+    expect(find.text('Выберите хотя бы один'), findsOneWidget, reason: 'many are not taken by themselves');
+    await tester.enterText(find.byType(TextField), 'город 14');
+    await settle(tester);
+    await tap(tester, 'Город 14');
+    await tap(tester, 'Добавить: 1');
+    expect(saved(p).single, allOf(containsPair('name', 'Город 14'), isNot(contains('from')), isNot(contains('item'))));
+    expect(p.state, isNot(contains('subs')));
+
+    p.answers['own'] = (_) => jsonEncode({'link': link});
+    p.answers['ownLoad'] = (_) => jsonEncode({
+      'error': {'ru': 'Ссылка не открывается', 'en': ''},
+    });
+    await tap(tester, 'Добавить');
+    await tap(tester, 'Вставить текст');
+    await tester.enterText(find.byType(TextField), link);
+    await tap(tester, 'Дальше');
+    expect(find.text('Не подходит'), findsOneWidget);
+    expect(find.text('Ссылка не открывается'), findsOneWidget);
+  });
+
   testWidgets('nothing overflows on a small phone with large text', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.6;
     addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final long = OwnList(
+      jsonDecode(
+        loaded(jsonEncode({'url': link, 'own': <Object>[]}), [
+          for (var i = 1; i < 15; i++) listed('Очень длинное название сервера $i'),
+        ]),
+      ) as Map<String, dynamic>,
+    );
     final p = phone(
       [
         file('own-aaaa', 'Очень длинное название подключения к сети', dns: ['10.66.0.53'], names: ['cluster.example']),
@@ -289,6 +449,10 @@ void main() {
       const OwnScreen(),
       const OwnFileScreen('own-aaaa', check: true),
       const OwnFileScreen('own-bbbb'),
+      ListScreen(
+        long,
+        sub: Sub(id: 'sub-a', name: 'Подписка', url: link),
+      ),
     ]) {
       navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => screen));
       await settle(tester);

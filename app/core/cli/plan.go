@@ -358,7 +358,7 @@ type kept struct {
 func withoutKeys(state string) map[string]any {
 	out := decoded(state)
 	delete(out, "shared") // tells when a line was changed: to take it back is one more change
-	for list, key := range map[string]string{"hubs": "token", "own": "core"} {
+	for list, key := range map[string]string{"hubs": "token", "own": "core", "subs": "url"} {
 		all, _ := out[list].([]any)
 		for _, one := range all {
 			if one, ok := one.(map[string]any); ok {

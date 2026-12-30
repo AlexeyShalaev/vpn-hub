@@ -42,7 +42,7 @@ func (c *cli) backup(args []string) error {
 			return err
 		}
 		err = c.edit(again, func(state map[string]any) {
-			kept := []string{"hubs", "active", "own", "reports", "usage"}
+			kept := []string{"hubs", "active", "own", "subs", "reports", "usage"}
 			maps.DeleteFunc(state, func(key string, _ any) bool { return !slices.Contains(kept, key) })
 			state["lists"], state["ruApps"] = []string{"banks", "gov", "ru"}, true
 		})
@@ -72,7 +72,7 @@ func (c *cli) saveBackup(file string) error {
 		return err
 	}
 	// keys, passwords and what is only about this computer
-	for _, key := range []string{"hubs", "own", "proxy", "news", "advice", "usage", "shared", "leftVpns", "lock", "active"} {
+	for _, key := range []string{"hubs", "own", "subs", "proxy", "news", "advice", "usage", "shared", "leftVpns", "lock", "active"} {
 		delete(state, key)
 	}
 	state["vpnHubSettings"], state["system"] = 1, systemInFile()

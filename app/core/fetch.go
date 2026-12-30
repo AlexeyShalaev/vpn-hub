@@ -25,6 +25,8 @@ const (
 type Answer struct {
 	Code       int
 	Body, Etag string
+
+	header http.Header
 }
 
 // Fetch loads a page through the running VPN. The app itself stays outside of its own VPN, so this is its
@@ -154,7 +156,7 @@ func ask(client *http.Client, limit time.Duration, url, headersJSON string) (*An
 	if len(body) > fetchLimit {
 		return nil, errors.New("answer too large")
 	}
-	return &Answer{Code: answer.StatusCode, Body: string(body), Etag: answer.Header.Get("ETag")}, nil
+	return &Answer{Code: answer.StatusCode, Body: string(body), Etag: answer.Header.Get("ETag"), header: answer.Header}, nil
 }
 
 type (

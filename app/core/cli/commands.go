@@ -98,7 +98,7 @@ func commands() []command {
 			more:     [2]string{"Паролей, ключей и посещённых сайтов в них нет. С -f показывает новые, пока не нажать Ctrl+C.", "There are no passwords, keys or visited sites in them. With -f it shows new ones until Ctrl+C."},
 			examples: []string{"vpnhub logs", "vpnhub logs -f"}, run: (*cli).logs,
 		},
-		ownCommands()[0], ownCommands()[1],
+		ownCommands()[0], ownCommands()[1], ownCommands()[2],
 		backupCommand(),
 	}, planCommands(), aiCommands(), []command{
 		{name: "update", about: [2]string{"поставить новую версию приложения", "install a new version of the app"}, examples: []string{"vpnhub update"}, run: (*cli).update},

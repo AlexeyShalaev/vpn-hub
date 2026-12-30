@@ -261,6 +261,22 @@ class Native {
     }
   }
 
+  /// Loads the list of servers behind the link of a subscription, see core/own_list.go. [files] came from it before.
+  static Future<OwnList> ownLoad(String url, [List<Own> files = const []]) async {
+    try {
+      final ask = {
+        'url': url,
+        'own': [for (final o in files) o.toJson()],
+      };
+      return OwnList(jsonDecode((await _call<String>('ownLoad', jsonEncode(ask)))!) as Map<String, dynamic>);
+    } on PlatformException catch (e) {
+      debugPrint('subscription: ${e.message}');
+      return OwnList(const {
+        'error': {'ru': 'Список не загрузился. Попробуйте ещё раз', 'en': 'The list did not load. Try once more'},
+      });
+    }
+  }
+
   /// See [OwnFiles.obstacles].
   static Future<Map<String, dynamic>> ownLook(Map<String, Object> ask) async =>
       jsonDecode((await _call<String>('ownLook', jsonEncode(ask)))!) as Map<String, dynamic>;

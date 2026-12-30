@@ -632,7 +632,7 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 			return clean, nil
 		}
 		return nil, nil
-	case "own", "ownName", "ownLook", "ownProbe":
+	case "own", "ownName", "ownLook", "ownProbe", "ownLoad":
 		return own(method, text, args), nil
 	case "otherOff": // the card of another VPN, see core/beside_name.go
 		return nil, core.TurnOffOther(text)

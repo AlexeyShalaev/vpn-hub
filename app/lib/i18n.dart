@@ -50,6 +50,40 @@ String clock(DateTime time) {
   return '${(time.hour + 11) % 12 + 1}:$minutes ${time.hour < 12 ? 'AM' : 'PM'}';
 }
 
+/// "3 февраля", with the year when it is another one.
+String dateText(DateTime time) {
+  const ru = [
+    'января',
+    'февраля',
+    'марта',
+    'апреля',
+    'мая',
+    'июня',
+    'июля',
+    'августа',
+    'сентября',
+    'октября',
+    'ноября',
+    'декабря',
+  ];
+  const en = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  final year = time.year == DateTime.now().year ? '' : ' ${time.year}';
+  return language == 'ru' ? '${time.day} ${ru[time.month - 1]}$year' : '${time.day} ${en[time.month - 1]}$year';
+}
+
 String ago(DateTime time) {
   final d = DateTime.now().difference(time);
   if (d.inMinutes < 1) return tr('только что', 'just now');

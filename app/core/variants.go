@@ -51,7 +51,7 @@ func (set Settings) vary(conn map[string]any) {
 	}
 	out := []variant{}
 	switch conn["type"] {
-	case "vless":
+	case "vless", "trojan", "vmess":
 		reality, _ := conn["reality-opts"].(map[string]any)
 		if set.look() != "" || reality == nil {
 			return

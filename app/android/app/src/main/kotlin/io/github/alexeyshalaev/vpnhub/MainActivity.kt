@@ -206,6 +206,7 @@ class MainActivity : FlutterActivity() {
             "own" -> inBackground(result) { Core.ownFile(text) }
             "ownName" -> inBackground(result) { runCatching { Core.normalizeOwnName(text) }.getOrNull() }
             "ownProbe" -> inBackground(result) { Core.probeOwn(text) }
+            "ownLoad" -> inBackground(result) { Core.loadOwn(text) }
             "ownLook" -> inBackground(result) {
                 Core.lookOwn(JSONObject(text).put("home", JSONArray(homeNetworks())).toString())
             }

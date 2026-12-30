@@ -56,7 +56,8 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     'Counting: ${model.usage}, chosen for services: ${[for (final n in Need.values) '${model.needs.values.where((v) => v == n).length} ${n.id}'].join(', ')}',
     if (model.own.isNotEmpty)
       'Own connections: ${model.own.length}, on: ${model.own.where((o) => o.on).length}, '
-          'for the whole internet: ${model.own.where((o) => o.whole).length}, silent: ${model.own.where(model.ownSilent).length}',
+          'for the whole internet: ${model.own.where((o) => o.whole).length}, silent: ${model.own.where(model.ownSilent).length}, '
+          'subscriptions: ${model.subs.length}',
     for (final w in model.ways) // what the person visits is private, a ready set is not
       'Own way: ${w.set.isNotEmpty
               ? w.set

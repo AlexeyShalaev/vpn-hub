@@ -434,7 +434,7 @@ List<Group> _connection(BuildContext context) {
             subtitle: ownSettingsText(model),
             onTap: () => _open(context, const OwnScreen()),
           ),
-          words: 'wireguard vless файл ключ работа учёба file key work school',
+          words: 'wireguard vless trojan vmess shadowsocks hysteria файл ключ подписка ссылка работа учёба file key subscription link work school',
         ),
       if (model.status.others.isNotEmpty)
         (

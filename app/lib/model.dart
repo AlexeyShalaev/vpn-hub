@@ -435,6 +435,8 @@ const longestPause = 24 * 60; // the same as in core/desktop/pause.go
 class AppModel extends ChangeNotifier {
   final hubs = <Hub>[];
   final own = <Own>[]; // WireGuard files of the person
+  final subs = <Sub>[]; // links to lists of servers
+  final subTried = <String, DateTime>{}; // when each was asked last, also in vain
   final ways = <Way>[]; // what goes to a server of its own
   final profiles = <String, Profile>{};
   final offline = <String>{}; // hubs that did not answer the last time
@@ -683,6 +685,10 @@ class AppModel extends ChangeNotifier {
     own
       ..clear()
       ..addAll(files);
+    final links = [for (final s in (j['subs'] as List?) ?? const []) Sub.fromJson(s as Map<String, dynamic>)];
+    subs
+      ..clear()
+      ..addAll(links);
     final led = [for (final w in (j['ways'] as List?) ?? const []) Way.fromJson(w as Map<String, dynamic>)];
     ways
       ..clear()
@@ -738,6 +744,7 @@ class AppModel extends ChangeNotifier {
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside, //
     if (news) 'news': true,
     if (own.isNotEmpty) 'own': [for (final o in own) o.toJson()],
+    if (subs.isNotEmpty) 'subs': [for (final s in subs) s.toJson()],
     if (ways.isNotEmpty) 'ways': [for (final w in ways) w.toJson()],
     if (leftVpns.isNotEmpty) 'leftVpns': leftVpns,
     'lan': lan,

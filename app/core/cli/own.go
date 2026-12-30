@@ -18,7 +18,9 @@ type ownFile struct {
 	Networks []string
 	Names    []string
 
-	link bool            // a key of Xray
+	From, Item string // the subscription, and the name in its list
+
+	kind string          // of its connection
 	raw  json.RawMessage // with the keys, only for the service
 }
 
@@ -27,7 +29,7 @@ func (o *ownFile) UnmarshalJSON(text []byte) error {
 	err := json.Unmarshal(text, (*plainFile)(o))
 	var kind struct{ Core struct{ Type string } }
 	_ = json.Unmarshal(text, &kind)
-	o.link = kind.Core.Type == "vless"
+	o.kind = kind.Core.Type
 	o.Name, o.raw = plain(o.Name), slices.Clone(text)
 	return err
 }
@@ -36,20 +38,20 @@ func (o *ownFile) UnmarshalJSON(text []byte) error {
 func (o *ownFile) whole() bool { return slices.Contains(o.Networks, "0.0.0.0/0") }
 
 func (o *ownFile) protocol() string {
-	if o.link {
-		return "vless"
+	if o.kind == "" {
+		return "wireguard"
 	}
-	return "wireguard"
+	return o.kind
 }
 
 func ownCommands() []command {
 	return []command{
 		{
-			name: "import", args: "<file or key>", flags: []string{"--name"}, about: [2]string{"добавить свой файл WireGuard или ключ vless://", "add a WireGuard file or a vless:// key of your own"},
+			name: "import", args: "<file, key or link>", flags: []string{"--name", "--servers"}, about: [2]string{"добавить файл WireGuard, ключ или подписку", "add a WireGuard file, a key or a subscription"},
 			more: [2]string{
-				"Подойдёт .conf от WireGuard и AmneziaWG. Через него пойдут только сети из AllowedIPs, остальное как обычно. Файл для всего интернета станет ещё одним городом. Вместо файла можно написать -, тогда он читается со стандартного ввода. Команды из файла (PostUp и другие) не выполняются. Ключ vless:// или vpn:// пишите в кавычках. Он останется в истории терминала; чтобы не остался, положите его в файл.",
-				"A .conf of WireGuard or AmneziaWG is fine. Only the networks of AllowedIPs go through it, the rest as usual. A file for the whole internet becomes one more city. Write - instead of the file to read the standard input. Commands in the file (PostUp and others) are never run. Put a vless:// or vpn:// key in quotes. It stays in the history of the terminal; put it into a file to avoid that."},
-			examples: []string{"vpnhub import cluster.conf", "vpnhub import cluster.conf --name Работа", "vpnhub import 'vless://…'"}, run: (*cli).importOwn,
+				"Подойдёт .conf от WireGuard и AmneziaWG. Через него пойдут только сети из AllowedIPs, остальное как обычно. Файл для всего интернета станет ещё одним городом. Вместо файла можно написать -, тогда он читается со стандартного ввода. Команды из файла (PostUp и другие) не выполняются. Ключ vless://, trojan://, vmess://, ss://, hysteria2:// или vpn:// и ссылку на подписку https:// пишите в кавычках. Они останутся в истории терминала; чтобы не остались, положите их в файл. Из подписки берутся все серверы, если их не больше пяти. Иначе назовите нужные: --servers 'Берлин, Рига' или --servers all.",
+				"A .conf of WireGuard or AmneziaWG is fine. Only the networks of AllowedIPs go through it, the rest as usual. A file for the whole internet becomes one more city. Write - instead of the file to read the standard input. Commands in the file (PostUp and others) are never run. Put a vless://, trojan://, vmess://, ss://, hysteria2:// or vpn:// key and the https:// link of a subscription in quotes. They stay in the history of the terminal; put them into a file to avoid that. All servers of a subscription are taken when there are five or fewer. Otherwise name those you need: --servers 'Berlin, Riga' or --servers all."},
+			examples: []string{"vpnhub import cluster.conf", "vpnhub import cluster.conf --name Работа", "vpnhub import 'vless://…'", "vpnhub import 'https://…' --servers 'Берлин, Рига'"}, run: (*cli).importOwn,
 		},
 		{
 			name: "own", args: "[on|off|remove|rename|names <file>]", flags: []string{"--yes", "--name"}, about: [2]string{"свои файлы WireGuard и ключи", "WireGuard files and keys of your own"},
@@ -58,6 +60,7 @@ func ownCommands() []command {
 				"names shows and changes the sites that open only inside: the DNS server of the file answers for them. Removing a file also erases its keys."},
 			examples: []string{"vpnhub own", "vpnhub own off Работа", "vpnhub own names Работа cluster.local git.study.example", "vpnhub own rename Работа --name Кластер", "vpnhub own remove Работа"}, run: (*cli).own,
 		},
+		subsCommand(),
 	}
 }
 
@@ -140,10 +143,14 @@ type ownJSON struct {
 	Networks []string `json:"networks"`
 	Names    []string `json:"names"`
 	Health   *string  `json:"health"` // ok, down, or null when nothing went there lately
+	Sub      *string  `json:"subscription"`
 }
 
 func (a *app) ownOf(o *ownFile) ownJSON {
-	out := ownJSON{o.ID, o.Name, o.On, o.whole(), o.Networks, append([]string{}, o.Names...), nil}
+	out := ownJSON{o.ID, o.Name, o.On, o.whole(), o.Networks, append([]string{}, o.Names...), nil, nil}
+	if s := a.sub(o.From); s != nil {
+		out.Sub = &s.Name
+	}
 	if health := a.Core.Own[o.ID]; a.State == "on" && health != "" {
 		out.Health = &health
 	}
@@ -458,19 +465,19 @@ func (c *cli) ownNames(a *app, name string, sites []string) error {
 	return nil
 }
 
-const longestFile = 64 << 10
+const longestFile = 4 << 20 // a list of servers may be long
 
 func (c *cli) importOwn(args []string) error {
 	if len(args) != 1 {
 		return c.misused(c.tr("нужен один файл, например: vpnhub import cluster.conf", "one file is needed, for example: vpnhub import cluster.conf"))
 	}
 	name, in := strings.TrimSpace(plain(c.flags["--name"])), c.In
-	key := strings.HasPrefix(strings.ToLower(args[0]), "vless://") || strings.HasPrefix(args[0], "vpn://")
+	key := strings.Contains(args[0], "://")
 	if key {
 		in = strings.NewReader(args[0])
 	} else if args[0] == "-" {
 		if name == "" {
-			return c.misused(c.tr("для файла со стандартного ввода нужно --name", "a file from the standard input needs --name"))
+			key = true // or the name is inside
 		}
 	} else {
 		file, err := os.Open(args[0])
@@ -491,6 +498,8 @@ func (c *cli) importOwn(args []string) error {
 		return c.misused(c.tr("имя длиннее 40 знаков, дайте другое: --name", "the name is longer than 40 signs, give another one: --name"))
 	}
 	answer, found := "", struct {
+		Link    string
+		List    []map[string]any
 		Own     map[string]any
 		Ignored []string
 		Error   *struct{ Ru, En string }
@@ -504,10 +513,23 @@ func (c *cli) importOwn(args []string) error {
 	if found.Error != nil {
 		return &problem{failed, "bad_file", c.tr(found.Error.Ru, found.Error.En)}
 	}
+	if found.Link != "" {
+		return c.importList(found.Link, nil)
+	}
+	if found.List != nil {
+		list := &serverList{}
+		if err := json.Unmarshal([]byte(answer), list); err != nil {
+			return err
+		}
+		return c.importList("", list)
+	}
+	if c.has("--servers") {
+		return c.misused(c.tr("--servers нужен только списку серверов, а здесь одно подключение", "--servers is only for a list of servers, and this is one connection"))
+	}
 	if key && name == "" {
 		inside, _ := found.Own["name"].(string)
 		if name = strings.TrimSpace(plain(inside)); name == "" || utf8.RuneCountInString(name) > 40 {
-			return c.misused(c.tr("в ключе нет подходящего имени, дайте своё: --name", "the key has no fitting name, give one: --name"))
+			return c.misused(c.tr("внутри нет подходящего имени, дайте своё: --name", "there is no fitting name inside, give one: --name"))
 		}
 	}
 	a, err := c.load()

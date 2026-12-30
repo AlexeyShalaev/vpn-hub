@@ -95,8 +95,9 @@ command asks you to write more letters.
 | `vpnhub connect <link or address>` | Connects a hub |
 | `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `refresh` and `remove` change them |
 | `vpnhub ask <message>` | [Tells the owner of the hub](#ask) that the VPN does not work. Without a message, shows the answer |
-| `vpnhub import <file or key>` | Adds [a WireGuard file or a `vless://` key of your own](#own) |
+| `vpnhub import <file, key or link>` | Adds [a WireGuard file, a key](#own) or [a subscription](#subs) of your own |
 | `vpnhub own` | Shows your own files. `on`, `off`, `rename` and `remove` turn them on, turn them off, rename and remove them |
+| `vpnhub subs` | Shows the [subscriptions](#subs). `update`, `servers`, `rename` and `remove` load them again, change the servers, rename and remove them |
 | `vpnhub run -- <command>` | Runs one command through the VPN |
 | `vpnhub logs` | Shows the last events, with `-f` waits for new ones |
 | `vpnhub update` | Installs a new version of the app. On Windows, running `vpnhub` commands are closed when this happens |
@@ -354,15 +355,33 @@ Only the networks from its `AllowedIPs` go through the file, and with `0.0.0.0/0
 [in the description of the app](app.md#own).
 
 - Instead of a `.conf` file, a text file with a `vpn://` key from AmneziaVPN will do.
-- You can also pass a `vless://` or `vpn://` key itself, in quotes: `vpnhub import 'vless://…'`. It stays in the history of
-  the terminal. Put the key into a file to avoid that.
-- `vpnhub import -` reads the file from the standard input, then `--name` is needed.
+- You can also pass a `vless://`, `trojan://`, `vmess://`, `ss://`, `hysteria2://` or `vpn://` key itself, in quotes:
+  `vpnhub import 'vless://…'`. It stays in the history of the terminal. Put the key into a file to avoid that.
+- `vpnhub import -` reads the file from the standard input. A WireGuard file then needs `--name`.
 - `vpnhub own names <name>` shows the names that the app looks up on the DNS server from the file. With names at the end,
   it replaces the whole list.
 - The networks are the same as in another file that is on? `import` adds the new file turned off, and `own on` asks you.
   With `--yes`, the new one is turned on and the previous one is turned off.
 - `vpnhub own rename Cluster --name Work` changes the name.
 - `vpnhub own remove` erases the keys too.
+
+## Subscriptions {#subs}
+
+```console
+$ vpnhub import 'https://seller.example/sub/…' --servers 'Berlin, Riga'
+$ vpnhub city Berlin
+$ vpnhub subs update
+```
+
+[A subscription](app.md#own-subs) is a link to a list of servers. Each chosen server becomes a city.
+
+- Without `--servers` all servers are taken if there are five or fewer. If there are more, the command names them and asks you
+  to choose. A part of a name is enough, `--servers all` takes all.
+- `vpnhub subs` shows the traffic left, the last day, the time of the update and the servers. The link itself is never shown.
+- `vpnhub subs update` loads the lists again and takes new keys. The window of the app does it by itself twice a day. On a
+  computer without a window, run the command on a schedule.
+- `vpnhub subs servers <name>` shows the servers of the list. With `--servers`, it changes the choice.
+- `vpnhub subs remove <name>` erases the link and its servers.
 
 ## One command through the VPN {#run}
 
@@ -419,7 +438,7 @@ contain no tokens, keys or passwords.
 | `internetClosed` | `true` if there is no internet at all now: the VPN does not work, and [without it the internet is closed](#closed) |
 | `lookingForSettings` | `true` while the app is finding settings for this network |
 | `foundSettings` | What was found: the look of Xray `firefox`, `safari` or `chrome`, the start of AmneziaWG `quic`, `noise` or `plain`, small packets `small`. `null` if the usual ones work |
-| `own` | [WireGuard files of your own](#own): `id`, `name`, `on`, `city` (`true` if the file is for the whole internet), `networks`, `names`, `health` (`ok`, `down`, or `null` if nobody has used it for a long time) |
+| `own` | [WireGuard files of your own](#own): `id`, `name`, `on`, `city` (`true` if the file is for the whole internet), `networks`, `names`, `health` (`ok`, `down`, or `null` if nobody has used it for a long time), `subscription` (the name of the subscription or `null`) |
 | `ways` | [Ways of their own](app.md#ways) for sites and programs: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `title` (the name of the service or the program), `city`, `protocol` (`null` if it is chosen automatically), `state` (`ok`; `usual` if the city does not answer and the sites go the usual way; `closed` if your own file does not answer; `null` if nobody has used it for a long time) |
 
 | `problem` | Reason |
@@ -471,6 +490,9 @@ The other commands:
 | `connect` | `hub` and the list `cities`: `id`, `name`, `location`, `ready` |
 | `import`, `own on` | The fields of the file, as in `own` of `status`, and also `answers` (the server has answered), `sameAsHome` (the same addresses exist around the computer), `ignored` (lines that were left out) |
 | `own`, `own off`, `own rename`, `own remove` | The list `own`. `own names` answers with the fields of one file |
+| `import` with a link or a list of keys | `sub` (the subscription or `null`), the list `own`, `skipped` (servers that did not fit: `name`, `why`) |
+| `subs`, `subs update`, `subs rename`, `subs remove`, `subs servers --servers` | The list `subs`: `id`, `name`, `updated`, `usedBytes`, `limitBytes`, `expires`, `site`, `support`, `servers`, `gone` (what the list has no more) |
+| `subs servers` | The lists `servers` (`name`, `protocol`, `chosen`) and `skipped` |
 | `logs` | The list `lines`, with `-f` one answer `{"line": "…"}` per line |
 | `update` | `version`, `available`, `installing` |
 | `version` | `version`, `service`, `system` |

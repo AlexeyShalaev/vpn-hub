@@ -9,6 +9,7 @@ import 'browser.dart';
 import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
+import 'own.dart';
 import 'pairing.dart';
 import 'remote.dart';
 import 'screens/blocked.dart';
@@ -174,6 +175,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (looksForUpdates) model.checkUpdate();
     model.seekAdvice();
     model.shareChoice();
+    model.refreshSubs();
   }
 
   String _tray = '', _widget = '', _trouble = '', _hotkey = '';
@@ -307,6 +309,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     if (looksForUpdates && _ticks % 5 == 0) model.checkUpdate(); // it knows itself when to ask
     if (_ticks % 60 == 0) model.seekAdvice(); // it does too
     if (_ticks % 600 == 0) model.shareChoice(); // another device may have chosen something
+    if (_ticks % 60 == 0) model.refreshSubs(); // it knows itself which one is old
     if (model.hotkeyState == 'taken' && _ticks % 60 == 0) model.takeHotkey(); // the other program may be gone
     for (final hub in [...model.hubs]) {
       final profile = model.profile(hub);

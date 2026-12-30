@@ -94,8 +94,9 @@ $ vpnhub off
 | `vpnhub connect <ссылка или адрес>` | Подключает хаб |
 | `vpnhub hubs` | Показывает [подключённые хабы](#hubs). `use`, `rename`, `refresh` и `remove` меняют их |
 | `vpnhub ask <сообщение>` | [Пишет владельцу хаба](#ask), что VPN не работает. Без сообщения показывает ответ |
-| `vpnhub import <файл или ключ>` | Добавляет [свой файл WireGuard или ключ `vless://`](#own) |
+| `vpnhub import <файл, ключ или ссылка>` | Добавляет [свой файл WireGuard, ключ](#own) или [подписку](#subs) |
 | `vpnhub own` | Показывает свои файлы. `on`, `off`, `rename` и `remove` включают, выключают, переименовывают и удаляют |
+| `vpnhub subs` | Показывает [подписки](#subs). `update`, `servers`, `rename` и `remove` обновляют их, меняют серверы, переименовывают и удаляют |
 | `vpnhub run -- <команда>` | Выполняет одну команду через VPN |
 | `vpnhub logs` | Показывает последние события, с `-f` ждёт новых |
 | `vpnhub update` | Ставит новую версию приложения. Запущенные команды `vpnhub` на Windows при этом закроются |
@@ -350,15 +351,33 @@ $ ssh node1.cluster.local
 это даёт и что делать, если не открывается, рассказано [в описании приложения](app.md#own).
 
 - Вместо файла `.conf` подойдёт текстовый файл с ключом `vpn://` из AmneziaVPN.
-- Ключ `vless://` или `vpn://` можно передать и сразу, в кавычках: `vpnhub import 'vless://…'`. Он останется в истории
-  терминала. Чтобы не остался, положите ключ в файл.
-- `vpnhub import -` читает файл со стандартного ввода, тогда нужно `--name`.
+- Ключ `vless://`, `trojan://`, `vmess://`, `ss://`, `hysteria2://` или `vpn://` можно передать и сразу, в кавычках:
+  `vpnhub import 'vless://…'`. Он останется в истории терминала. Чтобы не остался, положите ключ в файл.
+- `vpnhub import -` читает файл со стандартного ввода. Для файла WireGuard тогда нужно `--name`.
 - `vpnhub own names <имя>` показывает имена, за которыми приложение ходит к DNS-серверу из файла. С именами в конце
   заменяет весь список.
 - Сети совпали с другим включённым файлом? `import` добавит новый выключенным, а `own on` спросит. С `--yes` включится
   новый, а прежний выключится.
 - `vpnhub own rename Кластер --name Работа` меняет название.
 - `vpnhub own remove` стирает и ключи.
+
+## Подписки {#subs}
+
+```console
+$ vpnhub import 'https://seller.example/sub/…' --servers 'Берлин, Рига'
+$ vpnhub city Берлин
+$ vpnhub subs update
+```
+
+[Подписка](app.md#own-subs) — это ссылка на список серверов. Каждый выбранный сервер становится городом.
+
+- Без `--servers` берутся все серверы, если их не больше пяти. Если больше, команда перечислит их и попросит выбрать.
+  Хватит части названия, `--servers all` берёт все.
+- `vpnhub subs` показывает остаток трафика, срок, время обновления и серверы. Саму ссылку команда не показывает.
+- `vpnhub subs update` загружает списки заново и берёт новые ключи. Окно приложения делает это само два раза в день. На
+  компьютере без окна запускайте команду по расписанию.
+- `vpnhub subs servers <название>` показывает, какие серверы есть в списке. С `--servers` меняет выбор.
+- `vpnhub subs remove <название>` стирает ссылку и серверы из неё.
 
 ## Одна команда через VPN {#run}
 
@@ -415,7 +434,7 @@ $ ssh node1.cluster.local
 | `internetClosed` | `true`, если интернета сейчас нет совсем: VPN не работает, а [без него он закрыт](#closed) |
 | `lookingForSettings` | `true`, пока приложение подбирает настройки для этой сети |
 | `foundSettings` | Что подобрано: вид Xray `firefox`, `safari` или `chrome`, начало AmneziaWG `quic`, `noise` или `plain`, маленькие пакеты `small`. `null`, если работают обычные |
-| `own` | [Свои файлы WireGuard](#own): `id`, `name`, `on`, `city` (`true`, если файл для всего интернета), `networks`, `names`, `health` (`ok`, `down` или `null`, если туда давно никто не обращался) |
+| `own` | [Свои файлы WireGuard](#own): `id`, `name`, `on`, `city` (`true`, если файл для всего интернета), `networks`, `names`, `health` (`ok`, `down` или `null`, если туда давно никто не обращался), `subscription` (название подписки или `null`) |
 | `ways` | [Свой путь](app.md#ways) сайтов и программ: `sites`, `app`, `set` (`youtube`, `telegram`, `ai`), `title` (имя сервиса или программы), `city`, `protocol` (`null`, если выбирается сам), `state` (`ok`; `usual`, если город молчит и сайты идут обычным путём; `closed`, если молчит свой файл; `null`, если туда давно никто не обращался) |
 
 | `problem` | Причина |
@@ -467,6 +486,9 @@ $ ssh node1.cluster.local
 | `connect` | `hub` и список `cities`: `id`, `name`, `location`, `ready` |
 | `import`, `own on` | Поля файла, как в `own` у `status`, и ещё `answers` (сервер ответил), `sameAsHome` (такие же адреса вокруг компьютера), `ignored` (пропущенные строки) |
 | `own`, `own off`, `own rename`, `own remove` | Список `own`. `own names` отвечает полями одного файла |
+| `import` со ссылкой или списком ключей | `sub` (подписка или `null`), список `own`, `skipped` (серверы, которые не подошли: `name`, `why`) |
+| `subs`, `subs update`, `subs rename`, `subs remove`, `subs servers --servers` | Список `subs`: `id`, `name`, `updated`, `usedBytes`, `limitBytes`, `expires`, `site`, `support`, `servers`, `gone` (чего в списке больше нет) |
+| `subs servers` | Списки `servers` (`name`, `protocol`, `chosen`) и `skipped` |
 | `logs` | Список `lines`, с `-f` — по одному ответу `{"line": "…"}` на строку |
 | `update` | `version`, `available`, `installing` |
 | `version` | `version`, `service`, `system` |

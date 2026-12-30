@@ -162,6 +162,7 @@ The button appears if the panel is version 0.21 or newer. With an older one, use
 | Give YouTube, single sites or a program [a city of their own](#ways), while the rest goes as usual | "Settings" → "What goes where" → a site or a program → "Through one city", except on iPhone |
 | Connect several hubs | "Settings" → "Hubs" |
 | Open a network at work or school with your WireGuard file, without turning the VPN off | ["Settings" → "Connection" → "Your own connections"](#own) |
+| Add a VPN you have bought as one more city: a key or [a subscription](#own-subs) | The same place |
 | Find out why it does not work, repair it with one button or [write to the owner](#help) | "Help me" on the main screen when the VPN does not work, and always in "Settings" → "Help" |
 | Leave the setup to an [AI assistant](ai.md) | "Settings" → "AI assistant", only on a computer |
 | Check which ways work in this network | "Settings" → "Help" → "Check the connection" |
@@ -519,22 +520,26 @@ This does not work on a phone: Android and iOS keep only one VPN on. On Android 
 off. If that one then turns on by itself, switch off "Always-on VPN" for it: phone settings → VPN → the gear next to it. An
 iPhone does not tell about other VPNs. If another one turns on by itself, switch off automatic connection in its app.
 
-## Your own connections: WireGuard and VLESS {#own}
+## Your own connections: files, keys and subscriptions {#own}
 
 Were you given a WireGuard file at work, at school or for a home server, for example `cluster.conf`? Add it to the app, and
-the internal network opens together with your usual VPN. You need no second program and no switching.
+the internal network opens together with your usual VPN. You need no second program and no switching. A key or a
+subscription of a VPN you have bought becomes one more city.
 
-**"Settings" → "Connection" → "Your own connections" → "Add".** Choose the file or paste its text; on a phone you can also scan a QR code.
-You can have several files, each with its own switch. You need a connected hub and the VPN turned on. There is no such
-section on iPhone yet.
+**"Settings" → "Connection" → "Your own connections" → "Add".** Choose the file or paste its text, a key or a link; on a phone you can also
+scan a QR code. You can have several connections, each with its own switch. You need a connected hub and the VPN turned on.
+There is no such section on iPhone yet.
 
 | What will do | Details |
 |---|---|
-| A `.conf` file | WireGuard and AmneziaWG |
-| A `vless://` key | Xray with Reality or TLS: plain, XHTTP, WebSocket and gRPC. It always becomes one more city |
+| A `.conf` file | WireGuard and AmneziaWG, 3.0 and 3.1 too |
+| A `vless://` key | Xray with Reality or TLS: plain, XHTTP, WebSocket and gRPC |
+| `trojan://`, `vmess://`, `ss://`, `hysteria2://` keys | Trojan, VMess, Shadowsocks without additions (`plugin`) and Hysteria2, also with changing ports |
 | A `vpn://` key from AmneziaVPN | If it holds AmneziaWG, WireGuard or XRay |
+| A link `https://…` or a list of keys | [A subscription](#own-subs): several servers at once |
 
-`vless://` keys without encryption, Amnezia subscription keys and keys with full access to a server will not do.
+A key always becomes one more city. Keys without encryption or with old ciphers, Amnezia subscription keys and keys with
+full access to a server will not do. The app always checks the certificate of the server, even if the key asks not to.
 
 A WireGuard file itself says what goes through it, in the line `AllowedIPs`:
 
@@ -545,6 +550,25 @@ A WireGuard file itself says what goes through it, in the line `AllowedIPs`:
   You do not have to use it as a city, you can also give it only some sites: ["A city of its own"](#ways).
   You can go to it [through another server](#through) too. The first server cannot reach an address of your home network
   such as `192.168.1.1`, so `Endpoint` needs an address from the internet.
+
+### A subscription {#own-subs}
+
+People who sell a VPN, and friends with a server of their own, often give you a link `https://…` instead of a key. A list
+of servers stands behind it, and the keys in it change now and then.
+
+1. "Your own connections" → "Add" → "Paste the text", paste the link.
+2. Mark the servers you need. Each becomes a city of its own. If there are five or fewer, all are marked already.
+3. Press **"Add"** and choose the city as usual. "Automatic" does not take the cities of a subscription.
+
+The app loads the list again by itself twice a day while it is open, and sooner if a server has fallen silent. New keys
+start to work by themselves. Press the subscription to update it now, to see the traffic left and the last day (if the
+seller tells them), or to choose other servers.
+
+Has a server gone from the list? "The subscription no longer has this server" appears next to it. Remove it or choose
+another one. Servers that the app cannot work with, TUIC for example, are in the line "Not usable" together with the reason.
+
+The link of a subscription opens your keys, so guard it like a password. The app opens only `https://`: over `http://`
+anybody on the way would see the keys.
 
 ### Names inside the network {#own-names}
 
@@ -561,12 +585,14 @@ not in the list.
 | What you see | What to do |
 |---|---|
 | "The server does not answer" | Turn off this same file in another program and on another device: one file works in only one place. Did not help? Ask the person who gave you the file. The addresses of this network do not open for now: the app does not let them go another way. The rest of the VPN works |
+| A city of a subscription does not answer | Open the subscription and press "Update": the keys may have changed. Check the last day and the traffic there too |
+| "The link does not open" | Check your internet. While the VPN is on, the app tries both directly and through the VPN |
 | It opens by address but not by name | Add the name in "Names inside" |
 | "The same networks" | Two files lead to the same networks, and only one can be on. The app asks which one |
 | "The network around the computer has the same addresses" | Your home or a café has the same addresses as the file. On a computer they open in the local network, and on Android through the file. Connect to another network |
 | On Android one app does not see the internal network | It goes [past the VPN](#direct). Take it back into the VPN |
 
-The keys from the file are kept only on this device, encrypted. They are neither in "Moving and reset" nor in a problem
+The keys and the links are kept only on this device, encrypted. They are neither in "Moving and reset" nor in a problem
 report. Remove the connection, and the keys are erased. The app does not run commands from the file, such as `PostUp`.
 
 ## No internet without the VPN {#lock}
