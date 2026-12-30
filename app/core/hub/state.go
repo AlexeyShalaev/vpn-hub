@@ -71,6 +71,10 @@ type Saved struct {
 	FetchedAt int64           `json:"fetchedAt,omitempty"`
 	Profile   json.RawMessage `json:"profile,omitempty"`
 	Revoked   bool            `json:"revoked,omitempty"`
+
+	// where it came from, and what the choices of the person had as the address then, see core/addresses.go
+	Address string `json:"address,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 // Revision changes together with the connections.
@@ -100,6 +104,12 @@ func (s *Store) Saved(hubID string) (Saved, error) {
 		return out, err
 	}
 	return out, json.Unmarshal([]byte(text), &out)
+}
+
+// At gives the address where the hub has answered last.
+func (s *Store) At(h Hub) string {
+	saved, _ := s.Read("profile-" + h.ID)
+	return core.HubAt(saved, h.URL)
 }
 
 // Hub finds a hub by its id.

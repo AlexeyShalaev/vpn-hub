@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
-	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
 )
 
 // The service installs new versions itself: a person gives one click, not the password of an administrator. It
@@ -104,7 +103,7 @@ func (v *VPN) places() []string {
 	places := []string{updateFrom}
 	if st, err := v.store.State(); err == nil {
 		if h, ok := st.Hub(st.Active); ok {
-			places = append(places, h.URL+"/api/v1/client/files")
+			places = append(places, v.store.At(h)+"/api/v1/client/files")
 		}
 	}
 	return places
@@ -148,7 +147,7 @@ func system() string {
 }
 
 func open(ctx context.Context, address string) (*http.Response, error) {
-	if !hub.AllowedAddress(address) {
+	if !core.AllowedAddress(address) {
 		return nil, errors.New("https is needed")
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)

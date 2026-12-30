@@ -4,9 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"net"
 	"net/http"
-	"net/url"
+	"strings"
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
@@ -60,7 +59,8 @@ func (c Client) load(hubID string) (string, error) {
 			headers["X-Reach"] = words
 		}
 	}
-	answer, err := fetch(h.URL+"/api/v1/client/profile", headers)
+	saved, _ := json.Marshal(last)
+	answer, address, err := ask(strings.Split(core.HubAddresses(string(saved), h.URL), "\n"), headers)
 	if err != nil {
 		return "", err
 	}
@@ -70,27 +70,20 @@ func (c Client) load(hubID string) (string, error) {
 	now := time.Now().UnixMilli()
 	switch {
 	case answer.Code == http.StatusNotModified && last.Profile != nil:
-		last.FetchedAt = now
+		last.FetchedAt, last.Address, last.URL = now, address, h.URL
 		return Same, c.keep(hubID, last)
 	case answer.Code == http.StatusOK:
-		var shape struct {
-			Revision string            `json:"revision"`
-			Servers  []json.RawMessage `json:"servers"`
-		}
-		if err := json.Unmarshal([]byte(answer.Body), &shape); err != nil || shape.Revision == "" || shape.Servers == nil {
-			return "", errors.New("the answer is not a profile")
-		}
 		before := last.Revision()
-		fresh := Saved{Etag: answer.Etag, FetchedAt: now, Profile: json.RawMessage(answer.Body)}
+		fresh := Saved{Etag: answer.Etag, FetchedAt: now, Profile: json.RawMessage(answer.Body), Address: address, URL: h.URL}
 		if err := c.keep(hubID, fresh); err != nil {
 			return "", err
 		}
-		if before == shape.Revision {
+		if before == fresh.Revision() {
 			core.ReachHint(answer.Body)
 			return Same, nil
 		}
 		return Updated, nil
-	case answer.Code == http.StatusUnauthorized && isUnauthorized(answer.Body):
+	case refused(answer):
 		if last.Revoked {
 			return Revoked, nil
 		}
@@ -130,18 +123,98 @@ func (c Client) RefreshLists(home string) {
 	if err != nil {
 		return
 	}
-	if h, ok := st.Hub(p.HubID); ok && AllowedAddress(h.URL) {
+	if h, ok := st.Hub(p.HubID); ok && core.AllowedAddress(c.Store.At(h)) {
 		headers, _ := json.Marshal(c.headers(h))
-		core.RefreshLists(home, h.ID, h.URL, string(headers), p.Profile, p.Settings)
+		core.RefreshLists(home, h.ID, c.Store.At(h), string(headers), p.Profile, p.Settings)
 	}
 }
 
 // Only the hub itself can take the keys away; the sign-in page of a hotel network cannot.
-func isUnauthorized(body string) bool {
-	var answer struct {
+func refused(answer *core.Answer) bool {
+	var said struct {
 		Code string `json:"code"`
 	}
-	return json.Unmarshal([]byte(body), &answer) == nil && answer.Code == "UNAUTHORIZED"
+	return answer.Code == http.StatusUnauthorized && json.Unmarshal([]byte(answer.Body), &said) == nil && said.Code == "UNAUTHORIZED"
+}
+
+// tells is false for a page that only looks like an answer: a parked name, the notice of a provider.
+func tells(answer *core.Answer) bool {
+	if answer.Code != http.StatusOK {
+		return answer.Code == http.StatusNotModified
+	}
+	var shape struct {
+		Revision string            `json:"revision"`
+		Servers  []json.RawMessage `json:"servers"`
+	}
+	return json.Unmarshal([]byte(answer.Body), &shape) == nil && shape.Revision != "" && shape.Servers != nil
+}
+
+// headStart is how long an address may think before the next one is asked too.
+var headStart = 4 * time.Second
+
+// ask gives the first profile that one of the addresses answers with, and that address. A refusal counts only when
+// nobody has a profile. The way through the VPN comes last, for all of them: it is slower and takes memory.
+func ask(addresses []string, headers map[string]string) (*core.Answer, string, error) {
+	text, err := json.Marshal(headers)
+	if err != nil {
+		return nil, "", err
+	}
+	type heard struct {
+		*core.Answer
+		at  string
+		err error
+	}
+	load := func(by func(string, string) (*core.Answer, error), at string) heard {
+		if !core.AllowedAddress(at) {
+			return heard{at: at, err: errors.New("the hub needs https")}
+		}
+		answer, err := by(at+"/api/v1/client/profile", string(text))
+		if err == nil && !tells(answer) && !refused(answer) {
+			err = errors.New("the answer is not a profile: " + http.StatusText(answer.Code))
+		}
+		return heard{answer, at, err}
+	}
+	answers := make(chan heard, len(addresses))
+	var no *heard
+	var trouble error
+	for asked, left := 0, len(addresses); left > 0; {
+		var next <-chan time.Time
+		if asked < len(addresses) {
+			go func(at string) { answers <- load(core.FetchPast, at) }(addresses[asked])
+			if asked++; asked < len(addresses) {
+				next = time.After(headStart)
+			}
+		}
+		select {
+		case one := <-answers:
+			left--
+			switch {
+			case one.err != nil:
+				trouble = errors.Join(trouble, one.err)
+			case tells(one.Answer):
+				return one.Answer, one.at, nil
+			default:
+				no = &one
+			}
+		case <-next:
+		}
+	}
+	if no == nil && core.Running() {
+		for _, at := range addresses {
+			switch one := load(core.Fetch, at); {
+			case one.err != nil:
+				trouble = errors.Join(trouble, one.err)
+			case tells(one.Answer):
+				return one.Answer, at, nil
+			default:
+				no = &one
+			}
+		}
+	}
+	if no != nil {
+		return no.Answer, no.at, nil
+	}
+	return nil, "", trouble
 }
 
 // keep saves an answer. A hub that was removed while its answer was on the way must not come back.
@@ -158,26 +231,4 @@ func (c Client) keep(hubID string, value Saved) error {
 		return err
 	}
 	return c.Store.Write("profile-"+hubID, string(text))
-}
-
-func fetch(address string, headers map[string]string) (*core.Answer, error) {
-	if !AllowedAddress(address) {
-		return nil, errors.New("the hub needs https")
-	}
-	text, err := json.Marshal(headers)
-	if err != nil {
-		return nil, err
-	}
-	return core.FetchHub(address, string(text))
-}
-
-// AllowedAddress tells whether the keys of the VPN may come from there. Plain http is only for a hub on this very
-// device.
-func AllowedAddress(address string) bool {
-	u, err := url.Parse(address)
-	if err != nil {
-		return false
-	}
-	ip := net.ParseIP(u.Hostname())
-	return u.Scheme == "https" || (u.Scheme == "http" && ip != nil && ip.IsLoopback())
 }
