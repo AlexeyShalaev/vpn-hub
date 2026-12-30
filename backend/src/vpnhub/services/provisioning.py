@@ -23,7 +23,7 @@ from vpnhub.api.config import Settings
 from vpnhub.core.errors import BadRequest, DomainError
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_SERVER, EventBus, get_event_bus
-from vpnhub.infra.provisioning import awg_builds, errors, templates
+from vpnhub.infra.provisioning import awg_builds, component_versions, errors, templates
 from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.provisioning.awg_params import AwgParams
 from vpnhub.infra.provisioning.provisioners import ClientMaterial, ConfigArtifact, ServerMaterial
@@ -105,9 +105,10 @@ def _spawn(coro: Any) -> None:
     task.add_done_callback(_bg_tasks.discard)
 
 
-def _require_drained(drained: bool) -> None:
+def _require_drained(drained: bool, spec: pc.ProtoSpec) -> None:
     if not drained:
-        raise RebuildError(errors.make("awg_clients_busy"), intact=True)
+        code = "awg_clients_busy" if spec.kind == "wireguard" else "rebuild_clients_busy"
+        raise RebuildError(errors.make(code), intact=True)
 
 
 class ProvisioningService:
@@ -279,6 +280,8 @@ class ProvisioningService:
         spec = pc.spec_by_id(proto_id)
         params = AwgProvisioner.new_params(spec.is_awg2) if spec.kind == "wireguard" else None
         awg = AwgProvisioner(spec, params=params, build=build) if spec.kind == "wireguard" else None
+        hysteria = HysteriaProvisioner(spec) if spec.kind == "hysteria2" else None
+        ports: str | None = None
         try:
             async with SshClient(creds) as ssh:
                 if awg is not None:
@@ -287,8 +290,8 @@ class ProvisioningService:
                     material = await OpenVpnProvisioner(spec).install(ssh, server_ip, spec.default_port)
                 elif spec.kind == "outline":
                     material = await OutlineProvisioner(spec).install(ssh, server_ip, spec.default_port)
-                elif spec.kind == "hysteria2":
-                    material = await HysteriaProvisioner(spec).install(ssh, server_ip, spec.default_port)
+                elif hysteria is not None:
+                    material = await hysteria.install(ssh, server_ip, spec.default_port)
                 else:
                     material = await XrayProvisioner(spec).install(
                         ssh, server_ip, spec.default_port, pc.XRAY_DEFAULT_SITE
@@ -301,6 +304,11 @@ class ProvisioningService:
                         await enable_stats(spec, ssh)
                     except Exception as e:
                         log.warning("enable_stats on install failed", server=server_id, proto=proto_id, error=str(e))
+                if hysteria is not None:
+                    ports = await self._open_ports(ssh, hysteria, server_id, server_ip, spec.default_port)
+            if hysteria is not None:
+                await hysteria.check_ports(server_ip, spec.default_port, ports)
+                material = hysteria.material
             async with self.uow.transaction() as tx:
                 sp = await self._get_or_create_sp(tx, server_id, proto_id)
                 sp.state, sp.installed, sp.running, sp.error, sp.error_code = "installed", True, True, None, None
@@ -323,57 +331,60 @@ class ProvisioningService:
             self.bus.publish(TOPIC_SERVER, server_id)  # пуш: ошибка видна без ожидания поллинга
             log.warning("protocol install failed", server=server_id, proto=proto_id, error=str(e))
 
-    # ------------------------------------------- AmneziaWG build update ---
+    async def _open_ports(
+        self, ssh: SshClient, hysteria: HysteriaProvisioner, server_id: str, server_ip: str, port: str
+    ) -> str | None:
+        try:
+            return await hysteria.open_ports(ssh, server_ip, port)
+        except Exception as e:  # without spare ports the protocol works as before
+            log.warning("hysteria2: spare ports failed", server=server_id, error=str(e))
+            return None
 
-    def schedule_rebuild(self, server_id: str, proto_id: str, build_id: str, *, revision: int) -> None:
+    # ------------------------------------ update that keeps people's keys ---
+
+    def schedule_rebuild(self, server_id: str, proto_id: str, build_id: str | None = None, *, revision: int) -> None:
+        """build_id: the AmneziaWG build to move to; Hysteria2 has one version, that of this release."""
         _spawn(self._rebuild_one(server_id, proto_id, build_id, revision=revision))
 
-    async def _rebuild_one(self, server_id: str, proto_id: str, build_id: str, *, revision: int) -> None:
+    async def _rebuild_one(self, server_id: str, proto_id: str, build_id: str | None, *, revision: int) -> None:
         """Wait for client operations already running on the container, then rebuild it (see client_gate)."""
         async with container_swap(server_id, proto_id) as drained:
             await self._rebuild_drained(server_id, proto_id, build_id, revision=revision, drained=drained)
 
     async def _rebuild_drained(
-        self, server_id: str, proto_id: str, build_id: str, *, revision: int, drained: bool
+        self, server_id: str, proto_id: str, build_id: str | None, *, revision: int, drained: bool
     ) -> None:
-        """Rebuild one AmneziaWG container from another build of the same profile (keys and peers kept).
+        """Rebuild one container keeping the keys: AmneziaWG from another build of the same profile, Hysteria2
+        from the version of this release.
 
-        Called only after ServerService.update_protocol validated the build and the owner confirmed.
+        Called only after ServerService.update_protocol has checked that there is something to update.
         A failure before the old container was replaced leaves it running (installed/running stay true);
         any failure after that, or one that cannot be classified, marks it not running.
-        Suspended and paused clients are cut off with iptables rules in the container's network
-        namespace, which the new container does not have: they are re-applied in the same session.
         """
         build = awg_builds.get(build_id)
         async with self.uow.query() as tx:
             server = await tx.servers.get(server_id)
             sp = await self._get_sp(tx, server_id, proto_id)
-            if (
-                build is None
-                or not server
-                or sp is None
-                or server.protection_revision != revision
-                or server.protection_mode != "normal"
-            ):
+            if not server or sp is None or server.protection_revision != revision or server.protection_mode != "normal":
                 return
             creds = self.creds(server)
             server_ip = server.ip
             loaded = self.loaded_provisioner(sp)
             port = sp.port or loaded.spec.default_port
-        if not isinstance(loaded, AwgProvisioner):
+        if isinstance(loaded, AwgProvisioner) and build is not None:
+            loaded = AwgProvisioner(loaded.spec, params=loaded.params, material=loaded.material, build=build)
+        elif not isinstance(loaded, HysteriaProvisioner):
             return
-        awg = AwgProvisioner(loaded.spec, params=loaded.params, material=loaded.material, build=build)
-        intact, error, code, observed, started = True, None, None, None, False
+        intact, error, code, started = True, None, None, False
+        found: dict[str, Any] = {}  # columns of ServerProtocol that the new container changes
         try:
-            _require_drained(drained)
+            _require_drained(drained, loaded.spec)
             async with SshClient(creds) as ssh:
                 started = True
-                await awg.rebuild(ssh, server_ip, port)
-                await self._reapply_held(ssh, awg, server_id)
-                try:
-                    observed, _ = await awg.observe(ssh)
-                except Exception as e:  # the rebuild itself succeeded; observation is best-effort
-                    log.warning("awg observe after rebuild failed", server=server_id, proto=proto_id, error=str(e))
+                if isinstance(loaded, AwgProvisioner):
+                    found = await self._rebuild_awg(ssh, loaded, server_id, server_ip, port)
+                else:
+                    found = await self._rebuild_hysteria(ssh, loaded, server_id, server_ip, port)
         except Exception as e:
             # only a RebuildError knows whether the old container survived; nothing ran before `started`
             intact = e.intact if isinstance(e, RebuildError) else not started
@@ -381,10 +392,11 @@ class ProvisioningService:
             code = getattr(e, "code", None) or ("ssh" if isinstance(e, SshError) else "internal")
         async with self.uow.transaction() as tx:
             sp = await self._get_or_create_sp(tx, server_id, proto_id)
-            previous = sp.build_id
+            previous = sp.build_id or sp.image_version
             if error is None:
                 sp.state, sp.installed, sp.running, sp.error, sp.error_code = "installed", True, True, None, None
-                sp.build_id, sp.build_image, sp.observed_image = build.id, build.image, observed
+                for column, value in found.items():
+                    setattr(sp, column, value)
             else:
                 sp.state, sp.error, sp.error_code = "error", error, code
                 sp.installed = sp.running = intact
@@ -399,20 +411,48 @@ class ProvisioningService:
                 result="changed" if error is None else "failure",
                 reason="version",
             )
-            await self._refresh_vendor_flags(tx, server_id, awg.spec.vendor)
+            await self._refresh_vendor_flags(tx, server_id, loaded.spec.vendor)
+            now = sp.build_id or sp.image_version
         self.bus.publish(TOPIC_SERVER, server_id)
         log.info(
-            "awg build update finished",
+            "protocol update finished",
             server=server_id,
             proto=proto_id,
             previous=previous,
-            build=build.id,
+            now=now,
             ok=error is None,
             intact=intact,
         )
 
+    async def _rebuild_awg(
+        self, ssh: SshClient, awg: AwgProvisioner, server_id: str, server_ip: str, port: str
+    ) -> dict[str, Any]:
+        await awg.rebuild(ssh, server_ip, port)
+        await self._reapply_held(ssh, awg, server_id)
+        observed = None
+        try:
+            observed, _ = await awg.observe(ssh)
+        except Exception as e:  # the rebuild itself succeeded; observation is best-effort
+            log.warning("awg observe after rebuild failed", server=server_id, proto=awg.spec.id, error=str(e))
+        return {"build_id": awg.build.id, "build_image": awg.build.image, "observed_image": observed}
+
+    async def _rebuild_hysteria(
+        self, ssh: SshClient, hysteria: HysteriaProvisioner, server_id: str, server_ip: str, port: str
+    ) -> dict[str, Any]:
+        """People who are paused or over the limit are simply not in the list of keys, which is carried over."""
+        await hysteria.rebuild(ssh, server_ip, port)
+        ports = await self._open_ports(ssh, hysteria, server_id, server_ip, port)
+        await hysteria.check_ports(server_ip, port, ports)
+        found: dict[str, Any] = {"material_encrypted": self._enc(hysteria.material.as_dict())}
+        if version := await component_versions.read_running_version(ssh, hysteria.spec):
+            found["image_version"] = version
+        return found
+
     async def _reapply_held(self, ssh: SshClient, awg: AwgProvisioner, server_id: str) -> None:
-        """Re-apply suspension (traffic limit) and manual pauses after a container was replaced."""
+        """Re-apply suspension (traffic limit) and manual pauses after a container was replaced.
+
+        They are iptables rules in the network namespace of the container, which the new one does not have.
+        """
         async with self.uow.query() as tx:
             held = [
                 self.material_from_config(c)
@@ -453,6 +493,8 @@ class ProvisioningService:
                 for proto_id in proto_ids:
                     spec = pc.spec_by_id(proto_id)
                     await remove_container(ssh, {"$CONTAINER_NAME": spec.container})
+                    if spec.kind == "hysteria2":
+                        await ssh.run(templates.load_protocol(spec.script_folder, "close_ports.sh"))
                 if vendor_cleanup == pc.VENDOR_OUTLINE:
                     # у Outline состояние (ключи) — на хостовом томе, а не в контейнере; чистим для
                     # честного reinstall. Заодно гасим watchtower (следит только за Outline-метками).

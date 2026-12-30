@@ -39,7 +39,7 @@ from vpnhub.infra.provisioning.provisioners.xray import XrayProvisioner
 from vpnhub.infra.provisioning.script_runner import DockerMissingError, list_known_containers
 from vpnhub.infra.provisioning.ssh import PasswordExpiredError, SshClient, SshError
 from vpnhub.infra.provisioning.stats import STATS_PROTOS, enable_stats
-from vpnhub.infra.security import encrypt_secret
+from vpnhub.infra.security import decrypt_secret, encrypt_secret
 from vpnhub.infra.uow import Uow
 from vpnhub.services import evidence, history
 from vpnhub.services.client_gate import ProtocolBusy, client_operation, swap_mark
@@ -156,6 +156,7 @@ class SyncService:
             # Для остальных stats-протоколов sync доводит мониторинг (включает точную статистику), чтобы
             # усыновлённые/внешне поставленные протоколы не остались без метрик (см. _ensure_monitoring).
             stats_ok = {p.proto for p in server.protocols if p.traffic_status == "ok"}
+            hysteria_port = next((p.port for p in server.protocols if p.proto == pc.HYSTERIA2.id), "")
             empty = not any(p.installed for p in server.protocols)
 
         # ── фаза 2: чтение реального состояния сервера по SSH (best-effort) ──
@@ -165,6 +166,7 @@ class SyncService:
         version_by_proto: dict[str, str] = {}  # версия бинарника компонента в контейнере (best-effort)
         # AWG: (base image, 3.1 fields in the live config; None = config not readable this pass)
         awg_by_proto: dict[str, tuple[str | None, bool | None]] = {}
+        spare_ports: str | None = None  # Hysteria2: the range on the server ("" none, None the server did not say)
         try:
             async with SshClient(creds, connect_timeout=self.settings.monitor_timeout) as ssh:
                 containers = await list_known_containers(ssh)
@@ -199,6 +201,11 @@ class SyncService:
                                 awg_by_proto[pid] = await AwgProvisioner(spec).observe(ssh)
                             except Exception as e:
                                 log.warning("sync: awg observe failed", server=server_id, proto=pid, error=str(e))
+                        if isinstance(hysteria := provs.get(pid), HysteriaProvisioner):
+                            try:
+                                spare_ports = await hysteria.read_ports(ssh, endpoint[0], hysteria_port)
+                            except Exception as e:
+                                log.warning("sync: spare ports read failed", server=server_id, error=str(e))
                         # доводим мониторинг: включаем точную статистику, если её ещё нет (усыновлённые/
                         # внешне поставленные протоколы через _install_one не проходили). Идемпотентно.
                         await self._ensure_monitoring(ssh, server_id, spec, stats_ok)
@@ -222,6 +229,14 @@ class SyncService:
 
         await self._note_password(server_id, False)
 
+        # запасные порты Hysteria2: открыты ли они, видно только снаружи
+        hop_fields: dict[str, str] | None = None
+        hysteria = provs.get(pc.HYSTERIA2.id)
+        if isinstance(hysteria, HysteriaProvisioner) and await hysteria.check_ports(
+            endpoint[0], hysteria_port, spare_ports
+        ):
+            hop_fields = {"hop_ports": hysteria.material.hop_ports, "hop_host": hysteria.material.hop_host}
+
         # ── фаза 3: сверка и запись в БД ──
         result = await self._apply(
             server_id,
@@ -234,6 +249,7 @@ class SyncService:
             observed_at=observed_at,
             awg_by_proto=awg_by_proto,
             swap_marks=swap_marks,
+            hop_fields=hop_fields,
         )
         if result.get("error"):
             return result
@@ -424,6 +440,7 @@ class SyncService:
         observed_at: float | None = None,
         awg_by_proto: dict[str, tuple[str | None, bool | None]] | None = None,
         swap_marks: dict[str, int | None] | None = None,
+        hop_fields: dict[str, str] | None = None,
     ) -> dict:
         revoked = active = external = 0
         async with self.uow.transaction() as tx:
@@ -485,6 +502,11 @@ class SyncService:
                         sp.state = "installed"
                     else:
                         sp.state = "installed" if sp.material_encrypted else "external"
+                    if spec.kind == "hysteria2" and hop_fields and sp.material_encrypted:
+                        material = json.loads(decrypt_secret(self.settings.secret_key, sp.material_encrypted))
+                        sp.material_encrypted = encrypt_secret(
+                            self.settings.secret_key, json.dumps(material | hop_fields)
+                        )
                     ext = external_client_ids(obs, our_ids_by_proto.get(pid, set()))
                     sp.external_clients = len(ext)
                     external += len(ext)

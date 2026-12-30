@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, StrictBool
 
 from vpnhub.api.deps import req_lang, require_admin, service
 from vpnhub.core.i18n import Lang
@@ -14,8 +15,14 @@ from vpnhub.services.admin import AdminService
 from vpnhub.services.auth import Identity
 from vpnhub.services.backups import BackupService
 from vpnhub.services.metrics import MetricsService
+from vpnhub.services.outside import OutsideService
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
+
+
+class OutsideCheckIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    on: StrictBool
 
 
 @router.get("/users")
@@ -142,6 +149,21 @@ async def backup_settings(
     if body.get("key"):
         await svc.set_key(body["key"])
     return {"ok": True}
+
+
+@router.get("/system/outside-check", dependencies=[Depends(require_admin)])
+async def get_outside_check(svc: OutsideService = Depends(service(OutsideService))) -> dict:
+    return await svc.current()
+
+
+@router.put("/system/outside-check")
+async def put_outside_check(
+    body: OutsideCheckIn,
+    ident: Identity = Depends(require_admin),
+    svc: OutsideService = Depends(service(OutsideService)),
+) -> dict:
+    """Whether the hub asks other networks by itself about a server that has fallen silent."""
+    return await svc.switch(ident, body.on)
 
 
 @router.put("/system/device-limit")

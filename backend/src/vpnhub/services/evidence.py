@@ -33,6 +33,9 @@ PATH_CHECKS = 15
 PATH_WINDOW = 3600
 # So many checks in a row without an answer mean that the server is down and not that the way to it is bad.
 PATH_DOWN = 3
+# A check from other networks (services/outside.py) with these answers has seen the server alive.
+OUTSIDE_ALIVE = ("closed", "partly", "open")
+OUTSIDE_STUCK = 240  # a check that has not ended by then has died with its process
 
 
 class VpnReport(BaseModel):
@@ -128,8 +131,50 @@ def _network(seen: Collection[Sighting]) -> _Network:
     return _Network(dead, heard, closed)
 
 
-def conclude(server: m.Server, seen: Collection[Sighting], now: float | None = None) -> dict[str, Any] | None:
+def is_updating(server: m.Server) -> bool:
+    return (server.system_update or {}).get("phase") in ("updating", "restarting", "checking")
+
+
+def is_down(server: m.Server) -> bool:
+    """Silent for the Hub so many times in a row that it is no accident."""
+    last = (server.probe_evidence or {}).get("path", [])[-PATH_DOWN:]
+    return server.status == "offline" and len(last) == PATH_DOWN and not any(check["ok"] for check in last)
+
+
+def outside_target(server: m.Server) -> tuple[str, int]:
+    """What other networks are asked about: a VPN that listens on TCP, else SSH. (protocol, port)"""
+    for pid, spec in PROTOCOLS.items():
+        if spec.transport == "tcp":
+            port = next((p.port for p in server.protocols if p.proto == pid and p.installed and p.running), None)
+            if port and str(port).isdigit():
+                return pid, int(port)
+    return "ssh", int(server.ssh_port) if str(server.ssh_port).isdigit() else 22
+
+
+def outside(server: m.Server, now: float | None = None) -> dict[str, Any]:
+    """The check from other networks as the page shows it. A word from before the silence says nothing about it."""
+    now = time.time() if now is None else now
+    known = (server.probe_evidence or {}).get("outside") or {}
+    result, target = known.get("result"), outside_target(server)
+    if result is not None:
+        answered = (server.probe_evidence or {}).get("tcp", {}).get("lastSuccessAt") or 0
+        old = result["at"] < now - REACH_WINDOW or (server.status == "offline" and result["at"] < answered)
+        result = {**result, "fresh": not old and (result["proto"], result["port"]) == target}
+    return {
+        "running": now - OUTSIDE_STUCK < (known.get("runningSince") or 0),
+        "failed": known.get("failed"),
+        "result": result,
+        "target": {"proto": target[0], "port": target[1]},
+    }
+
+
+def conclude(
+    server: m.Server, seen: Collection[Sighting], now: float | None = None, *, checked: bool = True
+) -> dict[str, Any] | None:
     """What the words of the family's devices mean together. Never used to change anything by itself.
+
+    A fresh check from other networks tells a server that is off from one whose address is closed. It adds to the
+    words of the family and does not replace them; `checked=False` leaves it out.
 
     blocked   two devices or more get no answer and nobody does
     some      two devices or more get no answer, others do
@@ -142,9 +187,10 @@ def conclude(server: m.Server, seen: Collection[Sighting], now: float | None = N
     now = time.time() if now is None else now
     installed = {p.proto: p.running for p in server.protocols if p.installed}
     seen = [s for s in seen if s.protocol in installed and s.at >= now - REACH_WINDOW]
-    updating = (server.system_update or {}).get("phase") in ("updating", "restarting", "checking")
-    if not seen or updating or server.archived_at is not None:
+    if not seen or is_updating(server) or server.archived_at is not None:
         return None
+    check = outside(server, now)["result"] if checked else None
+    elsewhere = check["code"] if check and check["fresh"] and check["code"] != "unknown" else None
     nets = {name: _network([s for s in seen if s.network == name]) for name in NETWORKS}
     dead = {device for net in nets.values() for device in net.dead}
     denied = any(net.denied for net in nets.values())
@@ -162,6 +208,7 @@ def conclude(server: m.Server, seen: Collection[Sighting], now: float | None = N
             "protocols": [pid for pid in PROTOCOLS if pid in protocols],
             "whole": bool(dead),  # false: these devices reach the server by other protocols
             "hubSees": server.status == "online",
+            "outside": elsewhere,
         }
 
     def lost(networks: list[str]) -> tuple[list[str], float, set[str], set[str]]:
@@ -173,11 +220,11 @@ def conclude(server: m.Server, seen: Collection[Sighting], now: float | None = N
     if dead:
         silent = [name for name, net in nets.items() if net.dead]
         blocked = [name for name in silent if len(nets[name].dead) > 1 and not nets[name].denied]
-        if not blocked and len(dead) > 1 and not denied:
-            blocked = silent
+        if not blocked and not denied and (len(dead) > 1 or elsewhere == "closed"):
+            blocked = silent  # one device is enough when no network of the country gets through either
         many = [name for name in silent if len(nets[name].dead) > 1]
         where = lost(blocked or many or silent)
-        if server.status == "offline":
+        if server.status == "offline" and elsewhere not in OUTSIDE_ALIVE:
             return result("off", *where)
         if not any(installed[protocol] for protocol in where[3]):
             return result("stopped", *where)
@@ -203,8 +250,8 @@ def conclude(server: m.Server, seen: Collection[Sighting], now: float | None = N
 
 
 def blocked_on(server: m.Server, seen: Collection[Sighting]) -> list[str]:
-    """Kinds of network where the apps should try this server last."""
-    found = conclude(server, seen)
+    """Kinds of network where the apps should try this server last. Only their own words decide that."""
+    found = conclude(server, seen, checked=False)
     return found["networks"] if found and found["code"] == "blocked" else []
 
 
@@ -225,6 +272,7 @@ def record_probe(server: m.Server, probe: ProbeResult, at: float) -> None:
     old = server.probe_evidence or {}
     banner = probe.ok and probe.detail == "SSH"
     server.probe_evidence = {
+        **old,
         "tcp": _snapshot(old.get("tcp", {}), at, probe.ok, probe.reason),
         "ssh": _snapshot(old.get("ssh", {}), at, banner, "banner" if banner else "no_banner" if probe.ok else "no_tcp"),
         "path": [*old.get("path", []), {"at": at, "ok": probe.ok, "lost": probe.lost}][-PATH_CHECKS:],

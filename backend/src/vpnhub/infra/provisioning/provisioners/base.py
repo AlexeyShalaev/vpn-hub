@@ -32,6 +32,10 @@ class ServerMaterial:
     # hysteria2: salamander-пароль обфускации + pinSHA256 self-signed серта
     hysteria_obfs_password: str = ""
     hysteria_cert_sha256: str = ""
+    # hysteria2: the range of UDP ports that the server leads to the main one ("20000-20999", empty: none), and the
+    # address at which the hub saw this range answer from outside. It is given out for that address only.
+    hop_ports: str = ""
+    hop_host: str = ""
     # openvpn (shared per-server: CA cert + tls-auth key + выбранный транспорт)
     ca_cert: str = ""
     ta_key: str = ""
@@ -51,6 +55,8 @@ class ServerMaterial:
             "xhttp_path": self.xhttp_path,
             "hysteria_obfs_password": self.hysteria_obfs_password,
             "hysteria_cert_sha256": self.hysteria_cert_sha256,
+            "hop_ports": self.hop_ports,
+            "hop_host": self.hop_host,
             "ca_cert": self.ca_cert,
             "ta_key": self.ta_key,
             "transport": self.transport,

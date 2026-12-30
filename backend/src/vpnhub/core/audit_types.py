@@ -28,6 +28,7 @@ DEVICE_CONNECT = "device.connect"
 DEVICE_DISCONNECT = "device.disconnect"
 DIRECT_SITES = "hub.direct_sites"
 APP_LISTS = "hub.app_lists"
+OUTSIDE_CHECK = "hub.outside_check"
 TELEGRAM_INSTALL = "telegram.install"
 TELEGRAM_REMOVE = "telegram.remove"
 TELEGRAM_LINK = "telegram.link"
@@ -56,6 +57,10 @@ LABELS: dict[str, dict[Lang, str]] = {
     APP_LISTS: {
         "ru": "Включены или выключены списки рекламы и мошенников",
         "en": "Lists of ads and fraud turned on or off",
+    },
+    OUTSIDE_CHECK: {
+        "ru": "Включена или выключена проверка серверов из других сетей",
+        "en": "Checks of servers from other networks turned on or off",
     },
     TELEGRAM_INSTALL: {"ru": "Установка прокси для Telegram", "en": "Telegram proxy installed"},
     TELEGRAM_REMOVE: {"ru": "Удалён прокси для Telegram", "en": "Telegram proxy removed"},

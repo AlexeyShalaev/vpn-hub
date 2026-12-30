@@ -100,6 +100,7 @@ def test_conclusion_says_since_when_which_protocols_and_where_it_works() -> None
         "protocols": ["awg", "xray"],
         "whole": True,
         "hubSees": True,
+        "outside": None,
     }
 
 

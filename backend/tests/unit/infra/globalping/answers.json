@@ -1,0 +1,116 @@
+{
+ "id": "measurement-answers",
+ "type": "ping",
+ "status": "finished",
+ "createdAt": "2026-12-30T13:10:12.088Z",
+ "updatedAt": "2026-12-30T13:10:13.383Z",
+ "target": "hub.example.com",
+ "probesCount": 2,
+ "locations": [
+  {
+   "country": "RU",
+   "tags": [
+    "eyeball-network"
+   ]
+  },
+  {
+   "country": "DE"
+  }
+ ],
+ "measurementOptions": {
+  "protocol": "TCP",
+  "port": 443
+ },
+ "results": [
+  {
+   "probe": {
+    "continent": "AS",
+    "region": "Eastern Europe",
+    "country": "RU",
+    "state": null,
+    "city": "Moscow",
+    "asn": 16262,
+    "longitude": 0,
+    "latitude": 0,
+    "network": "Datacheap",
+    "tags": [
+     "eyeball-network"
+    ],
+    "resolvers": [
+     "198.51.100.53"
+    ]
+   },
+   "result": {
+    "status": "finished",
+    "rawOutput": "PING hub.example.com (203.0.113.10) on port 443.\nReply from hub.example.com (203.0.113.10) on port 443: tcp_conn=1 time=185 ms\nReply from hub.example.com (203.0.113.10) on port 443: tcp_conn=2 time=186 ms\nReply from hub.example.com (203.0.113.10) on port 443: tcp_conn=3 time=186 ms\n\n--- hub.example.com (203.0.113.10) ping statistics ---\n3 packets transmitted, 3 received, 0% packet loss, time 1187 ms\nrtt min/avg/max/mdev = 185.373/185.700/185.956/0.243 ms",
+    "resolvedAddress": "203.0.113.10",
+    "resolvedHostname": "hub.example.com",
+    "timings": [
+     {
+      "rtt": 185
+     },
+     {
+      "rtt": 186
+     },
+     {
+      "rtt": 186
+     }
+    ],
+    "stats": {
+     "min": 185.4,
+     "max": 186,
+     "avg": 185.7,
+     "total": 3,
+     "loss": 0,
+     "rcv": 3,
+     "drop": 0
+    }
+   }
+  },
+  {
+   "probe": {
+    "continent": "EU",
+    "region": "Western Europe",
+    "country": "DE",
+    "state": null,
+    "city": "Falkenstein",
+    "asn": 24940,
+    "longitude": 0,
+    "latitude": 0,
+    "network": "Hetzner Online",
+    "tags": [
+     "datacenter-network"
+    ],
+    "resolvers": [
+     "198.51.100.53"
+    ]
+   },
+   "result": {
+    "status": "finished",
+    "rawOutput": "PING hub.example.com (203.0.113.10) on port 443.\nReply from hub.example.com (203.0.113.10) on port 443: tcp_conn=1 time=101 ms\nReply from hub.example.com (203.0.113.10) on port 443: tcp_conn=2 time=103 ms\nReply from hub.example.com (203.0.113.10) on port 443: tcp_conn=3 time=100 ms\n\n--- hub.example.com (203.0.113.10) ping statistics ---\n3 packets transmitted, 3 received, 0% packet loss, time 1101 ms\nrtt min/avg/max/mdev = 100.352/101.257/102.852/1.131 ms",
+    "resolvedAddress": "203.0.113.10",
+    "resolvedHostname": "hub.example.com",
+    "timings": [
+     {
+      "rtt": 101
+     },
+     {
+      "rtt": 103
+     },
+     {
+      "rtt": 100
+     }
+    ],
+    "stats": {
+     "min": 100.4,
+     "max": 102.9,
+     "avg": 101.3,
+     "total": 3,
+     "loss": 0,
+     "rcv": 3,
+     "drop": 0
+    }
+   }
+  }
+ ]
+}

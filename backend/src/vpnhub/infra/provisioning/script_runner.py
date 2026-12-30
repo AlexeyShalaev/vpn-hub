@@ -153,7 +153,7 @@ def _check_docker_run_output(out: str) -> None:
         raise errors.make("container_missing")
 
 
-async def _prepare_host(ssh: SshClient, script_vars: dict[str, str]) -> None:
+async def prepare_host(ssh: SshClient, script_vars: dict[str, str]) -> None:
     script = templates.replace_vars(templates.load_shared("prepare_host.sh"), script_vars)
     await ssh.run_script(script)
 
@@ -229,7 +229,7 @@ async def setup_container(
     _assert_safe_vars(script_vars)
     try:
         await ready_host(ssh)
-        await _prepare_host(ssh, script_vars)
+        await prepare_host(ssh, script_vars)
         await _remove_container(ssh, script_vars)
         await _build_container(ssh, spec, script_vars)
         await _run_container(ssh, spec, script_vars)
@@ -261,6 +261,10 @@ def rebuild_error(e: Exception, *, intact: bool) -> RebuildError:
     return RebuildError(error, intact=intact)
 
 
+def _backup_failed(spec: ProtoSpec) -> str:
+    return "awg_backup_failed" if spec.kind == "wireguard" else "rebuild_backup_failed"
+
+
 async def build_replacement(ssh: SshClient, spec: ProtoSpec, script_vars: dict[str, str], backup_dir: str) -> str:
     """Build the new image while the old container keeps serving; return the old image id.
 
@@ -278,7 +282,7 @@ async def build_replacement(ssh: SshClient, spec: ProtoSpec, script_vars: dict[s
     if not old_image.startswith("sha256:"):
         raise RebuildError(errors.make("container_missing"), intact=True)
     if "HUB_BACKUP_EXISTS" in leftover:
-        raise RebuildError(errors.make("awg_backup_failed", f"{backup_dir} already exists"), intact=True)
+        raise RebuildError(errors.make(_backup_failed(spec), f"{backup_dir} already exists"), intact=True)
     try:
         await _build_container(ssh, spec, script_vars)
         new_image = (await ssh.run(f"sudo docker image inspect -f {id_fmt} {spec.container}")).stdout.strip()
@@ -289,23 +293,23 @@ async def build_replacement(ssh: SshClient, spec: ProtoSpec, script_vars: dict[s
     return old_image
 
 
-async def backup_state(ssh: SshClient, container: str, state_dir: str, backup_dir: str) -> None:
+async def backup_state(ssh: SshClient, spec: ProtoSpec, state_dir: str, backup_dir: str) -> None:
     """Copy the container's state directory to the host (root-only) right before the swap."""
     try:
         out = (
             await ssh.run(
-                f"sudo test ! -e {backup_dir} && sudo docker cp {container}:{state_dir} {backup_dir}"
+                f"sudo test ! -e {backup_dir} && sudo docker cp {spec.container}:{state_dir} {backup_dir}"
                 f" && sudo chmod -R go-rwx {backup_dir} && echo HUB_BACKUP_OK"
             )
         ).output
     except Exception as e:
         raise rebuild_error(e, intact=True) from e
     if "HUB_BACKUP_OK" not in out:
-        raise RebuildError(errors.make("awg_backup_failed", backup_dir), intact=True)
+        raise RebuildError(errors.make(_backup_failed(spec), backup_dir), intact=True)
 
 
 async def swap_container(
-    ssh: SshClient, spec: ProtoSpec, script_vars: dict[str, str], state_dir: str, backup_dir: str, old_image: str
+    ssh: SshClient, spec: ProtoSpec, script_vars: dict[str, str], state_dir: str, backup_dir: str
 ) -> None:
     """Replace the container with one from the new image and copy the backed-up state into it.
 
@@ -318,9 +322,17 @@ async def swap_container(
         await ssh.run(f"sudo docker cp {backup_dir}/. {spec.container}:{state_dir}/")
         await _setup_firewall(ssh, script_vars)
         await _startup_container(ssh, spec, script_vars)
-        await ssh.run(f"sudo docker rmi {old_image} 2>/dev/null; true")
     except Exception as e:
         raise rebuild_error(e, intact=False) from e
+
+
+async def tag_image(ssh: SshClient, spec: ProtoSpec, image: str) -> None:
+    """The next container starts from this image."""
+    await ssh.run(f"sudo docker tag {image} {spec.container}")
+
+
+async def drop_image(ssh: SshClient, image: str) -> None:
+    await ssh.run(f"sudo docker rmi {image} 2>/dev/null; true")
 
 
 async def drop_backup(ssh: SshClient, backup_dir: str) -> None:

@@ -29,6 +29,7 @@ from vpnhub.infra.provisioning.errors import ProvisioningError
 from vpnhub.infra.provisioning.provisioners.outline import OutlineProvisioner
 from vpnhub.infra.provisioning.ssh import SshClient, SshError
 from vpnhub.infra.uow import Uow
+from vpnhub.services.evidence import is_updating
 from vpnhub.services.multihop import chain_operation
 from vpnhub.services.protection import guarded_creds
 from vpnhub.services.provisioning import ProvisioningService
@@ -47,7 +48,6 @@ MAINTENANCE_SECONDS = 30 * 60
 
 _UNIT = "vpnhub-update"
 _DIR = "/var/lib/vpnhub"
-_ACTIVE = ("updating", "restarting", "checking")
 # What must be alive inside the container: a process name or a network interface. A container alone proves
 # nothing, start.sh keeps it running without its VPN.
 _ALIVE = {
@@ -73,10 +73,6 @@ class UpdateFailedError(Exception):
 
 def _container(pid: str) -> str:
     return pc.TELEGRAM_CONTAINER if pid == "telegram" else pc.spec_by_id(pid).container
-
-
-def is_updating(server: m.Server) -> bool:
-    return (server.system_update or {}).get("phase") in _ACTIVE
 
 
 class ServerSystemService:
