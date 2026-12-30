@@ -115,7 +115,7 @@ func OpenInternet(dir string) error {
 	done := make(chan error, 1)
 	go func() {
 		var service client.Link
-		if _, err := service.Ask("stop", nil); err != nil {
+		if _, err := service.Ask("stop", json.RawMessage(`"`+openAnyway+`"`)); err != nil {
 			done <- nil // there is no service
 			return
 		}

@@ -41,12 +41,13 @@ func Fetch(url, headersJSON string) (*Answer, error) {
 	return answer, err
 }
 
-// what the core runs, for fetchByOthers
+// what the core runs, for fetchByOthers and CanWait
 var atWork struct{ home, profile, settings string }
 
 // runs is called by every start of the core.
 func runs(home, profileJSON, settingsJSON string) {
 	atWork.home, atWork.profile, atWork.settings = home, profileJSON, settingsJSON
+	calm.since = time.Time{}
 	sights.runs(profileJSON)
 	picks.runs(home, settingsJSON)
 	CountUsage(home, settingsJSON)
