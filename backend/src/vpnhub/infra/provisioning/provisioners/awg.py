@@ -178,12 +178,12 @@ class AwgProvisioner:
             except Exception as e:
                 raise script_runner.rebuild_error(e, intact=True) from e
         old_image = await script_runner.build_replacement(ssh, self.spec, variables, backup)
-        await script_runner.backup_state(ssh, container, state_dir, backup)
+        await script_runner.backup_state(ssh, self.spec, state_dir, backup)
         try:
             peers = _peer_keys(await ssh.read_container_text(container, conf_path))
         except Exception as e:
             raise script_runner.rebuild_error(e, intact=True) from e
-        await script_runner.swap_container(ssh, self.spec, variables, state_dir, backup, old_image)
+        await script_runner.swap_container(ssh, self.spec, variables, state_dir, backup)
         try:
             restored = await ssh.read_container_text(container, conf_path)
             server_pub = await ssh.read_container_text(container, self.spec.server_pubkey_path)
@@ -194,6 +194,7 @@ class AwgProvisioner:
             raise fail(errors.make("awg_restore_mismatch", backup), intact=False)
         # the rebuild is verified; a copy left behind only blocks the next rebuild with a clear message
         with contextlib.suppress(SshError):
+            await script_runner.drop_image(ssh, old_image)
             await script_runner.drop_backup(ssh, backup)
 
     async def observe(self, ssh: SshClient) -> tuple[str | None, bool | None]:

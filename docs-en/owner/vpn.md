@@ -75,6 +75,29 @@ When you remove a VPN, you see a warning:
 
 > All protocols of this VPN will be torn down, and its related configs and group access revoked.
 
+## Hysteria2: the update and the spare ports {#hysteria2}
+
+When the panel has a newer version of Hysteria2 than the server, an **"Update"** button appears next to
+the protocol. The new version is built while the old one works, then they change places: the connection
+through Hysteria2 breaks for a few seconds. People's keys, the certificate and the pauses stay, so there
+is no need to hand out connections again. If the new version does not start, the panel puts the old one back.
+
+**Spare ports.** Some internet providers cut a long connection to a single port. So after an installation
+or an update the server accepts Hysteria2 not only on port 443 but also on a thousand UDP ports, usually
+20000–20999. If something on the server already uses them, the panel takes the next thousand. A program
+that can do it changes the port as it goes. The others work through 443, as before.
+
+The panel hands out the spare ports only after it has reached them from outside. The
+**"Hysteria2 · details"** window says which ones they are and whether they are open. If it says that the
+hub got no answer from them, open this range of UDP ports in the firewall of the hosting provider. The
+panel checks the ports at every [sync](servers.md#sync) and turns them on by itself.
+
+- The VPN Hub app and the subscription link get the spare ports without you. A `hysteria2://` link given
+  out earlier may stay as it is: it works through 443. To have the ports in it too (the `mport`
+  parameter), hand it out again.
+- The rule for the ports survives a restart of the server and goes away together with Hysteria2.
+- Nothing changes on a server that you have not updated.
+
 ## More about a VPN (containers, keys, clients)
 
 Click an installed VPN to open the **"… · details"** window. It helps with diagnostics and with
