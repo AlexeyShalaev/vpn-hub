@@ -136,6 +136,7 @@ func tellAround(before, now *surroundings) {
 		letDNS(now.ruled)
 	}
 	whose.forget()
+	refused.forget()
 	for _, card := range now.cards {
 		if !slices.ContainsFunc(before.cards, func(old neighbour) bool { return old.Card == card.Card }) {
 			note("another VPN: %s, %d networks, %d DNS servers, all traffic: %v", card.Card, len(card.Networks), len(card.DNS), card.whole())

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -14,13 +15,6 @@ import (
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/hub/executor"
 )
-
-func forgetRefusals() {
-	refused.mu.Lock()
-	defer refused.mu.Unlock()
-	clear(refused.waiting)
-	clear(refused.refusing)
-}
 
 func TestProgramsThatRefuseOurAddresses(t *testing.T) {
 	r := refusals{waiting: map[string]time.Time{}, refusing: map[string]bool{}}
@@ -43,6 +37,18 @@ func TestProgramsThatRefuseOurAddresses(t *testing.T) {
 	if at("once.example", time.Minute) {
 		t.Error("too long ago")
 	}
+	kept := around.Load()
+	defer around.Store(kept)
+	around.Store(&surroundings{cards: []neighbour{{Card: "corp0", Networks: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}}}})
+	if at("taken.example", 0) || at("taken.example", time.Second) || !at("models.example", time.Second) {
+		t.Error("the program has connected through another VPN, that is no refusal")
+	}
+	around.Store(kept)
+	at("taken.example", 0)
+	r.forget() // the other VPN has just gone
+	if at("taken.example", time.Second) || at("models.example", time.Second) {
+		t.Error("what was seen beside another VPN counts")
+	}
 	if !at("abc.r2.cloudflarestorage.com", 0) || at("cloudflarestorage.com.example", 0) {
 		t.Error("the known ones get it at once, and nobody else")
 	}
@@ -59,7 +65,7 @@ func TestProgramsThatRefuseOurAddresses(t *testing.T) {
 
 func TestRealAddressGoesTheSameWay(t *testing.T) {
 	kept := askInternet
-	defer func() { askInternet = kept; forgetRefusals() }()
+	defer func() { askInternet = kept; refused.forget() }()
 	known := map[string][]string{
 		"abc.r2.cloudflarestorage.com": {"203.0.113.50"}, "past.r2.cloudflarestorage.com": {"203.0.113.51"},
 		"home.r2.cloudflarestorage.com": {"192.168.1.5"}, "local.r2.cloudflarestorage.com": {"127.0.0.1"},

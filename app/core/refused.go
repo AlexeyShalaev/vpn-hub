@@ -43,6 +43,9 @@ func (r *refusals) asked(name string, now time.Time) bool {
 	if r.refusing[name] || (neighbour{Zones: refusers}).knows(name) {
 		return true
 	}
+	if beside := around.Load(); beside != nil && slices.ContainsFunc(beside.cards, neighbour.whole) {
+		return false // the program may have connected, but through the other VPN
+	}
 	first, found := r.waiting[name]
 	switch waited := now.Sub(first); {
 	case !found || waited > refusalWithin:
@@ -61,6 +64,14 @@ func (r *refusals) asked(name string, now time.Time) bool {
 	r.refusing[name] = true
 	note("a program does not connect to our address of a site, it gets the real one") // which site is private
 	return true
+}
+
+// forget is called when another VPN comes, changes or goes. What was learned a moment before may be its work.
+func (r *refusals) forget() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	clear(r.waiting)
+	clear(r.refusing)
 }
 
 // connected is called for every connection, also for one that is refused by a rule.
