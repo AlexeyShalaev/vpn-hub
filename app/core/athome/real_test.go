@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -151,16 +152,18 @@ func addsAServer(t *testing.T, h *Home, at string) {
 			t.Fatal(err)
 		}
 	}
-	var servers []struct{ ID, Status string }
+	type server struct{ ID, IP, Status string }
+	var servers []server
 	hub("GET", "/servers", nil, &servers)
-	if len(servers) != 1 || servers[0].Status != "online" {
+	added := slices.IndexFunc(servers, func(s server) bool { return s.IP == at }) // there is one of the first part of the trial too
+	if added < 0 || servers[added].Status != "online" {
 		t.Fatalf("%+v", servers)
 	}
 	var phone struct{ ID string }
 	hub("POST", "/me/devices", map[string]string{"name": "Мамин телефон", "platform": "android"}, &phone)
 	for way, begin := range map[string]string{"Xray": "vless://", "AmneziaWG": "[Interface]"} {
 		var key struct{ Text string }
-		hub("POST", "/configs", map[string]any{"serverId": servers[0].ID, "vpn": "amnezia", "deviceId": phone.ID, "proto": way, "bundle": false}, &key)
+		hub("POST", "/configs", map[string]any{"serverId": servers[added].ID, "vpn": "amnezia", "deviceId": phone.ID, "proto": way, "bundle": false}, &key)
 		if !strings.HasPrefix(key.Text, begin) || !strings.Contains(key.Text, at) {
 			t.Errorf("%s: the key begins with %.12q", way, key.Text)
 		}
