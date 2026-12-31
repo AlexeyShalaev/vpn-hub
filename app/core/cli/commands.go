@@ -101,7 +101,11 @@ func commands() []command {
 		ownCommands()[0], ownCommands()[1], ownCommands()[2],
 		backupCommand(), moveCommand(), setupCommand(), homeCommand(), copiesCommand(), hostersCommand(),
 	}, planCommands(), aiCommands(), []command{
-		{name: "update", about: [2]string{"поставить новую версию приложения", "install a new version of the app"}, examples: []string{"vpnhub update"}, run: (*cli).update},
+		{
+			name: "update", flags: []string{"--check"}, about: [2]string{"поставить новую версию приложения", "install a new version of the app"},
+			more:     [2]string{"--check только говорит, есть ли новая версия.", "--check only tells whether there is a new version."},
+			examples: []string{"vpnhub update", "vpnhub update --check"}, run: (*cli).update,
+		},
 		{name: "version", about: [2]string{"версия", "the version"}, examples: []string{"vpnhub version"}, run: (*cli).showVersion},
 		{
 			name: "completion", args: "<shell>", about: [2]string{"дополнение команд и городов по Tab", "completion of commands and cities with Tab"},
@@ -1131,6 +1135,13 @@ func (c *cli) update(args []string) error {
 			return c.print(map[string]any{"version": own.Version, "available": nil, "installing": false})
 		}
 		c.say(c.tr("Новее ничего нет, у вас ", "There is nothing newer, you have ") + own.Version)
+		return nil
+	}
+	if c.has("--check") {
+		if c.json {
+			return c.print(map[string]any{"version": own.Version, "available": offered, "installing": false})
+		}
+		c.say(c.tr("Есть версия "+offered+", у вас "+own.Version+". Поставить: vpnhub update", "Version "+offered+" is out, you have "+own.Version+". To install it: vpnhub update"))
 		return nil
 	}
 	c.note(c.tr("Загружаем ", "Loading ") + offered + "…")

@@ -107,7 +107,7 @@ command asks you to write more letters.
 | `vpnhub subs` | Shows the [subscriptions](#subs). `update`, `servers`, `rename` and `remove` load them again, change the servers, rename and remove them |
 | `vpnhub run -- <command>` | Runs one command through the VPN |
 | `vpnhub logs` | Shows the last events: who has turned the VPN off and why it has connected again. With `-f` waits for new ones |
-| `vpnhub update` | Installs a new version of the app. On Windows, running `vpnhub` commands are closed when this happens |
+| `vpnhub update` | Installs a new version of the app. On Windows, running `vpnhub` commands are closed when this happens. `--check` only tells whether there is one |
 | `vpnhub version` | Shows the version |
 | `vpnhub completion <shell>` | Turns on completion with Tab |
 | `vpnhub help <command>` | Tells more about a command |

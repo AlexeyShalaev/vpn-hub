@@ -657,14 +657,15 @@ class AppModel extends ChangeNotifier {
   DateTime _askForUpdate = DateTime(0); // not before this moment
   int _updateMisses = 0;
 
-  Future<void> checkUpdate({
+  /// Tells whether somebody has answered.
+  Future<bool> checkUpdate({
     Future<Offer?> Function(String? hub) ask = latestVersion,
     bool again = false,
     DateTime? at,
   }) async {
     final now = at ?? DateTime.now();
-    if (!again && now.isBefore(_askForUpdate)) return;
-    _askForUpdate = now.add(const Duration(hours: 12));
+    if (!again && now.isBefore(_askForUpdate)) return false;
+    _askForUpdate = now.add(const Duration(hours: 3));
     final offered = await ask(_hubAt);
     _updateMisses = offered == null ? _updateMisses + 1 : 0;
     if (offered == null) {
@@ -674,6 +675,7 @@ class AppModel extends ChangeNotifier {
       update = offered;
       notifyListeners();
     }
+    return offered != null;
   }
 
   /// The new version is being installed. True from the click until this program ends.

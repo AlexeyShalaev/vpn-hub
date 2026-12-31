@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core/release"
 	"github.com/klauspost/compress/zstd"
@@ -114,6 +115,19 @@ func (h *Home) tidy(s settings) {
 	}
 }
 
+// counted knows how much has been read. The file must not be asked: it is read ahead at the same time, and on macOS even
+// such a question can move the place where the next part is taken from.
+type counted struct {
+	io.Reader
+	at atomic.Int64
+}
+
+func (c *counted) Read(to []byte) (int, error) {
+	n, err := c.Reader.Read(to)
+	c.at.Add(int64(n))
+	return n, err
+}
+
 // unpack writes a .tar.zst to a new folder. Nothing in it can get out of that folder.
 func unpack(ctx context.Context, file, to string, done func(percent int64)) error {
 	packed, err := os.Open(file)
@@ -125,7 +139,8 @@ func unpack(ctx context.Context, file, to string, done func(percent int64)) erro
 	if err != nil {
 		return err
 	}
-	open, err := zstd.NewReader(packed, zstd.WithDecoderMaxWindow(128<<20))
+	read := &counted{Reader: packed}
+	open, err := zstd.NewReader(read, zstd.WithDecoderMaxWindow(128<<20))
 	if err != nil {
 		return err
 	}
@@ -153,9 +168,7 @@ func unpack(ctx context.Context, file, to string, done func(percent int64)) erro
 		if left -= one.Size; left < 0 {
 			return errors.New("the hub is too big")
 		}
-		if at, err := packed.Seek(0, io.SeekCurrent); err == nil {
-			done(at * 100 / max(1, info.Size()))
-		}
+		done(read.at.Load() * 100 / max(1, info.Size()))
 		name := path.Clean(one.Name)
 		if name == "." {
 			continue
