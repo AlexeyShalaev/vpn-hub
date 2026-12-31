@@ -26,7 +26,7 @@ MOVED = "moved"
 
 
 async def moved(tx: UowTransaction) -> dict[str, Any] | None:
-    """Where the hub works now: {"to", "at", "device"}. None while it works here, see services/moves.py."""
+    """Where the hub works now: {"to", "at", "device", "turn"}. None while it works here, see services/moves.py."""
     note: dict[str, Any] | None = json.loads(await tx.settings.get_value(MOVED) or "null")
     return note
 

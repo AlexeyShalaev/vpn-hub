@@ -335,11 +335,18 @@ async def stay(ident: AppIdentity = Depends(require_app), svc: MoveService = Mov
 async def come_back(
     file: UploadFile = File(...),
     password: str = Form("", max_length=1024),
+    turn: int = Form(0),
     ident: AppIdentity = Depends(require_app),
     svc: MoveService = Moves,
 ) -> dict:
-    await svc.come_back(ident.user_id, password, await file.read())
+    """turn is what the profile has told of the move: a copy that was called off meanwhile is not taken."""
+    await svc.come_back(ident.user_id, password, await file.read(), turn)
     return {"ok": True}
+
+
+@router.delete("/move/back")
+async def not_back(ident: AppIdentity = Depends(require_app), svc: MoveService = Moves) -> dict:
+    return {"rests": await svc.not_back(ident.user_id)}
 
 
 def _copy(packed: bytes) -> Response:
