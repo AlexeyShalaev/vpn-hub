@@ -3,7 +3,8 @@
 ![The app: the VPN is on, the order of cities and what goes direct](../assets/screenshots/app.png)
 
 One app for all your servers. Connect it to the hub once, and from then on servers and keys appear in it by themselves:
-if the owner adds a server or changes a key, you do not have to install anything again.
+if the owner adds a server or changes a key, you do not have to install anything again. No hub? [A key or a
+subscription](#no-hub) is enough.
 
 The app is available for Android, Windows, macOS and Linux, and also for [TVs with Android TV](#tv). This is a test version.
 
@@ -74,12 +75,12 @@ Did you use another app, and the device is already in the panel? Take the code
 2. Check the address of the hub and press **"Connect"**.
 3. Wait until the hub creates the keys, and turn the VPN on.
 
-You can do without a code on a phone too: choose **"Enter the address"**, then **"Sign in with the browser"**, or enter the
+You can do without a code on a phone too: choose **"Connect to a hub"**, then **"Sign in with the browser"**, or enter the
 phone and password of the panel.
 
 ### On a computer
 
-1. Install the app and press **"Enter the address"**.
+1. Install the app and press **"Connect to a hub"**.
 2. Enter the address of the panel, then press **"Sign in with the browser"**, or enter a code from the panel or the phone
    and password.
 3. Turn the VPN on. You can close the window: the icon stays near the clock.
@@ -87,6 +88,29 @@ phone and password of the panel.
 Click the icon, and the window opens near the clock. Click somewhere else, and it hides. The right mouse button opens a
 menu. On Linux the icon shows only the menu. If the Linux panel has no place for icons, the window closes completely, and
 the VPN goes on working. Fedora with GNOME is like that: the icon appears there with the GNOME extension AppIndicator.
+
+### Without a hub {#no-hub}
+
+Has a friend given you a key, have you bought a VPN, or did you use another program? You do not need a hub for that, the
+app works by itself too.
+
+1. Press **"Add a key or a subscription"** on the first screen. A `vless://`, `vpn://` or another key, a link `https://…` or
+   a `.conf` file will do, [the whole list is below](#own).
+2. Check the name and press **"Add"**. The app tells at once whether the server answers.
+3. Press **"Continue"** and turn the VPN on.
+
+You can have several servers. "Automatic" leaves the one that no longer answers, and you choose their order and leave out
+some, as with the cities of a hub. The other settings work as well: sites past the VPN, a city of its own for a site, the
+pause, the widgets.
+
+- **A file of a network at work or at home** leads only there. The VPN also needs a key, a subscription or a file for the
+  whole internet.
+- **Do you have an old phone or a computer with these keys?** Press ["Move from another device"](#move).
+- **The keys are kept only on this device.** Only the person who gave them to you can change them: you add a key again,
+  and a subscription updates by itself.
+- **You have got a hub?** "Settings" → "Connect to a hub". Your own servers stay next to its cities.
+
+An iPhone cannot do without a hub yet.
 
 ### On a TV {#tv}
 
@@ -115,6 +139,9 @@ on a USB stick.
 The phone and the TV have to be in the same Wi-Fi. If the networks differ or the phone does not have the app, choose
 **"Enter the address"** on the TV and type the address. Another code appears, which leads straight to the page of the hub.
 This needs a panel of version 0.27 or newer; with an older one, enter a code from the panel.
+
+**Without a hub.** Add a key or a subscription to the app on a phone. Press **"I have no hub"** on the TV, then "Move from a
+phone or a computer", and scan the code with that phone: [how it works](#move).
 
 **Use.** Everything works with the arrows, "OK" and "Back". A TV has no widgets, no scanner and lacks a few more settings:
 you need a phone for them. Russian apps, including the video services Kinopoisk, Okko and Wink, go past the VPN, as on a
@@ -532,8 +559,9 @@ the internal network opens together with your usual VPN. You need no second prog
 subscription of a VPN you have bought becomes one more city.
 
 **"Settings" → "Connection" → "Your own connections" → "Add".** Choose the file or paste its text, a key or a link; on a phone you can also
-scan a QR code. You can have several connections, each with its own switch. You need a connected hub and the VPN turned on.
-There is no such section on iPhone yet.
+scan a QR code. You can have several connections, each with its own switch. They work while the VPN is on. No hub is needed:
+[without one](#no-hub) these servers are your cities, and "Automatic" chooses among them. There is no such section on
+iPhone yet.
 
 | What will do | Details |
 |---|---|
@@ -550,8 +578,8 @@ A WireGuard file itself says what goes through it, in the line `AllowedIPs`:
 
 - **It has a few networks**, for example `10.20.0.0/16`. Only they go through the file, the rest goes as usual. A line like
   "Cluster: through your own file" appears on the main screen.
-- **It has `0.0.0.0/0`**, that is the whole internet. The file becomes one more city, which you choose yourself. "Automatic"
-  does not take it.
+- **It has `0.0.0.0/0`**, that is the whole internet. The file becomes one more city. With a hub you choose it yourself,
+  "Automatic" does not take it.
   You do not have to use it as a city, you can also give it only some sites: ["A city of its own"](#ways).
   You can go to it [through another server](#through) too. The first server cannot reach an address of your home network
   such as `192.168.1.1`, so `Endpoint` needs an address from the internet.
@@ -563,7 +591,7 @@ of servers stands behind it, and the keys in it change now and then.
 
 1. "Your own connections" → "Add" → "Paste the text", paste the link.
 2. Mark the servers you need. Each becomes a city of its own. If there are five or fewer, all are marked already.
-3. Press **"Add"** and choose the city as usual. "Automatic" does not take the cities of a subscription.
+3. Press **"Add"** and choose the city as usual. With a hub "Automatic" does not take the cities of a subscription.
 
 The app loads the list again by itself twice a day while it is open, and sooner if a server has fallen silent. New keys
 start to work by themselves. Press the subscription to update it now, to see the traffic left and the last day (if the
@@ -610,8 +638,7 @@ One device shows a code and the other one reads it. Only a phone can scan, so a 
 
 1. Connect both devices to the same home network.
 2. On the device that gets everything, open **"Settings" → "The app" → "Moving and reset"** and press **"Get from another
-   device"**. A code appears. A new phone without a hub has this button on its first screen: **"Move from another
-   device"**.
+   device"**. A code appears. A new device has this button on its first screen: **"Move from another device"**.
 3. On the old phone press **"Give to another device"** in the same place, choose what to give, and scan the code.
 4. On the new device press **"Take"**.
 
@@ -623,8 +650,8 @@ computer**: press "Copy the link" under the code and open it on the second one. 
 - Connections come next to those that are already there. The same ones do not appear twice, they get the new keys.
 - Settings take the place of the old ones. You do not want that? Turn them off before you press "Take".
 - Lists of programs move only to the same system.
-- Connect the hub on the new device yourself: every device has keys of its own. If it has no hub yet, the app offers to
-  sign in to the same one.
+- Connect the hub on the new device yourself: every device has keys of its own. If the old device had a hub and the new one
+  has none yet, the app offers to sign in to the same one.
 - A WireGuard file is usually made for one device. When it is on at two of them, both keep losing the connection.
 
 **The devices do not see each other?** A guest Wi-Fi often keeps them apart, connect to the usual one. Check that "Home

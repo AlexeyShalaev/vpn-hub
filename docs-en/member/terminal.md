@@ -349,6 +349,18 @@ administrator rights:
 - `vpnhub hubs refresh` asks the hubs for news.
 - `vpnhub hubs remove Cottage` disconnects the computer from the hub and erases the keys. To come back you need a new code.
 
+### Without a hub {#no-hub}
+
+A key of your own, a file for the whole internet or [a subscription](#subs) is enough:
+
+```console
+$ vpnhub import 'https://seller.example/sub/…'
+$ vpnhub on
+```
+
+`vpnhub city`, `vpnhub auto` and the other commands work with your own servers as with the cities of a hub.
+[More about it](app.md#no-hub).
+
 ## Write to the owner of the hub {#ask}
 
 ```console
@@ -477,7 +489,7 @@ contain no tokens, keys or passwords, except the one of `vpnhub guests password`
 
 | `problem` | Reason |
 |---|---|
-| `no_hub` | No hub is connected, or the hub has disconnected this computer |
+| `no_hub` | No hub is connected, or the hub has disconnected this computer, and there is no [server of your own](#no-hub) for the whole internet |
 | `no_server` | The chosen city or all cities are not available |
 | `failed` | The VPN did not turn on |
 | `other_vpn` | Another VPN is in the way |
