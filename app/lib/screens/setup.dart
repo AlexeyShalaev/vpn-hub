@@ -709,6 +709,7 @@ class _SetupScreenState extends State<SetupScreen> {
             [
               RowTile(
                 tr('Ключ восстановления', 'The recovery key'),
+                subtitle: tr('В панели он называется мастер-ключом', 'The panel calls it the master key'),
                 trailing: const Icon(Icons.copy_rounded, size: 19),
                 onTap: () => _copy(setup.recoveryKey),
               ),

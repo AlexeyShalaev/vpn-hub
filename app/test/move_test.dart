@@ -127,6 +127,9 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, String text) async {
+    if (find.text(text).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(find.text(text), 200, scrollable: find.byType(Scrollable).last);
+    }
     await tester.ensureVisible(find.text(text).last);
     await tester.pump();
     await tester.tap(find.text(text).last);
