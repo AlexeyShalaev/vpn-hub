@@ -164,6 +164,19 @@ String get ownPauseText => tr('Своё время…', 'Another time…');
 String momentText(DateTime time) =>
     time.day == DateTime.now().day ? clock(time) : tr('${clock(time)} завтра', '${clock(time)} tomorrow');
 
+/// "сегодня в 9:10", "вчера в 9:10" or "28.12 в 9:10".
+String whenText(DateTime time) {
+  final now = DateTime.now(),
+      days = DateTime(now.year, now.month, now.day).difference(DateTime(time.year, time.month, time.day));
+  final day = switch ((days.inHours / 24).round()) {
+    // a day of a change of the clock has 23 or 25 hours
+    0 => tr('сегодня', 'today'),
+    1 => tr('вчера', 'yesterday'),
+    _ => '${'${time.day}'.padLeft(2, '0')}.${'${time.month}'.padLeft(2, '0')}',
+  };
+  return tr('$day в ${clock(time)}', '$day at ${clock(time)}');
+}
+
 String untilText(DateTime time) => tr('до ${momentText(time)}', 'until ${momentText(time)}');
 
 String get turnOnNowText => tr('Включить сейчас', 'Turn on now');

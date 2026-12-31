@@ -47,6 +47,7 @@ fi
 if [ -f /var/lib/vpnhub-setup/steps ]; then
   say begun "$(tail -n 1 /var/lib/vpnhub-setup/steps)"
   [ -f /var/lib/vpnhub-setup/seen ] && say seen 1
+  [ -f /var/lib/vpnhub-setup/moving ] && say sent "$(cat /var/lib/vpnhub-setup/moving)"
 fi
 
 # what opens from there: some countries and hosting companies close one of these. 401 is the usual answer of a registry

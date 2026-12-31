@@ -99,7 +99,7 @@ func commands() []command {
 			examples: []string{"vpnhub logs", "vpnhub logs -f"}, run: (*cli).logs,
 		},
 		ownCommands()[0], ownCommands()[1], ownCommands()[2],
-		backupCommand(), moveCommand(), setupCommand(), homeCommand(), hostersCommand(),
+		backupCommand(), moveCommand(), setupCommand(), homeCommand(), copiesCommand(), hostersCommand(),
 	}, planCommands(), aiCommands(), []command{
 		{
 			name: "update", flags: []string{"--check"}, about: [2]string{"поставить новую версию приложения", "install a new version of the app"},

@@ -9,12 +9,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// lock is held until the answer is called or this program is gone.
-func (h *Home) lock() (func(), error) {
+// hold keeps a file for this program alone until the answer is called or the program is gone.
+func (h *Home) hold(name string) (func(), error) {
 	if err := os.MkdirAll(h.Dir, 0o700); err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(h.path("lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	file, err := os.OpenFile(h.path(name), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}

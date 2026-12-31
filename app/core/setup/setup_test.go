@@ -123,6 +123,10 @@ func (s *server) serve(conn net.Conn, config *ssh.ServerConfig) {
 						s.heard = append(s.heard, command.Text+"\n"+string(in))
 						s.Unlock()
 						out, code := s.do(command.Text, string(in))
+						if code < 0 {
+							_ = line.Close()
+							return
+						}
 						_, _ = io.WriteString(channel, out)
 						_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{uint32(code)}))
 						_ = channel.Close()
@@ -454,8 +458,8 @@ func TestPublic(t *testing.T) {
 }
 
 func asked(t *testing.T, ask map[string]any) (out struct {
-	Look
-	State
+	Look    `json:"-"`
+	State   `json:"-"`
 	Trouble *Trouble `json:"trouble"`
 }) {
 	t.Helper()
@@ -464,8 +468,10 @@ func asked(t *testing.T, ask map[string]any) (out struct {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(said), &out); err != nil {
-		t.Fatal(err)
+	for _, one := range []any{&out, &out.Look, &out.State} {
+		if err := json.Unmarshal([]byte(said), one); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return out
 }

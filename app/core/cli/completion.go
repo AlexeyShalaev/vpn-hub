@@ -62,7 +62,8 @@ var nextWords = map[string][]string{
 	"programs": {"all", "add", "remove"}, "others": {"off", "leave", "ask"}, "hubs": {"use", "rename", "address", "remove", "refresh"}, "notice": {"done"},
 	"shared": {"on", "off", "sync", "hub", "alone", "together", "lists"}, "backup": {"save", "load", "reset"}, "move": {"give", "take"}, "proxy": {"on", "off", "new-password"},
 	"guests": {"on", "off", "password", "new-password", "here", "let", "forget"},
-	"home":   {"start", "stop", "run", "update", "open", "add", "key", "api", "remove"},
+	"home":   {"start", "stop", "run", "update", "open", "add", "key", "api", "take", "back", "move", "cancel", "remove"},
+	"copies": {"on", "off", "now"},
 	"subs":   {"update", "servers", "rename", "remove"},
 	"advice": {"yes", "later", "never"}, "ask": {"done"}, "assistants": {"connect", "disconnect"},
 }
@@ -135,7 +136,7 @@ func (c *cli) complete(args []string) {
 		slices.Sort(found)
 	case len(before) == 1 && nextWords[before[0]] != nil:
 		found = nextWords[before[0]]
-	case len(before) > 1 && before[0] == "hubs", len(before) == 2 && before[0] == "shared" && before[1] == "hub":
+	case len(before) > 1 && before[0] == "hubs", len(before) == 2 && (before[0] == "copies" || before[0] == "home" && before[1] == "take"), len(before) == 2 && before[0] == "shared" && before[1] == "hub":
 		if a, err := c.load(); err == nil {
 			for _, h := range a.Hubs {
 				found = append(found, h.Name)

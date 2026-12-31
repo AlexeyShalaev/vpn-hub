@@ -72,8 +72,17 @@ type Answer struct {
 	Body json.RawMessage `json:"body"`
 }
 
-// ask sends a request to the hub in the name of its owner.
+// ask sends a request to the hub in the name of its owner. An answer that is not JSON comes as a text.
 func (h *Home) ask(ctx context.Context, method, path string, body json.RawMessage, language string) (Answer, error) {
+	answer, err := h.send(ctx, method, path, body, "application/json", language)
+	if err == nil && !json.Valid(answer.Body) { // a file or nothing
+		answer.Body, _ = json.Marshal(string(answer.Body))
+	}
+	return answer, err
+}
+
+// send is for everything that is not JSON.
+func (h *Home) send(ctx context.Context, method, path string, body []byte, kind, language string) (Answer, error) {
 	if !strings.HasPrefix(path, "/") {
 		return Answer{}, errors.New("not a path: " + path)
 	}
@@ -87,22 +96,19 @@ func (h *Home) ask(ctx context.Context, method, path string, body json.RawMessag
 			return Answer{}, err
 		}
 		ask.Header = http.Header{
-			"Content-Type": {"application/json"}, "X-Requested-With": {"vpnhub-app"}, "Accept-Language": {language}, "Cookie": {cookie},
+			"Content-Type": {kind}, "X-Requested-With": {"vpnhub-app"}, "Accept-Language": {language}, "Cookie": {cookie},
 		}
 		answer, err := local.Do(ask)
 		if err != nil {
 			return Answer{}, trouble("off", err.Error())
 		}
-		text, err := io.ReadAll(io.LimitReader(answer.Body, 32<<20))
+		text, err := io.ReadAll(io.LimitReader(answer.Body, longestCopy))
 		_ = answer.Body.Close()
 		if err != nil {
 			return Answer{}, err
 		}
 		if answer.StatusCode == http.StatusUnauthorized && !again { // the hub has been restored, or the time is over
 			continue
-		}
-		if !json.Valid(text) { // a file or nothing
-			text, _ = json.Marshal(string(text))
 		}
 		return Answer{answer.StatusCode, text}, nil
 	}

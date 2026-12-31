@@ -26,6 +26,8 @@ macOS, Linux or Android.
 6. Copy the **recovery key** to a password manager. It is the [master key](../admin/backups.md#master-key) of the hub: with
    it and a backup the hub can be set up on another server, and without it the backup cannot be read.
 
+On a computer the app also keeps [a copy of the hub](computer.md#copy), a new one every day.
+
 You add your family in the panel. The app shows its address at the end, it looks like `https://203.0.113.7:8443`.
 
 ## If the installation stops

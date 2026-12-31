@@ -95,7 +95,8 @@ $ vpnhub off
 | `vpnhub check` | Пробует каждый способ подключения. С адресом сайта говорит, каким путём он идёт |
 | `vpnhub connect <ссылка или адрес>` | Подключает хаб |
 | `vpnhub setup <адрес сервера>` | [Ставит свой хаб](#setup) на сервер. С `--check` только проверяет его |
-| `vpnhub home` | Держит [хаб на этом компьютере](#home): `start`, `stop`, `add`, `open`, `update` и другие |
+| `vpnhub home` | Держит [хаб на этом компьютере](#home): `start`, `stop`, `add`, `open`, `move` и другие |
+| `vpnhub copies` | Каждый день [сохраняет сюда копию](#copies) хаба с сервера: `on`, `off`, `now` |
 | `vpnhub hosters <страна>` | Показывает, где взять сервер для своего хаба и чем за него платят |
 | `vpnhub hubs` | Показывает [подключённые хабы](#hubs). `use`, `rename`, `address`, `refresh` и `remove` меняют их |
 | `vpnhub notice` | Показывает объявления владельца хаба, `done` закрывает их. Они видны и в `vpnhub status` |
@@ -362,6 +363,7 @@ $ vpnhub setup 203.0.113.7
 - `ubuntu@203.0.113.7:2222` задаёт пользователя и порт, без них это `root` и 22.
 - `--key ~/.ssh/id_ed25519` входит с ключом вместо пароля.
 - `--phone`, `--domain` и `--name` задают логин в панель, свой домен и название сервера, `--yes` соглашается со всем.
+- `--copy hub.vhb` ставит не новый хаб, а тот, что в [копии](#copies).
 - Для скриптов пароли берутся из переменных `VPNHUB_SERVER_PASSWORD` (от сервера или файла ключа) и `VPNHUB_PANEL_PASSWORD`
   (новый, для панели).
 
@@ -385,7 +387,28 @@ $ vpnhub home add 203.0.113.7
 - `vpnhub home key` показывает ключ восстановления. Храните его в менеджере паролей.
 - `vpnhub home stop` выключает хаб, `remove` удаляет его вместе с данными. VPN на серверах при этом работает.
 
+[Переезжает](../deploy/computer.md#move) он так:
+
+- `vpnhub home take hub.example.com` забирает сюда хаб с сервера, `vpnhub home back` возвращает его обратно.
+- `vpnhub home move root@203.0.113.7` переносит хаб с этого компьютера на новый сервер.
+- `vpnhub home cancel` отменяет переезд, который прервался.
+- `vpnhub home take hub.vhb` поднимает здесь хаб из копии.
+
 Когда такой хаб удобнее, чем на сервере, написано [здесь](../deploy/computer.md).
+
+### Копии хаба {#copies}
+
+```console
+$ vpnhub copies on
+```
+
+Каждый день сохраняет на этот компьютер копию хаба с сервера, пока открыто приложение. Хранятся последние 14. Команда один
+раз спросит ваш пароль от панели, нужны права администратора.
+
+- `vpnhub copies` показывает, когда была последняя копия и где лежат файлы.
+- `vpnhub copies now` сохраняет копию сейчас, `off` перестаёт их делать.
+- Для скриптов пароль берётся из переменной `VPNHUB_PANEL_PASSWORD`, а ключ восстановления для `home take` и
+  `setup --copy` — из `VPNHUB_RECOVERY_KEY`.
 
 ### Без хаба {#no-hub}
 
@@ -567,6 +590,9 @@ VPN. `password` показывает пароль, `new-password` меняет �
 | `others` | Список `others`: `id`, `name`, `clashes` (мешает), `canTurnOff`, `work` (похож на рабочий), `left` (оставлен как есть) |
 | `backup` | `done`. `backup save -` печатает сам файл |
 | `move` | `done` (`give` или `take`), `device`, списки названий `added`, `renewed`, `off` (выключены: те же сети у другого подключения), `settings`. Ссылка печатается раньше, в поток ошибок |
+| `setup` | `running`, `done`, `steps` (`id`, `state`), `url` (адрес панели), `key` (ключ восстановления), `log`, `trouble`. С `--check`: `ready`, `findings`, `country`, `hub` |
+| `home` | `stage` (`none`, `loading`, `starting`, `ready`, `trouble`, `off`), `version`, `newer`, `kept` (хаб сейчас кто-то держит), `url`, `trouble`, `place` (`from`, `to`, `host`, если хаб переезжал) |
+| `copies` | `folder`, `hubs` (по `id` хаба: `name`, `at`, `trouble`) и список `files`, новые первыми: `path`, `hub`, `at`, `size` |
 | `hubs` | Список `hubs`: `id`, `name`, `url`, `account`, `active`, `disconnected` (хаб отключил этот компьютер) |
 | `ask` | `request`: `null` или `at`, `about`, `text`, `state` (`waiting`, `answered`, `closed`), `answer`, `offer` (что советует владелец) |
 | `check` | `works`, `hubAnswers`, `hub` и список `connections`: `city`, `protocol`, `ms`, `problem` |

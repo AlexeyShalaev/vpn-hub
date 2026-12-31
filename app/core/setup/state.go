@@ -23,13 +23,15 @@ type State struct {
 	Done    bool     `json:"done"`
 	Steps   []Step   `json:"steps"`
 	Trouble *Trouble `json:"trouble,omitempty"`
-	URL     string   `json:"url,omitempty"` // of the panel
-	Key     string   `json:"key,omitempty"` // opens the copies of the hub, only when it is done
+	URL     string   `json:"url,omitempty"`  // of the panel
+	Key     string   `json:"key,omitempty"`  // opens the copies of the hub, only when it is done
+	Sent    string   `json:"sent,omitempty"` // which copy it is of, see Copy
 	Log     string   `json:"log"`
 }
 
 const stateScript = `cd /var/lib/vpnhub-setup 2>/dev/null && {
 [ -f pid ] && grep -qs work.sh "/proc/$(cat pid)/cmdline" && echo alive=1
+[ -f moving ] && echo "moving=$(cat moving)"
 sed -n 's/^VPNHUB_BASE_URL=/url=/p; s/^VPNHUB_MASTER_KEY=/key=/p' /root/vpn-hub/.env 2>/dev/null
 sed 's/^/step=/' steps 2>/dev/null
 echo ==log
@@ -49,12 +51,19 @@ var steps = []Step{
 	{ID: "awg", Title: Words{"VPN: AmneziaWG", "VPN: AmneziaWG"}},
 }
 
+// stepsMove are for a hub that comes from elsewhere: it has its servers already.
+var stepsMove = append(slices.Clone(steps[:4]), Step{ID: "restore", Title: Words{"Люди, серверы и ключи", "People, servers and keys"}})
+
 func (l *line) state(ctx context.Context) (State, error) {
 	said, err := l.script(ctx, stateScript)
 	if err != nil {
 		return State{}, err
 	}
-	out := read(said, steps)
+	list := steps
+	if strings.Contains("\n"+said, "\nmoving=") {
+		list = stepsMove
+	}
+	out := read(said, list)
 	if !out.Running {
 		l.judge(ctx, &out)
 	}
@@ -81,6 +90,8 @@ func read(said string, steps []Step) State {
 			out.URL = value
 		case "key":
 			out.Key = value
+		case "moving":
+			out.Sent = value
 		case "step":
 			parts := strings.SplitN(value+"  ", " ", 3)
 			at[parts[0]] = [2]string{parts[1], strings.TrimSpace(parts[2])}
@@ -117,6 +128,8 @@ func read(said string, steps []Step) State {
 			out.Trouble = trouble(id, "")
 		case id == "docker" || id == "hub":
 			out.Trouble = trouble(cause(id, out.Log), "")
+		case id == "restore":
+			out.Trouble = trouble(id, step.Text.Ru)
 		default:
 			out.Trouble = trouble("protocol", step.Text.Ru)
 		}

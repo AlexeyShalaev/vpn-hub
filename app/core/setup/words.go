@@ -157,6 +157,15 @@ var troubles = map[string]Trouble{
 	"vpn_home": {
 		Title: Words{"Хаб не смог войти на сервер", "The hub could not come in to the server"},
 		Text:  Words{"Сервер подготовлен, но не пустил хаб с его ключом. Попробуйте ещё раз.", "The server is ready, but it did not let the hub in with its key. Try again."}},
+	"restore": {
+		Title: Words{"Хаб поставлен, но данные в него не переехали", "The hub is there, but the data has not moved into it"},
+		Text:  Words{"Попробуйте ещё раз. Прежние данные на месте.", "Try again. The data is safe where it was."}},
+	"another": {
+		Title: Words{"На этом сервере начата установка другого хаба", "The installation of another hub has begun on this server"},
+		Text:  Words{"Закончите её или возьмите другой сервер.", "Finish it or take another server."}},
+	"moved_already": {
+		Title: Words{"Хаб уже переехал и работает там", "The hub has moved already and works there"},
+		Text:  Words{"Чтобы вернуть его сюда, перенесите его с сервера на этот компьютер.", "To get it back here, move it from the server to this computer."}},
 	"protocol": {
 		Title: Words{"Хаб работает, но VPN не поставился", "The hub works, but the VPN was not installed"},
 		Text:  Words{"Попробуйте ещё раз. Поставить его можно и в панели: она уже открывается и покажет причину.", "Try again. You can also install it in the panel: it already opens and shows the reason."}},

@@ -30,12 +30,17 @@ import (
 //	lock           is held by the one that keeps the hub
 //	program-0.36.0 Python, PostgreSQL and the hub, as they came
 //	home           the data, the logs and the copies
+//	place          where the hub is when it is not simply here
+//	moving         is held by the one that moves the hub
 type Home struct {
 	Dir string
 
 	mu     sync.Mutex
 	cookie string       // of the owner
 	adding *setup.State // the work on one server, the window looks at it again and again
+	moving *setup.State // the hub itself is on its way
+
+	listing sync.Mutex // the list of the copies
 }
 
 // Of is the hub of the person who runs this program.
@@ -112,15 +117,32 @@ func (h *Home) save(s settings) error {
 }
 
 // write replaces a file at once: a reader sees the old text or the new one.
-func (h *Home) write(name string, text []byte) error {
-	if err := os.MkdirAll(h.Dir, 0o700); err != nil {
+func (h *Home) write(name string, text []byte) error { return replace(h.path(name), text) }
+
+func replace(file string, text []byte) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	next := h.path(name + ".new")
-	if err := os.WriteFile(next, text, 0o600); err != nil {
+	next, err := os.OpenFile(file+".new", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
 		return err
 	}
-	return rename(next, h.path(name))
+	_, err = next.Write(text)
+	// on the disk before it gets the name: a computer that loses its power now must not find an empty file
+	if err = errors.Join(err, next.Sync(), next.Close()); err != nil {
+		return err
+	}
+	return rename(file+".new", file)
+}
+
+// text reads a file that somebody may be replacing at this moment.
+func (h *Home) text(name string) ([]byte, error) {
+	text, err := os.ReadFile(h.path(name))
+	for left := 20; err != nil && !errors.Is(err, os.ErrNotExist) && left > 0 && runtime.GOOS == "windows"; left-- {
+		time.Sleep(50 * time.Millisecond)
+		text, err = os.ReadFile(h.path(name))
+	}
+	return text, err
 }
 
 // rename waits for programs that look at each new file, as the antivirus of Windows does.
@@ -157,8 +179,12 @@ type wish struct {
 	at   time.Time // the same word written again means "try again"
 }
 
+// wanted is also "off" while the hub is elsewhere, and when nobody can tell where it is: two hubs must never work at a time.
 func (h *Home) wanted() wish {
-	text, err := os.ReadFile(h.path("want"))
+	if p, err := h.where(); err != nil || p.away() {
+		return wish{text: off}
+	}
+	text, err := h.text("want")
 	if err != nil {
 		return wish{text: off}
 	}
@@ -166,7 +192,11 @@ func (h *Home) wanted() wish {
 	if err != nil {
 		return wish{text: off}
 	}
-	return wish{string(bytes.TrimSpace(text)), info.ModTime()}
+	word := string(bytes.TrimSpace(text))
+	if word != on && word != update {
+		return wish{text: off}
+	}
+	return wish{word, info.ModTime()}
 }
 
 func (h *Home) want(text string) error { return h.write("want", []byte(text)) }
@@ -181,6 +211,7 @@ type State struct {
 	Newer   string         `json:"newer,omitempty"`   // a version that can be installed
 	Trouble *setup.Trouble `json:"trouble,omitempty"` // also after a start that went well: the new version did not
 	Kept    bool           `json:"kept"`              // a program looks after it right now
+	Place   *Place         `json:"place,omitempty"`   // of a hub that has moved
 }
 
 func (h *Home) tell(s State) {
@@ -191,15 +222,25 @@ func (h *Home) tell(s State) {
 }
 
 // State is what the one that keeps the hub has told last, as long as there is one.
-func (h *Home) State() State {
-	var s State
-	text, err := os.ReadFile(h.path("state"))
+func (h *Home) State() (s State) {
+	defer func() { // where it is matters more than what the one that keeps it says
+		if p, err := h.where(); err != nil {
+			s.Trouble = known(err, "place")
+		} else if p != (Place{}) {
+			s.Place = &p
+		}
+	}()
+	text, err := h.text("state")
 	if err != nil || json.Unmarshal(text, &s) != nil {
 		return State{Stage: "none"}
 	}
 	if free, err := h.lock(); err == nil { // nobody keeps it
 		free()
 		s = State{Stage: "off", Version: s.Version, Newer: s.Newer, Trouble: s.Trouble}
+	} else if told, err := os.Stat(h.path("state")); err == nil && s.Stage == "ready" {
+		if now := h.wanted(); now.text == on && now.at.After(told.ModTime()) {
+			s.Stage, s.URL = "starting", "" // it was to be off for a moment, and starts again right away
+		}
 	}
 	return s
 }
@@ -245,6 +286,66 @@ var troubles = map[string][2]setup.Words{
 	"secrets": {
 		{Ru: "Не открываются настройки хаба", En: "The settings of the hub do not open"},
 		{Ru: "Их может открыть только тот же пользователь на том же компьютере. Верните папку на место или восстановите хаб из копии.", En: "Only the same person on the same computer can open them. Put the folder back or restore the hub from a copy."}},
+	"place": {
+		{Ru: "Не читается папка хаба", En: "The folder of the hub does not read"},
+		{Ru: "Перезагрузите компьютер и попробуйте ещё раз. Не поможет — удалите хаб здесь и поднимите его из копии.", En: "Restart the computer and try again. If that does not help, delete the hub here and bring it back from a copy."}},
+	"alone": {
+		{Ru: "За хабом никто не присматривает", En: "Nobody looks after the hub"},
+		{Ru: "Он работает, пока открыто приложение VPN Hub. Откройте его и попробуйте ещё раз.", En: "It runs while the app VPN Hub is open. Open it and try again."}},
+	"taken": {
+		{Ru: "На этом компьютере уже есть хаб", En: "There is a hub on this computer already"},
+		{Ru: "Тот, что переезжает, займёт его место, вместе с серверами и ключами.", En: "The one that moves takes its place, with its servers and keys."}},
+	"moved": {
+		{Ru: "Хаб переехал", En: "The hub has moved"},
+		{Ru: "Он работает на сервере. Двум хабам нельзя управлять одними серверами: они стирают ключи друг друга.", En: "It works on a server. Two hubs must not manage the same servers: they erase the keys of each other."}},
+	"leaving": {
+		{Ru: "Хаб сейчас переезжает", En: "The hub is moving now"},
+		{Ru: "Дождитесь конца переезда или отмените его.", En: "Wait until it is over, or call it off."}},
+	"elsewhere": {
+		{Ru: "Хаб переезжает на другой сервер", En: "The hub is moving to another server"},
+		{Ru: "Введите адрес того сервера, с которого начали, или отмените переезд.", En: "Enter the address of the server that you have begun with, or call the move off."}},
+	"other": {
+		{Ru: "На сервере не тот хаб", En: "That is not the hub that was sent"},
+		{Ru: "Там не то, что отправил этот компьютер. Проверьте сервер ещё раз и продолжите переезд.", En: "The server has something else than this computer has sent. Check the server again and go on with the move."}},
+	"lives_here": {
+		{Ru: "Этот хаб есть на этом компьютере", En: "This hub is on this computer"},
+		{Ru: "Двум одинаковым хабам нельзя работать вместе: они стирают ключи друг друга. Перенесите его отсюда или сначала удалите здесь.", En: "Two equal hubs must not work at the same time: they erase the keys of each other. Move it from here, or delete it here first."}},
+	"works_there": {
+		{Ru: "Хаб на сервере уже включён", En: "The hub on the server is on already"},
+		{Ru: "Его включили в панели. Двум хабам нельзя управлять одними серверами: выключите тот, что на этом компьютере.", En: "Somebody has turned it on in its panel. Two hubs must not manage the same servers: turn the one on this computer off."}},
+	"nowhere": {
+		{Ru: "Возвращаться некуда", En: "There is nowhere to go back to"},
+		{Ru: "Этот хаб появился на компьютере. Чтобы перенести его, выберите сервер.", En: "This hub was made on the computer. Choose a server to move it to."}},
+	"login": {
+		{Ru: "Нужен вход в панель", En: "The panel needs a login"},
+		{Ru: "На этом компьютере хаб узнаёт вас сам, а на сервере понадобятся телефон и пароль. Придумайте их.", En: "On this computer the hub knows you by itself, a server will ask for a phone number and a password. Think of them."}},
+	"busy": {
+		{Ru: "Хаб сейчас ставит VPN", En: "The hub is installing a VPN now"},
+		{Ru: "Подождите, пока он закончит, и попробуйте ещё раз.", En: "Wait until that is over and try again."}},
+	"move": {
+		{Ru: "Переезд не удался", En: "The move did not work"},
+		{Ru: "Всё осталось как было. Попробуйте ещё раз.", En: "Everything is as it was. Try again."}},
+	"copy": {
+		{Ru: "Копия не сохранилась", En: "The copy was not saved"},
+		{Ru: "Проверьте место на диске и попробуйте ещё раз.", En: "Check the room on the disk and try again."}},
+	"copy_key": {
+		{Ru: "Ключ восстановления не подошёл", En: "The recovery key does not fit"},
+		{Ru: "Это строка VPNHUB_MASTER_KEY из файла .env на сервере с хабом. Её же показывали в конце установки.", En: "It is the line VPNHUB_MASTER_KEY of the file .env on the server with the hub. The end of the installation has shown it too."}},
+	"copy_file": {
+		{Ru: "Это не копия хаба", En: "This is not a copy of a hub"},
+		{Ru: "Нужен файл с окончанием .vhb.", En: "A file that ends with .vhb is needed."}},
+	"silent": {
+		{Ru: "Хаб на сервере не отвечает", En: "The hub on the server does not answer"},
+		{Ru: "Проверьте, открывается ли его панель, и попробуйте ещё раз.", En: "Check that its panel opens and try again."}},
+	"old_hub": {
+		{Ru: "Хаб на сервере этого ещё не умеет", En: "The hub on the server cannot do this yet"},
+		{Ru: "Обновите его до 0.36 или новее и попробуйте ещё раз.", En: "Update it to 0.36 or later and try again."}},
+	"not_ours": {
+		{Ru: "Хаб больше не знает это устройство", En: "The hub does not know this device any more"},
+		{Ru: "Подключите его к хабу заново.", En: "Connect it to the hub again."}},
+	"refused": {
+		{Ru: "Хаб отказал", En: "The hub refused"},
+		{Ru: "Попробуйте ещё раз.", En: "Try again."}},
 	"off": {
 		{Ru: "Хаб выключен", En: "The hub is off"},
 		{Ru: "Включите его и попробуйте ещё раз.", En: "Turn it on and try again."}},

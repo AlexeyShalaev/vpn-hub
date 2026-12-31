@@ -21,7 +21,7 @@ import (
 // done here and not by the service, which has all rights.
 func Bridge(in io.Reader, out io.Writer, version string) {
 	var line client.Link
-	defer keepHub()()
+	defer keepHub(&line)()
 	answer(in, out, func(method string, args json.RawMessage) (any, error) {
 		if method == "web" {
 			var ask client.WebRequest
@@ -68,12 +68,19 @@ func Bridge(in io.Reader, out io.Writer, version string) {
 
 // keepHub looks after the hub of this computer until stop is called. The hub needs a moment to put everything on the disk,
 // and if it needs longer, it ends by itself.
-func keepHub() (stop func()) {
+func keepHub(line *client.Link) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	over := make(chan struct{})
 	go func() {
 		defer close(over)
 		if h, err := athome.Of(); err == nil {
+			go h.Daily(ctx, func() []athome.Remote {
+				text := ""
+				if state, err := line.Ask("read", json.RawMessage(`"state"`)); err == nil {
+					_ = json.Unmarshal(state, &text)
+				}
+				return athome.Remotes(text)
+			})
 			h.Keep(ctx)
 		}
 	}()

@@ -17,19 +17,20 @@ import (
 
 func homeCommand() command {
 	return command{
-		name: "home", args: "[start|stop|run|update|open [<page>]|add [<user>@]<address>|key|api <method> <path> [<json>]|remove]",
-		flags: []string{"--check", "--key", "--name", "--yes"}, about: [2]string{"хаб на этом компьютере", "a hub on this computer"},
+		name: "home", args: "[start|stop|run|update|open [<page>]|add [<user>@]<address>|key|api <method> <path> [<json>]|take <hub>|<file.vhb>|back|move [<user>@]<address>|cancel [<address>]|remove]",
+		flags: []string{"--check", "--key", "--name", "--phone", "--domain", "--yes"}, about: [2]string{"хаб на этом компьютере", "a hub on this computer"},
 		more: [2]string{
-			"Хаб работает, пока открыто приложение, и виден только с этого компьютера. start скачивает его (около 60 МБ), запускает и подключает к нему этот компьютер. add ставит VPN на ваш сервер с Ubuntu или Debian: пароль от сервера команда спрашивает сама, а в скрипте берёт из переменной VPNHUB_SERVER_PASSWORD. --check только проверяет сервер, --key — файл ключа вместо пароля, --name — название сервера. open открывает панель, api делает в хабе всё, что умеет панель. key показывает ключ, которым открываются его копии. stop выключает хаб, VPN на серверах при этом работает. remove удаляет хаб вместе с данными. run держит хаб без окна приложения, пока не нажать Ctrl+C.",
-			"The hub runs while the app is open, and only this computer sees it. start downloads it (about 60 MB), runs it and connects this computer to it. add puts a VPN on your server with Ubuntu or Debian: the command asks for the password of the server itself, and in a script it takes it from the variable VPNHUB_SERVER_PASSWORD. --check only checks the server, --key is the file of a key instead of a password, --name is the name of the server. open opens the panel, api does in the hub everything the panel can. key shows the key that opens its copies. stop turns the hub off, the VPN on the servers goes on working. remove deletes the hub with its data. run keeps the hub without the window of the app until Ctrl+C."},
-		examples: []string{"vpnhub home", "vpnhub home start", "vpnhub home add 203.0.113.7", "vpnhub home open /devices", "vpnhub home api GET /servers"}, run: (*cli).home,
+			"Хаб работает, пока открыто приложение, и виден только с этого компьютера. start скачивает его (около 60 МБ), запускает и подключает к нему этот компьютер. add ставит VPN на ваш сервер с Ubuntu или Debian: пароль от сервера команда спрашивает сама, а в скрипте берёт из переменной VPNHUB_SERVER_PASSWORD. --check только проверяет сервер, --key — файл ключа вместо пароля, --name — название сервера. open открывает панель, api делает в хабе всё, что умеет панель. key показывает ключ, которым открываются его копии. stop выключает хаб, VPN на серверах при этом работает. remove удаляет хаб вместе с данными. run держит хаб без окна приложения, пока не нажать Ctrl+C. take переносит сюда хаб с сервера или из файла копии, back возвращает его на тот же сервер, move ставит его на новый сервер, cancel отменяет переезд. Вместе с хабом переезжают люди, серверы и ключи. Для переезда нужны пароль от панели и ключ восстановления, в скрипте это переменные VPNHUB_PANEL_PASSWORD и VPNHUB_RECOVERY_KEY.",
+			"The hub runs while the app is open, and only this computer sees it. start downloads it (about 60 MB), runs it and connects this computer to it. add puts a VPN on your server with Ubuntu or Debian: the command asks for the password of the server itself, and in a script it takes it from the variable VPNHUB_SERVER_PASSWORD. --check only checks the server, --key is the file of a key instead of a password, --name is the name of the server. open opens the panel, api does in the hub everything the panel can. key shows the key that opens its copies. stop turns the hub off, the VPN on the servers goes on working. remove deletes the hub with its data. run keeps the hub without the window of the app until Ctrl+C. take moves a hub here from a server or from the file of a copy, back returns it to the same server, move puts it on a new server, cancel calls a move off. People, servers and keys move with the hub. A move takes the password of the panel and the recovery key, in a script these are the variables VPNHUB_PANEL_PASSWORD and VPNHUB_RECOVERY_KEY."},
+		examples: []string{"vpnhub home", "vpnhub home start", "vpnhub home add 203.0.113.7", "vpnhub home open /devices", "vpnhub home api GET /servers", "vpnhub home take hub.example.com", "vpnhub home move 203.0.113.7"}, run: (*cli).home,
 	}
 }
 
 // Tests replace them.
-var doHome, keepHome = athome.Do, func(ctx context.Context) error {
+var doHome, keepHome = athome.Do, func(ctx context.Context, hubs func() []athome.Remote) error {
 	h, err := athome.Of()
 	if err == nil {
+		go h.Daily(ctx, hubs)
 		h.Keep(ctx)
 	}
 	return err
@@ -40,7 +41,7 @@ func (c *cli) home(args []string) error {
 	if len(args) > 0 {
 		does, args = args[0], args[1:]
 	}
-	most := map[string]int{"open": 1, "add": 1, "api": 3}[does]
+	most := map[string]int{"open": 1, "add": 1, "api": 3, "take": 9, "move": 1, "cancel": 1}[does]
 	if len(args) > most {
 		return c.nothingMore(args[most:])
 	}
@@ -64,7 +65,11 @@ func (c *cli) home(args []string) error {
 			return err
 		}
 		c.say(c.tr("Хаб работает, пока открыта эта команда. Ctrl+C остановит его.", "The hub runs as long as this command does. Ctrl+C stops it."))
-		return keepHome(ctx)
+		return keepHome(ctx, func() []athome.Remote {
+			text := ""
+			_ = c.ask("read", "state", &text)
+			return athome.Remotes(text)
+		})
 	case "open":
 		var link struct{ URL string }
 		if err := c.atHome(map[string]any{"do": "open", "to": strings.Join(args, "")}, &link); err != nil {
@@ -93,6 +98,20 @@ func (c *cli) home(args []string) error {
 		return nil
 	case "api":
 		return c.askHome(args)
+	case "take":
+		if len(args) == 0 {
+			return c.misused(c.tr("нужен хаб или файл копии: vpnhub home take hub.example.com", "a hub or the file of a copy is needed: vpnhub home take hub.example.com"))
+		}
+		return c.takeHome(strings.Join(args, " "))
+	case "back":
+		return c.backFromHome()
+	case "move":
+		if len(args) == 0 {
+			return c.misused(c.tr("нужен адрес сервера: vpnhub home move 203.0.113.7", "the address of the server is needed: vpnhub home move 203.0.113.7"))
+		}
+		return c.moveHome(args[0])
+	case "cancel":
+		return c.cancelHome(args)
 	case "remove":
 		if err := c.sure("Удалить хаб с этого компьютера вместе с его данными? VPN на серверах останется, но управлять им будет нечем.",
 			"Delete the hub on this computer with its data? The VPN on the servers stays, but nothing will manage it."); err != nil {
@@ -119,7 +138,7 @@ func (c *cli) atHome(ask map[string]any, into any) error {
 	if into == nil {
 		into = &struct{}{}
 	}
-	if ask["do"] == "state" || ask["do"] == "added" { // the trouble is a part of these
+	if slices.Contains([]any{"state", "added", "moving"}, ask["do"]) { // the trouble is a part of these
 		return json.Unmarshal([]byte(said), into)
 	}
 	if trouble, err := heard(said, into); err != nil {
@@ -137,6 +156,19 @@ func (c *cli) showHome() error {
 	}
 	if c.json {
 		return c.print(s)
+	}
+	if p := s.Place; p != nil {
+		switch {
+		case p.To != "":
+			c.say(c.tr("Хаб переехал: ", "The hub has moved: ") + p.To + c.tr(". Если того сервера больше нет, хаб можно включить здесь: vpnhub home start --yes", ". If that server is gone, the hub can be turned on here: vpnhub home start --yes"))
+			return nil
+		case p.Host != "" && !p.Back:
+			c.say(c.tr("Хаб переезжает на ", "The hub is moving to ") + p.Host + c.tr(". Продолжить: vpnhub home move ", ". To go on: vpnhub home move ") + p.Host + c.tr(", отменить: vpnhub home cancel ", ", to call it off: vpnhub home cancel ") + p.Host)
+			return nil
+		case p.Host != "" || p.Comes:
+			c.say(c.tr("Хаб переезжает. Если переезд прервался, отмените его: vpnhub home cancel", "The hub is moving. If that was cut off, call it off: vpnhub home cancel"))
+			return nil
+		}
 	}
 	switch s.Stage {
 	case "none":
@@ -198,7 +230,7 @@ func (c *cli) startHome(does string) error {
 	if err := c.atHome(map[string]any{"do": "state"}, &before); err != nil {
 		return err
 	}
-	if err := c.atHome(map[string]any{"do": does}, nil); err != nil {
+	if err := c.atHome(map[string]any{"do": does, "sure": c.has("--yes")}, nil); err != nil {
 		return err
 	}
 	s, err := c.homeComes(func(s athome.State) bool {

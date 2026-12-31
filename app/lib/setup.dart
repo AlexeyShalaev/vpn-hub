@@ -137,6 +137,9 @@ String withoutAddresses(String text, List<String> known) {
 /// The person has gone elsewhere, nobody waits for this answer any more.
 class _Left implements Exception {}
 
+/// What is put on the server: a new hub, only a VPN for the hub on this computer, that hub itself, or one from a copy.
+enum Purpose { hub, vpn, move, copy }
+
 enum SetupStage { access, renew, found, login, works, help, done }
 
 /// Puts a hub on a server of the person, see core/setup/do.go. The work goes on there by itself, so this lives longer than
@@ -145,8 +148,16 @@ class Setup {
   Setup(this._model);
   final AppModel _model;
 
+  Purpose purpose = Purpose.hub;
+
   /// The hub is on this computer, and the server gets only a VPN. Then the last steps are done here and not there.
-  bool home = false;
+  bool get home => purpose == Purpose.vpn;
+
+  /// The hub is there already with everything in it, and only its place is new.
+  bool get moving => purpose == Purpose.move || purpose == Purpose.copy;
+
+  /// The file of a copy, the key that opens it and what a server calls it, see [Purpose.copy].
+  Map<String, String> copy = const {};
 
   var stage = SetupStage.access;
   bool busy = false;
@@ -179,7 +190,7 @@ class Setup {
   /// There is something to come back to.
   bool get ongoing => stage == SetupStage.works || stage == SetupStage.help || stage == SetupStage.done;
 
-  Map<String, Object> get _access => {
+  Map<String, Object> get access => {
     'host': host, 'port': port, 'user': user, 'fingerprint': _fingerprint, //
     if (key.isEmpty) 'password': password else ...{'key': key, 'passphrase': password},
   };
@@ -206,12 +217,14 @@ class Setup {
     return true;
   }
 
+  static const _atHome = {'add', 'added', 'away', 'gone'};
+
   /// Null when it has not worked, and [trouble] or [wrong] says why.
   Future<Map<String, dynamic>?> _ask(Map<String, Object> what) async {
     final run = _run;
     Map<String, dynamic>? said;
     try {
-      said = await (what['do'] == 'add' || what['do'] == 'added' ? Native.home(what) : Native.setup(what));
+      said = await (_atHome.contains(what['do']) ? Native.home(what) : Native.setup(what));
     } on PlatformException {
       if (run == _run) wrong = tr('Не получилось. Попробуйте ещё раз.', 'It did not work. Try again.');
     }
@@ -264,7 +277,7 @@ class Setup {
   });
 
   Future<void> _check() async {
-    final look = await _ask({'do': 'look', 'access': _access, if (home) 'home': true});
+    final look = await _ask({'do': 'look', 'access': access, if (home) 'home': true});
     if (look == null) {
       if (trouble?.id == 'password_expired') {
         stage = SetupStage.renew;
@@ -275,12 +288,24 @@ class Setup {
       return;
     }
     _found(look);
+    final ours = !moving || _sent.isNotEmpty && look['sent'] == _sent;
+    if (purpose == Purpose.move && hubThere.isNotEmpty && ours) {
+      url = hubThere; // the app was closed right before the end
+      return _done(look);
+    }
     stage = SetupStage.found;
-    if (look['begun'] == true) await _look(); // this app may have been closed while the server was at work
+    if (look['begun'] == true && ours) await _look(); // this app may have been closed while the server was at work
+  }
+
+  /// What was sent to this server. Something else there is of a move that was called off, and has not what came later.
+  String get _sent {
+    if (purpose == Purpose.copy) return copy['sent'] ?? '';
+    final place = _model.home.place;
+    return place != null && place.host.toLowerCase() == host.toLowerCase() ? place.sent : '';
   }
 
   Future<void> renew(String fresh) => _while(() async {
-    if (await _ask({'do': 'renew', 'access': _access, 'fresh': fresh}) == null) {
+    if (await _ask({'do': 'renew', 'access': access, 'fresh': fresh}) == null) {
       if (trouble?.id == 'password_unsure') {
         password = fresh;
         stage = SetupStage.access;
@@ -295,7 +320,7 @@ class Setup {
 
   Future<void> _add() => _while(() async {
     final wish = {'language': language, 'agreed': agreed.toList()};
-    if (await _ask({'do': 'add', 'access': _access, 'wish': wish}) == null) return;
+    if (await _ask({'do': 'add', 'access': access, 'wish': wish}) == null) return;
     steps = [];
     log = '';
     _follow();
@@ -303,19 +328,30 @@ class Setup {
 
   Future<void> _start() async {
     final look = await _ask({
-      'do': 'start', 'access': _access, //
+      'do': moving ? 'away' : 'start', 'access': access, ...copy, //
       'wish': {
         'phone': phone, 'password': panelPassword, 'domain': domain, //
         'language': language, 'agreed': agreed.toList(),
       },
     });
+    if (purpose == Purpose.move) await _model.home.look(); // the hub here is off now, or it is not
     if (look == null) {
       if (trouble?.id == 'running') {
         // somebody else has started it, with another login of the panel
+        final told = trouble;
         trouble = null;
         phone = panelPassword = '';
-        return _check();
+        await _check();
+        if (stage == SetupStage.found) trouble = told; // it is not what was to be put there
+        return;
       }
+      if (trouble?.id == 'login') {
+        // the hub on this computer has never asked for one
+        trouble = null;
+        stage = SetupStage.login;
+        return;
+      }
+      if (moving && !_typed.contains(trouble?.id)) return;
       // the words are about what the person has typed, or about the way to the server
       if (stage == SetupStage.help && !_typed.contains(trouble?.id)) return;
       stage = SetupStage.login;
@@ -341,13 +377,13 @@ class Setup {
     final id = trouble?.id;
     if (_typed.contains(id)) return go(SetupStage.login);
     if (_way.contains(id)) return leave();
-    if (id == 'changed') return check(); // something else is on the server now
+    if (const {'changed', 'other', 'leaving'}.contains(id)) return check(); // something else is on the server now
     if (home) return start();
     if (id == 'port_panel') return _while(_look); // the server has done everything
     // the certificate is all that is missing, or after a new start of the app nobody knows the login of the panel
     if (id == 'port80' || id == 'https' || phone.isEmpty) {
       return _while(() async {
-        if (await _ask({'do': 'again', 'access': _access}) != null) return _follow();
+        if (await _ask({'do': 'again', 'access': access}) != null) return _follow();
         if (trouble?.id == 'nothing') await _check();
       });
     }
@@ -389,7 +425,7 @@ class Setup {
 
   /// Asks how far the server is, and asks again while it works.
   Future<void> _look() async {
-    final state = await _ask(home ? {'do': 'added'} : {'do': 'state', 'access': _access});
+    final state = await _ask(home ? {'do': 'added'} : {'do': 'state', 'access': access});
     wrong = null;
     final told = switch (state?['trouble']) {
       final Map<String, dynamic> one => SetupTrouble(one),
@@ -429,11 +465,22 @@ class Setup {
       } on ApiError {
         // the same
       }
+    } else if (purpose == Purpose.move) {
+      if (await _ask({'do': 'gone', 'url': url, 'sent': state['sent'] as String? ?? ''}) == null) {
+        stage = SetupStage.help;
+        return;
+      }
+      await _model.home.look();
+      hub = _model.hubs.where((h) => h.url == url).firstOrNull;
+    } else if (purpose == Purpose.copy) {
+      hub = await _model.moves.adopt(url);
     } else if (phone.isNotEmpty) {
       try {
         final found = await Api.login(url, phone, panelPassword, _model.device);
         await _model.add(found, keepSites: true);
         if (run == _run) hub = found;
+        // The last screen tells of it.
+        if (onComputer) unawaited(_model.moves.allow(found, panelPassword).catchError((_) {}));
       } on ApiError {
         // the screen offers to connect by hand
       }

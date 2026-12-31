@@ -1,8 +1,10 @@
 """Runs inside the hub: signs in, adds the server the hub itself lives on and puts a VPN there. It talks to the hub like
 the panel does. Every line it prints is a step: name, state and, after a failure, the words of the hub.
 
-For a hub on the computer of its owner it runs there: the app has signed in already and tells where the hub is."""
+For a hub on the computer of its owner it runs there: the app has signed in already and tells where the hub is.
+A hub that moves to this server brings its servers with it: then a copy comes instead of the key, and is restored."""
 
+import base64
 import http.client
 import json
 import os
@@ -18,16 +20,18 @@ def step(*words):
     print(*[" ".join(str(word).split()) for word in words], flush=True)
 
 
-def call(method, path, body=None):
+def call(method, path, body=None, kind="application/json"):
     global cookie
     line = http.client.HTTPConnection(hub, timeout=300)
     headers = {
-        "Content-Type": "application/json",
+        "Content-Type": kind,
         "X-Requested-With": "vpnhub-setup",
         "Accept-Language": plan["lang"],
         "Cookie": cookie,
     }
-    line.request(method, "/api/v1" + path, None if body is None else json.dumps(body), headers)
+    if body is not None and not isinstance(body, bytes):
+        body = json.dumps(body)
+    line.request(method, "/api/v1" + path, body, headers)
     answer = line.getresponse()
     said = answer.read()
     if answer.status >= 400:
@@ -41,6 +45,26 @@ def call(method, path, body=None):
     return json.loads(said)
 
 
+def restore():
+    step("restore", "run")
+    mark = os.urandom(16).hex()
+    fields = {"key": plan["master"]}
+    if plan["login"]:  # the owner had none on the computer
+        fields |= {"phone": plan["phone"], "password": plan["password"]}
+    form = b""
+    for name, value in fields.items():
+        form += f'--{mark}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+    form += f'--{mark}\r\nContent-Disposition: form-data; name="file"; filename="hub.vhb"\r\n\r\n'.encode()
+    form += base64.b64decode(key) + f"\r\n--{mark}--\r\n".encode()
+    try:
+        call("POST", "/admin/system/backups/import", form, f"multipart/form-data; boundary={mark}")
+    except RuntimeError as e:
+        step("restore", "fail", e)
+        return 1
+    step("restore", "ok")
+    return 0
+
+
 def main():
     if not cookie:
         step("enter", "run")
@@ -50,6 +74,8 @@ def main():
             step("enter", "fail", e)
             return 1
         step("enter", "ok")
+    if "master" in plan:
+        return restore()
 
     step("vpn", "run")
     server = next((one for one in call("GET", "/servers") if one["ip"] == plan["ip"]), None)

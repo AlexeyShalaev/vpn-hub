@@ -22,12 +22,20 @@ type ask struct {
 	Body                   json.RawMessage
 	Access                 setup.Access
 	Wish                   setup.Wish
+
+	Hub           Remote
+	Password, Key string // of the panel, and what opens the copy
+	Copy          string // a file
+	Name          string // of this computer
+	URL           string
+	Sent          string // see Place
+	Sure          bool   // the person has been asked
 }
 
 // Do carries out one of these for the window and for the command line:
 //
 //	state  {}             → State
-//	start  {}             → {} the hub is to run from now on, whenever the app is open
+//	start  {}             → {} the hub is to run from now on, whenever the app is open. One that has moved wants "sure"
 //	stop   {}             → {}
 //	update {}             → {} to the version in State.Newer
 //	open   {"to"}         → {"url"} opens a page of the panel, once and within a minute
@@ -36,6 +44,23 @@ type ask struct {
 //	add    {"access", "wish"} → {} gets a server ready and puts a VPN there, see setup.Add
 //	added  {}             → setup.State, how far that is
 //	remove {}             → {} the hub with all its data
+//
+// and of these, that move a hub and keep its copies:
+//
+//	here   {"hub", "password", "key", "name"} → {} the hub of that server works on this computer from now on
+//	here   {"copy", "key"}  → {} the same with a copy. "sure" takes the place of the hub that is here
+//	back   {"hub", "password"} → {} returns it to the server that it came from, "hub" has its key
+//	moving {}               → setup.State, how far one of these is, and the new address in the end
+//	away   {"access", "wish"} → setup.Look with "started", puts this hub on a server. The rest is seen with setup.Do
+//	away   {"access", "wish", "copy", "key"} → the same with a copy
+//	gone   {"url", "sent"}  → {} that has come to its end, "sent" is from setup.State or setup.Look
+//	stay   {"access", "hub"} → {} calls a move off, also one that was cut off. "sure" does not ask the server
+//	copies {}               → Copies
+//	allow  {"hub", "password"} → {} a copy every day from now on, the first one at once
+//	forbid {"hub"}          → {}
+//	take   {"hub"}          → {} a copy now
+//	opens  {"copy", "key"}  → {"version", "sent"} whether the key fits, the version of the hub that has made the copy, and
+//	                          how a server calls that copy
 //
 // What the person can do something about comes as {"trouble": setup.Trouble}.
 func Do(ctx context.Context, text string) (string, error) {
@@ -68,14 +93,11 @@ func (h *Home) do(ctx context.Context, a ask) (any, error) {
 	case "state":
 		return h.State(), nil
 	case "start":
-		if state := h.State(); h.wanted().text == on && state.Kept && state.Stage != "trouble" {
-			return nothing, nil // it runs or is on the way, a new wish would begin from the start
-		}
-		return nothing, h.want(on)
+		return nothing, h.start(a.Sure)
 	case "stop":
 		return nothing, h.want(off)
 	case "update":
-		return nothing, h.want(update)
+		return nothing, h.renew()
 	case "remove":
 		return nothing, h.remove()
 	case "open":
@@ -93,8 +115,80 @@ func (h *Home) do(ctx context.Context, a ask) (any, error) {
 		return nothing, h.add(a.Access, a.Wish)
 	case "added":
 		return h.added(), nil
+	case "here":
+		return nothing, h.here(a)
+	case "back":
+		return nothing, h.goBack(a)
+	case "moving":
+		return h.moves(), nil
+	case "away":
+		return h.away(ctx, a)
+	case "gone":
+		return nothing, h.arrived(a.URL, a.Sent)
+	case "stay":
+		return nothing, h.stay(ctx, a)
+	case "copies":
+		return Copies{Folder: h.copies(), Hubs: h.kept(), Files: h.files("*")}, nil
+	case "allow":
+		return nothing, h.allow(ctx, a.Hub, a.Password, a.Language)
+	case "forbid":
+		return nothing, h.forbid(ctx, a.Hub, a.Language)
+	case "opens":
+		data, err := os.ReadFile(a.Copy)
+		if err != nil {
+			return nil, trouble("copy_file", "")
+		}
+		key := strings.TrimSpace(a.Key)
+		version, err := opens(data, key)
+		return map[string]string{"version": version, "sent": setup.Copy{Data: data, Master: key}.Name()}, err
+	case "take":
+		return nothing, h.take(ctx, a.Hub, a.Language)
 	}
 	return nil, errors.New("unknown: " + a.Do)
+}
+
+// start turns the hub on. One that has moved starts here again only when the person is sure that the other one is gone.
+func (h *Home) start(sure bool) error {
+	free, err := h.mine()
+	if err != nil {
+		return err
+	}
+	defer free()
+	p, err := h.where()
+	switch {
+	case err != nil:
+		return err
+	case p.Host != "" || p.Comes:
+		return trouble("leaving", "")
+	case p.To != "" && !sure:
+		return trouble("moved", "")
+	case p.To != "":
+		if err := h.settle(Place{From: p.To}); err != nil {
+			return err
+		}
+	}
+	if state := h.State(); h.wanted().text == on && state.Kept && state.Stage != "trouble" {
+		return nil // it runs or is on the way, a new wish would begin from the start
+	}
+	return h.want(on)
+}
+
+// renew gets the newest version.
+func (h *Home) renew() error {
+	free, err := h.mine()
+	if err != nil {
+		return err
+	}
+	defer free()
+	switch p, err := h.where(); {
+	case err != nil:
+		return err
+	case p.Host != "" || p.Comes:
+		return trouble("leaving", "")
+	case p.To != "":
+		return trouble("moved", "")
+	}
+	return h.want(update)
 }
 
 // clear deletes a file or a folder. Windows keeps programs a little longer than they run.
@@ -109,25 +203,38 @@ func (h *Home) clear(name string) error {
 
 // remove leaves nothing of the hub. The one that keeps it has to let it go first.
 func (h *Home) remove() error {
-	if err := h.want(off); err != nil {
+	done, err := h.mine()
+	if err != nil {
 		return err
 	}
+	defer done()
+	if p, err := h.where(); err == nil && (p.Host != "" || p.Comes) {
+		return trouble("leaving", "") // what is here may be all there is
+	}
+	free, err := h.letGo()
+	if err != nil {
+		return err
+	}
+	all, err := os.ReadDir(h.Dir)
+	for _, one := range all {
+		if one.Name() != "lock" && one.Name() != "moving" {
+			err = errors.Join(err, h.clear(one.Name()))
+		}
+	}
+	free()
+	done()
+	return errors.Join(err, h.clear(""))
+}
+
+// letGo turns the hub off and takes the place of the one that keeps it.
+func (h *Home) letGo() (free func(), err error) {
+	if err := h.want(off); err != nil {
+		return nil, err
+	}
 	for over := time.Now().Add(goodbye + glance); ; time.Sleep(glance / 4) {
-		free, err := h.lock()
-		if err != nil {
-			if time.Now().After(over) {
-				return err
-			}
-			continue
+		if free, err = h.lock(); err == nil || time.Now().After(over) {
+			return free, err
 		}
-		all, err := os.ReadDir(h.Dir)
-		for _, one := range all {
-			if one.Name() != "lock" {
-				err = errors.Join(err, h.clear(one.Name()))
-			}
-		}
-		free()
-		return errors.Join(err, h.clear(""))
 	}
 }
 

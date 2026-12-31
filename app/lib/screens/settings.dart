@@ -15,6 +15,7 @@ import 'apps.dart';
 import 'blocked.dart';
 import 'check.dart';
 import 'connect.dart';
+import 'copies.dart';
 import 'help.dart';
 import 'hotkey.dart';
 import 'home_hub.dart';
@@ -280,6 +281,16 @@ List<Group> _parts(BuildContext context) {
             onTap: () => _open(context, const MyVpnScreen()),
           ),
           words: 'хаб панель выдать ключ близкие hub panel give key family',
+        ),
+      if (canMove(model))
+        (
+          tile: RowTile(
+            copiesText,
+            subtitle: tr('Копия хаба здесь, переезд хаба', 'A copy of the hub here, moving the hub'),
+            leading: const _Sign(Icons.move_up_rounded),
+            onTap: () => _open(context, const CopiesScreen()),
+          ),
+          words: 'резервная копия бэкап восстановить переехать сервер backup restore move server',
         ),
       part(Part.app, tr('Вид, обновления, перенос', 'Look, updates, moving'), const _Sign(Icons.web_asset_rounded), ''),
       if (onComputer)
