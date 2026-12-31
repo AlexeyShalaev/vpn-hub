@@ -22,7 +22,7 @@ import (
 // A real new server gets a hub and a VPN, see .github/workflows/app-setup.yml. Only the certificates come from Pebble, the
 // server that the authors of Let's Encrypt test with: SERVER is an address that nobody on the internet can reach.
 func TestTrial(t *testing.T) {
-	at, first, fresh := os.Getenv("SERVER"), os.Getenv("PASSWORD"), "Second-password-2"
+	at, first, fresh := os.Getenv("SERVER"), os.Getenv("PASSWORD"), "Second&password(2"
 	root, err := os.ReadFile(os.Getenv("ROOT")) // of the certificates
 	if err != nil {
 		t.Fatal(err)
@@ -93,11 +93,27 @@ func TestTrial(t *testing.T) {
 	if out, err := exec.Command("sudo", closed...).CombinedOutput(); err != nil {
 		t.Fatalf("%s", out)
 	}
+	if found := asked(t, look); !found.Begun || found.Hub != "" {
+		t.Errorf("%+v", found.Look)
+	}
+	if os.Getenv("EXPIRED") == "" { // both ways lead on
+		start = map[string]any{"do": "again", "access": access}
+	}
 	if got = carried(t, start, access); !got.Done || got.Key == "" || got.URL != "https://"+at+":8443" {
 		t.Fatalf("%+v\n%s", got.Trouble, got.Log)
 	}
-	if again := asked(t, look); again.Ready || again.Hub != got.URL {
-		t.Errorf("%+v", again.Look)
+	if found := asked(t, look); found.Ready || found.Begun || found.Hub != got.URL {
+		t.Errorf("%+v", found.Look)
+	}
+	var a Access
+	text, _ := json.Marshal(access)
+	_ = json.Unmarshal(text, &a)
+	l, err := held.take(t.Context(), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said, err := l.script(t.Context(), `cd /var/lib/vpnhub-setup; ls; docker inspect $(docker ps -aq) | grep -c p4ss; grep -rlF 'p4ss' . /root/vpn-hub; :`); err != nil || !strings.HasSuffix(said, "\n0\n") {
+		t.Errorf("the password of the panel is still there: %s %v", said, err)
 	}
 
 	call := func(method, path, token string, body any) map[string]any {
@@ -139,7 +155,7 @@ func TestTrial(t *testing.T) {
 func carried(t *testing.T, start, access map[string]any) State {
 	t.Helper()
 	begun := time.Now()
-	if got := asked(t, start); !got.Started {
+	if got := asked(t, start); got.Trouble != nil || start["do"] == "start" && !got.Started {
 		t.Fatalf("%+v %+v", got.Trouble, got.Look)
 	}
 	shown := ""

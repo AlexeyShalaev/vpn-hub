@@ -68,6 +68,7 @@ func (c *cli) setup(args []string) error {
 	}
 	if trouble != nil && trouble.ID == "password_expired" && c.Secret != nil && c.Reads {
 		c.note(c.words(trouble.Text))
+		access.Fingerprint = trouble.Fingerprint
 		fresh := ""
 		if err := c.password(&fresh, "", "Новый пароль от сервера", "The new password of the server"); err != nil {
 			return err
@@ -99,13 +100,54 @@ func (c *cli) setup(args []string) error {
 	if !looked.Ready {
 		return c.failed("server_unfit", "на этот сервер хаб не поставить", "a hub cannot be put on this server")
 	}
+	going := false
+	if looked.Begun { // the command was stopped, and the server has gone on or is ready
+		var now setup.State
+		if trouble, err = c.asked(map[string]any{"do": "state", "access": access}, &now); err != nil {
+			return err
+		}
+		going = now.Running || now.Done
+	}
 	wish := setup.Wish{Phone: c.flags["--phone"], Domain: c.flags["--domain"], Name: c.flags["--name"], Language: c.tr("ru", "en")}
+	if !going {
+		if err := c.begin(access, looked, &wish); err != nil {
+			return err
+		}
+	}
+	state, err := c.follow(access)
+	if err != nil {
+		return err
+	}
+	c.say(c.tr("Панель: ", "The panel: ") + state.URL)
+	if !c.json {
+		c.say(c.tr("Ключ восстановления: ", "The recovery key: ") + state.Key + "\n" + c.tr("Сохраните его: с ним и с копией хаб поднимается на любом сервере.", "Keep it: with it and a copy the hub can be set up on any server."))
+	}
+	if wish.Password == "" { // the first run has asked for it, and that one is gone
+		c.say(c.tr("Осталось подключить этот компьютер: ", "This computer has to be connected yet: ") + "vpnhub connect " + state.URL)
+		return nil
+	}
+	var own device
+	if err := c.ask("device", nil, &own); err != nil {
+		return err
+	}
+	h, err := c.pair(state.URL, map[string]string{"phone": wish.Phone, "password": wish.Password}, own, "")
+	if err != nil {
+		return err
+	}
+	if err := c.addHub(h); err != nil {
+		return err
+	}
+	return c.waitKeys(h["id"].(string))
+}
+
+// begin asks for everything that is needed and hands the work over to the server.
+func (c *cli) begin(access setup.Access, looked setup.Look, wish *setup.Wish) error {
 	for _, one := range looked.Findings {
 		if one.Level == "ask" {
 			if err := c.sure(one.Title.Ru+". "+one.Text.Ru+" Продолжить?", one.Title.En+". "+one.Text.En+" Go on?"); err != nil {
 				return err
 			}
-			wish.Agreed = append(wish.Agreed, one.ID)
+			wish.Agreed = append(wish.Agreed, one.Agree)
 		}
 	}
 	if wish.Phone == "" {
@@ -119,25 +161,29 @@ func (c *cli) setup(args []string) error {
 	if err := c.password(&wish.Password, "VPNHUB_PANEL_PASSWORD", "Новый пароль для панели", "A new password for the panel"); err != nil {
 		return err
 	}
-	if trouble, err = c.asked(map[string]any{"do": "start", "access": access, "wish": wish}, &looked); err != nil {
+	if trouble, err := c.asked(map[string]any{"do": "start", "access": access, "wish": wish}, &looked); err != nil {
 		return err
 	} else if trouble != nil {
 		return c.inWords(trouble)
 	} else if !looked.Started {
 		return c.failed("changed", "сервер изменился, пока вы отвечали. Запустите команду ещё раз", "the server has changed while you were answering. Run the command again")
 	}
+	return nil
+}
 
+// follow shows the steps until the hub works.
+func (c *cli) follow(access setup.Access) (state setup.State, err error) {
 	c.note(c.tr("Ставлю. Это 5–10 минут, команду можно прервать: работа на сервере продолжится.", "Installing. It takes 5–10 minutes, and you may stop the command: the work on the server goes on."))
-	state, shown, lost := setup.State{}, []string{}, 0
+	shown, lost := []string{}, 0
 	for {
 		state = setup.State{}
 		trouble, err := c.asked(map[string]any{"do": "state", "access": access}, &state)
 		if err != nil {
-			return err
+			return state, err
 		}
 		if trouble != nil && state.Steps == nil { // the connection and not the work: that is told with the steps
-			if lost++; lost == 10 {
-				return c.inWords(trouble)
+			if lost++; lost == 10 || trouble.ID == "stranger" {
+				return state, c.inWords(trouble)
 			}
 		} else {
 			lost = 0
@@ -155,26 +201,11 @@ func (c *cli) setup(args []string) error {
 	}
 	if !state.Done {
 		if state.Trouble == nil {
-			return c.failed("unknown", "установка не закончилась", "the installation has not ended")
+			return state, c.failed("unknown", "установка не закончилась", "the installation has not ended")
 		}
-		return c.inWords(state.Trouble)
+		return state, c.inWords(state.Trouble)
 	}
-	c.say(c.tr("Панель: ", "The panel: ") + state.URL)
-	if !c.json {
-		c.say(c.tr("Ключ восстановления: ", "The recovery key: ") + state.Key + "\n" + c.tr("Сохраните его: с ним и с копией хаб поднимается на любом сервере.", "Keep it: with it and a copy the hub can be set up on any server."))
-	}
-	var own device
-	if err := c.ask("device", nil, &own); err != nil {
-		return err
-	}
-	h, err := c.pair(state.URL, map[string]string{"phone": wish.Phone, "password": wish.Password}, own, "")
-	if err != nil {
-		return err
-	}
-	if err := c.addHub(h); err != nil {
-		return err
-	}
-	return c.waitKeys(h["id"].(string))
+	return state, nil
 }
 
 // password takes a password from a variable, or from the person.

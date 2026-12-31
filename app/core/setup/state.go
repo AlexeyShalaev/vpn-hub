@@ -60,6 +60,8 @@ func (l *line) state(ctx context.Context) (State, error) {
 	}
 	if !out.Done {
 		out.Key = ""
+	} else if _, err := l.script(ctx, "touch /var/lib/vpnhub-setup/seen"); err != nil {
+		return State{}, err // it would tell of its end once more, and that is better than never
 	}
 	return out, nil
 }

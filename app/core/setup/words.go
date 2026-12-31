@@ -22,6 +22,8 @@ type Trouble struct {
 	Text  Words   `json:"text"`
 	Steps []Words `json:"steps,omitempty"`
 	Said  string  `json:"said,omitempty"` // by a program, in its own words
+
+	Fingerprint string `json:"fingerprint,omitempty"` // of the server that wants a new password
 }
 
 func (t *Trouble) Error() string {
@@ -96,6 +98,9 @@ var troubles = map[string]Trouble{
 	"password_refused": {
 		Title: Words{"Сервер не принял новый пароль", "The server did not take the new password"},
 		Text:  Words{"Попробуйте другой, длиннее и не похожий на прежний: от 12 латинских букв, цифр и знаков, без пробелов.", "Try another one, longer and not like the old one: 12 or more Latin letters, digits and signs, without spaces."}},
+	"password_unsure": {
+		Title: Words{"Новый пароль, скорее всего, уже действует", "The new password most likely works already"},
+		Text:  Words{"Сервер перестал отвечать сразу после смены. Подождите минуту и проверьте его с новым паролем.", "The server stopped answering right after the change. Wait a minute and check it with the new password."}},
 	"lost": {
 		Title: Words{"Связь с сервером прервалась", "The connection to the server is lost"},
 		Text:  Words{"Начатая работа на сервере продолжается. Попробуйте ещё раз.", "What has been started on the server goes on. Try again."}},
@@ -152,6 +157,9 @@ var troubles = map[string]Trouble{
 	"protocol": {
 		Title: Words{"Хаб работает, но VPN не поставился", "The hub works, but the VPN was not installed"},
 		Text:  Words{"Попробуйте ещё раз. Поставить его можно и в панели: она уже открывается и покажет причину.", "Try again. You can also install it in the panel: it already opens and shows the reason."}},
+	"running": {
+		Title: Words{"Установка уже идёт", "The installation is going on already"},
+		Text:  Words{"Её начали раньше, с тем входом в панель, который придумали тогда. Проверьте сервер ещё раз, и вы увидите, как она идёт.", "It was started earlier, with the login of the panel from that time. Check the server again, and you see how far it is."}},
 	"stopped": {
 		Title: Words{"Установка прервалась", "The installation was cut off"},
 		Text:  Words{"Похоже, сервер перезагрузился. Сделанное не потерялось, можно продолжить.", "It looks like the server has restarted. What was done is not lost, you can go on."}},

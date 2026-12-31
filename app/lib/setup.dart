@@ -17,8 +17,16 @@ List<Map<String, dynamic>> _maps(Object? list) => list is List ? list.whereType<
 
 /// One line of the check, see core/setup/look.go. [level] is ok, fix, ask or stop.
 class Finding {
-  Finding(Map<String, dynamic> j) : id = j['id'], level = j['level'], _title = j['title'], _text = j['text'];
+  Finding(Map<String, dynamic> j)
+    : id = j['id'],
+      level = j['level'],
+      agree = j['agree'] ?? '',
+      _title = j['title'],
+      _text = j['text'];
   final String id, level;
+
+  /// Goes back with the wish when the person says yes. It names the very program, so it holds for no other one.
+  final String agree;
   final Object? _title, _text;
   String get title => _words(_title);
   String get text => _words(_text);
@@ -118,6 +126,17 @@ String strongPassword() {
   }
 }
 
+/// The server and the network are nobody's business, also not in a text for an AI.
+String withoutAddresses(String text, List<String> known) {
+  for (final one in known) {
+    if (one.isNotEmpty) text = text.replaceAll(one, '<server>');
+  }
+  return text.replaceAll(RegExp(r'\b\d{1,3}(\.\d{1,3}){3}\b'), '<server>');
+}
+
+/// The person has gone elsewhere, nobody waits for this answer any more.
+class _Left implements Exception {}
+
 enum SetupStage { access, renew, found, login, works, help, done }
 
 /// Puts a hub on a server of the person, see core/setup/do.go. The work goes on there by itself, so this lives longer than
@@ -187,48 +206,61 @@ class Setup {
   /// Null when it has not worked, and [trouble] or [wrong] says why.
   Future<Map<String, dynamic>?> _ask(Map<String, Object> what) async {
     final run = _run;
+    Map<String, dynamic>? said;
     try {
-      final said = await Native.setup(what);
-      if (run != _run) return null;
-      if (said['trouble'] case final Map<String, dynamic> told when what['do'] != 'state') {
-        trouble = SetupTrouble(told);
-        return null;
-      }
-      return said;
+      said = await Native.setup(what);
     } on PlatformException {
       if (run == _run) wrong = tr('Не получилось. Попробуйте ещё раз.', 'It did not work. Try again.');
+    }
+    if (run != _run) throw _Left();
+    if (said?['trouble'] case final Map<String, dynamic> told when what['do'] != 'state') {
+      trouble = SetupTrouble(told);
+      // a new password must go to the server that has asked for it
+      if (told['fingerprint'] case final String shown) _fingerprint = shown;
       return null;
     }
+    return said;
   }
 
   Future<void> _while(Future<void> Function() work) async {
     if (busy) return;
+    final run = _run;
     busy = true;
     trouble = null;
     wrong = null;
     _changed();
     try {
       await work();
+    } on _Left {
+      return;
     } finally {
-      busy = false;
-      _changed();
+      if (run == _run) {
+        busy = false;
+        _changed();
+      }
     }
   }
 
   void _found(Map<String, dynamic> look) {
     _fingerprint = look['fingerprint'] as String? ?? '';
     findings = _maps(look['findings']).map(Finding.new).toList();
-    agreed.removeWhere((id) => !findings.any((one) => one.id == id));
+    agreed.removeWhere((said) => !findings.any((one) => one.agree == said));
     ready = look['ready'] == true;
     country = _words(look['country']);
     hubThere = look['hub'] as String? ?? '';
   }
 
-  /// Looks at the server and changes nothing there.
-  Future<void> check() => _while(_check);
+  /// Looks at the server and changes nothing there. [anew] is after the person has typed the access: it may be another
+  /// server now.
+  Future<void> check({bool anew = false}) => _while(() async {
+    if (anew) {
+      _fingerprint = '';
+      agreed.clear();
+    }
+    await _check();
+  });
 
   Future<void> _check() async {
-    _fingerprint = '';
     final look = await _ask({'do': 'look', 'access': _access});
     if (look == null) {
       if (trouble?.id == 'password_expired') {
@@ -241,14 +273,17 @@ class Setup {
     }
     _found(look);
     stage = SetupStage.found;
-    if (hubThere.isNotEmpty) return;
-    // this app may have been closed while the server was at work
-    final state = await _ask({'do': 'state', 'access': _access});
-    if (state?['running'] == true) _follow(state!);
+    if (look['begun'] == true) await _look(); // this app may have been closed while the server was at work
   }
 
   Future<void> renew(String fresh) => _while(() async {
-    if (await _ask({'do': 'renew', 'access': _access, 'fresh': fresh}) == null) return;
+    if (await _ask({'do': 'renew', 'access': _access, 'fresh': fresh}) == null) {
+      if (trouble?.id == 'password_unsure') {
+        password = fresh;
+        stage = SetupStage.access;
+      }
+      return;
+    }
     password = fresh;
     await _check();
   });
@@ -262,6 +297,12 @@ class Setup {
       },
     });
     if (look == null) {
+      if (trouble?.id == 'running') {
+        // somebody else has started it, with another login of the panel
+        trouble = null;
+        phone = panelPassword = '';
+        return _check();
+      }
       // the words are about what the person has typed, or about the way to the server
       if (stage == SetupStage.help && !_typed.contains(trouble?.id)) return;
       stage = SetupStage.login;
@@ -274,56 +315,90 @@ class Setup {
     }
     steps = [];
     log = '';
-    _follow(const {});
+    _follow();
   });
 
   static const _typed = {'phone', 'password', 'domain', 'enter'};
 
+  /// The way to the server is not what it was.
+  static const _way = {'stranger', 'wrong_password', 'wrong_key', 'only_key', 'no_root', 'password_expired'};
+
   /// Goes on after the person has done something about [trouble].
   Future<void> again() async {
-    if (_typed.contains(trouble?.id)) {
-      stage = SetupStage.login;
-      return _changed();
+    final id = trouble?.id;
+    if (_typed.contains(id)) return go(SetupStage.login);
+    if (_way.contains(id)) return leave();
+    if (id == 'port_panel') return _while(_look); // the server has done everything
+    // the certificate is all that is missing, or after a new start of the app nobody knows the login of the panel
+    if (id == 'port80' || id == 'https' || phone.isEmpty) {
+      return _while(() async {
+        if (await _ask({'do': 'again', 'access': _access}) != null) return _follow();
+        if (trouble?.id == 'nothing') await _check();
+      });
     }
-    return phone.isEmpty ? check() : start(); // after a new start of the app nobody knows the phone number
+    return start();
   }
 
-  void _follow(Map<String, dynamic> state) {
+  /// Back to the access. What has been started on the server goes on, and the check finds it again.
+  void leave() {
+    _run++;
+    _timer?.cancel();
+    busy = lost = false;
+    go(SetupStage.access);
+  }
+
+  void _follow() {
     stage = SetupStage.works;
     lost = false;
-    _read(state);
+    _later();
+  }
+
+  void _later() {
     _timer?.cancel();
-    _timer = Timer(const Duration(seconds: 3), _look);
+    final run = _run;
+    _timer = Timer(const Duration(seconds: 3), () async {
+      try {
+        await _look();
+      } on _Left {
+        return;
+      }
+      if (run == _run) _changed();
+    });
   }
 
   void _read(Map<String, dynamic> state) {
     if (state['steps'] case final List<dynamic> told) steps = _maps(told).map(SetupStep.new).toList();
     if (state['log'] case final String told when told.isNotEmpty) log = told;
+    if (state['url'] case final String told) url = told;
   }
 
+  /// Asks how far the server is, and asks again while it works.
   Future<void> _look() async {
-    final run = _run, state = await _ask({'do': 'state', 'access': _access});
-    if (run != _run) return;
+    final state = await _ask({'do': 'state', 'access': _access});
     wrong = null;
-    final told = state?['trouble'];
-    if (state == null || told != null && state['steps'] == null && (told as Map)['id'] != 'nothing') {
+    final told = switch (state?['trouble']) {
+      final Map<String, dynamic> one => SetupTrouble(one),
+      _ => null,
+    };
+    final nothing = told?.id == 'nothing';
+    if (nothing && stage == SetupStage.found) return;
+    if (state == null || state['steps'] == null && !nothing && !_way.contains(told?.id)) {
+      stage = SetupStage.works;
       lost = true; // it is the way there, the work does not need it
-    } else {
-      lost = false;
-      _read(state);
-      if (state['done'] == true) return _done(state);
-      if (state['running'] != true) {
-        trouble = told == null ? null : SetupTrouble(told as Map<String, dynamic>);
-        stage = SetupStage.help;
-        return _changed();
-      }
+      return _later();
     }
-    _changed();
-    _timer = Timer(const Duration(seconds: 3), _look);
+    lost = false;
+    _read(state);
+    if (state['done'] == true) return _done(state);
+    if (state['running'] == true) {
+      stage = SetupStage.works;
+      return _later();
+    }
+    trouble = told;
+    stage = SetupStage.help;
   }
 
   Future<void> _done(Map<String, dynamic> state) async {
-    url = state['url'] as String? ?? '';
     recoveryKey = state['key'] as String? ?? '';
     final run = _run;
     if (phone.isNotEmpty) {
@@ -335,11 +410,10 @@ class Setup {
         // the screen offers to connect by hand
       }
     }
-    if (run != _run) return;
+    if (run != _run) throw _Left();
     unawaited(Native.setup({'do': 'close'}).catchError((_) => const <String, dynamic>{}));
     password = key = panelPassword = '';
     stage = SetupStage.done;
-    _changed();
   }
 
   /// Forgets everything. What has been started on the server goes on.

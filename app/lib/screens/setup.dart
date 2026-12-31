@@ -176,15 +176,17 @@ class _SetupScreenState extends State<SetupScreen> {
   final _fresh = TextEditingController(text: strongPassword());
   final _phone = TextEditingController(), _panel = TextEditingController();
   late final Setup _setup = context.model.setup;
-  bool _begun = false, _read = false;
+  bool _read = false;
+  SetupStage? _seen;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_begun) return;
-    _begun = true;
-    _fill();
-    _phone.text = _setup.phone;
+    context.model; // it tells about every change
+    if (_seen == null) _phone.text = _setup.phone;
+    // the password may have become another one since the fields were seen the last time
+    if (_seen != _setup.stage && _setup.stage == SetupStage.access) _fill();
+    _seen = _setup.stage;
   }
 
   @override
@@ -229,13 +231,13 @@ class _SetupScreenState extends State<SetupScreen> {
 
   void _check() {
     final typed = parseServer(_host.text);
-    if (typed.host.isEmpty) return;
+    if (typed.host.isEmpty || _setup.busy) return; // "Enter" in a field works during a check too
     _setup
       ..host = typed.host
       ..port = typed.port
       ..user = typed.user.isEmpty ? _user.text.trim() : typed.user
       ..password = _password.text.trim();
-    _setup.check();
+    _setup.check(anew: true);
   }
 
   Future<void> _chooseKey() async {
@@ -268,6 +270,7 @@ class _SetupScreenState extends State<SetupScreen> {
   }
 
   void _install() {
+    if (_setup.busy) return;
     _setup
       ..phone = _phone.text.trim()
       ..panelPassword = _panel.text;
@@ -440,7 +443,9 @@ class _SetupScreenState extends State<SetupScreen> {
           : setup.ready
           ? BigButton(
               tr('Дальше', 'Next'),
-              onPressed: asks.every((one) => setup.agreed.contains(one.id)) ? () => setup.go(SetupStage.login) : null,
+              onPressed: asks.every((one) => setup.agreed.contains(one.agree))
+                  ? () => setup.go(SetupStage.login)
+                  : null,
             )
           : BigButton(tr('Проверить ещё раз', 'Check again'), busy: setup.busy, onPressed: setup.check),
       children: [
@@ -450,8 +455,8 @@ class _SetupScreenState extends State<SetupScreen> {
               SwitchTile(
                 one.title,
                 subtitle: one.text,
-                on: setup.agreed.contains(one.id),
-                onChanged: (on) => setState(() => on ? setup.agreed.add(one.id) : setup.agreed.remove(one.id)),
+                on: setup.agreed.contains(one.agree),
+                onChanged: (on) => setState(() => on ? setup.agreed.add(one.agree) : setup.agreed.remove(one.agree)),
               ),
           ]),
         if (!there)
@@ -573,6 +578,15 @@ class _SetupScreenState extends State<SetupScreen> {
       RowTile(tr('Подробный журнал', 'The whole log'), onTap: () => _open(context, const _LogScreen())),
   ]);
 
+  Widget _anew() => RowTile(
+    tr('Ввести доступ к серверу заново', 'Enter the access to the server again'),
+    subtitle: tr(
+      'Другой адрес, пароль или другой сервер. Сделанное не потеряется',
+      'Another address, password or server. What is done will not be lost',
+    ),
+    onTap: _setup.leave,
+  );
+
   Widget _works(BuildContext context) => Page2(
     title: tr('Устанавливаем', 'Installing'),
     intro: trDevice(
@@ -598,6 +612,7 @@ class _SetupScreenState extends State<SetupScreen> {
             style: Styles.body(context).copyWith(color: context.c.warn),
           ),
         ),
+      if (_setup.lost) Rows([_anew()]),
       Text(
         tr(
           'Закрыли приложение совсем? Введите доступ к серверу ещё раз, и вы увидите, что уже готово.',
@@ -657,6 +672,18 @@ class _SetupScreenState extends State<SetupScreen> {
           ),
         ),
         if (_setup.steps.isNotEmpty) _steps(context),
+        Rows([
+          if (trouble?.id == 'https' || trouble?.id == 'port80')
+            RowTile(
+              tr('Изменить домен', 'Change the domain'),
+              subtitle: tr(
+                'Понадобятся телефон и пароль от панели, те же, что в прошлый раз',
+                'It takes the phone number and the password of the panel, the same as the last time',
+              ),
+              onTap: () => _setup.go(SetupStage.login),
+            ),
+          _anew(),
+        ]),
       ],
     );
   }
@@ -665,7 +692,7 @@ class _SetupScreenState extends State<SetupScreen> {
   String _forAi() {
     final trouble = _setup.trouble;
     final lines = _setup.log.split('\n');
-    return [
+    final text = [
       tr(
         'Я ставлю VPN Hub (https://github.com/AlexeyShalaev/vpn-hub) на свой сервер из приложения, и установка остановилась. Объясни простыми словами, что мне сделать.',
         'I am installing VPN Hub (https://github.com/AlexeyShalaev/vpn-hub) on my server from the app, and the installation has stopped. Explain in simple words what I should do.',
@@ -676,7 +703,8 @@ class _SetupScreenState extends State<SetupScreen> {
       '```',
       ...lines.skip(lines.length > 60 ? lines.length - 60 : 0),
       '```',
-    ].join('\n').replaceAll(_setup.host, '<server>');
+    ].join('\n');
+    return withoutAddresses(text, [_setup.host, _setup.domain, Uri.tryParse(_setup.url)?.host ?? '']);
   }
 
   // --- the end ---

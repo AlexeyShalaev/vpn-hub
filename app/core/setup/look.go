@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"cmp"
 	_ "embed"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ type Finding struct {
 	Level string `json:"level"`
 	Title Words  `json:"title"`
 	Text  Words  `json:"text"`
+	Agree string `json:"agree,omitempty"` // comes back with "start" when the person says yes: to this and to nothing else
 }
 
 const (
@@ -36,6 +38,17 @@ func factsOf(said string) facts {
 		}
 	}
 	return out
+}
+
+// unfinished tells of an installation that has not come to its end, or has and nobody has seen it yet.
+func (f facts) unfinished() bool {
+	switch begun := f["begun"]; {
+	case begun == "" || f["folder"] != "":
+		return false
+	case strings.HasPrefix(begun, "end "):
+		return f["hub"] != "" && (begun != "end ok" || f["seen"] == "")
+	}
+	return true
 }
 
 func (f facts) number(name string) int { n, _ := strconv.Atoi(f[name]); return n }
@@ -86,7 +99,13 @@ var oldest = map[string]float64{"ubuntu": 20.04, "debian": 11, "centos": 9, "rhe
 
 func (f facts) findings(private bool) []Finding {
 	var out []Finding
-	add := func(id, level string, title, text Words) { out = append(out, Finding{id, level, title, text}) }
+	add := func(id, level string, title, text Words) {
+		one := Finding{ID: id, Level: level, Title: title, Text: text}
+		if level == want {
+			one.Agree = id + ": " + title.En
+		}
+		out = append(out, one)
+	}
 
 	name := f["name"]
 	if name == "" {
@@ -119,15 +138,23 @@ func (f facts) findings(private bool) []Finding {
 			Words{"На таких Docker и VPN работают не всегда. Надёжнее сервер с виртуализацией KVM.", "Docker and a VPN do not always work on these. A server with KVM is safer."})
 	}
 
-	if hub := f["hub"]; hub != "" {
-		if f["begun"] != "" && f["begun"] != "end ok" {
+	if hub := f["hub"]; hub != "" || f["folder"] != "" {
+		if f.unfinished() {
 			add("hub", mend, Words{"Здесь начатая установка", "An installation has begun here"},
 				Words{"Продолжу с того же места.", "It will go on from the same place."})
+		} else if there := (Words{"Здесь уже есть хаб", "There is a hub here already"}); strings.HasPrefix(hub, "https://") {
+			add("hub", halt, there, Words{"Его адрес: %s. Подключитесь к нему.", "Its address: %s. Connect to it."}.with(hub))
 		} else {
-			add("hub", halt, Words{"Здесь уже есть хаб", "There is a hub here already"},
-				Words{"Его адрес: %s. Подключитесь к нему.", "Its address: %s. Connect to it."}.with(hub))
+			add("hub", halt, there, Words{"У него нет защищённого адреса, поэтому приложения к нему не подключаются. Папка на сервере: %s. Добавьте ему HTTPS или возьмите другой сервер.",
+				"It has no protected address, so apps do not connect to it. Its folder on the server: %s. Give it HTTPS or take another server."}.with(cmp.Or(f["folder"], "/root/vpn-hub")))
 		}
 		return out // the rest was looked at before it was installed, and now the hub itself uses it
+	}
+
+	if f["left"] != "" {
+		add("left", halt, Words{"Здесь остались данные прежнего хаба", "The data of an earlier hub is still here"},
+			Words{"Открыть их можно только с его прежним файлом /root/vpn-hub/.env: верните его. Если данные не нужны, удалите их на сервере командой docker volume rm vpnhub_pgdata и проверьте ещё раз.",
+				"They open only with its file /root/vpn-hub/.env: put it back. If you do not need them, delete them on the server with docker volume rm vpnhub_pgdata and check again."})
 	}
 
 	memory, swap, disk := f.number("memory"), f.number("swap"), f.number("disk")

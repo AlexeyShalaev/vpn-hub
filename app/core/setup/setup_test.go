@@ -7,16 +7,20 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -29,9 +33,11 @@ type server struct {
 	key      ssh.PublicKey // lets in too
 	only     bool          // with a key and never with a password
 	visits   int
-	heard    []string // the commands with what came over the standard input
+	mute     atomic.Bool // the next sign of life is not answered
+	heard    []string    // the commands with what came over the standard input
 	do       func(command, in string) (string, int)
 	shell    func(ssh.Channel)
+	stop     func() // nobody comes in any more
 }
 
 func newServer(t *testing.T) *server {
@@ -64,7 +70,8 @@ func newServer(t *testing.T) *server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { held.drop(); _ = listener.Close() })
+	s.stop = func() { _ = listener.Close() }
+	t.Cleanup(func() { held.drop(); s.stop() })
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -93,7 +100,9 @@ func (s *server) serve(conn net.Conn, config *ssh.ServerConfig) {
 	s.Unlock()
 	go func() {
 		for one := range requests {
-			_ = one.Reply(true, nil)
+			if !s.mute.Swap(false) {
+				_ = one.Reply(true, nil)
+			}
 		}
 	}()
 	for one := range channels {
@@ -204,7 +213,7 @@ func TestTheRightsOfAnAdministrator(t *testing.T) {
 		password     string
 		want, first  string
 	}{
-		"sudo that asks":             {false, true, "right", "<nil>", "right\n"},
+		"sudo that asks":             {false, true, "right", "<nil>", "right\nVPNHUB_GO\nid -u"},
 		"sudo that does not ask":     {true, true, "right", "<nil>", "id -u"},
 		"not allowed":                {false, false, "right", "no_root", ""},
 		"a key and sudo that asks":   {false, true, "", "no_root", ""},
@@ -218,7 +227,7 @@ func TestTheRightsOfAnAdministrator(t *testing.T) {
 					return "1000\n", 0
 				case command == "sudo -k -n true":
 					return "", map[bool]int{true: 0, false: 1}[one.free]
-				case strings.HasPrefix(command, "sudo -k -S") && one.rights && strings.HasPrefix(in, "right\n"), strings.HasPrefix(command, "sudo -n sh") && one.free:
+				case strings.HasPrefix(command, "sudo -k -S") && one.rights && strings.HasPrefix(in, "right\nVPNHUB_GO\n"), strings.HasPrefix(command, "sudo -n sh") && one.free:
 					return "0\n", 0
 				}
 				return "", 1
@@ -252,12 +261,30 @@ func TestTheRightsOfAnAdministrator(t *testing.T) {
 	}
 }
 
+// sudo may have read the password or not: either way the shell gets the script and nothing else.
+func TestThePasswordIsNotACommand(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no shell here")
+	}
+	for name, left := range map[string]string{"read": "", "not read": "echo stolen; (\n", "with a backslash": "a\\\n"} {
+		command := exec.Command(sh, "-c", afterMark)
+		command.Stdin = strings.NewReader(left + mark + "\nread -r next\nof the script\necho \"[$next]\"\n")
+		if out, err := command.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "[of the script]" {
+			t.Errorf("%s: %q %v", name, out, err)
+		}
+	}
+}
+
 func TestANewPassword(t *testing.T) {
 	const fresh = "Long-Enough-1"
+	was := rest
+	rest = 0
+	t.Cleanup(func() { rest = was })
 	for name, one := range map[string]struct {
-		takes bool
-		want  string
-	}{"taken": {true, "<nil>"}, "refused": {false, "password_refused"}} {
+		takes, gone bool
+		want        string
+	}{"taken": {true, false, "<nil>"}, "refused": {false, false, "password_refused"}, "taken and then silent": {true, true, "password_unsure"}} {
 		t.Run(name, func(t *testing.T) {
 			s := newServer(t)
 			s.do = func(command, _ string) (string, int) {
@@ -279,11 +306,15 @@ func TestANewPassword(t *testing.T) {
 				if a, b := answer("\r\nNew password: "), answer("\r\nRetype new password: "); a == fresh && b == fresh && one.takes {
 					s.Lock()
 					s.password = fresh
+					if one.gone {
+						s.stop()
+					}
 					s.Unlock()
 				}
 			}
-			if _, err := held.take(t.Context(), s.Access); id(err) != "password_expired" {
-				t.Fatal(err)
+			_, err := held.take(t.Context(), s.Access)
+			if known := (*Trouble)(nil); !errors.As(err, &known) || known.ID != "password_expired" || !strings.HasPrefix(known.Fingerprint, "SHA256:") {
+				t.Fatalf("%+v", err)
 			}
 			if got := id(renew(t.Context(), s.Access, fresh)); got != one.want {
 				t.Errorf("got %s, want %s", got, one.want)
@@ -292,6 +323,41 @@ func TestANewPassword(t *testing.T) {
 	}
 	if got := id(renew(t.Context(), Access{Host: "127.0.0.1", Port: 1}, "short")); got != "password_refused" {
 		t.Error(got)
+	}
+}
+
+// The network has gone and nobody says so.
+func TestASilentServer(t *testing.T) {
+	s := newServer(t)
+	l, err := held.take(t.Context(), s.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := silence
+	silence = 100 * time.Millisecond
+	t.Cleanup(func() { silence = was })
+	a := l.access
+	if same, err := held.take(t.Context(), a); err != nil || same != l {
+		t.Errorf("another line: %v", err)
+	}
+	s.mute.Store(true)
+	if again, err := held.take(t.Context(), a); err != nil || again == l || s.mute.Load() {
+		t.Errorf("%v, the same line: %v", err, again == l)
+	}
+	ctx, done := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer done()
+	s.do = func(string, string) (string, int) { <-t.Context().Done(); return "", 0 }
+	if _, err := held.line.raw(ctx, "sleep", nil); id(err) != "lost" {
+		t.Error(err)
+	}
+}
+
+func TestPasswordsOfThePanel(t *testing.T) {
+	for password, want := range map[string]bool{"p4ssword": true, "password": false, "my_secret_word": false, "my-secret-word": true, "Password": true, "пароль12": true, "12345678": false, "1234567a": true, "a1": false} {
+		w := Wish{Phone: "+12025550123", Password: password}
+		if got := w.check() == nil; got != want {
+			t.Errorf("%s: %v", password, got)
+		}
 	}
 }
 
@@ -355,7 +421,12 @@ func TestTheCheck(t *testing.T) {
 		"no certificates":           {"certificates=000", "memory:fix docker:fix certificates:ask", 8443, "xray awg"},
 		"nothing to ask with":       {"ghcr=\ndockerhub=\nspare=\ncertificates=\nlistens=", "memory:fix docker:fix", 8443, "xray awg"},
 		"a hub":                     {"hub=https://203.0.113.7:9443\nworks=1\nport80=docker-proxy", "hub:stop", 9443, "xray awg"},
-		"a hub with a domain":       {"hub=https://vpn.example.com\nworks=1\nbegun=end ok", "hub:stop", 443, "xray awg"},
+		"a hub with a domain":       {"hub=https://vpn.example.com\nworks=1\nbegun=end ok\nseen=1", "hub:stop", 443, "xray awg"},
+		"a hub in another folder":   {"hub=https://203.0.113.7:8443\nworks=1\nfolder=/opt/hub\nbegun=end fail", "hub:stop", 8443, "xray awg"},
+		"only for that computer":    {"hub=http://localhost:8000\nworks=1\nfolder=/home/a/vpn-hub", "hub:stop", 8000, "xray awg"},
+		"data without a hub":        {"left=1", "left:stop memory:fix docker:fix", 8443, "xray awg"},
+		"the end nobody has seen":   {"hub=https://203.0.113.7:8443\nworks=1\nbegun=end ok", "hub:fix", 8443, "xray awg"},
+		"a hub that was deleted":    {"begun=end ok", "memory:fix docker:fix", 8443, "xray awg"},
 		"an installation cut short": {"hub=https://203.0.113.7:8443\nbegun=https fail", "hub:fix", 8443, "xray awg"},
 	} {
 		f := factsOf(small + one.more)
@@ -405,7 +476,7 @@ func TestFromTheCheckToTheHub(t *testing.T) {
 	public = func(netip.Addr) bool { return true }
 	t.Cleanup(func() { public = was })
 	s := newServer(t)
-	extra, said := "port80=nginx\n", ""
+	extra, said, answer := "port80=nginx\n", "", "started\n"
 	s.do = func(command, in string) (string, int) {
 		switch {
 		case command == "id -u":
@@ -413,7 +484,7 @@ func TestFromTheCheckToTheHub(t *testing.T) {
 		case strings.Contains(in, "Looks at a server"):
 			return small + extra, 0
 		case strings.Contains(in, "setsid nohup"):
-			return "started\n", 0
+			return answer, 0
 		}
 		return said, 0
 	}
@@ -429,14 +500,38 @@ func TestFromTheCheckToTheHub(t *testing.T) {
 		t.Errorf("%+v", got.Trouble)
 	}
 	wish["password"] = "p4ss$word`id`"
+	agree := ""
 	if got := asked(t, start); got.Started || got.Trouble != nil { // nginx: nobody has agreed
 		t.Errorf("%+v", got)
+	} else {
+		for _, one := range got.Findings {
+			agree += one.Agree
+		}
 	}
-	wish["agreed"] = []string{"port80"}
+	wish["agreed"] = []string{"port80: Port 80 is taken: apache2"}
+	if got := asked(t, start); got.Started { // that was about another program
+		t.Errorf("%+v", got)
+	}
+	wish["agreed"] = []string{agree}
 	if got := asked(t, start); !got.Started {
 		t.Errorf("%+v", got)
 	}
 	sent := s.heard[len(s.heard)-1]
+	answer = "running\n"
+	if got := asked(t, start); got.Started || got.Trouble == nil || got.Trouble.ID != "running" {
+		t.Errorf("%+v", got)
+	}
+	again := map[string]any{"do": "again", "access": access}
+	if got := asked(t, again); got.Trouble == nil || got.Trouble.ID != "running" {
+		t.Errorf("%+v", got.Trouble)
+	}
+	answer = "started\n"
+	if got := asked(t, again); got.Trouble != nil {
+		t.Errorf("%+v", got.Trouble)
+	}
+	if last := s.heard[len(s.heard)-1]; strings.Contains(last, "cat >'wish'") || strings.Contains(last, "cat >'secret'") || !strings.Contains(last, "cat >'work.sh'") {
+		t.Error("the wish of the last time is not touched")
+	}
 	for _, one := range []string{"free='nginx'", "place=(--ip '127.0.0.1')", "phone='+79001234567'", "password='p4ss$word`id`'", "cat >'install.sh' <<'VPNHUB_END'", "cat >'Caddyfile.ip' <<'VPNHUB_END'",
 		`"location":"Нидерланды"`, `"protos":["xray","awg"]`, "port=8443\n"} {
 		if !strings.Contains(sent, one) {

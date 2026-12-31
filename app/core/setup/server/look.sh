@@ -31,11 +31,23 @@ if has docker; then
   docker compose version >/dev/null 2>&1 && say compose 1
   say boxes "$(docker ps --format '{{.Names}}' 2>/dev/null)"
 fi
-if [ -f /root/vpn-hub/.env ]; then
-  say hub "$(sed -n 's/^VPNHUB_BASE_URL=//p' /root/vpn-hub/.env | tail -n 1)"
-  [ "$(docker inspect -f '{{.State.Running}}' "$(docker ps -aq --filter label=com.docker.compose.project=vpnhub --filter label=com.docker.compose.service=app 2>/dev/null | head -n 1)" 2>/dev/null)" = true ] && say works 1
+# a hub that somebody has put into another folder has the same names for Docker, so it would be overwritten
+folder=/root/vpn-hub
+app="$(docker ps -aq --filter label=com.docker.compose.project=vpnhub --filter label=com.docker.compose.service=app 2>/dev/null | head -n 1)"
+if [ -n "$app" ]; then
+  there="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$app" 2>/dev/null)"
+  [ -n "$there" ] && ! [ "$there" -ef $folder ] && folder="$there" && say folder "$folder"
 fi
-[ -f /var/lib/vpnhub-setup/steps ] && say begun "$(tail -n 1 /var/lib/vpnhub-setup/steps)"
+if [ -f "$folder/.env" ]; then
+  say hub "$(sed -n 's/^VPNHUB_BASE_URL=//p' "$folder/.env" | tail -n 1)"
+  [ "$(docker inspect -f '{{.State.Running}}' "$app" 2>/dev/null)" = true ] && say works 1
+elif docker volume inspect vpnhub_pgdata >/dev/null 2>&1; then
+  say left 1
+fi
+if [ -f /var/lib/vpnhub-setup/steps ]; then
+  say begun "$(tail -n 1 /var/lib/vpnhub-setup/steps)"
+  [ -f /var/lib/vpnhub-setup/seen ] && say seen 1
+fi
 
 # what opens from there: some countries and hosting companies close one of these. 401 is the usual answer of a registry
 if has curl; then

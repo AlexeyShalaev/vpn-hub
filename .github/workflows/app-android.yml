@@ -55,17 +55,22 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-profile.apk
 
   trial:
-    name: Trial (Android ${{ matrix.android }}${{ matrix.tv && ', television' }})
+    name: Trial (Android ${{ matrix.android }}${{ matrix.tv && ', television' }}${{ matrix.part && ', home screen' }})
     needs: android
     strategy:
       fail-fast: false
       matrix:
-        include:
+        include: # the home screen takes half of the time, so it has a phone of its own
           - { android: 8, api: "26" }
+          - { android: 8, api: "26", part: home }
           - { android: 11, api: "30" }
+          - { android: 11, api: "30", part: home }
           - { android: 13, api: "33" }
+          - { android: 13, api: "33", part: home }
           - { android: 16, api: "36" }
+          - { android: 16, api: "36", part: home }
           - { android: 17, api: "37.2" }
+          - { android: 17, api: "37.2", part: home }
           # there is no image of an old television for this processor, so a phone is told that it is one; its memory
           # is that of a cheap television
           - { android: 8, api: "26", tv: made, memory: 1536 }
@@ -124,10 +129,10 @@ jobs:
         run: |
           mkdir -p "$SHOTS"
           sudo apt-get install -qq zbar-tools > /dev/null # reads the code on the screen of a television
-          go test -count=1 -tags $TAGS,trial,phone -run '${{ matrix.tv && 'TestTelevision' || '' }}' -v -timeout 46m . # never a remembered result
+          go test -count=1 -tags $TAGS,trial,phone ${{ matrix.tv && '-run TestTelevision' || matrix.part && '-run ^TestPhone$/^the_home_screen$' || '-skip ^TestPhone$/^the_home_screen$' }} -v -timeout 46m . # never a remembered result
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots-android-${{ matrix.android }}${{ matrix.tv && '-tv' }}
+          name: shots-android-${{ matrix.android }}${{ matrix.tv && '-tv' }}${{ matrix.part && '-home' }}
           path: shots
           if-no-files-found: ignore

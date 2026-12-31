@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import 'app_test.dart' show Phone;
 Map<String, String> _both(String ru) => {'ru': ru, 'en': 'en: $ru'};
 Map<String, Object> _finding(String id, String level, String title) => {
   'id': id, 'level': level, 'title': _both(title), 'text': _both('Про $title'), //
+  if (level == 'ask') 'agree': '$id: $title',
 };
 Map<String, Object> _step(String id, String state) => {'id': id, 'state': state, 'title': _both(id), 'text': _both('')};
 Map<String, Object> _trouble(String id, {List<String> steps = const [], String said = ''}) => {
@@ -50,6 +52,8 @@ class _Server {
         'look' => look(ask),
         'state' => states.length > 1 ? states.removeAt(0) : states.single,
         'start' => start(ask),
+        'again' => again(ask),
+        'renew' => renew(ask),
         _ => <String, Object>{},
       });
     };
@@ -75,6 +79,7 @@ class _Server {
 
   Map<String, Object?> Function(Map<String, dynamic> ask) look = (_) => suits;
   Map<String, Object?> Function(Map<String, dynamic> ask) start = (_) => {...suits, 'started': true};
+  Map<String, Object?> Function(Map<String, dynamic> ask) again = (_) => {}, renew = (_) => {};
   List<Map<String, Object?>> states = [
     {'trouble': _trouble('nothing'), 'steps': null, 'log': ''},
   ];
@@ -257,13 +262,18 @@ void main() {
     server.start = (_) => {'trouble': _trouble('phone')};
     await login(tester);
     expect(find.textContaining('Почему phone'), findsOneWidget);
-    expect((server.last('start')['wish'] as Map)['agreed'], ['neighbours']);
+    expect((server.last('start')['wish'] as Map)['agreed'], ['neighbours: Работает nginx']);
 
     server.start = (_) => {..._Server.suits, 'started': true};
     server.states = [
       {
         'steps': [_step('docker', 'ok'), _step('https', 'fail')], 'log': 'to 203.0.113.7 nothing comes', //
-        'trouble': _trouble('port80', steps: ['Откройте кабинет', 'Разрешите порт'], said: 'timeout'),
+        'url': 'https://vpn.example.com', //
+        'trouble': _trouble(
+          'port80',
+          steps: ['Откройте кабинет', 'Разрешите порт'],
+          said: 'vpn.example.com, 198.51.100.4',
+        ),
       },
     ];
     await tap(tester, 'Установить');
@@ -280,7 +290,8 @@ void main() {
       return null;
     });
     await tap(tester, 'Скопировать для ИИ-помощника');
-    expect(copied, allOf(contains('Беда port80'), contains('to <server> nothing'), isNot(contains('203.0.113.7'))));
+    expect(copied, allOf(contains('Беда port80'), contains('to <server> nothing'), contains('<server>, <server>')));
+    expect(copied, isNot(anyOf(contains('203.0.113.7'), contains('example.com'), contains('198.51'))));
 
     server.states = [
       {
@@ -294,7 +305,8 @@ void main() {
     server.phone.answers['web'] = (_) => {'code': 502, 'body': ''};
     await tester.pump(const Duration(seconds: 5)); // the words about the copy are gone
     await tap(tester, 'Готово, проверить ещё раз');
-    expect(server.order.where((what) => what == 'start'), hasLength(3));
+    expect(server.order.where((what) => what == 'start'), hasLength(2)); // only the certificate is missing
+    expect(server.last('again')['access'], containsPair('fingerprint', 'SHA256:own'));
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
     // the hub did not let this device in, so the person connects it
@@ -306,15 +318,139 @@ void main() {
 
   testWidgets('a server that wants another password at once', (tester) async {
     final (server, _) = await open(tester);
-    server.look = (ask) =>
-        (ask['access'] as Map)['password'] == 'first' ? {'trouble': _trouble('password_expired')} : _Server.suits;
+    server.look = (ask) => (ask['access'] as Map)['password'] == 'first'
+        ? {
+            'trouble': {..._trouble('password_expired'), 'fingerprint': 'SHA256:own'},
+          }
+        : _Server.suits;
     await access(tester);
     expect(find.text('Сервер просит новый пароль'), findsOneWidget);
     final fresh = tester.widget<TextField>(field('Новый пароль от сервера')).controller!.text;
     await tap(tester, 'Поменять и продолжить');
     expect(server.last('renew'), containsPair('fresh', fresh));
+    expect(server.last('renew')['access'], containsPair('fingerprint', 'SHA256:own')); // no other server gets it
     expect((server.last('look')['access'] as Map)['password'], fresh);
     expect(find.text('Сервер подходит'), findsOneWidget);
+    // the field has the new one too
+    await tester.pageBack();
+    await settle(tester);
+    expect(tester.widget<TextField>(field('Пароль')).controller!.text, fresh);
+  });
+
+  testWidgets('a new password that nobody could try', (tester) async {
+    final (server, _) = await open(tester);
+    server.look = (_) => {'trouble': _trouble('password_expired')};
+    server.renew = (_) => {'trouble': _trouble('password_unsure')};
+    await access(tester);
+    final fresh = tester.widget<TextField>(field('Новый пароль от сервера')).controller!.text;
+    await tap(tester, 'Поменять и продолжить');
+    expect(find.textContaining('Почему password_unsure'), findsOneWidget);
+    expect(tester.widget<TextField>(field('Пароль')).controller!.text, fresh);
+  });
+
+  testWidgets('a yes is for one program on one server', (tester) async {
+    final (server, model) = await open(tester);
+    var program = 'nginx';
+    server.look = (_) => {
+      ..._Server.suits,
+      'findings': [_finding('port80', 'ask', program)],
+    };
+    await access(tester);
+    await tap(tester, 'nginx');
+    expect(model.setup.agreed, {'port80: nginx'});
+    await tester.pageBack();
+    await settle(tester);
+    program = 'apache2';
+    await tap(tester, 'Проверить сервер');
+    expect(model.setup.agreed, isEmpty);
+    await tap(tester, 'Дальше');
+    expect(find.text('Нужно ваше согласие'), findsOneWidget);
+  });
+
+  testWidgets('"Enter" during a check changes nothing under it', (tester) async {
+    final (server, model) = await open(tester);
+    final answer = Completer<String>();
+    server.phone.answers['setup'] = (_) => answer.future;
+    await access(tester);
+    await tester.enterText(field('Адрес'), '198.51.100.9');
+    await tester.enterText(field('Пароль'), 'other');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(model.setup.host, '203.0.113.7');
+    answer.complete(jsonEncode(_Server.suits));
+    await settle(tester);
+    expect(find.text('203.0.113.7, Нидерланды'), findsOneWidget);
+  });
+
+  testWidgets('another server answers in the middle of the work', (tester) async {
+    final (server, model) = await open(tester);
+    await access(tester);
+    server.states = [
+      {'trouble': _trouble('stranger')},
+    ];
+    await login(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(find.text('Беда stranger'), findsOneWidget);
+    await tap(tester, 'Продолжить');
+    expect(find.text('Доступ к серверу'), findsOneWidget);
+    expect(model.settingUp, isFalse);
+    await tap(tester, 'Проверить сервер');
+    expect(server.last('look')['access'], containsPair('fingerprint', ''));
+  });
+
+  testWidgets('the way out when the server is silent, and another domain', (tester) async {
+    final (server, model) = await open(tester);
+    await access(tester);
+    server.states = [
+      {'trouble': _trouble('no_answer')},
+    ];
+    await login(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    await tap(tester, 'Ввести доступ к серверу заново');
+    expect(find.text('Доступ к серверу'), findsOneWidget);
+    final asked = server.asked.length;
+    await tester.pump(const Duration(seconds: 10));
+    expect(server.asked, hasLength(asked)); // nobody asks any more
+
+    server.look = (_) => {..._Server.suits, 'begun': true};
+    server.states = [
+      {
+        'steps': [_step('https', 'fail')],
+        'trouble': _trouble('https'),
+      },
+    ];
+    await tap(tester, 'Проверить сервер');
+    expect(find.text('Беда https'), findsOneWidget);
+    await tap(tester, 'Изменить домен');
+    expect(find.text('Вход в панель'), findsOneWidget);
+    expect(model.settingUp, isFalse);
+  });
+
+  testWidgets('the panel does not open from here', (tester) async {
+    final (server, _) = await open(tester);
+    await access(tester);
+    server.states = [
+      {
+        'steps': [_step('https', 'ok')],
+        'trouble': _trouble('port_panel', steps: ['Разрешите порт']),
+      },
+      {
+        'done': true,
+        'url': _place,
+        'key': 'the-key',
+        'log': '',
+        'steps': [_step('https', 'ok')],
+      },
+    ];
+    await login(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    await tap(tester, 'Готово, проверить ещё раз');
+    expect(server.order, isNot(contains('again'))); // the server has nothing to do
+    expect(find.text('Хаб готов'), findsOneWidget);
+    expect(find.text('Ключ восстановления'), findsOneWidget);
   });
 
   testWidgets('a server that does not suit, and one that has a hub', (tester) async {
@@ -342,6 +478,7 @@ void main() {
 
   testWidgets('the app was closed while the server was at work', (tester) async {
     final (server, model) = await open(tester);
+    server.look = (_) => {..._Server.suits, 'begun': true};
     server.states = [
       {
         'running': true,
@@ -353,16 +490,46 @@ void main() {
         'steps': [_step('docker', 'fail')],
         'trouble': _trouble('docker'),
       },
+      {
+        'done': true,
+        'url': _place,
+        'key': 'the-key',
+        'log': '',
+        'steps': [_step('docker', 'ok')],
+      },
     ];
     await access(tester);
     expect(find.text('Устанавливаем'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
     expect(find.text('Беда docker'), findsOneWidget);
-    // nobody knows the phone number any more, so it starts with the check
+    // nobody here knows the login of the panel any more, but the server does
     await tap(tester, 'Продолжить');
-    expect(find.text('Сервер подходит'), findsOneWidget);
-    expect(model.settingUp, isFalse);
+    expect(server.order.last, 'again');
+    expect(find.text('Устанавливаем'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(find.text('Осталось подключить к нему это устройство.'), findsOneWidget);
+    expect(find.text('Ключ восстановления'), findsOneWidget);
+    expect(model.settingUp, isTrue);
+  });
+
+  testWidgets('it was started from another device', (tester) async {
+    final (server, model) = await open(tester);
+    await access(tester);
+    server.look = (_) => {..._Server.suits, 'begun': true};
+    server.start = (_) => {'trouble': _trouble('running')};
+    server.states = [
+      {
+        'running': true,
+        'log': '',
+        'steps': [_step('docker', 'run')],
+      },
+    ];
+    await login(tester);
+    expect(find.text('Устанавливаем'), findsOneWidget);
+    expect(model.setup.phone, isEmpty); // this login is not the one that will work
+    model.setup.leave();
   });
 
   testWidgets('a key instead of a password', (tester) async {

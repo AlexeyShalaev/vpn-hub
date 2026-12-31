@@ -42,7 +42,7 @@ jobs:
       SERVER: 10.77.0.2
       LOGIN: ${{ matrix.login }}
       EXPIRED: ${{ matrix.expired }}
-      PASSWORD: First-password-1
+      PASSWORD: First&password(1 # the shell must never read it
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6

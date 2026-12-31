@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -26,6 +27,7 @@ type Look struct {
 	Ready       bool      `json:"ready"`             // nothing of the level "stop" is among them
 	Country     *Words    `json:"country,omitempty"` // where the server is
 	Hub         string    `json:"hub,omitempty"`     // is here already, and works
+	Begun       bool      `json:"begun"`             // an installation is here whose end nobody has seen yet: ask for the state
 	Started     bool      `json:"started"`
 }
 
@@ -36,6 +38,7 @@ type Look struct {
 //	look   {"access"}        → Look, changes nothing
 //	renew  {"access", "fresh"} → {} sets a new password where the server wants one at once
 //	start  {"access", "wish"}  → Look with "started", the work goes on there by itself. Again goes on from the same place
+//	again  {"access"}        → {} goes on from the same place with what was wished the last time
 //	state  {"access"}        → State
 //	close  {}                  forgets the server
 //
@@ -67,10 +70,12 @@ func do(ctx context.Context, a ask) (any, error) {
 		return map[string]any{}, nil
 	case "renew":
 		return map[string]any{}, renew(ctx, a.Access, a.Fresh)
-	case "look", "start", "state":
+	case "look", "start", "again", "state":
 	default:
 		return nil, errors.New("unknown: " + a.Do)
 	}
+	ctx, done := context.WithTimeout(ctx, 2*time.Minute)
+	defer done()
 	if a.Do == "start" {
 		if err := a.Wish.check(); err != nil {
 			return nil, err
@@ -80,8 +85,11 @@ func do(ctx context.Context, a ask) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.Do == "state" {
+	switch a.Do {
+	case "state":
 		return l.state(ctx)
+	case "again":
+		return map[string]any{}, l.again(ctx)
 	}
 	said, err := l.script(ctx, unix(lookScript))
 	if err != nil {
@@ -91,17 +99,17 @@ func do(ctx context.Context, a ask) (any, error) {
 	if f["end"] == "" {
 		return nil, trouble("lost", "")
 	}
-	out := Look{Fingerprint: l.fingerprint, Findings: f.findings(!public(l.at)), Ready: true}
+	out := Look{Fingerprint: l.fingerprint, Findings: f.findings(!public(l.at)), Ready: true, Begun: f.unfinished()}
 	if country, ok := Countries[f["country"]]; ok {
 		out.Country = &country
 	}
-	if f["works"] != "" {
+	if f["works"] != "" && !out.Begun && strings.HasPrefix(f["hub"], "https://") {
 		out.Hub = f["hub"]
 	}
 	agreed := true
 	for _, one := range out.Findings {
 		out.Ready = out.Ready && one.Level != halt
-		agreed = agreed && (one.Level != want || slices.Contains(a.Wish.Agreed, one.ID))
+		agreed = agreed && (one.Level != want || slices.Contains(a.Wish.Agreed, one.Agree))
 	}
 	if a.Do == "start" && out.Ready && agreed {
 		if err := l.start(ctx, f, a.Wish); err != nil {
@@ -131,14 +139,37 @@ func renew(ctx context.Context, a Access, fresh string) error {
 		return err
 	}
 	a.Password = fresh
-	if l, err = open(ctx, a); err != nil {
+	for range 3 { // some servers want a rest between two visits
+		if err = comes(ctx, a); err == nil {
+			return nil
+		}
+		if known := (*Trouble)(nil); errors.As(err, &known) && slices.Contains([]string{"wrong_password", "password_expired", "stranger"}, known.ID) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(rest):
+		}
+	}
+	switch known := (*Trouble)(nil); {
+	case errors.As(err, &known) && known.ID == "stranger":
+		return err
+	case errors.As(err, &known) && (known.ID == "wrong_password" || known.ID == "password_expired"):
 		return trouble("password_refused", "")
+	}
+	return trouble("password_unsure", "")
+}
+
+var rest = 5 * time.Second
+
+func comes(ctx context.Context, a Access) error {
+	l, err := open(ctx, a)
+	if err != nil {
+		return err
 	}
 	defer l.close()
-	if _, err := l.raw(ctx, "true", nil); err != nil {
-		return trouble("password_refused", "")
-	}
-	return nil
+	_, err = l.raw(ctx, "true", nil)
+	return err
 }
 
 // held is the connection to the server between two requests: some servers let in only a few times a minute.
@@ -147,18 +178,19 @@ var held holder
 type holder struct {
 	sync.Mutex
 	line *line
+	used time.Time
 	over *time.Timer
 }
 
-const idle = 2 * time.Minute
+const idle = 4 * time.Minute // longer than any request
 
 func (h *holder) take(ctx context.Context, a Access) (*line, error) {
 	a = a.usual()
 	h.Lock()
 	defer h.Unlock()
 	if h.line != nil && h.line.access == a {
-		if _, _, err := h.line.client.SendRequest("keepalive@openssh.com", true, nil); err == nil {
-			h.over.Reset(idle)
+		if h.line.alive() {
+			h.used = time.Now()
 			return h.line, nil
 		}
 	}
@@ -169,11 +201,27 @@ func (h *holder) take(ctx context.Context, a Access) (*line, error) {
 	}
 	if err := l.rise(ctx); err != nil {
 		l.close()
+		if known := (*Trouble)(nil); errors.As(err, &known) {
+			known.Fingerprint = l.fingerprint // the new password must go to the same server
+		}
 		return nil, err
 	}
 	l.access.Fingerprint = l.fingerprint // the next request has it
-	h.line, h.over = l, time.AfterFunc(idle, h.drop)
+	h.line, h.used, h.over = l, time.Now(), time.AfterFunc(idle, h.tire)
 	return l, nil
+}
+
+func (h *holder) tire() {
+	h.Lock()
+	defer h.Unlock()
+	if h.line == nil {
+		return
+	}
+	if left := idle - time.Since(h.used); left > 0 {
+		h.over.Reset(left)
+		return
+	}
+	h.forget()
 }
 
 func (h *holder) drop() {

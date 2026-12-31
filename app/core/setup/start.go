@@ -8,9 +8,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
-	"slices"
 	"strings"
-	"unicode"
 )
 
 // What goes to the server. The files are those of deploy/: a server does not always reach GitHub, and this way it gets
@@ -50,11 +48,16 @@ func (w *Wish) check() error {
 	return nil
 }
 
-// kinds of characters, the hub wants two of them.
+// The hub wants two kinds of characters. These are its own rules (validate_password): with a password that they do not let
+// through it would not start.
+var characters = []*regexp.Regexp{
+	regexp.MustCompile(`[a-zа-яё]`), regexp.MustCompile(`[A-ZА-ЯЁ]`), regexp.MustCompile(`\p{Nd}`), regexp.MustCompile(`[^\p{L}\p{N}_\s]`),
+}
+
 func kinds(password string) int {
 	n := 0
-	for _, kind := range []func(rune) bool{unicode.IsLower, unicode.IsUpper, unicode.IsDigit, func(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) }} {
-		if strings.ContainsFunc(password, kind) {
+	for _, kind := range characters {
+		if kind.MatchString(password) {
 			n++
 		}
 	}
@@ -91,57 +94,63 @@ func (l *line) start(ctx context.Context, f facts, w Wish) error {
 	if err != nil {
 		return err
 	}
-	var free string
-	if holder := servers[f["port80"]]; holder != "" && slices.Contains(w.Agreed, "port80") {
-		free = holder
-	}
+	files := file("plan", string(plan)) + file("wish", strings.Join(append([]string{
+		"login=" + quoted(l.access.User),
+		fmt.Sprintf("ssh=%d", l.access.Port),
+		fmt.Sprintf("port=%d", f.port()),
+		"place=(" + place[0] + " " + quoted(place[1]) + ")",
+		"mirror=" + quoted(f.mirror()),
+		"free=" + quoted(servers[f["port80"]]), // the person has agreed, or it would not come to this
+	}, more...), "\n")) + file("secret", "phone="+quoted(w.Phone)+"\npassword="+quoted(w.Password))
+	return l.launch(ctx, files)
+}
+
+// again goes on with what was wished the last time. The login of the panel is there until the hub knows it, and then only
+// the certificate can be missing.
+func (l *line) again(ctx context.Context) error {
+	return l.launch(ctx, "if [ -f secret ]; then :; elif [ -f wish ]; then only=https; else echo nothing; exit; fi\n")
+}
+
+func file(name, text string) string {
+	return fmt.Sprintf("cat >%s <<'%s'\n%s\n%s\n", quoted(name), end, strings.TrimSuffix(text, "\n"), end)
+}
+
+func (l *line) launch(ctx context.Context, first string) error {
 	var out strings.Builder
-	file := func(name, text string) {
-		fmt.Fprintf(&out, "cat >%s <<'%s'\n%s\n%s\n", quoted(name), end, strings.TrimSuffix(text, "\n"), end)
-	}
 	out.WriteString(`set -e
 umask 077
 mkdir -p /var/lib/vpnhub-setup
 cd /var/lib/vpnhub-setup
-if [ -f pid ] && grep -qs work.sh "/proc/$(cat pid)/cmdline"; then
-  echo started
-else
-`)
+if [ -f pid ] && grep -qs work.sh "/proc/$(cat pid)/cmdline"; then echo running; exit; fi
+only=
+` + first)
 	if err := fs.WalkDir(parcel, ".", func(name string, one fs.DirEntry, err error) error {
 		if err != nil || one.IsDir() {
 			return err
 		}
 		text, err := parcel.ReadFile(name)
-		file(path.Base(name), unix(text))
+		out.WriteString(file(path.Base(name), unix(text)))
 		return err
 	}); err != nil {
 		return err
 	}
-	file("plan", string(plan))
-	file("wish", strings.Join(append([]string{
-		"login=" + quoted(l.access.User),
-		fmt.Sprintf("ssh=%d", l.access.Port),
-		fmt.Sprintf("port=%d", f.port()),
-		"place=(" + place[0] + " " + quoted(place[1]) + ")",
-		"phone=" + quoted(w.Phone),
-		"password=" + quoted(w.Password),
-		"mirror=" + quoted(f.mirror()),
-		"free=" + quoted(free),
-	}, more...), "\n"))
-	out.WriteString(`rm -f steps
-setsid nohup bash ./work.sh >log 2>&1 </dev/null &
+	out.WriteString(`rm -f seen
+if [ -f steps ]; then mv -f steps before; fi
+setsid nohup bash ./work.sh $only >log 2>&1 </dev/null &
 echo $! >pid
 echo started
-fi
 `)
 	said, err := l.script(ctx, out.String())
 	if err != nil {
 		return err
 	}
-	if last(said) != "started" {
-		return trouble("unknown", last(said))
+	switch said = last(said); said {
+	case "started":
+		return nil
+	case "running", "nothing":
+		return trouble(said, "")
 	}
-	return nil
+	return trouble("unknown", said)
 }
 
 // more lines for the wish, for the trial with a certificate service of its own.

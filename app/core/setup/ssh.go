@@ -27,6 +27,8 @@ type Access struct {
 
 const patience = 20 * time.Second
 
+var silence = 10 * time.Second // of a server that is asked for a sign of life
+
 // line is an open connection to the server.
 type line struct {
 	client      *ssh.Client
@@ -139,11 +141,20 @@ func readKey(text, passphrase string) (ssh.Signer, error) {
 
 func (l *line) close() { _ = l.client.Close() }
 
+// alive asks the server for a sign of life. When the network has gone, nobody else would tell for a quarter of an hour.
+func (l *line) alive() bool {
+	over := time.AfterFunc(silence, l.close)
+	_, _, err := l.client.SendRequest("keepalive@openssh.com", true, nil)
+	return over.Stop() && err == nil
+}
+
 // what sshd says instead of running a command when the password has to be changed first
 var expired = []string{"Password change required but no TTY available", "You are required to change your password immediately", "Account or password is expired"}
 
 // raw runs a command as the person who has come in.
 func (l *line) raw(ctx context.Context, command string, in io.Reader) (string, error) {
+	over := context.AfterFunc(ctx, l.close)
+	defer over()
 	session, err := l.client.NewSession()
 	if err != nil {
 		return "", trouble("lost", err.Error())
@@ -151,8 +162,6 @@ func (l *line) raw(ctx context.Context, command string, in io.Reader) (string, e
 	defer session.Close()
 	var out, wrong bytes.Buffer
 	session.Stdin, session.Stdout, session.Stderr = in, &out, &wrong
-	over := context.AfterFunc(ctx, func() { _ = session.Close(); l.close() })
-	defer over()
 	err = session.Run(command)
 	said := out.String()
 	if all := said + wrong.String(); slices.ContainsFunc(expired, func(one string) bool { return strings.Contains(all, one) }) {
@@ -181,7 +190,6 @@ func (l *line) rise(ctx context.Context) error {
 	} else if inTrouble(err) {
 		return err
 	}
-	// -k: without it a sudo that remembers the password would leave it unread, and the shell would take it for a command
 	l.root, l.ask = "sudo -k -S -p '' ", true
 	if l.access.Password == "" {
 		return trouble("no_root", "")
@@ -197,11 +205,18 @@ func (l *line) rise(ctx context.Context) error {
 // script runs a script of the shell with all rights. It goes over the standard input, so nothing of it is seen in the
 // list of programs.
 func (l *line) script(ctx context.Context, text string) (string, error) {
-	if l.ask {
-		text = l.access.Password + "\n" + text
+	if !l.ask {
+		return l.raw(ctx, l.root+"sh -s", strings.NewReader(text))
 	}
-	return l.raw(ctx, l.root+"sh -s", strings.NewReader(text))
+	return l.raw(ctx, l.root+"sh -c "+quoted(afterMark), strings.NewReader(l.access.Password+"\n"+mark+"\n"+text))
 }
+
+// sudo reads the password only when it wants one, and the installation itself may tell it to stop asking. A password that
+// is left over must not reach the shell: it would be run as a command.
+const (
+	mark      = "VPNHUB_GO"
+	afterMark = `while read -r one && [ "$one" != ` + mark + ` ]; do :; done; exec sh -s`
+)
 
 var question, old, shell = regexp.MustCompile(`(?i)password:\s*$`), regexp.MustCompile(`(?i)current|old`), regexp.MustCompile(`[$#>] $`)
 

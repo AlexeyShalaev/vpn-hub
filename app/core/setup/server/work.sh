@@ -1,20 +1,46 @@
 #!/bin/bash
 # Sets up the hub on this server. It works on its own: the app that has started it may be closed. What has been done is in
-# the file steps, everything that was said is in the file log. Running it again goes on from the same place.
-# shellcheck disable=SC1091,SC2154 # the names come from the file wish
+# the file steps, everything that was said is in the file log. Running it again goes on from the same place, and with the
+# word "https" it does only that: the rest is there.
+# shellcheck disable=SC1091,SC2154 # the names come from the files wish and secret
 set -uo pipefail
 umask 077
 export HOME=/root LC_ALL=C DEBIAN_FRONTEND=noninteractive
 here=/var/lib/vpnhub-setup hub=/root/vpn-hub
 cd "$here" || exit 1
 . ./wish # what the app wants
+only=${1:-}
+[ -n "$only" ] || . ./secret # the login of the panel
 echo $$ >pid
 
 step() { printf '%s\n' "$*" >>steps; }
 stop() { step "$1 fail"; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
 
-again=0; grep -qs '^https fail' steps && again=1
+inside() { docker exec -i "$(cd $hub && docker compose ps -q app)" "$@"; }
+env_of() { sed -n "s/^$1=//p" $hub/.env | tail -n 1; }
+
+# ── the certificate ──
+secure() { curl -fsS -m 5 --connect-to "::127.0.0.1:$port" "https://$where:$port/healthz" >/dev/null; }
+certificate() { # certificate SECONDS
+  local left=$(($1 / 3))
+  until secure; do [ $left -gt 0 ] || return 1; sleep 3; left=$((left - 1)); done
+}
+certify() {
+  step https run
+  where=$(env_of VPNHUB_DOMAIN)
+  # after a failure it waits longer and longer, and a new start asks at once
+  if grep -qs '^https fail' before && ! secure; then (cd $hub && docker compose restart caddy); fi
+  if certificate 90; then step https ok; else step https fail; fi
+}
+
+if [ "$only" = https ]; then
+  grep -v -e '^https ' -e '^end ' before >steps
+  certify
+  grep -q '^https ok' steps || stop end
+  step end ok
+  exit 0
+fi
 : >steps
 
 # ── the server itself ──
@@ -60,6 +86,7 @@ has curl || stop server
 for one in ${free:-}; do systemctl disable --now "$one"; done
 
 # the hub comes in with a key of its own, so a new password does not stop it
+[ -f key ] || [ -f $hub/.env ] || rm -f key.pub # left by a hub that is gone
 [ -f key.pub ] || ssh-keygen -q -t ed25519 -N '' -C vpn-hub -f key || stop server
 allow() { # allow USER: the key opens the server for this user
   local home folder
@@ -86,7 +113,7 @@ step docker run
 if [ -n "${mirror:-}" ] && [ ! -e /etc/docker/daemon.json ]; then
   mkdir -p /etc/docker; printf '{"registry-mirrors": ["%s"]}\n' "$mirror" >/etc/docker/daemon.json
   chmod 644 /etc/docker/daemon.json
-  if has docker; then systemctl restart docker; fi
+  if has docker; then systemctl reload docker; fi # a restart would stop what is running here
 fi
 # not finished the last time: the administrator may have been typed anew
 if [ -f $hub/.env ] && grep -q '^VPNHUB_ADMIN_PASSWORD=' $hub/.env; then
@@ -108,9 +135,6 @@ done < <(
 [ "$(cat code 2>/dev/null)" = 0 ] || stop $at
 step hub ok
 
-inside() { docker exec -i "$(cd $hub && docker compose ps -q app)" "$@"; }
-env_of() { sed -n "s/^$1=//p" $hub/.env | tail -n 1; }
-
 # the firewall of the system closes the server from its own containers too
 if has ufw && grep -q '^Status: active' <<<"$(ufw status)"; then
   for net in $(docker network inspect vpnhub_default -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}'); do
@@ -118,25 +142,19 @@ if has ufw && grep -q '^Status: active' <<<"$(ufw status)"; then
   done
 fi
 
-# ── the certificate ──
-step https run
-where=$(env_of VPNHUB_DOMAIN)
-secure() { curl -fsS -m 5 --connect-to "::127.0.0.1:$port" "https://$where:$port/healthz" >/dev/null; }
-certificate() { # certificate SECONDS
-  local left=$(($1 / 3))
-  until secure; do [ $left -gt 0 ] || return 1; sleep 3; left=$((left - 1)); done
-}
-# after a failure it waits longer and longer, and a new start asks at once
-if [ $again = 1 ] && ! secure; then (cd $hub && docker compose restart caddy); fi
-if certificate 90; then step https ok; else step https fail; fi
+certify
 
 # ── VPN on the same server ──
 # finish.py writes the steps "enter", "xray", "awg" and so on
 # a hub that has its server already does not need the key, which is gone by then
 { cat plan; echo; cat key 2>/dev/null; :; } | inside env SSH_USER="$user" python -c "$(cat finish.py)" >>steps || exit 1
-# from here on the password is only in the head of the person, and the key only in the hub
+# from here on the password is only in the head of the person, and the key only in the hub. The container has it among its
+# settings and would make the same administrator again after each start, so it gets new ones
 sed -i '/^VPNHUB_ADMIN_PHONE=/d; /^VPNHUB_ADMIN_PASSWORD=/d' $hub/.env
-rm -f wish plan key
+rm -f secret plan key
+(cd $hub && timeout 300 docker compose up -d --wait app)
 
-grep -q '^https ok' steps || { certificate 9 && step https ok; } || stop end
+if grep -q '^https ok' steps; then certificate 60 # the hub has just been started again
+elif certificate 9; then step https ok
+else stop end; fi
 step end ok

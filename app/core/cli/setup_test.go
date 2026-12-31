@@ -29,8 +29,8 @@ const (
 		{"id": "memory", "level": "stop", "title": {"ru": "Мало памяти", "en": "Too little memory"}, "text": {"ru": "Нужен 1 ГБ", "en": "1 GB is needed"}}]}`
 	fits = `{"fingerprint": "SHA256:own", "ready": true, "country": {"ru": "Нидерланды", "en": "The Netherlands"}, "findings": [
 		{"id": "system", "level": "ok", "title": {"ru": "Ubuntu 24.04", "en": "Ubuntu 24.04"}, "text": {"ru": "Подходит", "en": "Fits"}},
-		{"id": "neighbours", "level": "ask", "title": {"ru": "На сервере что-то есть", "en": "The server is not empty"}, "text": {"ru": "Работает nginx.", "en": "nginx runs there."}}]}`
-	expired = `{"trouble": {"id": "password_expired", "title": {"ru": "Пароль истёк", "en": "The password has expired"}, "text": {"ru": "Нужен новый", "en": "A new one is needed"}}}`
+		{"id": "neighbours", "level": "ask", "agree": "neighbours: nginx", "title": {"ru": "На сервере что-то есть", "en": "The server is not empty"}, "text": {"ru": "Работает nginx.", "en": "nginx runs there."}}]}`
+	expired = `{"trouble": {"id": "password_expired", "fingerprint": "SHA256:own", "title": {"ru": "Пароль истёк", "en": "The password has expired"}, "text": {"ru": "Нужен новый", "en": "A new one is needed"}}}`
 )
 
 // putHub runs the command with a server that answers by the function, and gives what was asked.
@@ -120,12 +120,16 @@ func TestPutAHubOnAServer(t *testing.T) {
 	if got := strings.Join(dos(heard), " "); got != "look renew look start state" {
 		t.Error("the order: ", got)
 	}
-	for _, one := range heard[3:] { // the server that was checked, and nobody in its place
-		if a := one.Access; a.Host != "203.0.113.7" || a.Port != 2222 || a.User != "ubuntu" || a.Password != "secret-new" || a.Fingerprint != "SHA256:own" {
+	for i, one := range heard[1:] { // the server that was checked, and nobody in its place
+		password := "secret-new"
+		if i == 0 {
+			password = "secret-old"
+		}
+		if a := one.Access; a.Host != "203.0.113.7" || a.Port != 2222 || a.User != "ubuntu" || a.Password != password || a.Fingerprint != "SHA256:own" {
 			t.Errorf("%s: %+v", one.Do, a)
 		}
 	}
-	if w := heard[3].Wish; w.Phone != "+7 900 123-45-67" || w.Password != "secret-panel" || w.Name != "Дом" || w.Language != "ru" || !slices.Equal(w.Agreed, []string{"neighbours"}) {
+	if w := heard[3].Wish; w.Phone != "+7 900 123-45-67" || w.Password != "secret-panel" || w.Name != "Дом" || w.Language != "ru" || !slices.Equal(w.Agreed, []string{"neighbours: nginx"}) {
 		t.Errorf("the wish: %+v", w)
 	}
 	if login["phone"] != "+7 900 123-45-67" || login["password"] != "secret-panel" {
@@ -210,6 +214,26 @@ func TestAnInstallationThatStops(t *testing.T) {
 	}
 	out, _ := putHub(t, "en", 1, server, nil, env, "203.0.113.7", "--phone", "+79001234567", "--yes")
 	for _, part := range []string{"Port 80 is closed. Open it", "1. Go to the hosting company", "timeout"} {
+		if !strings.Contains(out, part) {
+			t.Errorf("no %q", part)
+		}
+	}
+}
+
+// The command was stopped, and the server has gone on without it.
+func TestAnInstallationThatHasEndedMeanwhile(t *testing.T) {
+	env := map[string]string{"VPNHUB_SERVER_PASSWORD": "secret-old"}
+	server := func(ask asked) string {
+		if ask.Do == "look" {
+			return strings.Replace(fits, "{", `{"begun": true, `, 1)
+		}
+		return `{"done": true, "url": "https://203.0.113.7:8443", "key": "the-recovery-key", "steps": []}`
+	}
+	out, heard := putHub(t, "en", 0, server, nil, env, "203.0.113.7")
+	if got := strings.Join(dos(heard), " "); got != "look state" {
+		t.Error("the order: ", got)
+	}
+	for _, part := range []string{"the-recovery-key", "vpnhub connect https://203.0.113.7:8443"} {
 		if !strings.Contains(out, part) {
 			t.Errorf("no %q", part)
 		}
