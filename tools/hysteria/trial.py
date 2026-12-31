@@ -385,7 +385,7 @@ async def main() -> None:
     connection, link = await given(vera)
     # A program of the server may hold a random port of the next range, then it is one of those after it.
     ports = connection.get("ports", "")
-    check("another range", re.fullmatch(r"(2[1-9]|[34]\d)000-\1999", ports) is not None, ports)
+    check("another range", re.fullmatch(r"(2[1-9]|[34]\d)000-(?:\1)999", ports) is not None, ports)
     works("the app, new server", core(connection))
     works("the official client 2.6.2, new server", official("hysteria-old", link))
     await engine.dispose()

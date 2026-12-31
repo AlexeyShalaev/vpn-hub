@@ -76,7 +76,7 @@ jobs:
       - name: The app keeps it
         working-directory: app/core
         run: |
-          pack=../../dist/vpn-hub-computer-${{ matrix.system }}.tar.zst
+          pack=../../../dist/vpn-hub-computer-${{ matrix.system }}.tar.zst
           HUB_PACK=$pack go test -v -run Real -timeout 15m ./athome
       - uses: actions/upload-artifact@v7
         with:
@@ -117,4 +117,4 @@ jobs:
           SERVER
       - name: Trial
         working-directory: app/core
-        run: HUB_PACK=../../dist/vpn-hub-computer-linux-amd64.tar.zst go test -v -tags trial -run Real -timeout 30m ./athome
+        run: HUB_PACK=../../../dist/vpn-hub-computer-linux-amd64.tar.zst go test -v -tags trial -run Real -timeout 30m ./athome
