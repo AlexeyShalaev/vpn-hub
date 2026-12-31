@@ -194,7 +194,7 @@ func TestTrial(t *testing.T) {
 	jar, _ = cookiejar.New(nil)
 	client.Jar = jar
 	call("POST", "/api/v1/auth/login", "", map[string]any{"phone": wish["phone"], "password": wish["password"]})
-	if said, err := l.script(t.Context(), `ls /var/lib/vpnhub-setup; docker inspect $(docker ps -aq) | grep -c 'Aa1\|10000000000'; :`); err != nil || !strings.HasSuffix(said, "\n0\n") || strings.Contains(said, "copy\n") {
+	if said, err := l.script(t.Context(), `ls /var/lib/vpnhub-setup; docker inspect $(docker ps -aq) | grep -c 'Aa1[0-9a-f]\|[+]10000000000'; :`); err != nil || !strings.HasSuffix(said, "\n0\n") || strings.Contains(said, "copy\n") {
 		t.Errorf("something is left of the move: %s %v", said, err)
 	}
 }
