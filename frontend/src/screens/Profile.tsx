@@ -167,7 +167,7 @@ export function ProfileScreen() {
               </Btn>
             </Setting>
           )}
-          <PasskeysSection />
+          {!me?.onComputer && <PasskeysSection />}
           <details className="setting-fold">
             <summary className="setting">
               <span className="setting-text">
