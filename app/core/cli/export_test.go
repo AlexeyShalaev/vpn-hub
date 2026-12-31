@@ -18,3 +18,10 @@ func Servers(do func(context.Context, string) (string, error)) (undo func()) {
 	doSetup, lookAgain = do, time.Millisecond
 	return func() { doSetup, lookAgain = usual, wait }
 }
+
+// Homes takes the place of the hub on this computer.
+func Homes(do func(context.Context, string) (string, error), keep func(context.Context) error) (undo func()) {
+	usual, keeps, wait := doHome, keepHome, lookAgain
+	doHome, keepHome, lookAgain = do, keep, time.Millisecond
+	return func() { doHome, keepHome, lookAgain = usual, keeps, wait }
+}

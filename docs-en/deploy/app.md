@@ -14,7 +14,8 @@ macOS, Linux or Android.
 ## Install
 
 1. Press **"Make a VPN of your own"** on the first screen. If you use the app already: "Settings" → "Connect to a hub", or
-   "Hubs" → "Add a hub", then **"Put a hub of your own on a server"**.
+   "Hubs" → "Add a hub", then **"Make a VPN of your own"**. On a computer the app asks where to manage it
+   from: choose **"On the server"**. The other choice is [a hub on the computer itself](computer.md).
 2. Choose **"I have a server"** and paste the whole letter of the hosting company into the address field. The other fields
    fill in by themselves.
 3. Press **"Check the server"**. The app only looks and changes nothing, then it shows what it has found. When something

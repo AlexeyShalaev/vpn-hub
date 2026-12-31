@@ -17,6 +17,7 @@ import 'check.dart';
 import 'connect.dart';
 import 'help.dart';
 import 'hotkey.dart';
+import 'home_hub.dart';
 import 'hubs.dart';
 import 'move.dart';
 import 'needs.dart';
@@ -270,6 +271,16 @@ List<Group> _parts(BuildContext context) {
               ),
         words: 'добавить отключить переименовать сервер add disconnect rename server',
       ),
+      if (model.home.there)
+        (
+          tile: RowTile(
+            myVpnText,
+            subtitle: tr('Серверы и ключи на этом компьютере', 'Servers and keys on this computer'),
+            leading: const _Sign(Icons.computer_rounded),
+            onTap: () => _open(context, const MyVpnScreen()),
+          ),
+          words: 'хаб панель выдать ключ близкие hub panel give key family',
+        ),
       part(Part.app, tr('Вид, обновления, перенос', 'Look, updates, moving'), const _Sign(Icons.web_asset_rounded), ''),
       if (onComputer)
         (

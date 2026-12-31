@@ -36,63 +36,9 @@ func (c *cli) setup(args []string) error {
 	if err := c.nothingMore(args[1:]); err != nil {
 		return err
 	}
-	access := setup.Access{Host: args[0]}
-	if user, host, ok := strings.Cut(args[0], "@"); ok {
-		access.User, access.Host = user, host
-	}
-	if host, port, err := net.SplitHostPort(access.Host); err == nil {
-		access.Host = host
-		if access.Port, err = strconv.Atoi(port); err != nil {
-			return c.misused(c.tr("непонятный порт: ", "what port is this: ") + port)
-		}
-	}
-	what := &access.Password
-	if file := c.flags["--key"]; file != "" {
-		text, err := os.ReadFile(file)
-		if err != nil {
-			return c.misused(c.tr("не удалось прочитать ключ: ", "could not read the key: ") + file)
-		}
-		access.Key, what = string(text), &access.Passphrase
-		*what = c.Env("VPNHUB_SERVER_PASSWORD")
-	} else if err := c.password(what, "VPNHUB_SERVER_PASSWORD", "Пароль от сервера", "The password of the server"); err != nil {
+	access, looked, err := c.inspect(args[0], false)
+	if err != nil || c.has("--check") {
 		return err
-	}
-
-	c.note(c.tr("Проверяю сервер…", "Checking the server…"))
-	looked, trouble, err := c.checkServer(&access)
-	if trouble != nil && (trouble.ID == "key_locked" || trouble.ID == "wrong_passphrase") && c.Secret != nil && c.Reads {
-		if err := c.password(what, "", "Пароль от ключа", "The password of the key"); err != nil {
-			return err
-		}
-		looked, trouble, err = c.checkServer(&access)
-	}
-	if trouble != nil && trouble.ID == "password_expired" && c.Secret != nil && c.Reads {
-		c.note(c.words(trouble.Text))
-		access.Fingerprint = trouble.Fingerprint
-		fresh := ""
-		if err := c.password(&fresh, "", "Новый пароль от сервера", "The new password of the server"); err != nil {
-			return err
-		}
-		if trouble, err = c.asked(map[string]any{"do": "renew", "access": access, "fresh": fresh}, &struct{}{}); err == nil && trouble == nil {
-			access.Password = fresh
-			looked, trouble, err = c.checkServer(&access)
-		}
-	}
-	if err != nil {
-		return err
-	}
-	if trouble != nil {
-		return c.inWords(trouble)
-	}
-	if c.json && c.has("--check") {
-		return c.print(looked)
-	}
-	marks := map[string]string{"ok": "✓", "fix": "✓", "ask": "?", "stop": "✗"}
-	for _, one := range looked.Findings {
-		c.say(marks[one.Level] + " " + c.words(one.Title) + ". " + c.words(one.Text))
-	}
-	if c.has("--check") {
-		return nil
 	}
 	if looked.Hub != "" {
 		return c.failed("hub_is_there", "подключиться к этому хабу: vpnhub connect "+looked.Hub, "to connect to that hub: vpnhub connect "+looked.Hub)
@@ -103,7 +49,7 @@ func (c *cli) setup(args []string) error {
 	going := false
 	if looked.Begun { // the command was stopped, and the server has gone on or is ready
 		var now setup.State
-		if trouble, err = c.asked(map[string]any{"do": "state", "access": access}, &now); err != nil {
+		if _, err := c.asked(map[string]any{"do": "state", "access": access}, &now); err != nil {
 			return err
 		}
 		going = now.Running || now.Done
@@ -114,7 +60,10 @@ func (c *cli) setup(args []string) error {
 			return err
 		}
 	}
-	state, err := c.follow(access)
+	c.note(c.tr("Ставлю. Это 5–10 минут, команду можно прервать: работа на сервере продолжится.", "Installing. It takes 5–10 minutes, and you may stop the command: the work on the server goes on."))
+	state, err := c.follow(func(now *setup.State) (*setup.Trouble, error) {
+		return c.asked(map[string]any{"do": "state", "access": access}, now)
+	})
 	if err != nil {
 		return err
 	}
@@ -140,15 +89,70 @@ func (c *cli) setup(args []string) error {
 	return c.waitKeys(h["id"].(string))
 }
 
+// inspect comes in to a server and shows what the check has found there. home: the hub is on this computer.
+func (c *cli) inspect(place string, home bool) (access setup.Access, looked setup.Look, err error) {
+	access.Host = place
+	if user, host, ok := strings.Cut(place, "@"); ok {
+		access.User, access.Host = user, host
+	}
+	if host, port, err := net.SplitHostPort(access.Host); err == nil {
+		access.Host = host
+		if access.Port, err = strconv.Atoi(port); err != nil {
+			return access, looked, c.misused(c.tr("непонятный порт: ", "what port is this: ") + port)
+		}
+	}
+	what := &access.Password
+	if file := c.flags["--key"]; file != "" {
+		text, err := os.ReadFile(file)
+		if err != nil {
+			return access, looked, c.misused(c.tr("не удалось прочитать ключ: ", "could not read the key: ") + file)
+		}
+		access.Key, what = string(text), &access.Passphrase
+		*what = c.Env("VPNHUB_SERVER_PASSWORD")
+	} else if err := c.password(what, "VPNHUB_SERVER_PASSWORD", "Пароль от сервера", "The password of the server"); err != nil {
+		return access, looked, err
+	}
+
+	c.note(c.tr("Проверяю сервер…", "Checking the server…"))
+	looked, trouble, err := c.checkServer(&access, home)
+	if trouble != nil && (trouble.ID == "key_locked" || trouble.ID == "wrong_passphrase") && c.Secret != nil && c.Reads {
+		if err := c.password(what, "", "Пароль от ключа", "The password of the key"); err != nil {
+			return access, looked, err
+		}
+		looked, trouble, err = c.checkServer(&access, home)
+	}
+	if trouble != nil && trouble.ID == "password_expired" && c.Secret != nil && c.Reads {
+		c.note(c.words(trouble.Text))
+		access.Fingerprint = trouble.Fingerprint
+		fresh := ""
+		if err := c.password(&fresh, "", "Новый пароль от сервера", "The new password of the server"); err != nil {
+			return access, looked, err
+		}
+		if trouble, err = c.asked(map[string]any{"do": "renew", "access": access, "fresh": fresh}, &struct{}{}); err == nil && trouble == nil {
+			access.Password = fresh
+			looked, trouble, err = c.checkServer(&access, home)
+		}
+	}
+	if err != nil {
+		return access, looked, err
+	}
+	if trouble != nil {
+		return access, looked, c.inWords(trouble)
+	}
+	if c.json && c.has("--check") {
+		return access, looked, c.print(looked)
+	}
+	marks := map[string]string{"ok": "✓", "fix": "✓", "ask": "?", "stop": "✗"}
+	for _, one := range looked.Findings {
+		c.say(marks[one.Level] + " " + c.words(one.Title) + ". " + c.words(one.Text))
+	}
+	return access, looked, nil
+}
+
 // begin asks for everything that is needed and hands the work over to the server.
 func (c *cli) begin(access setup.Access, looked setup.Look, wish *setup.Wish) error {
-	for _, one := range looked.Findings {
-		if one.Level == "ask" {
-			if err := c.sure(one.Title.Ru+". "+one.Text.Ru+" Продолжить?", one.Title.En+". "+one.Text.En+" Go on?"); err != nil {
-				return err
-			}
-			wish.Agreed = append(wish.Agreed, one.Agree)
-		}
+	if err := c.agree(looked, wish); err != nil {
+		return err
 	}
 	if wish.Phone == "" {
 		if !c.Reads {
@@ -171,13 +175,25 @@ func (c *cli) begin(access setup.Access, looked setup.Look, wish *setup.Wish) er
 	return nil
 }
 
+// agree asks about each thing that is done only with a yes.
+func (c *cli) agree(looked setup.Look, wish *setup.Wish) error {
+	for _, one := range looked.Findings {
+		if one.Level == "ask" {
+			if err := c.sure(one.Title.Ru+". "+one.Text.Ru+" Продолжить?", one.Title.En+". "+one.Text.En+" Go on?"); err != nil {
+				return err
+			}
+			wish.Agreed = append(wish.Agreed, one.Agree)
+		}
+	}
+	return nil
+}
+
 // follow shows the steps until the hub works.
-func (c *cli) follow(access setup.Access) (state setup.State, err error) {
-	c.note(c.tr("Ставлю. Это 5–10 минут, команду можно прервать: работа на сервере продолжится.", "Installing. It takes 5–10 minutes, and you may stop the command: the work on the server goes on."))
+func (c *cli) follow(look func(*setup.State) (*setup.Trouble, error)) (state setup.State, err error) {
 	shown, lost := []string{}, 0
 	for {
 		state = setup.State{}
-		trouble, err := c.asked(map[string]any{"do": "state", "access": access}, &state)
+		trouble, err := look(&state)
 		if err != nil {
 			return state, err
 		}
@@ -225,9 +241,9 @@ func (c *cli) password(into *string, variable, ru, en string) error {
 	return err
 }
 
-func (c *cli) checkServer(access *setup.Access) (setup.Look, *setup.Trouble, error) {
+func (c *cli) checkServer(access *setup.Access, home bool) (setup.Look, *setup.Trouble, error) {
 	var out setup.Look
-	trouble, err := c.asked(map[string]any{"do": "look", "access": access}, &out)
+	trouble, err := c.asked(map[string]any{"do": "look", "access": access, "home": home}, &out)
 	access.Fingerprint = out.Fingerprint
 	return out, trouble, err
 }
@@ -242,6 +258,11 @@ func (c *cli) asked(ask map[string]any, into any) (*setup.Trouble, error) {
 	if err != nil {
 		return nil, err
 	}
+	return heard(said, into)
+}
+
+// heard reads an answer of setup or of athome.
+func heard(said string, into any) (*setup.Trouble, error) {
 	var trouble struct{ Trouble *setup.Trouble }
 	if err := json.Unmarshal([]byte(said), &trouble); err != nil {
 		return nil, err

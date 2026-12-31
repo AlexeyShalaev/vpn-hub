@@ -32,6 +32,9 @@ type Answer struct {
 // Fetch loads a page through the running VPN. The app itself stays outside of its own VPN, so this is its
 // way to a hub whose address is blocked. The headers are a JSON object.
 func Fetch(url, headersJSON string) (*Answer, error) {
+	if atHome(url) { // at the other end of the VPN the same address is somebody else
+		return FetchPast(url, headersJSON)
+	}
 	answer, err := fetchBy(groupTop, url, headersJSON)
 	if err != nil {
 		if other := fetchByOthers(url, headersJSON); other != nil {
@@ -102,7 +105,7 @@ func FetchDirect(url, headersJSON string) (*Answer, error) {
 // here.
 func FetchHub(url, headersJSON string) (*Answer, error) {
 	answer, err := FetchPast(url, headersJSON)
-	if err != nil && Running() {
+	if err != nil && Running() && !atHome(url) {
 		answer, err = Fetch(url, headersJSON)
 	}
 	return answer, err
@@ -110,6 +113,9 @@ func FetchHub(url, headersJSON string) (*Answer, error) {
 
 // FetchPast loads a page past the VPN, whether it is on or off.
 func FetchPast(url, headersJSON string) (*Answer, error) {
+	if atHome(url) {
+		return ask(&http.Client{CheckRedirect: noRedirect, Transport: &http.Transport{DisableKeepAlives: true}}, fetchTimeout, url, headersJSON)
+	}
 	if Running() {
 		return FetchDirect(url, headersJSON)
 	}

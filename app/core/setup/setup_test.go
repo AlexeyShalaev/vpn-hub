@@ -430,7 +430,7 @@ func TestTheCheck(t *testing.T) {
 		"an installation cut short": {"hub=https://203.0.113.7:8443\nbegun=https fail", "hub:fix", 8443, "xray awg"},
 	} {
 		f := factsOf(small + one.more)
-		if got := levels(f.findings(false)); got != one.want {
+		if got := levels(f.findings(false, false)); got != one.want {
 			t.Errorf("%s: got  %s\nwant %s", name, got, one.want)
 		}
 		if got := f.port(); got != one.port {
@@ -440,7 +440,7 @@ func TestTheCheck(t *testing.T) {
 			t.Errorf("%s: %s", name, got)
 		}
 	}
-	if got := levels(factsOf(small).findings(true)); !strings.HasPrefix(got, "address:stop") {
+	if got := levels(factsOf(small).findings(true, false)); !strings.HasPrefix(got, "address:stop") {
 		t.Error(got)
 	}
 }

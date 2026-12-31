@@ -75,6 +75,23 @@ func (l *line) start(ctx context.Context, f facts, w Wish) error {
 	if w.Domain != "" {
 		place = []string{"--domain", w.Domain}
 	}
+	plan, err := l.plan(f, w)
+	if err != nil {
+		return err
+	}
+	files := file("plan", plan) + file("wish", strings.Join(append([]string{
+		"login=" + quoted(l.access.User),
+		fmt.Sprintf("ssh=%d", l.access.Port),
+		fmt.Sprintf("port=%d", f.port()),
+		"place=(" + place[0] + " " + quoted(place[1]) + ")",
+		"mirror=" + quoted(f.mirror()),
+		"free=" + quoted(servers[f["port80"]]), // the person has agreed, or it would not come to this
+	}, more...), "\n")) + file("secret", "phone="+quoted(w.Phone)+"\npassword="+quoted(w.Password))
+	return l.launch(ctx, hubFolder, files)
+}
+
+// plan is what finish.py does: which server the hub gets and what is installed there.
+func (l *line) plan(f facts, w Wish) (string, error) {
 	country := Countries[f["country"]]
 	where := country.Ru
 	group := "Семья"
@@ -91,36 +108,32 @@ func (l *line) start(ctx context.Context, f facts, w Wish) error {
 		"phone": w.Phone, "password": w.Password, "lang": w.Language, "group": group,
 		"ip": l.at.String(), "port": l.access.Port, "name": w.Name, "location": where, "provider": w.Provider, "protos": f.protocols(),
 	})
-	if err != nil {
-		return err
-	}
-	files := file("plan", string(plan)) + file("wish", strings.Join(append([]string{
-		"login=" + quoted(l.access.User),
-		fmt.Sprintf("ssh=%d", l.access.Port),
-		fmt.Sprintf("port=%d", f.port()),
-		"place=(" + place[0] + " " + quoted(place[1]) + ")",
-		"mirror=" + quoted(f.mirror()),
-		"free=" + quoted(servers[f["port80"]]), // the person has agreed, or it would not come to this
-	}, more...), "\n")) + file("secret", "phone="+quoted(w.Phone)+"\npassword="+quoted(w.Password))
-	return l.launch(ctx, files)
+	return string(plan), err
 }
+
+// Folders on the server.
+const (
+	hubFolder = "/var/lib/vpnhub-setup"
+	vpnFolder = "/var/lib/vpnhub-server" // there is nothing left of it in the end
+)
 
 // again goes on with what was wished the last time. The login of the panel is there until the hub knows it, and then only
 // the certificate can be missing.
 func (l *line) again(ctx context.Context) error {
-	return l.launch(ctx, "if [ -f secret ]; then :; elif [ -f wish ]; then only=https; else echo nothing; exit; fi\n")
+	return l.launch(ctx, hubFolder, "if [ -f secret ]; then :; elif [ -f wish ]; then only=https; else echo nothing; exit; fi\n")
 }
 
 func file(name, text string) string {
 	return fmt.Sprintf("cat >%s <<'%s'\n%s\n%s\n", quoted(name), end, strings.TrimSuffix(text, "\n"), end)
 }
 
-func (l *line) launch(ctx context.Context, first string) error {
+func (l *line) launch(ctx context.Context, folder, first string) error {
 	var out strings.Builder
-	out.WriteString(`set -e
+	out.WriteString("folder=" + folder + `
+set -e
 umask 077
-mkdir -p /var/lib/vpnhub-setup
-cd /var/lib/vpnhub-setup
+mkdir -p $folder
+cd $folder
 if [ -f pid ] && grep -qs work.sh "/proc/$(cat pid)/cmdline"; then echo running; exit; fi
 only=
 ` + first)

@@ -297,6 +297,10 @@ class Native {
   static Future<Map<String, dynamic>> setup(Map<String, Object?> ask) async =>
       jsonDecode((await _call<String>('setup', jsonEncode(ask)))!) as Map<String, dynamic>;
 
+  /// The hub on this computer, see core/athome/do.go. Only on a computer.
+  static Future<Map<String, dynamic>> home(Map<String, Object?> ask) async =>
+      jsonDecode((await _call<String>('home', jsonEncode(ask)))!) as Map<String, dynamic>;
+
   /// Turns off another VPN of this computer by its card, see core/beside_name.go. Throws when only its program can.
   static Future<void> otherOff(String card) => _call('otherOff', card);
 

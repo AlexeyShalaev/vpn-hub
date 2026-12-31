@@ -1,13 +1,12 @@
 #!/bin/bash
 # Sets up the hub on this server. It works on its own: the app that has started it may be closed. What has been done is in
-# the file steps, everything that was said is in the file log. Running it again goes on from the same place, and with the
-# word "https" it does only that: the rest is there.
+# the file steps, everything that was said is in the file log. Running it again goes on from the same place. With the word
+# "https" it does only that: the rest is there. With "server" it only gets the server ready for a hub elsewhere.
 # shellcheck disable=SC1091,SC2154 # the names come from the files wish and secret
 set -uo pipefail
 umask 077
 export HOME=/root LC_ALL=C DEBIAN_FRONTEND=noninteractive
-here=/var/lib/vpnhub-setup hub=/root/vpn-hub
-cd "$here" || exit 1
+here=$PWD hub=/root/vpn-hub
 . ./wish # what the app wants
 only=${1:-}
 [ -n "$only" ] || . ./secret # the login of the panel
@@ -106,15 +105,20 @@ if [ "$login" != root ] && grep -qiE '^(permitrootlogin (no|forced-commands-only
   sudo -u "$user" sudo -n true 2>/dev/null || { echo "$user ALL=(ALL) NOPASSWD:ALL" >/etc/sudoers.d/vpnhub; chmod 440 /etc/sudoers.d/vpnhub; }
 fi
 allow "$user" || stop server
-step server ok
-
-# ── Docker and the hub ──
-step docker run
 if [ -n "${mirror:-}" ] && [ ! -e /etc/docker/daemon.json ]; then
   mkdir -p /etc/docker; printf '{"registry-mirrors": ["%s"]}\n' "$mirror" >/etc/docker/daemon.json
   chmod 644 /etc/docker/daemon.json
   if has docker; then systemctl reload docker; fi # a restart would stop what is running here
 fi
+step server ok
+if [ "$only" = server ]; then
+  echo "$user" >user
+  step end ok
+  exit 0
+fi
+
+# ── Docker and the hub ──
+step docker run
 # not finished the last time: the administrator may have been typed anew
 if [ -f $hub/.env ] && grep -q '^VPNHUB_ADMIN_PASSWORD=' $hub/.env; then
   sed -i '/^VPNHUB_ADMIN_PHONE=/d; /^VPNHUB_ADMIN_PASSWORD=/d' $hub/.env

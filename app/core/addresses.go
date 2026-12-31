@@ -59,9 +59,19 @@ func HubAt(saved, own string) string {
 // device.
 func AllowedAddress(address string) bool {
 	u, err := url.Parse(address)
+	return err == nil && u.Host != "" && u.User == nil && (u.Scheme == "https" || (u.Scheme == "http" && atHome(address)))
+}
+
+// atHome tells of a hub that runs on this very device, see athome. A test replaces it: its hubs are all here.
+var atHome = func(address string) bool {
+	u, err := url.Parse(address)
 	if err != nil {
 		return false
 	}
 	ip := net.ParseIP(u.Hostname())
-	return u.Host != "" && u.User == nil && (u.Scheme == "https" || (u.Scheme == "http" && ip != nil && ip.IsLoopback()))
+	return ip != nil && ip.IsLoopback()
 }
+
+// The programs of that hub come in to the servers past the VPN: they are there to repair it. The folders are those of
+// athome, on each system.
+const hubAtHome = `PROCESS-PATH-REGEX,(?i)[/\\]vpn[ -]hub[/\\]hub[/\\]program-[0-9.]+[/\\]python[/\\],DIRECT`

@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import 'api.dart';
 import 'help.dart';
+import 'home_hub.dart';
 import 'guests.dart';
 import 'hotkey.dart';
 import 'i18n.dart';
@@ -62,6 +63,9 @@ class Hub {
 
   static const aloneId = 'own';
   bool get isAlone => id == aloneId;
+
+  /// It is on this computer, see lib/home_hub.dart.
+  bool get atHome => Uri.tryParse(url)?.host == '127.0.0.1';
 
   Hub.fromJson(Map<String, dynamic> j)
     : this(
@@ -549,6 +553,7 @@ class AppModel extends ChangeNotifier {
   Setup get setup => _setup ??= Setup(this);
   bool get settingUp => _setup?.ongoing ?? false;
   void setupChanged() => notifyListeners();
+  late final home = HomeHub(this);
   void forgetSetup() {
     _setup = null;
     notifyListeners();
@@ -724,6 +729,7 @@ class AppModel extends ChangeNotifier {
     await poll();
     await _findLed();
     if (needs.containsValue(Need.auto)) await lookPast();
+    if (onComputer) await home.look();
     notifyListeners();
   }
 

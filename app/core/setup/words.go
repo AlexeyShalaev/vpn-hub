@@ -154,12 +154,18 @@ var troubles = map[string]Trouble{
 		Title: Words{"Хаб работает, но не может войти на свой сервер", "The hub works but cannot come in to its own server"},
 		Text: Words{"Панель уже открывается. Скорее всего, SSH на этом сервере разрешён только с вашего адреса: разрешите его и самому серверу, потом продолжите.",
 			"The panel already opens. Most likely SSH is allowed on this server only from your address: allow it from the server itself too, then go on."}},
+	"vpn_home": {
+		Title: Words{"Хаб не смог войти на сервер", "The hub could not come in to the server"},
+		Text:  Words{"Сервер подготовлен, но не пустил хаб с его ключом. Попробуйте ещё раз.", "The server is ready, but it did not let the hub in with its key. Try again."}},
 	"protocol": {
 		Title: Words{"Хаб работает, но VPN не поставился", "The hub works, but the VPN was not installed"},
 		Text:  Words{"Попробуйте ещё раз. Поставить его можно и в панели: она уже открывается и покажет причину.", "Try again. You can also install it in the panel: it already opens and shows the reason."}},
 	"running": {
 		Title: Words{"Установка уже идёт", "The installation is going on already"},
 		Text:  Words{"Её начали раньше, с тем входом в панель, который придумали тогда. Проверьте сервер ещё раз, и вы увидите, как она идёт.", "It was started earlier, with the login of the panel from that time. Check the server again, and you see how far it is."}},
+	"changed": {
+		Title: Words{"Сервер изменился после проверки", "The server has changed since the check"},
+		Text:  Words{"Проверьте его ещё раз.", "Check it again."}},
 	"stopped": {
 		Title: Words{"Установка прервалась", "The installation was cut off"},
 		Text:  Words{"Похоже, сервер перезагрузился. Сделанное не потерялось, можно продолжить.", "It looks like the server has restarted. What was done is not lost, you can go on."}},
