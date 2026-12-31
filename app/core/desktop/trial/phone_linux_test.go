@@ -644,6 +644,7 @@ func TestPhone(t *testing.T) {
 		}
 	})
 
+	openApp(t) // the home screen may be in front
 	tap(t, "Turn off")
 	look(t, "VPN is off")
 	time.Sleep(2 * time.Second)
