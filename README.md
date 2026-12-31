@@ -50,6 +50,8 @@ curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy
   | bash -s -- --domain vpn.example.com
 ```
 
+Домена нет? С `--ip auto --install-docker` вместо `--domain` панель откроется на `https://IP:8443` с настоящим сертификатом: [подробнее](https://alexeyshalaev.github.io/vpn-hub/deploy/scripts/#ip).
+
 > [!IMPORTANT]
 > Сохраните `VPNHUB_MASTER_KEY` из файла `~/vpn-hub/.env`. Им зашифрованы доступы к серверам и резервные копии, без него их не восстановить.
 

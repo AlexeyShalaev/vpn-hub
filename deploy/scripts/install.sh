@@ -4,6 +4,7 @@
 #
 #   Локально попробовать:   curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh | bash
 #   VPS с доменом + HTTPS:  curl -fsSL .../install.sh | bash -s -- --domain vpn.example.com
+#   VPS без домена + HTTPS: curl -fsSL .../install.sh | sudo bash -s -- --ip auto --install-docker
 #   Безопаснее:  скачайте, прочитайте, запустите:
 #                curl -fsSL .../install.sh -o install.sh && less install.sh && bash install.sh
 #
@@ -15,7 +16,11 @@
 #   --local             панель только на этой машине: 127.0.0.1:8000 (по умолчанию)
 #   --lan               доступ по IP без HTTPS: 0.0.0.0:8000     (VPNHUB_LAN=1)
 #   --domain DOMAIN     домен + автоматический HTTPS через Caddy (VPNHUB_DOMAIN)
+#   --ip ADDR|auto      HTTPS без домена: https://IP:8443        (VPNHUB_IP)
 # Модификаторы:
+#   --https-port PORT   порт HTTPS: 443 для домена, 8443 для --ip (VPNHUB_HTTPS_PORT)
+#   --install-docker    поставить Docker, если его нет (нужен root) (VPNHUB_INSTALL_DOCKER=1)
+#   --self-update       кнопка обновления в панели (даёт ей доступ к Docker сервера)
 #   --external-db DSN   не поднимать свой Postgres; postgresql+asyncpg://…  (DATABASE_URL)
 #   --tag TAG           тег образа: latest / 1.2.3 / 1.2        (VPNHUB_TAG, по умолч. latest)
 #   --master-key HEX    свой мастер-ключ (перенос/восстановление; только новая установка)
@@ -42,6 +47,10 @@ VPNHUB_TAG="${VPNHUB_TAG:-latest}"
 VPNHUB_BASE_URL="${VPNHUB_BASE_URL:-}"
 VPNHUB_HTTP_ADDR="${VPNHUB_HTTP_ADDR:-}"
 DOMAIN="${VPNHUB_DOMAIN:-}"
+IP_ADDR="${VPNHUB_IP:-}"
+HTTPS_PORT="${VPNHUB_HTTPS_PORT:-}"
+INSTALL_DOCKER="${VPNHUB_INSTALL_DOCKER:-0}"
+SELF_UPDATE=0
 LAN="${VPNHUB_LAN:-0}"
 EXTERNAL_DB="${DATABASE_URL:-}"
 MASTER_KEY="${VPNHUB_MASTER_KEY:-}"
@@ -52,8 +61,8 @@ DRY_RUN="${VPNHUB_DRY_RUN:-0}"
 
 # Явно переданные CLI-флаги: на существующей установке конфигурацию меняют ТОЛЬКО они
 # (env-переменные могли «прилипнуть» в профиле шелла — их учитываем лишь при новой установке).
-CLI_PROFILE=""      # local | lan | domain — если профиль задан флагом
-CLI_TAG=0 CLI_BASE_URL=0 CLI_HTTP_ADDR=0 CLI_ADMIN=0 CLI_EXTERNAL_DB=0 CLI_MASTER_KEY=0
+CLI_PROFILE=""      # local | lan | domain | ip — если профиль задан флагом
+CLI_TAG=0 CLI_BASE_URL=0 CLI_HTTP_ADDR=0 CLI_ADMIN=0 CLI_EXTERNAL_DB=0 CLI_MASTER_KEY=0 CLI_HTTPS_PORT=0
 
 # ── вывод ─────────────────────────────────────────────────────────────────────
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -75,6 +84,7 @@ VPN Hub installer (Docker Compose).
 
   Try it locally:       curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh | bash
   A server with HTTPS:  curl -fsSL .../install.sh | bash -s -- --domain vpn.example.com
+  Without a domain:     curl -fsSL .../install.sh | sudo bash -s -- --ip auto --install-docker
 
 It checks Docker and Compose v2, puts the compose files into a folder, creates .env with random secrets, starts
 everything and waits for the panel. Run again WITH FLAGS to change the settings; the secrets stay.
@@ -83,7 +93,11 @@ Profiles (one of them):
   --local             only this machine: 127.0.0.1:8000 (default)
   --lan               by IP without HTTPS: 0.0.0.0:8000        (VPNHUB_LAN=1)
   --domain DOMAIN     a domain with automatic HTTPS by Caddy   (VPNHUB_DOMAIN)
+  --ip ADDR|auto      HTTPS without a domain: https://IP:8443  (VPNHUB_IP)
 More:
+  --https-port PORT   the port of HTTPS: 443 for a domain, 8443 for --ip  (VPNHUB_HTTPS_PORT)
+  --install-docker    install Docker when it is missing, as root  (VPNHUB_INSTALL_DOCKER=1)
+  --self-update       the update button of the panel, which gives it access to Docker
   --external-db DSN   use your own Postgres: postgresql+asyncpg://…  (DATABASE_URL)
   --tag TAG           the tag of the image: latest / 1.2.3 / 1.2     (VPNHUB_TAG)
   --master-key HEX    your own master key, for a new installation only
@@ -98,29 +112,35 @@ More:
   -h | --help         this text
 EOF
   # при `curl … | bash -s -- --help` $0 — это «bash», текст шапки оттуда не достать
-  elif [ -f "$0" ] && head -n 3 "$0" 2>/dev/null | grep -q 'VPN Hub'; then
+  elif [ -f "$0" ] && grep -q 'VPN Hub' <<<"$(head -n 3 "$0" 2>/dev/null)"; then
     sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; s/^#//' | sed '$d'
   else
-    printf 'VPN Hub — установщик. Профили: --local (по умолч.) | --lan | --domain D.\n'
-    printf 'Прочее: --external-db DSN, --tag, --master-key, --admin-phone/--admin-password,\n'
+    printf 'VPN Hub — установщик. Профили: --local (по умолч.) | --lan | --domain D | --ip ADDR|auto.\n'
+    printf 'Прочее: --https-port, --install-docker, --self-update,\n'
+    printf '        --external-db DSN, --tag, --master-key, --admin-phone/--admin-password,\n'
     printf '        --base-url, --http-addr, --dir, --ref, --no-pull, --dry-run, --lang ru|en.\n'
     printf 'Полная справка: https://alexeyshalaev.github.io/vpn-hub/deploy/scripts/\n'
   fi
 }
 
 # ── разбор аргументов и валидация ввода (ДО каких-либо изменений на диске) ────
+one_profile() {
+  [ -z "$CLI_PROFILE" ] || fatal "$(L "профили --local/--lan/--domain/--ip взаимоисключающие" "--local, --lan, --domain and --ip exclude each other")"
+}
+
 parse_args() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --dir)            INSTALL_DIR="$2"; shift 2 ;;
       --ref)            VPNHUB_REF="$2"; shift 2 ;;
       --tag)            VPNHUB_TAG="$2"; CLI_TAG=1; shift 2 ;;
-      --local)          [ -n "$CLI_PROFILE" ] && fatal "$(L "профили --local/--lan/--domain взаимоисключающие" "--local, --lan and --domain exclude each other")"
-                        CLI_PROFILE="local"; shift ;;
-      --lan)            [ -n "$CLI_PROFILE" ] && fatal "$(L "профили --local/--lan/--domain взаимоисключающие" "--local, --lan and --domain exclude each other")"
-                        CLI_PROFILE="lan"; LAN=1; shift ;;
-      --domain)         [ -n "$CLI_PROFILE" ] && fatal "$(L "профили --local/--lan/--domain взаимоисключающие" "--local, --lan and --domain exclude each other")"
-                        CLI_PROFILE="domain"; DOMAIN="$2"; shift 2 ;;
+      --local)          one_profile; CLI_PROFILE="local"; shift ;;
+      --lan)            one_profile; CLI_PROFILE="lan"; LAN=1; shift ;;
+      --domain)         one_profile; CLI_PROFILE="domain"; DOMAIN="$2"; shift 2 ;;
+      --ip)             one_profile; CLI_PROFILE="ip"; IP_ADDR="$2"; shift 2 ;;
+      --https-port)     HTTPS_PORT="$2"; CLI_HTTPS_PORT=1; shift 2 ;;
+      --install-docker) INSTALL_DOCKER=1; shift ;;
+      --self-update)    SELF_UPDATE=1; shift ;;
       --external-db)    EXTERNAL_DB="$2"; CLI_EXTERNAL_DB=1; shift 2 ;;
       --master-key)     MASTER_KEY="$2"; CLI_MASTER_KEY=1; shift 2 ;;
       --admin-phone)    ADMIN_PHONE="$2"; CLI_ADMIN=1; shift 2 ;;
@@ -139,6 +159,7 @@ parse_args() {
   # На существующей установке plan_config пересчитает профиль из .env — env там не считается.
   if [ -z "$CLI_PROFILE" ]; then
     if [ -n "$DOMAIN" ]; then PROFILE="domain"
+    elif [ -n "$IP_ADDR" ]; then PROFILE="ip"
     elif [ "$LAN" = 1 ];  then PROFILE="lan"
     else PROFILE="local"; fi
   else
@@ -152,9 +173,35 @@ sanitize_domain() {
   d="$(printf '%s' "$d" | tr '[:upper:]' '[:lower:]')"
   [ "$d" != "$orig" ] && warn "$(L "домен нормализован: «${orig}» → «${d}»" "the domain was cleaned up: ${orig} → ${d}")"
   [ "$d" = "vpn.example.com" ] && fatal "$(L "vpn.example.com — пример из документации; укажите ВАШ домен: --domain vpn.мойдомен.ру" "vpn.example.com is the example from the documentation; give YOUR domain: --domain vpn.mydomain.com")"
-  printf '%s' "$d" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' \
+  grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' <<<"$d" \
     || fatal "$(L "«${d}» не похоже на домен (ожидается вид vpn.mydomain.com, без схемы и пути; кириллический домен укажите в punycode: xn--…)" "${d} does not look like a domain (expected: vpn.mydomain.com, without https:// and a path; write other alphabets in punycode: xn--…)")"
   DOMAIN="$d"
+}
+
+# Адрес, на который Let's Encrypt выдаст сертификат: публичный IPv4 этой машины.
+sanitize_ip() {
+  if [ "$IP_ADDR" = auto ]; then
+    if [ "$DRY_RUN" = 1 ]; then IP_ADDR="203.0.113.1" # пример из документации: в dry-run сети может не быть
+    else
+      detect_public_ip || fatal "$(L "не удалось узнать публичный IP этого сервера — укажите его: --ip 203.0.113.7" "the public IP of this server could not be found; give it: --ip 203.0.113.7")"
+      IP_ADDR="$PUBLIC_IP"
+    fi
+  fi
+  local part rest="$IP_ADDR" n=0
+  [[ "$IP_ADDR" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || fatal "$(L "«${IP_ADDR}» не похоже на IPv4-адрес (ожидается вид 203.0.113.7 или auto)" "${IP_ADDR} does not look like an IPv4 address (expected: 203.0.113.7 or auto)")"
+  while [ "$n" -lt 4 ]; do
+    part="${rest%%.*}"; rest="${rest#*.}"; n=$((n + 1))
+    [ "$part" -le 255 ] || fatal "$(L "«${IP_ADDR}» — не IPv4-адрес" "${IP_ADDR} is not an IPv4 address")"
+  done
+  case "$IP_ADDR" in
+    10.*|127.*|0.*|169.254.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*)
+      [ "${VPNHUB_ANY_IP:-0}" = 1 ] || fatal "$(L "${IP_ADDR} — адрес внутренней сети, на него сертификат не выдают. Нужен публичный адрес сервера" "${IP_ADDR} is an address of an inner network, there are no certificates for it. The public address of the server is needed")" ;;
+  esac
+}
+
+sanitize_https_port() {
+  [[ "$HTTPS_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$HTTPS_PORT" -le 65535 ] && [ "$HTTPS_PORT" != 80 ] \
+    || fatal "$(L "--https-port: номер порта от 1 до 65535, кроме 80 (он нужен для сертификата)" "--https-port: a port from 1 to 65535 except 80, which the certificate needs")"
 }
 
 normalize_dsn() {
@@ -212,6 +259,43 @@ detect_platform() {
   esac
 }
 
+# Docker с Compose v2, если чего-то из них нет. Сначала официальный скрипт, а где он не помог — пакеты системы.
+install_docker() {
+  if command_exists docker && docker compose version >/dev/null 2>&1; then return 0; fi
+  [ "$(uname -s)" = Linux ] || fatal "$(L "--install-docker работает только на Linux" "--install-docker works on Linux only")"
+  [ "$(id -u)" = 0 ] || fatal "$(L "чтобы поставить Docker, запустите скрипт от root (sudo bash …)" "run the script as root to install Docker (sudo bash …)")"
+  if command_exists docker && grep -qi podman <<<"$(docker --version 2>/dev/null)"; then
+    fatal "$(L "вместо Docker здесь Podman. Удалите пакет podman-docker и запустите ещё раз" "Podman stands in for Docker here. Remove the package podman-docker and run this again")"
+  fi
+  info "$(L "Ставлю Docker…" "Installing Docker…")"
+  local script; script="$(mktemp)"
+  if ! command_exists docker; then
+    if { command_exists curl && curl -fsSL --max-time 60 https://get.docker.com -o "$script"; } \
+       || { command_exists wget && wget -qO "$script" --timeout=60 https://get.docker.com; }; then
+      sh "$script" >&2 || warn "$(L "официальный скрипт не справился, пробую пакеты системы" "the official script has failed, trying the packages of the system")"
+    else
+      warn "$(L "get.docker.com не открывается, пробую пакеты системы" "get.docker.com does not open, trying the packages of the system")"
+    fi
+  fi
+  rm -f "$script"
+  if ! command_exists docker || ! docker compose version >/dev/null 2>&1; then
+    if command_exists apt-get; then
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get -yq update >&2 || true
+      command_exists docker || apt-get -yq install docker.io >&2 || true
+      # в Ubuntu пакет зовётся docker-compose-v2, у Docker docker-compose-plugin, в Debian 13 docker-compose
+      docker compose version >/dev/null 2>&1 || apt-get -yq install docker-compose-plugin >&2 \
+        || apt-get -yq install docker-compose-v2 >&2 || apt-get -yq install docker-compose >&2 || true
+    elif command_exists dnf; then
+      command_exists docker || dnf -yq install moby-engine >&2 || true
+      docker compose version >/dev/null 2>&1 || dnf -yq install docker-compose-plugin >&2 || dnf -yq install docker-compose >&2 || true
+    fi
+  fi
+  if command_exists systemctl; then systemctl enable --now docker >&2 || true; fi
+  local left=15
+  while [ "$left" -gt 0 ] && ! docker info >/dev/null 2>&1; do sleep 1; left=$((left - 1)); done
+}
+
 require_docker() {
   # В dry-run живой демон не нужен — показываем шаги без запуска (так CI гоняет скрипт на любой ОС).
   if [ "$DRY_RUN" = 1 ]; then
@@ -219,7 +303,8 @@ require_docker() {
     ok "$(L "dry-run: проверки Docker пропущены" "dry run: the checks of Docker are skipped")"
     return 0
   fi
-  command_exists docker || fatal "$(L "Docker не найден. Установите: https://docs.docker.com/engine/install/" "Docker was not found. Install it: https://docs.docker.com/engine/install/")"
+  [ "$INSTALL_DOCKER" = 1 ] && install_docker
+  command_exists docker || fatal "$(L "Docker не найден. Поставьте его флагом --install-docker или сами: https://docs.docker.com/engine/install/" "Docker was not found. Install it with --install-docker or yourself: https://docs.docker.com/engine/install/")"
   docker info >/dev/null 2>&1 || fatal "$(L "демон Docker недоступен (запущен? нужен sudo / группа docker?)" "the Docker daemon does not answer (is it running? is sudo or the docker group needed?)")"
   docker compose version >/dev/null 2>&1 \
     || fatal "$(L "нет плагина Docker Compose v2. Установите: https://docs.docker.com/compose/install/" "the Docker Compose v2 plugin is missing. Install it: https://docs.docker.com/compose/install/")"
@@ -334,7 +419,9 @@ plan_config() {
     if [ -z "$CLI_PROFILE" ]; then
       # профиль существующей установки — строго из .env
       case "$(env_get COMPOSE_FILE)" in
-        *caddy*) PROFILE="domain"; DOMAIN="$(env_get VPNHUB_DOMAIN)" ;;
+        *caddy*)
+          DOMAIN="$(env_get VPNHUB_DOMAIN)"
+          if [ "$(env_get VPNHUB_CADDYFILE)" = Caddyfile.ip ]; then PROFILE="ip"; IP_ADDR="$DOMAIN"; else PROFILE="domain"; fi ;;
         *)
           DOMAIN=""
           case "$(env_get VPNHUB_HTTP_ADDR)" in 0.0.0.0:*) PROFILE="lan" ;; *) PROFILE="local" ;; esac
@@ -360,20 +447,37 @@ plan_config() {
 
   # Валидации ввода — после сброса «прилипших» env, до каких-либо изменений на диске.
   # Домен из .env существующей установки уже был провалидирован при записи — не трогаем.
-  if [ "$PROFILE" = "domain" ] && { [ "$FRESH" = 1 ] || [ -n "$CLI_PROFILE" ]; }; then
-    sanitize_domain "$DOMAIN"
+  if [ "$FRESH" = 1 ] || [ -n "$CLI_PROFILE" ]; then
+    case "$PROFILE" in
+      domain) sanitize_domain "$DOMAIN" ;;
+      ip)     sanitize_ip; DOMAIN="$IP_ADDR" ;; # дальше отличается только файл Caddy
+    esac
   fi
+  if [ "$FRESH" = 0 ] && [ "$CLI_HTTPS_PORT" != 1 ]; then
+    HTTPS_PORT=""
+    [ -n "$CLI_PROFILE" ] || HTTPS_PORT="$(env_get VPNHUB_HTTPS_PORT)" # новый профиль начинает со своего порта
+  fi
+  if [ -z "$HTTPS_PORT" ]; then
+    if [ "$PROFILE" = ip ]; then HTTPS_PORT=8443; else HTTPS_PORT=443; fi # 443 оставляем VPN этого же сервера
+  fi
+  sanitize_https_port
   [ -n "$EXTERNAL_DB" ] && normalize_dsn
   validate_pairs
 
   COMPOSE_FILES="$MAIN_COMPOSE"
-  [ "$PROFILE" = "domain" ] && COMPOSE_FILES="$MAIN_COMPOSE:caddy.compose.yaml"
+  # включённое однажды остаётся: повторный запуск не должен отнимать кнопку обновления
+  if [ "$FRESH" = 0 ]; then case "$(env_get COMPOSE_FILE)" in *selfupdate*) SELF_UPDATE=1 ;; esac; fi
+  [ "$SELF_UPDATE" = 1 ] && COMPOSE_FILES="$COMPOSE_FILES:selfupdate.compose.yaml"
+  over_https && COMPOSE_FILES="$COMPOSE_FILES:caddy.compose.yaml"
 
   # Адреса по профилю (явные --base-url/--http-addr сильнее)
   case "$PROFILE" in
-    domain)
+    domain|ip)
       [ -n "$DOMAIN" ] || fatal "$(L "профиль domain без домена (--domain vpn.мойдомен.ру)" "the domain profile has no domain (--domain vpn.mydomain.com)")"
-      [ "$CLI_BASE_URL" = 1 ]  || VPNHUB_BASE_URL="https://$DOMAIN"
+      if [ "$CLI_BASE_URL" != 1 ]; then
+        VPNHUB_BASE_URL="https://$DOMAIN"
+        [ "$HTTPS_PORT" = 443 ] || VPNHUB_BASE_URL="$VPNHUB_BASE_URL:$HTTPS_PORT"
+      fi
       [ "$CLI_HTTP_ADDR" = 1 ] || VPNHUB_HTTP_ADDR="127.0.0.1:8000"
       ;;
     lan)
@@ -402,13 +506,19 @@ plan_config() {
   esac
 }
 
+over_https() { [ "$PROFILE" = domain ] || [ "$PROFILE" = ip ]; }
+
 # ── preflight (только предупреждения; строго ДО записи на диск) ───────────────
 preflight() {
   [ "$DRY_RUN" = 1 ] && return 0
-  if [ "$PROFILE" = "domain" ]; then
+  if over_https; then
     detect_public_ip || true
-    local resolved; resolved="$(resolve_domain "$DOMAIN")"
-    if [ -z "$resolved" ]; then
+    local resolved=""; [ "$PROFILE" = ip ] || resolved="$(resolve_domain "$DOMAIN")"
+    if [ "$PROFILE" = ip ]; then
+      if [ -n "$PUBLIC_IP" ] && [ "$PUBLIC_IP" != "$DOMAIN" ]; then
+        warn "$(L "в интернете этот сервер виден как $PUBLIC_IP, а не $DOMAIN: сертификат может не прийти" "the internet sees this server as $PUBLIC_IP, not $DOMAIN: the certificate may not come")"
+      fi
+    elif [ -z "$resolved" ]; then
       warn "$(L "домен $DOMAIN пока не резолвится — Caddy не выпустит сертификат, пока не появится A-запись${PUBLIC_IP:+ → $PUBLIC_IP}" "the domain $DOMAIN does not resolve yet; Caddy gets no certificate until there is an A record${PUBLIC_IP:+ → $PUBLIC_IP}")"
     elif [ -n "$PUBLIC_IP" ] && [ "$resolved" != "$PUBLIC_IP" ]; then
       warn "$(L "домен $DOMAIN резолвится в $resolved, а публичный IP этой машины — $PUBLIC_IP (если домен за Cloudflare-прокси — это нормально)" "the domain $DOMAIN resolves to $resolved, and the public IP of this machine is $PUBLIC_IP (that is fine behind the Cloudflare proxy)")"
@@ -422,11 +532,11 @@ preflight() {
     fi
     if [ "$caddy_ours" = 0 ]; then
       local p
-      for p in 80 443; do
+      for p in 80 "$HTTPS_PORT"; do
         port_busy "$p" && warn "$(L "порт $p уже занят — Caddy не сможет привязаться. Если там ваш nginx/Traefik, используйте его как прокси (docs → HTTPS и домен), а не --domain" "port $p is already in use, Caddy cannot take it. If it is your nginx or Traefik, use it as the proxy (docs → HTTPS and a domain) instead of --domain")"
       done
     fi
-    info "$(L "не забудьте открыть 80 и 443 на файрволе (пример: ufw allow 80,443/tcp)" "remember to open 80 and 443 in the firewall (for example: ufw allow 80,443/tcp)")"
+    info "$(L "не забудьте открыть 80 и $HTTPS_PORT на файрволе (пример: ufw allow 80,$HTTPS_PORT/tcp)" "remember to open 80 and $HTTPS_PORT in the firewall (for example: ufw allow 80,$HTTPS_PORT/tcp)")"
   elif [ "$FRESH" = 1 ]; then
     local port="${VPNHUB_HTTP_ADDR##*:}"
     port_busy "$port" && warn "$(L "порт $port уже занят — up может упасть; смените порт: --http-addr 127.0.0.1:9000" "port $port is already in use and the start may fail; take another one: --http-addr 127.0.0.1:9000")"
@@ -435,17 +545,20 @@ preflight() {
 }
 
 # ── файлы стека ───────────────────────────────────────────────────────────────
+caddyfile() { if [ "$PROFILE" = ip ]; then echo Caddyfile.ip; else echo Caddyfile; fi; }
+
 fetch_compose() {
   # VPNHUB_RAW_BASE — переопределение источника файлов (CI/локальная проверка): поддерживает file://
   local raw="${VPNHUB_RAW_BASE:-https://raw.githubusercontent.com/$REPO/$VPNHUB_REF/deploy/compose}"
   if [ "$DRY_RUN" != 1 ]; then mkdir -p "$INSTALL_DIR"; fi
   info "$(L "Скачиваю $MAIN_COMPOSE ($VPNHUB_REF)…" "Downloading $MAIN_COMPOSE ($VPNHUB_REF)…")"
   download "$raw/$MAIN_COMPOSE" "$INSTALL_DIR/$MAIN_COMPOSE"
-  if [ "$PROFILE" = "domain" ]; then
+  if over_https; then
     info "$(L "Скачиваю Caddy-оверлей (автоматический HTTPS)…" "Downloading the Caddy overlay (automatic HTTPS)…")"
     download "$raw/caddy.compose.yaml" "$INSTALL_DIR/caddy.compose.yaml"
-    download "$raw/Caddyfile"          "$INSTALL_DIR/Caddyfile"
+    download "$raw/$(caddyfile)"       "$INSTALL_DIR/$(caddyfile)"
   fi
+  if [ "$SELF_UPDATE" = 1 ]; then download "$raw/selfupdate.compose.yaml" "$INSTALL_DIR/selfupdate.compose.yaml"; fi
   ok "$(L "файлы стека: $INSTALL_DIR" "the files are in $INSTALL_DIR")"
 }
 
@@ -470,7 +583,12 @@ write_env_fresh() {
     echo "VPNHUB_TAG=$VPNHUB_TAG"
     printf '%s\n' "$(L "# Токен доступа к /metrics (Prometheus): Authorization: Bearer <токен>." "# Token for /metrics (Prometheus): Authorization: Bearer <token>.")"
     echo "VPNHUB_METRICS_TOKEN=$(gen_secret)"
-    [ -n "$DOMAIN" ] && echo "VPNHUB_DOMAIN=$DOMAIN"
+    if over_https; then
+      echo "VPNHUB_DOMAIN=$DOMAIN"
+      echo "VPNHUB_CADDYFILE=$(caddyfile)"
+      echo "VPNHUB_HTTPS_PORT=$HTTPS_PORT"
+    fi
+    if [ "$SELF_UPDATE" = 1 ]; then echo "VPNHUB_UPDATE_TOKEN=$(gen_secret)"; fi
     if [ -n "$ADMIN_PHONE" ]; then
       echo "VPNHUB_ADMIN_PHONE=$ADMIN_PHONE"
       echo "VPNHUB_ADMIN_PASSWORD=$(escape_env_value "$ADMIN_PASSWORD")"
@@ -490,12 +608,21 @@ reconfigure_env() {
     info "$(L "найден Caddy-оверлей без COMPOSE_FILE — закрепляю его в .env (обновления перестанут его терять)" "found a Caddy overlay without COMPOSE_FILE; saving it to .env, so that updates no longer lose it")"
   fi
   env_upsert COMPOSE_FILE "$COMPOSE_FILES"
+  if [ "$SELF_UPDATE" = 1 ] && [ -z "$(env_get VPNHUB_UPDATE_TOKEN)" ]; then
+    env_upsert VPNHUB_UPDATE_TOKEN "$(gen_secret)"; changed=1
+  fi
 
   if [ -n "$CLI_PROFILE" ]; then
     env_upsert VPNHUB_BASE_URL  "$VPNHUB_BASE_URL"
     env_upsert VPNHUB_HTTP_ADDR "$VPNHUB_HTTP_ADDR"
-    [ "$PROFILE" = "domain" ] && env_upsert VPNHUB_DOMAIN "$DOMAIN"
     changed=1
+  elif over_https && [ "$CLI_HTTPS_PORT" = 1 ] && [ "$CLI_BASE_URL" != 1 ]; then
+    env_upsert VPNHUB_BASE_URL "$VPNHUB_BASE_URL"; changed=1
+  fi
+  if over_https && { [ -n "$CLI_PROFILE" ] || [ "$CLI_HTTPS_PORT" = 1 ]; }; then
+    env_upsert VPNHUB_DOMAIN "$DOMAIN"
+    env_upsert VPNHUB_CADDYFILE "$(caddyfile)"
+    env_upsert VPNHUB_HTTPS_PORT "$HTTPS_PORT"
   fi
   [ "$CLI_BASE_URL" = 1 ]  && { env_upsert VPNHUB_BASE_URL  "$VPNHUB_BASE_URL";  changed=1; }
   [ "$CLI_HTTP_ADDR" = 1 ] && { env_upsert VPNHUB_HTTP_ADDR "$VPNHUB_HTTP_ADDR"; changed=1; }
@@ -550,6 +677,26 @@ wait_healthy() {
   exit 1
 }
 
+# Сертификат приходит через несколько секунд после старта, если снаружи открыт порт 80. Установку он не задерживает
+# и не ломает: Caddy попросит его снова сам.
+HTTPS_WORKS=false
+wait_https() {
+  local timeout="${VPNHUB_HTTPS_TIMEOUT:-60}" waited=0
+  [ "$DRY_RUN" != 1 ] && over_https && [ "$timeout" != 0 ] || return 0
+  # адрес сервера может быть закрыт от него самого, поэтому идём на свой порт, а имя проверяем настоящее
+  command_exists curl || return 0
+  info "$(L "Жду сертификат HTTPS…" "Waiting for the HTTPS certificate…")"
+  while [ "$waited" -lt "$timeout" ]; do
+    if curl -fsS --max-time 5 --connect-to "::127.0.0.1:$HTTPS_PORT" "https://$DOMAIN:$HTTPS_PORT/healthz" >/dev/null 2>&1; then
+      HTTPS_WORKS=true
+      ok "$(L "Сертификат получен, https://$DOMAIN работает" "The certificate is here, https://$DOMAIN works")"
+      return 0
+    fi
+    sleep 3; waited=$((waited + 3))
+  done
+  warn "$(L "сертификата пока нет. Чаще всего снаружи закрыт порт 80: откройте его на файрволе и у хостера. Подробности: cd $INSTALL_DIR && docker compose logs caddy" "there is no certificate yet. Most often port 80 is closed from outside: open it in the firewall and at the hosting company. More: cd $INSTALL_DIR && docker compose logs caddy")"
+}
+
 # ── финальный вывод ───────────────────────────────────────────────────────────
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
@@ -574,13 +721,25 @@ EOF
 
 $(L "Дальше:
   1. DNS: A-запись $DOMAIN → ${PUBLIC_IP:-IP этого сервера} (если ещё нет).
-  2. Файрвол: откройте 80 и 443 (пример: ufw allow 80,443/tcp).
-  3. Откройте https://$DOMAIN и создайте администратора.
+  2. Файрвол: откройте 80 и $HTTPS_PORT (пример: ufw allow 80,$HTTPS_PORT/tcp).
+  3. Откройте $url и создайте администратора.
      Сертификат выпускается автоматически после появления DNS-записи." "Next:
   1. DNS: an A record $DOMAIN → ${PUBLIC_IP:-the IP of this server} (if there is none yet).
-  2. Firewall: open 80 and 443 (for example: ufw allow 80,443/tcp).
-  3. Open https://$DOMAIN and create the administrator.
+  2. Firewall: open 80 and $HTTPS_PORT (for example: ufw allow 80,$HTTPS_PORT/tcp).
+  3. Open $url and create the administrator.
      The certificate comes by itself as soon as the DNS record is there.")
+EOF
+      ;;
+    ip)
+      cat <<EOF
+
+$(L "Дальше:
+  1. Файрвол и настройки у хостера: порты 80 и $HTTPS_PORT открыты. 80 нужен для сертификата, он обновляется каждые
+     несколько дней сам.
+  2. Откройте $url и создайте администратора, если не задали его флагами." "Next:
+  1. The firewall and the settings at the hosting company: ports 80 and $HTTPS_PORT are open. The certificate needs 80,
+     and it is renewed by itself every few days.
+  2. Open $url and create the administrator, unless the flags have done it.")
 EOF
       ;;
     lan)
@@ -628,9 +787,9 @@ $(L "Управление (из $INSTALL_DIR):" "To manage it (in $INSTALL_DIR):
 EOF
   # машиночитаемый итог — всегда последней строкой (для оркестрации/marketplace)
   local tag; tag="$(env_get VPNHUB_TAG)"; [ -n "$tag" ] || tag="$VPNHUB_TAG"
-  printf '{"url":"%s","dir":"%s","profile":"%s","composeFiles":"%s","tag":"%s"}\n' \
+  printf '{"url":"%s","dir":"%s","profile":"%s","composeFiles":"%s","tag":"%s","https":%s}\n' \
     "$(json_escape "$url")" "$(json_escape "$INSTALL_DIR")" "$PROFILE" \
-    "$(json_escape "$COMPOSE_FILES")" "$(json_escape "$tag")"
+    "$(json_escape "$COMPOSE_FILES")" "$(json_escape "$tag")" "$HTTPS_WORKS"
 }
 
 main() {
@@ -643,6 +802,7 @@ main() {
   if [ "$FRESH" = 1 ]; then write_env_fresh; else reconfigure_env; fi
   start_stack
   wait_healthy
+  wait_https
   print_next_steps
 }
 

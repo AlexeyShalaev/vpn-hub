@@ -22,6 +22,9 @@ machine with **Docker** (Engine 20.10+ with Compose v2). It takes a couple of mi
       | bash -s -- --domain vpn.example.com     # ← put your own domain here
     ```
 
+    No domain? `… | sudo bash -s -- --ip auto --install-docker` opens the panel at `https://IP:8443`
+    with a real certificate ([more](scripts.md#ip)).
+
     For the other flags (external database, your own directory, Windows) and for the "download and read
     the script first" way, see [Install script](scripts.md).
 

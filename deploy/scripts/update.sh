@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
     --lang) UI_LANG="$2"; shift 2 ;;
     -h|--help) if [ "$(L ru en)" = en ]; then
                  printf 'VPN Hub: update. It pulls the new image and recreates the containers; .env and the data stay.\nFlags: --dir PATH, --tag TAG, --no-pull, --lang ru|en.\n'
-               elif [ -f "$0" ] && head -n3 "$0" 2>/dev/null | grep -q 'VPN Hub'; then
+               elif [ -f "$0" ] && grep -q 'VPN Hub' <<<"$(head -n3 "$0" 2>/dev/null)"; then
                  sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; s/^#//' | sed '$d'
                else
                  printf 'VPN Hub — обновление. Флаги: --dir PATH, --tag TAG, --no-pull.\n'

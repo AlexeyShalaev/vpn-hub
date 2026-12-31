@@ -229,7 +229,8 @@ vpnhub-7d9c8b6f4-abcde        1/1     Running   0          20s
 
 === "Compose / скрипты (webhook → Watchtower)"
 
-    Подключите оверлей `selfupdate.compose.yaml` — он поднимает Watchtower в режиме HTTP-API
+    Ставили скриптом? Запустите его ещё раз с флагом `--self-update`. Вручную подключите оверлей
+    `selfupdate.compose.yaml`: он поднимает Watchtower в режиме HTTP-API
     (обновляет **по запросу**, без периодического поллинга) и включает кнопку:
 
     ```bash

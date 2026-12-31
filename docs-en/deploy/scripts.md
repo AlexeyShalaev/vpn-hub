@@ -4,12 +4,13 @@
 the environment, puts the compose files in place, generates the secrets, starts the stack and **waits until the panel
 really answers**. Everything a person has to decide fits into one flag, the **profile**.
 
-## Three profiles
+## Four profiles
 
 | Profile | Command | What you get |
 |---|---|---|
 | **Local** (default) | `curl -fsSL …/install.sh \| bash` | the panel at `http://localhost:8000`, the port is open only on this machine |
 | **VPS with a domain** | `… \| bash -s -- --domain vpn.example.com` | **HTTPS right away**: Caddy + Let's Encrypt, the port is not exposed |
+| **VPS without a domain** | `… \| sudo bash -s -- --ip auto` | **HTTPS on the IP address**: `https://IP:8443` with a real certificate, no domain to buy |
 | **By IP without HTTPS** | `… \| bash -s -- --lan` | `http://IP:8000` on all interfaces, for a test/LAN, not for the internet |
 
 === "Try it locally"
@@ -29,6 +30,16 @@ really answers**. Everything a person has to decide fits into one flag, the **pr
     checks the DNS record and whether ports 80/443 are free, and at the end prints what is left
     to do (usually an A record in DNS and opening 80/443 on the firewall). Caddy issues the certificate
     automatically as soon as the domain points to the server.
+
+=== "VPS without a domain (HTTPS)"
+
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh \
+      | sudo bash -s -- --ip auto --install-docker
+    ```
+
+    The script finds the public IP of the server, installs Docker if it is missing and opens the panel at
+    `https://IP:8443`. What it needs, and how a domain is better, is [below](#ip).
 
 === "Safer (download → read → run)"
 
@@ -54,6 +65,21 @@ machine-readable JSON (`{"url":…,"dir":…,"profile":…}`) for automation.
     The port listens only on `127.0.0.1`, so the address will not open from your laptop. The script notices
     the SSH session and suggests three ways out: an SSH tunnel (`ssh -L 8000:127.0.0.1:8000 …`), `--domain`
     or `--lan`.
+
+## HTTPS without a domain {#ip}
+
+Let's Encrypt issues certificates for IP addresses too. `--ip auto` finds the public address of the server by itself,
+`--ip 203.0.113.7` sets it by hand. Browsers and the app open such a panel without warnings.
+
+- **Port 80 must stay open all the time**, both on the firewall of the server and in the settings of the hosting
+  company: a certificate for an IP address lives for six days, and Caddy renews it by itself.
+- The panel lives on port **8443**, so that 443 stays free for the VPN on the same server. `--https-port` sets another
+  port, also for a domain.
+- A public IPv4 address is needed. There are no certificates for an address of an inner network.
+- **Passkeys do not work on an IP address**, browsers are made that way. Signing in with a password and a code works.
+- If the server gets another address, run the script again with `--ip auto`.
+
+When you get a domain, run the script with `--domain`: the secrets and the data stay in place.
 
 ## Running it again = configuring
 
@@ -81,7 +107,10 @@ Every flag has an environment equivalent (in parentheses), which is handy for cl
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--local` / `--lan` / `--domain D` | `--local` | The profile (mutually exclusive, see above). (`VPNHUB_LAN`, `VPNHUB_DOMAIN`) |
+| `--local` / `--lan` / `--domain D` / `--ip ADDR\|auto` | `--local` | The profile (mutually exclusive, see above). (`VPNHUB_LAN`, `VPNHUB_DOMAIN`, `VPNHUB_IP`) |
+| `--https-port PORT` | `443`, `8443` for `--ip` | The port of HTTPS (`VPNHUB_HTTPS_PORT`). |
+| `--install-docker` | — | Install Docker with Compose v2 if they are missing. Linux only, needs root (`VPNHUB_INSTALL_DOCKER`). |
+| `--self-update` | — | Turn on the [update button in the panel](updates.md). It gives the panel access to Docker on the server, which means root. |
 | `--external-db DSN` | — | Do not start a Postgres; connect to an external one (`DATABASE_URL`). Only for a new installation. |
 | `--tag TAG` | `latest` | Image tag: `latest`, `1.2.3`, `1.2` (`VPNHUB_TAG`). |
 | `--master-key HEX` | generated | Your own master key, for a move or a restore; only for a new installation (`VPNHUB_MASTER_KEY`). |
@@ -131,11 +160,13 @@ It needs neither Docker nor a network.
 - The script writes the line `COMPOSE_FILE=compose.yaml:caddy.compose.yaml` to `.env` (for `--domain`).
   Docker Compose reads it by itself, so `update.sh`, `uninstall.sh` and any `docker compose …`
   from the installation directory always see the **whole** stack. You do not need a double `-f`.
-- The domain gets into the `Caddyfile` through the placeholder `{$VPNHUB_DOMAIN}`; the file is not edited.
+- The domain gets into the `Caddyfile` through the placeholder `{$VPNHUB_DOMAIN}`; the file is not edited. For `--ip`
+  it is `Caddyfile.ip` instead, and the same variable holds the address of the server.
 - `VPNHUB_METRICS_TOKEN` is generated together with the secrets, so `/metrics` is closed from the first start
   ([Environment variables](configuration.md)).
 - After `up` the script waits for `/healthz` (up to 2 minutes: the first start runs migrations) and, if the panel
-  has not started, fails openly and gives you the command for the logs.
+  has not started, fails openly and gives you the command for the logs. With `--domain` and `--ip` it waits one more
+  minute for the certificate. If there is none yet, the script only warns: Caddy asks for it again by itself.
 
 ## Updating
 
