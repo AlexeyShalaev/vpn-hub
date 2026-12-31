@@ -52,7 +52,7 @@ sudo iptables -t nat -A POSTROUTING -s 10.77.0.0/24 ! -o trial0 -j MASQUERADE
 sudo iptables -I FORWARD -i trial0 -j ACCEPT
 sudo iptables -I FORWARD -o trial0 -j ACCEPT
 
-sudo qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3072 -display none -daemonize \
+sudo qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m "${MEMORY:-3072}" -display none -daemonize \
   -drive file=disk.img,if=virtio -drive file=seed.img,if=virtio,format=raw \
   -netdev tap,id=net0,ifname=trial0,script=no,downscript=no \
   -device virtio-net-pci,netdev=net0,mac=52:54:00:77:00:02 \

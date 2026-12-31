@@ -8,10 +8,10 @@ import 'own.dart';
 import 'ways.dart';
 import 'words.dart';
 
-String _first(AppModel model, Hub? hub) => switch (hub?.entry ?? '') {
+String _first(Map<String, String> names, Hub? hub) => switch (hub?.entry ?? '') {
   '' => 'nothing',
   Hub.anyServer => 'automatic',
-  final id => model.server(hub, id)?.name ?? 'a server that is gone',
+  final id => names[id] ?? 'a server that is gone',
 };
 
 /// Explains to the owner of a hub why the VPN does not work here. Without keys, addresses and names of sites and apps.
@@ -28,21 +28,22 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
     for (final s in servers) ...{
       for (final c in s.connections) '${s.id}/${c.proto}': '${s.name}, ${protocolName(c.proto)}',
     },
-    // the names are private
-    for (final (i, o) in model.own.indexed) ...{
-      '${o.id}/${o.proto}': 'own connection ${i + 1}',
-      o.id: 'own connection ${i + 1}',
-    },
     for (final s in servers) s.id: s.name,
   };
+  // the names of what the person has added are private, without a hub these are the servers
+  for (final (i, o) in model.own.indexed) {
+    names['${o.id}/${o.proto}'] = names[o.id] = 'own connection ${i + 1}';
+  }
   names.forEach((id, name) => events = events.replaceAll(id, name));
   final now = DateTime.now();
   return [
     'VPN Hub ${model.device['version']}, ${Platform.operatingSystem}, ${model.device['os']}',
     '$now, UTC${now.timeZoneOffset.isNegative ? '-' : '+'}${now.timeZoneOffset.abs().toString().substring(0, 4)}',
     'VPN: ${status.state}, ${status.health}, ${status.entry.isEmpty ? '' : '${names[status.entry]}${status.entryDown ? ' (no answer)' : ''} → '}${names[status.connection] ?? 'no connection'}, error: ${status.error}${status.beside.isEmpty ? '' : ', another VPN: ${status.beside}'}${status.listed ? ', only permitted sites open' : ''}${status.picking ? ', looking for other settings' : ''}${status.picked.isEmpty ? '' : ', settings found for this network: ${status.picked}'}',
-    'Hub answers: ${hubAnswers ?? 'unknown'}, profile of ${profile?.fetchedAt}, revoked: ${profile?.revoked}, hubs: ${model.hubs.length}',
-    'Server: ${names[hub?.server] ?? model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, through: ${_first(model, hub)}, chosen protocols: ${hub?.protocols.length ?? 0}, turned off: ${hub?.protocolSkipped.values.fold<int>(0, (n, off) => n + off.length) ?? 0}',
+    model.hubs.isEmpty
+        ? 'Without a hub'
+        : 'Hub answers: ${hubAnswers ?? 'unknown'}, profile of ${profile?.fetchedAt}, revoked: ${profile?.revoked}, hubs: ${model.hubs.length}',
+    'Server: ${names[hub?.server] ?? model.server(hub, hub?.server ?? '')?.name ?? 'automatic'}, through: ${_first(names, hub)}, chosen protocols: ${hub?.protocols.length ?? 0}, turned off: ${hub?.protocolSkipped.values.fold<int>(0, (n, off) => n + off.length) ?? 0}',
     'Sites: ${model.onlySites ? 'only ${model.vpnSites.length} in the VPN' : '${model.sites.length} past the VPN'}, '
         'lists: ${model.lists.join(' ')}, taken back: ${model.inside.length}, list of the hub: ${hub?.hubSites}',
     'Apps: ${model.onlyApps ? 'only ${model.vpnApps.length} in the VPN' : '${model.apps.length} past the VPN'}'
@@ -75,7 +76,7 @@ Future<String> report(AppModel model, Map<String, Map<String, dynamic>> checks, 
         'guests: ${model.guests.on}${status.guests == null ? '' : ', ${status.guests!.state}'}',
     for (final s in servers) ...[
       '',
-      '${s.name}: ${s.state}${s.reason == null ? '' : ', ${s.reason}'}',
+      '${names[s.id]}: ${s.state}${s.reason == null ? '' : ', ${s.reason}'}',
       for (final c in s.connections)
         '  ${protocolName(c.proto)}: ${c.state}${c.reason == null ? '' : ', ${c.reason}'}'
             '${switch (checks['${s.id}/${c.proto}']) {

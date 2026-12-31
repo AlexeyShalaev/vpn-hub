@@ -19,6 +19,7 @@ import 'notice.dart';
 import 'shared.dart';
 import 'own.dart';
 import 'pairing.dart';
+import 'setup.dart';
 import 'update.dart';
 import 'ways.dart';
 
@@ -47,6 +48,20 @@ class Hub {
        protocolSkipped = {
          for (final MapEntry(:key, :value) in (protocolSkipped ?? const {}).entries) key: {...value},
        };
+
+  /// The place of a device that has no hub, see core/alone.go. Its cities are the person's own connections.
+  Hub.alone([Object? saved])
+    : this.fromJson({
+        'url': '',
+        'name': '',
+        'token': '',
+        if (saved is Map) ...saved.cast(),
+        'id': aloneId,
+        'hubSites': false,
+      });
+
+  static const aloneId = 'own';
+  bool get isAlone => id == aloneId;
 
   Hub.fromJson(Map<String, dynamic> j)
     : this(
@@ -132,6 +147,13 @@ class Hub {
   /// The servers that may stand first.
   List<Server> entries(Profile? profile) => [...automatic(profile).where((s) => s.id != server)];
 
+  /// The person has changed something here.
+  bool get touched =>
+      '$server$through'.isNotEmpty ||
+      [protocols, protocolOrder, protocolSkipped].any((m) => m.isNotEmpty) ||
+      order.isNotEmpty ||
+      skipped.isNotEmpty;
+
   /// Takes what is saved now, and stays the same object for the screens that show it.
   void _become(Hub saved) {
     protocols.clear();
@@ -157,8 +179,12 @@ class Hub {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id, 'url': url, 'name': name, 'token': token, 'user': user, if (heard.isNotEmpty) 'heard': heard, //
-    'hubSites': hubSites, 'server': server, 'through': through, 'protocols': protocols, //
+    'id': id,
+    if (!isAlone) ...{
+      'url': url, 'name': name, 'token': token, 'user': user, if (heard.isNotEmpty) 'heard': heard, //
+      'hubSites': hubSites,
+    },
+    'server': server, 'through': through, 'protocols': protocols, //
     'order': order, 'skipped': [...skipped], //
     'protocolOrder': protocolOrder,
     'protocolSkipped': {
@@ -251,6 +277,15 @@ class Profile {
           for (final c in ((s['connections'] as List?) ?? const []).whereType<Map<String, dynamic>>())
             if ((c['core'] as Map?)?['server'] case final String host) host.toLowerCase(): '${s['id']}',
       };
+
+  /// What the person has added, see [Hub.aloneId].
+  Profile.own(Iterable<Own> cities)
+    : this.fromJson({
+        'fetchedAt': DateTime.now().millisecondsSinceEpoch,
+        'profile': {
+          'servers': [for (final o in cities) o.asServer],
+        },
+      });
 
   // a newer hub may describe a server in a way that this version does not know
   static Server? _server(Object? j) {
@@ -469,6 +504,7 @@ const longestPause = 24 * 60; // the same as in core/desktop/pause.go
 
 class AppModel extends ChangeNotifier {
   final hubs = <Hub>[];
+  final alone = Hub.alone(); // the choice of the city while there is no hub
   final own = <Own>[]; // WireGuard files of the person
   final subs = <Sub>[]; // links to lists of servers
   final subTried = <String, DateTime>{}; // when each was asked last, also in vain
@@ -507,6 +543,16 @@ class AppModel extends ChangeNotifier {
   final tuning = Tuning();
   final proxy = LocalProxy();
   final guests = Guests();
+  Setup? _setup;
+
+  /// The hub that this device puts on a server.
+  Setup get setup => _setup ??= Setup(this);
+  bool get settingUp => _setup?.ongoing ?? false;
+  void setupChanged() => notifyListeners();
+  void forgetSetup() {
+    _setup = null;
+    notifyListeners();
+  }
 
   static const _usualLists = ['banks', 'gov', 'ru'];
 
@@ -517,8 +563,40 @@ class AppModel extends ChangeNotifier {
   /// Not while the phone gives no internet past the VPN: they would have none at all.
   bool get russianAppsPast => onAndroid && russianApps && !onlySites && !onlyApps && !status.lockdown;
 
-  Hub? get active => hubs.where((h) => h.id == activeId).firstOrNull;
-  Profile? profile(Hub? hub) => profiles[hub?.id];
+  /// What the VPN uses: the chosen hub, or the person's own connections when there is no hub. The same as Place in
+  /// core/hub/state.go.
+  Hub? get active => hubs.isEmpty ? hub(Hub.aloneId) : hub(activeId);
+  Hub? hub(String id) => id != Hub.aloneId
+      ? hubs.where((h) => h.id == id).firstOrNull
+      : ownCities.isEmpty
+      ? null
+      : alone;
+
+  /// Where the hub of the VPN has answered last. Null without a hub.
+  String? get _hubAt => switch (active) {
+    final hub? when !hub.isAlone => hub.at,
+    _ => null,
+  };
+
+  /// The person has something to connect to, or at least a part of it.
+  bool get started => hubs.isNotEmpty || own.isNotEmpty || subs.isNotEmpty;
+
+  Profile? profile(Hub? hub) => hub?.isAlone == true ? _ownProfile : profiles[hub?.id];
+
+  /// The own cities in the form of a hub's answer, so that "Automatic" and its order work with them too. The same as
+  /// OwnProfile in core/alone.go.
+  Profile? get _ownProfile {
+    final now = [for (final o in ownCities) (o.id, o.name, o.core)];
+    if (!listEquals(now, _ownThen)) {
+      _ownThen = now;
+      _ownNow = now.isEmpty ? null : Profile.own(ownCities);
+    }
+    return _ownNow;
+  }
+
+  List<(String, String, Map<String, dynamic>)> _ownThen = const [];
+  Profile? _ownNow;
+
   Server? server(Hub? hub, String id) =>
       profile(hub)?.servers.where((s) => s.id == id).firstOrNull ??
       ownCities.where((o) => o.id == id).firstOrNull?.city;
@@ -531,9 +609,11 @@ class AppModel extends ChangeNotifier {
               hub.entry == Hub.anyServer ||
               (hub.server.isEmpty ? !hub.skipped.contains(server) : hub.server == server));
 
+  /// The hub has cut this device off. What the service said about a hub that is no longer here means nothing.
+  bool get cutOff => hubs.isNotEmpty && (profile(active)?.revoked == true || status.error == 'no_hub');
+
   /// The server that the internet goes through now. The running VPN may still use the hub that was chosen before.
-  Server? get serverInUse =>
-      server(hubs.where((h) => h.id == status.hub).firstOrNull, status.connection.split('/').first);
+  Server? get serverInUse => server(hub(status.hub), status.connection.split('/').first);
 
   /// What the running VPN has measured last, in ms. Null when it knows nothing, 0 when the server does not answer.
   int? delay(Hub hub, Server server) {
@@ -565,7 +645,7 @@ class AppModel extends ChangeNotifier {
     final now = at ?? DateTime.now();
     if (!again && now.isBefore(_askForUpdate)) return;
     _askForUpdate = now.add(const Duration(hours: 12));
-    final offered = await ask(active?.at);
+    final offered = await ask(_hubAt);
     _updateMisses = offered == null ? _updateMisses + 1 : 0;
     if (offered == null) {
       // the network often stumbles while the VPN is being turned on, and nobody should wait an hour for that
@@ -585,7 +665,7 @@ class AppModel extends ChangeNotifier {
     updating = true;
     notifyListeners();
     try {
-      await Native.update(updateFiles(active?.at));
+      await Native.update(updateFiles(_hubAt));
       if (onComputer) await openAgain();
       if (!await Native.install()) {
         updating = false;
@@ -716,6 +796,7 @@ class AppModel extends ChangeNotifier {
     hubs
       ..clear()
       ..addAll(next);
+    alone._become(Hub.alone(j['alone']));
     activeId = j['active'] as String? ?? '';
     final files = [for (final o in (j['own'] as List?) ?? const []) Own.fromJson(o as Map<String, dynamic>)];
     own
@@ -777,6 +858,7 @@ class AppModel extends ChangeNotifier {
 
   Map<String, dynamic> toJson() => {
     'hubs': [for (final h in hubs) h.toJson()], 'active': activeId, //
+    if (alone.touched) 'alone': alone.toJson(),
     'onlySites': onlySites, 'sites': sites, 'vpnSites': vpnSites, 'inside': inside, 'lists': lists, //
     'onlyApps': onlyApps, 'apps': apps, 'vpnApps': vpnApps, 'ruApps': russianApps, 'appsInside': appsInside, //
     if (news) 'news': true,
@@ -1056,9 +1138,12 @@ class AppModel extends ChangeNotifier {
 
   /// Another city, and so its hub. An empty [server] is "Auto".
   Future<void> choose(Hub hub, String server) => change(() {
-    activeId = hub.id;
+    activate(hub);
     hub.server = server;
   });
+
+  /// Without a hub there is nothing to pick.
+  void activate(Hub hub) => hub.isAlone ? null : activeId = hub.id;
 
   /// Leaves out the server that stands before the city.
   Future<void> goStraight() => change(() => active?.through = '');
@@ -1111,14 +1196,16 @@ class AppModel extends ChangeNotifier {
   // --- hubs ---
 
   /// A phone is one device of a hub, so connecting to the same hub again replaces the older connection.
-  /// A VPN that is on stays with its hub: the new one has no keys yet.
+  /// A VPN that is on stays with its hub: the new one has no keys yet. The first hub takes the city that was chosen
+  /// without it.
   Future<void> add(Hub hub, {bool keepSites = false}) async {
     final older = hubs.where((h) => addressesOf(h).contains(hub.url)).toList();
     if (older.firstOrNull case final same?) hub.takeSettings(same, sites: keepSites);
-    final busy = !status.off && !older.any((h) => h.id == status.hub), before = activeId;
+    final busy = !status.off && !older.any((h) => h.id == status.hub), before = activeId, first = hubs.isEmpty;
     void join() {
       if (!hubs.contains(hub)) hubs.add(hub);
-      if (!busy) activeId = hub.id;
+      if (first && ownFile(alone.server) != null) hub.server = alone.server;
+      if (first || !busy) activeId = hub.id;
     }
 
     join();
@@ -1166,7 +1253,9 @@ class AppModel extends ChangeNotifier {
       hubs.remove(hub);
       profiles.remove(hub.id);
       offline.remove(hub.id);
-      if (activeId == hub.id) activeId = hubs.firstOrNull?.id ?? '';
+      if (activeId != hub.id) return;
+      activeId = hubs.firstOrNull?.id ?? '';
+      if (hubs.isEmpty && ownFile(hub.server) != null) alone.server = hub.server; // the person has chosen this city
     }, reconnect: false);
     await Native.forget(hub.id);
     return told;

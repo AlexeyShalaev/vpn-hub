@@ -28,7 +28,10 @@ the one for the iPhone is written and waits for an account of Apple, see [ios/RE
   direct wherever it opens without the VPN (`core/past.go`, `core/needs.go`). The app advises on the largest one, once a
   week at most (`lib/needs.dart`). The hub keeps the choice, encrypted, for all devices of the person (`lib/shared.dart`,
   `backend/src/vpnhub/services/route_choices.py`). The sites open now are there too; a tap changes the way of a site.
-- **Works without the hub**: the last profile is stored on the device, encrypted with a key that the system keeps.
+- **Works while the hub is away**: the last profile is stored on the device, encrypted with a key that the system keeps.
+- **Works with no hub at all** (not on the iPhone): the person's own keys, files and subscriptions are the servers, with the
+  same automatic choice. Everything treats them as a place with the id `own` (`core/alone.go`, `AppModel.alone`), which
+  exists only while no hub is connected.
 - **Television**: the same APK on Android TV. The television shows a code, a phone takes it to the page of the hub and
   hands the answer over the home network, sealed with the key from the code (`lib/tv.dart`), or the television fetches it
   from the hub (`POST /api/v1/client/pair/waiting`). `lib/remote.dart` makes every screen work with arrows, OK and Back.

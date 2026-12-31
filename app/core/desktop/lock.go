@@ -24,7 +24,10 @@ var closeInternet, openInternet, lockError = core.CloseInternet, core.OpenIntern
 // servers of other VPNs, see core.CloseInternet.
 const closedFile = "closed"
 
-func locks(st hub.State) bool { return st.Lock && len(st.Hubs) > 0 }
+func locks(st hub.State) bool {
+	_, place := st.Place()
+	return st.Lock && (place || len(st.Hubs) > 0)
+}
 
 // lockAtStart continues what the service before did, or removes what it has left.
 func (v *VPN) lockAtStart() {

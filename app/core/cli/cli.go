@@ -34,6 +34,7 @@ type IO struct {
 	Language        string // of the system: "ru", or anything else for English
 	Reads, Terminal bool   // a person answers questions; a person reads the output
 	Color           bool
+	Secret          func() (string, error) // reads a password without showing it
 }
 
 // problem is an error with a text for the person. The id is for scripts.
@@ -64,7 +65,7 @@ type cli struct {
 }
 
 // The flags, and whether a value follows.
-var flags = map[string]bool{"--json": false, "--help": false, "--yes": false, "--follow": false, "--timeout": true, "--code": true, "--name": true, "--servers": true, "--to": true, "--protocol": true, "--app": true, "--about": true, "--read-only": false, "--chat": false, "--only": true}
+var flags = map[string]bool{"--json": false, "--help": false, "--yes": false, "--follow": false, "--timeout": true, "--code": true, "--name": true, "--servers": true, "--to": true, "--protocol": true, "--app": true, "--about": true, "--read-only": false, "--chat": false, "--only": true, "--check": false, "--key": true, "--phone": true, "--domain": true, "--pay": true}
 
 var short = map[string]string{"-h": "--help", "-y": "--yes", "-f": "--follow"}
 

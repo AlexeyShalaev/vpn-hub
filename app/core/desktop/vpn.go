@@ -220,6 +220,13 @@ func (v *VPN) connect() {
 		}
 	}()
 	p, err := v.store.Plan()
+	if state, _ := v.now(); state == on && errors.Is(err, hub.ErrNothing) { // or it would go on with a key that is gone
+		v.mu.Lock()
+		v.wanted = false
+		v.mu.Unlock()
+		v.goOff()
+		return
+	}
 	if errors.Is(err, hub.ErrNoHub) {
 		v.unusable("no_hub")
 		return
@@ -233,6 +240,10 @@ func (v *VPN) connect() {
 	}
 	if err := core.Check(v.home, p.Profile, p.Settings); err != nil { // before the working connection is replaced
 		log.Printf("the profile cannot be used: %v", err)
+		if coreGone(p.Settings) {
+			v.shutDown("no_server")
+			return
+		}
 		v.unusable("no_server")
 		return
 	}
@@ -256,7 +267,7 @@ func (v *VPN) connect() {
 // Tests have no VPN and replace these.
 var (
 	coreStatus, coreConnections, coreProbe, coreOpens = core.Status, core.Connections, core.Probe, core.OpensThrough
-	corePast, coreCanWait                             = core.OpensPast, core.CanWait
+	corePast, coreCanWait, coreGone                   = core.OpensPast, core.CanWait, core.Gone
 
 	startDesktop = core.StartDesktop
 	awaitOldCard = core.AwaitOldCard
@@ -432,11 +443,11 @@ func (v *VPN) apply(hubID, result string) {
 			return
 		case coreCanWait(p.Profile, p.Settings):
 			if v.setLater(true) {
-				log.Print("the hub has changed the servers, but nothing that is in use: this waits for a quiet moment")
+				log.Print("the servers have changed, but nothing that is in use: this waits for a quiet moment")
 			}
 			return
 		default:
-			log.Print("the hub has changed the servers, the VPN starts again")
+			log.Print("the servers have changed, the VPN starts again")
 		}
 		v.connect()
 	}
@@ -476,8 +487,13 @@ func (v *VPN) worksFor(enough time.Duration) bool {
 
 // chosen is the hub that the VPN should use. It still runs the one before when this one has nothing ready.
 func (v *VPN) chosen() string {
-	if st, err := v.store.State(); err == nil && st.Active != "" {
-		return st.Active
+	if st, err := v.store.State(); err == nil {
+		if place, ok := st.Place(); ok {
+			return place.ID
+		}
+		if st.Active != "" {
+			return st.Active
+		}
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()

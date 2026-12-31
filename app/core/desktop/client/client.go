@@ -67,8 +67,19 @@ func Edit(text string, edit func(state map[string]any)) (string, error) {
 	return strings.TrimSpace(next.String()), err
 }
 
-// HubIn finds a hub in the state for an edit. It is empty for one that is gone.
+// Alone is the place of a computer without a hub, see core.Alone.
+const Alone = "own"
+
+// HubIn finds a hub in the state for an edit, or the place without one. It is empty for one that is gone.
 func HubIn(state map[string]any, id string) map[string]any {
+	if id == Alone {
+		if h, ok := state["alone"].(map[string]any); ok {
+			return h
+		}
+		h := map[string]any{"id": Alone}
+		state["alone"] = h
+		return h
+	}
 	list, _ := state["hubs"].([]any)
 	for _, one := range list {
 		if h, ok := one.(map[string]any); ok && h["id"] == id {
@@ -76,6 +87,14 @@ func HubIn(state map[string]any, id string) map[string]any {
 		}
 	}
 	return map[string]any{}
+}
+
+// Choose picks a city, and so its hub. An empty city is the automatic choice.
+func Choose(state map[string]any, id, city string) {
+	if id != Alone { // that one is in use while there is no hub
+		state["active"] = id
+	}
+	HubIn(state, id)["server"] = city
 }
 
 // OpenURL opens a web page in the browser of the person.

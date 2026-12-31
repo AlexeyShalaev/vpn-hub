@@ -133,7 +133,7 @@ void main() {
       await tester.pumpWidget(VpnHubApp(model));
       await tester.pump(const Duration(milliseconds: 100));
       addTearDown(() => tester.pumpWidget(const SizedBox()));
-      await tester.tap(find.text('Ввести адрес хаба'));
+      await tester.tap(find.text('Подключиться к хабу'));
       await until(tester, () => find.byType(AddressScreen).evaluate().isNotEmpty);
       await tester.enterText(find.byType(EditableText), 'http://localhost:${hub.port}');
       await tester.tap(find.text('Продолжить'));

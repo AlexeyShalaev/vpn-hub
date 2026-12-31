@@ -82,7 +82,7 @@ func (c *cli) everything() (map[string]any, error) {
 	}
 	out := map[string]any{"version": c.version, "system": systemInFile(), "text": c.view(a).all()}
 	for _, name := range []string{"status", "cities", "need", "direct", "allow", "ways", "traffic", "connections", "blocked", "advice"} {
-		if name == "cities" && len(a.Hubs) == 0 {
+		if name == "cities" && len(a.places()) == 0 {
 			continue
 		}
 		if out[name], err = c.jsonOf(name); err != nil {

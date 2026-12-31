@@ -41,6 +41,7 @@ type status struct {
 // choices are the parts of the state that the command line reads. It never prints the tokens and the password.
 type choices struct {
 	Hubs      []*hub
+	Alone     *hub // the choice of the city while there is no hub, see app.places
 	Active    string
 	OnlySites bool
 	OnlyApps  bool
@@ -84,6 +85,7 @@ type hub struct {
 	at        string   // where it has answered last
 	addresses []string // all that it has named, the main one first
 	notice    *notice  // what its owner says to everybody
+	alone     bool     // no hub, only the person's own connections
 	revoked   bool
 	takesHelp bool
 	request   *helpRequest // to the owner
@@ -161,8 +163,22 @@ func (c *cli) load() (*app, error) {
 			return nil, err
 		}
 	}
-	a.addOwnCities(c)
+	if a.addOwnCities(c); a.Alone != nil && len(a.Alone.servers) == 0 {
+		a.Alone = nil
+	}
+	if a.Error == "no_hub" && a.Alone != nil && len(a.Hubs) == 0 {
+		a.Error = "" // it was about a hub that is no longer here
+	}
 	return a, nil
+}
+
+// places are the hubs, or without one the place of the person's own connections, see core/alone.go. It is empty when there
+// is nothing to connect to.
+func (a *app) places() []*hub {
+	if len(a.Hubs) == 0 && a.Alone != nil {
+		return []*hub{a.Alone}
+	}
+	return a.Hubs
 }
 
 // plain keeps the words of a hub from giving orders to the terminal.
@@ -249,10 +265,19 @@ func (c *cli) change(edit func(state map[string]any)) error {
 // again lets a running VPN take the change, and waits until it has.
 func (c *cli) again() error { return c.ask("restart", "wait", nil) }
 
-func (a *app) active() *hub { return a.hub(a.Active) }
+// active is the hub in use, or the place without one.
+func (a *app) active() *hub {
+	if places := a.places(); len(places) == 1 && places[0].alone {
+		return places[0]
+	}
+	return a.hub(a.Active)
+}
 
 func (a *app) hub(id string) *hub {
-	for _, h := range a.Hubs {
+	if id == client.Alone && len(a.Hubs) > 0 { // the VPN was on before there was a hub, whose cities have the own ones too
+		id = a.Active
+	}
+	for _, h := range a.places() {
 		if h.ID == id {
 			return h
 		}
@@ -351,10 +376,14 @@ func (c *cli) view(a *app) view {
 func (c *cli) look(a *app) view {
 	noHub := c.tr("Этот компьютер отключён от хаба, подключите его заново: vpnhub connect", "This computer was disconnected from the hub, connect it again: vpnhub connect")
 	if len(a.Hubs) == 0 {
-		noHub = c.tr("Подключите хаб: vpnhub connect", "Connect a hub: vpnhub connect")
+		noHub = c.nothingYet(a)
 	}
 	noServer := c.tr("Выбранный город сейчас недоступен. Выберите другой: vpnhub cities", "The chosen city is not available now. Choose another one: vpnhub cities")
-	if h := a.active(); h == nil || h.Server == "" {
+	if h := a.active(); h != nil && h.alone {
+		if h.Server == "" {
+			noServer = c.tr("Ни один свой сервер сейчас нельзя использовать: vpnhub cities", "None of your own servers can be used now: vpnhub cities")
+		}
+	} else if h == nil || h.Server == "" {
 		noServer = c.tr("На хабе сейчас нет готовых серверов", "The hub has no server ready now")
 	}
 	if h := a.active(); h != nil && h.Through != "" {
@@ -375,7 +404,7 @@ func (c *cli) look(a *app) view {
 		case "failed":
 			off.text += ". " + c.tr("Включить не получилось. Попробуйте ещё раз или посмотрите журнал: vpnhub logs", "It did not turn on. Try again or see the log: vpnhub logs")
 		}
-		if len(a.Hubs) == 0 {
+		if len(a.places()) == 0 {
 			off.problem, off.text = "no_hub", c.tr("VPN выключен", "The VPN is off")+". "+noHub
 		}
 		return off
@@ -386,7 +415,7 @@ func (c *cli) look(a *app) view {
 	healthy := a.State == "on" && a.Core.Health == "ok"
 	switch {
 	case a.State != "on":
-	case a.Error == "no_hub" && !(healthy && a.status.Hub != a.Active):
+	case a.Error == "no_hub" && !(healthy && a.hub(a.status.Hub) != a.active()):
 		return trouble("no_hub", noHub)
 	case a.Core.Beside == "names" || a.Core.Beside == "theirs":
 		return trouble("other_vpn", c.tr("Интернет забрал "+c.rival(a)+", выключите один из двух", "Your internet goes through "+c.rival(a)+", turn one of the two off"))

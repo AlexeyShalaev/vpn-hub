@@ -101,7 +101,9 @@ class WhereScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final model = context.model;
-    final servers = [...?model.active?.inOrder(model.profile(model.active)?.servers ?? const [])];
+    final servers = [
+      if (model.hubs.isNotEmpty) ...?model.active?.inOrder(model.profile(model.active)?.servers ?? const []),
+    ];
     Future<void> choose(String server, String name) async {
       Navigator.pop(context);
       if (model.way(way.id) != null) return model.leadWay(way.id, server: server, name: name);
@@ -131,10 +133,15 @@ class WhereScreen extends StatelessWidget {
         if (model.wholeFiles.isNotEmpty)
           Rows(
             title: tr('Свои подключения', 'Your own connections'),
-            note: tr(
-              'Если ваш файл не отвечает, эти сайты закрыты: через хаб или мимо VPN они не пойдут.',
-              'If your own file does not answer, these sites are closed: they go neither through the hub nor past the VPN.',
-            ),
+            note: model.hubs.isEmpty
+                ? tr(
+                    'Если этот сервер не отвечает, такие сайты закрыты: другим путём они не пойдут.',
+                    'If this server does not answer, these sites are closed: they do not go another way.',
+                  )
+                : tr(
+                    'Если ваш файл не отвечает, эти сайты закрыты: через хаб или мимо VPN они не пойдут.',
+                    'If your own file does not answer, these sites are closed: they go neither through the hub nor past the VPN.',
+                  ),
             [
               for (final o in model.wholeFiles)
                 ChoiceTile(

@@ -30,6 +30,7 @@ nav = [
         { "Требования" = "deploy/requirements.md" },
         { "Первый вход" = "guide/first-run.md" },
         { "Способы установки" = [
+            { "Из приложения" = "deploy/app.md" },
             { "Docker Compose" = "deploy/compose.md" },
             { "Скрипт (одна команда)" = "deploy/scripts.md" },
             { "Docker без Compose" = "deploy/docker.md" },

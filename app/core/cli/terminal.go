@@ -14,7 +14,8 @@ func Terminal() IO {
 	return IO{
 		In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Env: os.Getenv, Environ: os.Environ,
 		Reads: reads && isTerminal(os.Stderr), Terminal: writes, Language: languageOf(os.Getenv),
-		Color: writes && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" && colors(os.Stdout),
+		Secret: func() (string, error) { text, err := term.ReadPassword(int(os.Stdin.Fd())); return string(text), err },
+		Color:  writes && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb" && colors(os.Stdout),
 	}
 }
 

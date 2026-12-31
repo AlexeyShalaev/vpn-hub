@@ -85,7 +85,7 @@ jobs:
         working-directory: app/core
         run: |
           go vet -tags $TAGS,trial ./cli ./cmd/... ./desktop/...
-          go test -timeout 20m -tags $TAGS . ./desktop ./desktop/programs ./cli
+          go test -timeout 20m -tags $TAGS . ./desktop ./desktop/programs ./cli ./setup
           [ "$(uname -m)" != x86_64 ] || CGO_ENABLED=0 GOARCH=386 go test -short -tags $TAGS . # some phones are 32-bit
           go test -tags $TAGS -c -o core.test .
           sudo unshare -n env OWN_NETWORK=1 ./core.test -test.v -test.run Routing
@@ -193,7 +193,7 @@ jobs:
           (sleep 1260; open) &
           guard=$!
           code=0
-          dbus-run-session -- bash -c 'python3 panel.py & sleep 1; ./trial.test -test.v -test.timeout=20m; code=$?; kill %1; exit $code' || code=$?
+          dbus-run-session -- bash -c 'python3 panel.py & sleep 1; ./trial.test -test.v -test.timeout=25m; code=$?; kill %1; exit $code' || code=$?
           kill $guard || true
           if [ $code != 0 ]; then
             sudo tail -200 /var/lib/vpnhub/service.log || true

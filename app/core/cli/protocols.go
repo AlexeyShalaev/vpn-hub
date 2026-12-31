@@ -75,7 +75,7 @@ func (c *cli) protocols(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.needHub(a); err != nil {
+	if err := c.needPlace(a); err != nil {
 		return err
 	}
 	city, action, named := args, "", []string{}

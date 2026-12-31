@@ -110,9 +110,10 @@ class OwnTile extends StatelessWidget {
       : [...o.networks, ...o.names].take(3).join(', ');
 }
 
+String get addServerText => tr('Добавить ключ или подписку', 'Add a key or a subscription');
+
 /// Asks for a file or a key and shows what is in it. [instead] is the VPN of another program that it comes from.
 Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
-  final model = context.model;
   final how = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -137,9 +138,10 @@ Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
             ),
             [
               for (final (id, icon, text) in [
-                ('file', Icons.insert_drive_file_outlined, tr('Выбрать файл', 'Choose a file')),
+                if (!lacks.contains('files'))
+                  ('file', Icons.insert_drive_file_outlined, tr('Выбрать файл', 'Choose a file')),
                 ('text', Icons.content_paste_rounded, tr('Вставить текст', 'Paste the text')),
-                if (!onComputer) ('code', Icons.qr_code_scanner_rounded, tr('Сканировать QR-код', 'Scan a QR code')),
+                if (hasCamera) ('code', Icons.qr_code_scanner_rounded, tr('Сканировать QR-код', 'Scan a QR code')),
               ])
                 RowTile(text, leading: Icon(icon), onTap: () => Navigator.pop(context, id)),
             ],
@@ -177,7 +179,7 @@ Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
         context,
         MaterialPageRoute(
           builder: (_) => ScanScreen(
-            read: (text) => _known.hasMatch(text) ? text : null,
+            read: ownKey,
             hint: tr(
               'Наведите камеру на QR-код с ключом, файлом WireGuard или ссылкой на подписку',
               'Point the camera at the QR code of a key, a WireGuard file or a subscription',
@@ -191,7 +193,15 @@ Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
         ),
       );
   }
-  if (text == null || !context.mounted) return;
+  if (text != null && context.mounted) await takeOwn(context, text, name: name, instead: instead);
+}
+
+/// A text that may be a file, a key or the link of a subscription. Null for anything else.
+String? ownKey(String text) => _known.hasMatch(text) ? text : null;
+
+/// Shows what is in such a text, and adds it when the person agrees.
+Future<void> takeOwn(BuildContext context, String text, {String name = '', OtherVpn? instead}) async {
+  final model = context.model;
   final answer = await Native.own(text);
   if (!context.mounted) return;
   if (answer.error(language) case final error?) return notFitting(context, error);
@@ -399,15 +409,20 @@ class _Networks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => own.whole
-      ? Rows(note: tr('«Авто» этот город сам не выберет.', '"Automatic" does not choose this city by itself.'), [
-          RowTile(
-            tr('Весь интернет', 'The whole internet'),
-            subtitle: tr('Появится в списке городов', 'It is among the cities'),
-            onTap: context.model.ownFile(own.id) == null
-                ? null
-                : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ServersScreen())),
-          ),
-        ])
+      ? Rows(
+          note: context.model.hubs.isEmpty
+              ? null
+              : tr('«Авто» этот город сам не выберет.', '"Automatic" does not choose this city by itself.'),
+          [
+            RowTile(
+              tr('Весь интернет', 'The whole internet'),
+              subtitle: tr('Появится в списке городов', 'It is among the cities'),
+              onTap: context.model.ownFile(own.id) == null
+                  ? null
+                  : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ServersScreen())),
+            ),
+          ],
+        )
       : Rows(
           title: tr('Что идёт через это подключение', 'What goes through this connection'),
           note: tr(
@@ -448,6 +463,11 @@ class _HomeNote extends StatelessWidget {
     color: context.c.warn,
   );
 }
+
+/// After something was added on a device without a hub: the switch is on the main screen.
+Widget? toTheSwitch(BuildContext context) => context.model.hubs.isNotEmpty || !context.model.status.off
+    ? null
+    : BigButton(tr('Продолжить', 'Continue'), onPressed: () => Navigator.popUntil(context, (route) => route.isFirst));
 
 /// One file: the switch, what goes through it, and the names inside.
 class OwnFileScreen extends StatefulWidget {
@@ -547,8 +567,15 @@ class _OwnFileScreenState extends State<OwnFileScreen> {
     if (own == null) return const Scaffold();
     final silent = _answers == null ? model.ownSilent(own) : !_answers!;
     final old = model.status.others.where((o) => o.id == widget.instead?.id).firstOrNull;
+    final less = model.hubs.isEmpty && model.active == null && own.on; // it is on, and the VPN still has no server
     return Page2(
       title: own.name,
+      intro: less ? nothingYet(model) : null,
+      bottom: less
+          ? BigButton(addServerText, onPressed: () => addOwn(context))
+          : widget.check
+          ? toTheSwitch(context)
+          : null,
       children: [
         Rows([
           SwitchTile(

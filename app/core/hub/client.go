@@ -29,6 +29,9 @@ type Client struct {
 // Refresh loads the profile of a hub and keeps it. Any trouble that is not a clear answer of the hub counts
 // as offline, so the last profile stays in use.
 func (c Client) Refresh(hubID string) string {
+	if hubID == core.Alone { // nobody to ask
+		return Same
+	}
 	result, err := c.load(hubID)
 	if err != nil {
 		log.Printf("refresh: %v", err)
@@ -98,7 +101,7 @@ func (c Client) News() bool {
 		return false
 	}
 	st, err := c.Store.State()
-	return err == nil && st.reports()
+	return err == nil && st.reports() && len(st.Hubs) > 0
 }
 
 // SoonAfter is the shortest time between two questions, for a server that has just fallen silent. Each next one waits

@@ -1,9 +1,11 @@
 package desktop
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
@@ -18,3 +20,9 @@ func TestMain(m *testing.M) {
 	letIn = func() error { return nil } // never the real firewall
 	os.Exit(m.Run())
 }
+
+var pipes atomic.Int32
+
+// pipe is a name that nobody uses: the app may run on this computer, other tests run at the same time, and Windows does
+// not release a name at once.
+func pipe() string { return fmt.Sprintf(`\\.\pipe\vpnhub-test-%d-%d`, os.Getpid(), pipes.Add(1)) }

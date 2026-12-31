@@ -63,7 +63,11 @@ func keepRoutes() (stop func()) {
 				return
 			default:
 			}
-			if putBack(wanted) && time.Since(told) > time.Minute {
+			if !putBack(wanted) {
+				continue
+			}
+			refused.forget() // the connections of that moment did not come to us, so their programs refuse nothing
+			if time.Since(told) > time.Minute {
 				told = time.Now()
 				log.Printf("another program removed the routing of the VPN; it is put back")
 			}

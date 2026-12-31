@@ -212,6 +212,11 @@ class _BlockedScreenState extends State<BlockedScreen> {
           'В списке мошенников ${size(fraud)}, обновлён ${ago(fraud.at)}. Новых обманщиков в нём может не быть, поэтому адрес и отправителя всё равно проверяйте.',
           'The fraud list has ${size(fraud)}, updated ${ago(fraud.at)}. The newest ones may be missing, so still check the address and the sender.',
         )
+      else if (model.hubs.isEmpty)
+        tr(
+          'Списка мошенников без хаба нет: его присылает хаб.',
+          'There is no fraud list without a hub: a hub sends it.',
+        )
       else if (!onIPhone)
         tr(
           'Списка мошенников нет: его даёт хаб, а этот не присылает.',

@@ -60,9 +60,10 @@ func button(_ text: String) -> Bool {
 
 switch args[1] {
 case "button":
-  for _ in 0..<20 {
+  for again in 0..<24 {
     if button(args[2]) { exit(0) }
     if args[2] == "Allow", button("Options") { sleep(1) }
+    if again > 8, button("Clear All") || button("Close") { sleep(1) }  // the tips of macOS lie over our message
     usleep(500_000)
   }
   try? Process.run(URL(fileURLWithPath: "/usr/sbin/screencapture"), arguments: ["-x", args[3]]).waitUntilExit()

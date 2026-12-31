@@ -46,7 +46,7 @@ func TestTheTerminalKnowsEveryChoiceOfTheWindow(t *testing.T) {
 
 	// a choice that a command of its own changes, or why there is none
 	other := map[string]string{
-		"hubs": "connect, city, auto, through, protocols", "active": "city", "sites": "direct", "inside": "direct", "vpnSites": "only",
+		"hubs": "connect, city, auto, through, protocols", "alone": "the same without a hub", "active": "city", "sites": "direct", "inside": "direct", "vpnSites": "only",
 		"allowed": "allow", "services": "need", "shared": "shared", "ways": "ways", "own": "import, own", "subs": "import, subs", "advice": "advice",
 		"ruApps": "only on a phone", "appsInside": "only on a phone", "news": "a message in the window",
 		"apps": "programs", "vpnApps": "programs", "leftVpns": "others", "quiet": "advice",

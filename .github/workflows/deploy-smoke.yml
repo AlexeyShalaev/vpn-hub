@@ -23,6 +23,8 @@ on:
       - "backend/**"
       - "frontend/**"
       - "deploy/**"
+      - "app/core/setup/server/**"
+      - "app/core/setup/files/**"
       - ".hadolint.yaml"
       - ".github/workflows/deploy-smoke.yml"
   pull_request:
@@ -100,7 +102,13 @@ jobs:
           echo "✅ манифесты k8s валидны по схемам"
 
       - name: Shellcheck (install/update/uninstall)
-        run: shellcheck deploy/scripts/*.sh
+        run: shellcheck deploy/scripts/*.sh app/core/setup/server/*.sh
+
+      - name: Приложение ставит хаб теми же файлами
+        run: |
+          for file in deploy/scripts/install.sh deploy/compose/{compose.yaml,caddy.compose.yaml,selfupdate.compose.yaml,Caddyfile,Caddyfile.ip}; do
+            cmp "$file" "app/core/setup/files/${file##*/}" || { echo "скопируйте $file в app/core/setup/files"; exit 1; }
+          done
 
   # ── Собираем образ ОДИН раз (amd64) и передаём артефактом в smoke-джобы ──
   build:
@@ -340,7 +348,7 @@ jobs:
 
       - name: Shellcheck (Linux)
         if: runner.os == 'Linux'
-        run: shellcheck deploy/scripts/*.sh
+        run: shellcheck deploy/scripts/*.sh app/core/setup/server/*.sh
 
       - name: install.sh syntax + dry-run (Linux/macOS)
         if: runner.os != 'Windows'
