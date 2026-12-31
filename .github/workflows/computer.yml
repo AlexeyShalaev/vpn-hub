@@ -62,7 +62,7 @@ jobs:
         run: |
           uv run --no-project --python 3.15 python -c "import tarfile; tarfile.open('dist/vpn-hub-computer-${{ matrix.system }}.tar.zst').extractall('all', filter='tar')"
           find all -type f \( -perm +111 -o -name '*.so' -o -name '*.dylib' \) -print0 | while IFS= read -r -d '' file; do
-            least=$(vtool -show-build "$file" 2>/dev/null | awk '$1 == "minos" || $1 == "version" {print $2; exit}')
+            least=$({ vtool -show-build "$file" 2>/dev/null || true; } | awk '$1 == "minos" || $1 == "version" {print $2; exit}')
             case "$least" in ''|10.*|11.*|12.*) ;; *) echo "$least $file" ;; esac
           done | tee newer.txt
           [ ! -s newer.txt ]
