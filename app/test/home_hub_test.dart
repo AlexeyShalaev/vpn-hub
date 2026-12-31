@@ -41,7 +41,9 @@ class FakeHome {
       final ask = jsonDecode(text! as String) as Map<String, dynamic>;
       setup.add(ask);
       return jsonEncode(
-        ask['do'] == 'look'
+        said.containsKey(ask['do'])
+            ? said[ask['do']]!(ask)
+            : ask['do'] == 'look'
             ? {
                 'fingerprint': 'SHA256:own', 'ready': true, 'country': _both('Нидерланды'), //
                 'findings': [

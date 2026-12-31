@@ -156,7 +156,7 @@ class Setup {
   /// The hub is there already with everything in it, and only its place is new.
   bool get moving => purpose == Purpose.move || purpose == Purpose.copy;
 
-  /// The file of a copy and the key that opens it, see [Purpose.copy].
+  /// The file of a copy, the key that opens it and what a server calls it, see [Purpose.copy].
   Map<String, String> copy = const {};
 
   var stage = SetupStage.access;
@@ -217,7 +217,7 @@ class Setup {
     return true;
   }
 
-  static const _atHome = {'add', 'added', 'away'};
+  static const _atHome = {'add', 'added', 'away', 'gone'};
 
   /// Null when it has not worked, and [trouble] or [wrong] says why.
   Future<Map<String, dynamic>?> _ask(Map<String, Object> what) async {
@@ -288,12 +288,20 @@ class Setup {
       return;
     }
     _found(look);
-    if (purpose == Purpose.move && hubThere.isNotEmpty && _model.home.place?.host == host) {
+    final ours = !moving || _sent.isNotEmpty && look['sent'] == _sent;
+    if (purpose == Purpose.move && hubThere.isNotEmpty && ours) {
       url = hubThere; // the app was closed right before the end
-      return _done(const {});
+      return _done(look);
     }
     stage = SetupStage.found;
-    if (look['begun'] == true) await _look(); // this app may have been closed while the server was at work
+    if (look['begun'] == true && ours) await _look(); // this app may have been closed while the server was at work
+  }
+
+  /// What was sent to this server. Something else there is of a move that was called off, and has not what came later.
+  String get _sent {
+    if (purpose == Purpose.copy) return copy['sent'] ?? '';
+    final place = _model.home.place;
+    return place != null && place.host.toLowerCase() == host.toLowerCase() ? place.sent : '';
   }
 
   Future<void> renew(String fresh) => _while(() async {
@@ -330,9 +338,12 @@ class Setup {
     if (look == null) {
       if (trouble?.id == 'running') {
         // somebody else has started it, with another login of the panel
+        final told = trouble;
         trouble = null;
         phone = panelPassword = '';
-        return _check();
+        await _check();
+        if (stage == SetupStage.found) trouble = told; // it is not what was to be put there
+        return;
       }
       if (trouble?.id == 'login') {
         // the hub on this computer has never asked for one
@@ -366,7 +377,7 @@ class Setup {
     final id = trouble?.id;
     if (_typed.contains(id)) return go(SetupStage.login);
     if (_way.contains(id)) return leave();
-    if (id == 'changed') return check(); // something else is on the server now
+    if (const {'changed', 'other', 'leaving'}.contains(id)) return check(); // something else is on the server now
     if (home) return start();
     if (id == 'port_panel') return _while(_look); // the server has done everything
     // the certificate is all that is missing, or after a new start of the app nobody knows the login of the panel
@@ -455,7 +466,10 @@ class Setup {
         // the same
       }
     } else if (purpose == Purpose.move) {
-      await Native.home({'do': 'gone', 'url': url});
+      if (await _ask({'do': 'gone', 'url': url, 'sent': state['sent'] as String? ?? ''}) == null) {
+        stage = SetupStage.help;
+        return;
+      }
       await _model.home.look();
       hub = _model.hubs.where((h) => h.url == url).firstOrNull;
     } else if (purpose == Purpose.copy) {

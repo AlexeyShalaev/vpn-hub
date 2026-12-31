@@ -86,11 +86,15 @@ func (l *line) wish(f facts, w Wish, c *Copy) (string, error) {
 	}
 	// two hubs with one key would take each other for themselves
 	do, master := l.plan(f, w), "master="
-	first := "if [ -f moving ] && [ -f /root/vpn-hub/.env ]; then echo another; exit; fi\nrm -f moving copy restored\n"
+	first := "if [ -f moving ] && [ -f /root/vpn-hub/.env ]; then echo another; exit; fi\nrm -f moving copy copy.new restored\n"
 	if c != nil {
 		do["master"], do["login"] = c.Master, w.Phone != nobody
 		master = "master=" + quoted(c.Master)
-		first = "if [ -f /root/vpn-hub/.env ] && ! grep -qsxF " + quoted("VPNHUB_MASTER_KEY="+c.Master) + " /root/vpn-hub/.env; then echo another; exit; fi\ntouch moving\n"
+		// the same hub from an earlier copy may be here: its move was called off, and what has changed since then is not in it
+		first = "if " + others(c.Master) + "then rm -f copy.new; echo another; exit; fi\n" +
+			"if [ -f restored ] && [ \"$(cat restored)\" != " + c.Name() + " ]; then\n" +
+			"if [ -f seen ] && [ -f /root/vpn-hub/.env ]; then rm -f copy.new; echo another; exit; fi\n" + takeAway + "rm -f restored\nfi\n" +
+			"echo " + c.Name() + " >moving\nmv -f copy.new copy\n"
 	}
 	plan, err := json.Marshal(do)
 	if err != nil {

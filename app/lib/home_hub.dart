@@ -57,11 +57,13 @@ class HomePlace {
     : from = j['from'] ?? '',
       to = j['to'] ?? '',
       host = j['host'] ?? '',
+      sent = j['sent'] ?? '',
       back = j['back'] == true,
       comes = j['comes'] == true;
   final String from; // the server it came from, the hub there rests
   final String to; // it works there now
   final String host; // it is on its way to this server
+  final String sent; // as this copy
   final bool back; // and that is the one it came from
   final bool comes; // it is on its way here
 
@@ -71,9 +73,9 @@ class HomePlace {
   @override
   bool operator ==(Object other) =>
       other is HomePlace &&
-      (from, to, host, back, comes) == (other.from, other.to, other.host, other.back, other.comes);
+      (from, to, host, sent, back, comes) == (other.from, other.to, other.host, other.sent, other.back, other.comes);
   @override
-  int get hashCode => Object.hash(from, to, host, back, comes);
+  int get hashCode => Object.hash(from, to, host, sent, back, comes);
 }
 
 /// The hub has told why it did not work, and [trouble] has more than words.

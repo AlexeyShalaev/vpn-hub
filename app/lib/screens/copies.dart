@@ -260,11 +260,43 @@ class _HalfwayRowsState extends State<HalfwayRows> {
     );
     if (!sure || !mounted) return;
     setState(() => _busy = true);
-    final wrong = await _tried(() => model.moves.stay(access: known ? setup.access : null));
+    String? wrong;
+    try {
+      await model.moves.stay(access: known ? setup.access : null, sure: elsewhere && !known);
+    } on Troubled catch (e) {
+      wrong = e.message;
+      if (mounted && !_known.contains(e.trouble.id) && await _anyway(wrong)) {
+        wrong = await _tried(() => model.moves.stay(sure: true));
+      }
+    } on ApiError catch (e) {
+      wrong = e.message;
+    }
     if (wrong == null && elsewhere) setup.close();
     if (!mounted) return;
     setState(() => _busy = false);
     if (wrong != null) say(context, wrong);
+  }
+
+  /// With one of these it is clear where the hub is, and the person cannot know better.
+  static const _known = {'leaving', 'elsewhere', 'moved_already', 'place'};
+
+  /// The server that nobody reaches may be gone for good.
+  Future<bool> _anyway(String wrong) async {
+    final comes = widget.home.place?.comes == true;
+    return confirm(
+      context,
+      title: tr('Отменить всё равно?', 'Call it off anyway?'),
+      text: comes
+          ? tr(
+              '$wrong\n\nХаб на сервере может остаться выключенным. Включить его можно в его панели.',
+              '$wrong\n\nThe hub on the server may stay off. You can turn it on in its panel.',
+            )
+          : tr(
+              '$wrong\n\nОтменяйте, только если сервера больше нет или хаб на нём выключен: два хаба с одними серверами стирают ключи друг друга.',
+              '$wrong\n\nDo it only when that server is gone or its hub is off: two hubs with the same servers erase the keys of each other.',
+            ),
+      action: tr('Всё равно отменить', 'Call it off anyway'),
+    );
   }
 
   @override
@@ -482,6 +514,7 @@ class _CopyScreenState extends State<CopyScreen> {
 
   Future<void> _take(String path, String name) async {
     final moves = context.model.moves;
+    var sent = '';
     final key = await askText(
       context,
       title: tr('Ключ восстановления', 'The recovery key'),
@@ -491,9 +524,9 @@ class _CopyScreenState extends State<CopyScreen> {
         'Его показали в конце установки хаба: длинная строка из букв и цифр.',
         'The end of the installation of the hub has shown it: a long line of letters and digits.',
       ),
-      check: (typed) => _tried(() => moves.open(path, typed)),
+      check: (typed) => _tried(() async => sent = await moves.open(path, typed)),
     );
-    if (key != null && mounted) _open(context, _WhereScreen({'copy': path, 'key': key.trim()}, name));
+    if (key != null && mounted) _open(context, _WhereScreen({'copy': path, 'key': key.trim(), 'sent': sent}, name));
   }
 
   Future<void> _other() async {

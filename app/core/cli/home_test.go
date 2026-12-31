@@ -21,6 +21,7 @@ type homeAsked struct {
 
 	Hub                            struct{ ID, URL, Token string }
 	Password, Key, Copy, Name, URL string
+	Sent                           string
 	Sure                           bool
 }
 

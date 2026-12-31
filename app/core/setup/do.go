@@ -29,6 +29,7 @@ type Look struct {
 	Country     *Words    `json:"country,omitempty"` // where the server is
 	Hub         string    `json:"hub,omitempty"`     // is here already, and works
 	Begun       bool      `json:"begun"`             // an installation is here whose end nobody has seen yet: ask for the state
+	Sent        string    `json:"sent,omitempty"`    // which copy it is of, see Copy
 	Started     bool      `json:"started"`
 }
 
@@ -114,7 +115,7 @@ func (l *line) look(ctx context.Context, home bool, yes []string) (out Look, f f
 		return out, nil, false, trouble("lost", "")
 	}
 	out = Look{Fingerprint: l.fingerprint, Ready: true}
-	out.Findings, out.Begun = f.findings(!public(l.at), home), !home && f.unfinished()
+	out.Findings, out.Begun, out.Sent = f.findings(!public(l.at), home), !home && f.unfinished(), f["sent"]
 	if country, ok := Countries[f["country"]]; ok {
 		out.Country = &country
 	}

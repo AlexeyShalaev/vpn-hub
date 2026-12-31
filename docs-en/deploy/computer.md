@@ -66,6 +66,8 @@ computer.
 password for the panel yet, it asks you to think of them.
 
 If the move was cut off, open "Move and copy": there you go on with it or call it off. The hub is safe, and the VPN works.
+Before it calls a move off, the app asks the server whether the hub works there already. When the server does not answer, the
+hub here stays off until you try again or confirm that the server is gone.
 
 !!! warning "The hub works in one place"
     Two hubs with the same servers erase the keys of each other. The app takes care of that itself, and you should not turn

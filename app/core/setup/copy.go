@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -16,6 +17,12 @@ import (
 type Copy struct {
 	Data   []byte
 	Master string // opens the file and stays the key of the hub
+}
+
+// Name tells one copy from another: the server keeps it next to what it has made of the copy.
+func (c Copy) Name() string {
+	sum := sha256.Sum256(c.Data)
+	return hex.EncodeToString(sum[:12])
 }
 
 // nobody is the first administrator of a hub whose real one comes with the copy.
@@ -42,7 +49,7 @@ func Move(ctx context.Context, access Access, w Wish, c Copy) (Look, error) {
 	if err != nil || !out.Ready || !agreed {
 		return out, err
 	}
-	if err := l.put(ctx, path.Join(hubFolder, "copy"), c.Data); err != nil {
+	if err := l.put(ctx, path.Join(hubFolder, "copy.new"), c.Data); err != nil {
 		return out, err
 	}
 	if err := l.start(ctx, f, w, &c); err != nil {
@@ -69,16 +76,16 @@ func (l *line) put(ctx context.Context, name string, data []byte) error {
 	return err
 }
 
-// Drop takes away a hub that Move has begun: a hub works in one place only, and it goes on where it was before. The hub
-// that somebody has used already stays.
-func Drop(ctx context.Context, access Access) error {
+// Drop takes away a hub that Move has begun: a hub works in one place only, and it goes on where it was before. master is its
+// key: the hub of somebody else stays, and so does one whose end was seen, for it may have been used.
+func Drop(ctx context.Context, access Access, master string) error {
 	ctx, done := context.WithTimeout(ctx, 3*time.Minute)
 	defer done()
 	l, err := held.take(ctx, access)
 	if err != nil {
 		return err
 	}
-	said, err := l.script(ctx, dropScript)
+	said, err := l.script(ctx, drop(master))
 	switch {
 	case inTrouble(err):
 		return err
@@ -90,12 +97,23 @@ func Drop(ctx context.Context, access Access) error {
 	return nil
 }
 
-const dropScript = `cd ` + hubFolder + ` 2>/dev/null && [ -f moving ] || { echo nothing; exit; }
-if [ -f seen ]; then echo seen; exit; fi
-if [ -f pid ] && grep -qs work.sh "/proc/$(cat pid)/cmdline"; then kill -s TERM -- "-$(cat pid)"; sleep 2; fi
-if [ -f /root/vpn-hub/.env ]; then
-  cd /root/vpn-hub && docker compose down -v --timeout 20 >/dev/null 2>&1 || { [ -z "$(docker compose ps -q)" ] || exit 1; }
+// others is true for a shell when the hub on the server has another key. The key itself is not among the words of a command:
+// everybody on the server can see those.
+func others(master string) string {
+	return "[ -f /root/vpn-hub/.env ] && ! grep -qsxF -f - /root/vpn-hub/.env <<'" + end + "'\nVPNHUB_MASTER_KEY=" + master + "\n" + end + "\n"
+}
+
+// takeAway deletes the hub with its data. When Docker does not tell that nothing of it runs any more, that is a failure.
+const takeAway = `if [ -f /root/vpn-hub/.env ] && command -v docker >/dev/null; then
+  (cd /root/vpn-hub && docker compose down -v --timeout 20 >/dev/null 2>&1) ||
+    { left=$(cd /root/vpn-hub && docker compose ps -aq) && [ -z "$left" ]; } || exit 1
 fi
-cd / && rm -rf /root/vpn-hub ` + hubFolder + `
-echo gone
+rm -rf /root/vpn-hub
 `
+
+func drop(master string) string {
+	return "cd " + hubFolder + " 2>/dev/null && [ -f moving ] || { echo nothing; exit; }\nif " + others(master) + `then echo nothing; exit; fi
+if [ -f seen ] && [ -f /root/vpn-hub/.env ]; then echo seen; exit; fi
+if [ -f pid ] && grep -qs work.sh "/proc/$(cat pid)/cmdline"; then kill -s TERM -- "-$(cat pid)"; sleep 2; fi
+` + takeAway + "cd / && rm -rf " + hubFolder + "\necho gone\n"
+}

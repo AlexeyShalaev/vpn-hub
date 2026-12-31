@@ -117,7 +117,11 @@ func (c *cli) setupFromCopy(access setup.Access, looked setup.Look) error {
 	if err := c.password(&key, recoveryKey, "Ключ восстановления хаба", "The recovery key of the hub"); err != nil {
 		return err
 	}
-	state, err := c.sendCopy(access, looked, true, map[string]any{"copy": file, "key": key})
+	var opened struct{ Sent string }
+	if err := c.atHome(map[string]any{"do": "opens", "copy": file, "key": key}, &opened); err != nil {
+		return err
+	}
+	state, err := c.sendCopy(access, looked, opened.Sent, map[string]any{"copy": file, "key": key})
 	if err != nil {
 		return err
 	}

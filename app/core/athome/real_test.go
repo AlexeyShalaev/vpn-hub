@@ -248,12 +248,22 @@ func TestARealMove(t *testing.T) {
 	}
 
 	moves("to this computer", map[string]any{"do": "here", "hub": server, "password": "Panel12345", "key": key, "name": "Ноутбук", "language": "ru"})
-	if awake, err := server.awake(t.Context(), "ru"); awake || err != nil {
-		t.Fatalf("both work: %v, %v", awake, err)
+	works := func(r Remote) bool {
+		_, err := r.rests(t.Context(), "ru")
+		if err != nil && known(err, "").ID != "works_there" {
+			t.Fatal(err)
+		}
+		return err != nil
+	}
+	if works(server) {
+		t.Fatal("both work")
 	}
 	same := Remote{URL: here.State().URL, Token: server.Token}
-	if awake, err := same.awake(t.Context(), "ru"); !awake || err != nil {
-		t.Fatalf("this device is a stranger here: %v, %v", awake, err)
+	if !works(same) {
+		t.Fatal("none of them works")
+	}
+	if rests, err := server.refuses(t.Context(), "ru"); !rests || err != nil { // as after an answer that was lost
+		t.Fatalf("%v, %v", rests, err)
 	}
 	here.says(t, "POST", "/me/devices", map[string]string{"name": "Мамин телефон", "platform": "android"}, &struct{}{})
 	if answer, err := there.ask(t.Context(), http.MethodPost, "/me/devices", []byte(`{"name": "Чужой", "platform": "android"}`), "ru"); err != nil || answer.Code < 400 {
@@ -261,8 +271,8 @@ func TestARealMove(t *testing.T) {
 	}
 
 	moves("back", map[string]any{"do": "back", "hub": same, "password": "Panel12345", "language": "ru"})
-	if awake, err := server.awake(t.Context(), "ru"); !awake || err != nil {
-		t.Fatalf("it does not work again: %v, %v", awake, err)
+	if rests, err := server.refuses(t.Context(), "ru"); rests || err != nil || !works(server) {
+		t.Fatalf("it does not work again: %v, %v", rests, err)
 	}
 	if p := here.State().Place; p == nil || p.To != server.URL {
 		t.Fatalf("%+v", p)

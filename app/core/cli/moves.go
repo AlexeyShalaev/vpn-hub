@@ -221,11 +221,11 @@ func (c *cli) moveHome(place string) error {
 	if err != nil || c.has("--check") {
 		return err
 	}
-	if on && s.Place.Host != access.Host {
+	if on && !strings.EqualFold(s.Place.Host, access.Host) {
 		return c.failed("leaving", "хаб уже переезжает на "+s.Place.Host+". Отменить: vpnhub home cancel", "the hub is moving to "+s.Place.Host+" already. To call it off: vpnhub home cancel")
 	}
-	url := looked.Hub
-	if url == "" || !on {
+	url, sent := looked.Hub, looked.Sent
+	if url == "" || !on || sent != s.Place.Sent { // it was not ready there when the command was stopped
 		if err := c.mayStart(looked); err != nil {
 			return err
 		}
@@ -235,13 +235,17 @@ func (c *cli) moveHome(place string) error {
 				return err
 			}
 		}
-		state, err := c.sendCopy(access, looked, on, nil)
+		begun := ""
+		if on {
+			begun = s.Place.Sent
+		}
+		state, err := c.sendCopy(access, looked, begun, nil)
 		if err != nil {
 			return err
 		}
-		url = state.URL
+		url, sent = state.URL, state.Sent
 	}
-	if err := c.atHome(map[string]any{"do": "gone", "url": url}, nil); err != nil {
+	if err := c.atHome(map[string]any{"do": "gone", "url": url, "sent": sent}, nil); err != nil {
 		return err
 	}
 	c.say(c.tr("Хаб переехал. Панель: ", "The hub has moved. The panel: ") + url)
@@ -255,18 +259,18 @@ func (c *cli) moveHome(place string) error {
 	return nil
 }
 
-// sendCopy puts a hub on a server with everything of the one here, or of a copy that extra tells about.
-func (c *cli) sendCopy(access setup.Access, looked setup.Look, begun bool, extra map[string]any) (state setup.State, err error) {
+// sendCopy puts a hub on a server with everything of the one here, or of a copy that extra tells about. sent is the name of
+// what has been sent there already, or empty.
+func (c *cli) sendCopy(access setup.Access, looked setup.Look, sent string, extra map[string]any) (state setup.State, err error) {
 	look := func(now *setup.State) (*setup.Trouble, error) {
 		return c.asked(map[string]any{"do": "state", "access": access}, now)
 	}
-	if begun && looked.Begun { // the command was stopped, and the server has gone on or is ready
+	if looked.Begun && sent != "" && looked.Sent == sent { // the command was stopped, and the server has gone on or is ready
 		if _, err := look(&state); err != nil {
 			return state, err
 		}
 	}
-	ours := slices.ContainsFunc(state.Steps, func(one setup.Step) bool { return one.ID == "restore" }) // and not a new hub
-	if !ours || !state.Running && !state.Done {
+	if !state.Running && !state.Done {
 		wish := setup.Wish{Phone: c.flags["--phone"], Domain: c.flags["--domain"], Language: c.tr("ru", "en")}
 		if err := c.agree(looked, &wish); err != nil {
 			return state, err
@@ -312,23 +316,56 @@ func (c *cli) cancelHome(args []string) error {
 			ask["hub"] = remote(h)
 		}
 	}
-	switch {
-	case s.Place.Comes || s.Place.Back:
-	case len(args) > 0: // the server may be ready already, so it is asked
+	comes, asked := s.Place.Comes, s.Place.Comes || s.Place.Back || len(args) > 0
+	if len(args) > 0 && !comes && !s.Place.Back { // the server may be ready already, so it is asked
 		access, _, err := c.inspect(args[0], false)
 		if err != nil {
 			return err
 		}
 		ask["access"] = access
-	default:
-		if err := c.sure("Сервер "+s.Place.Host+" никто не спросит, работает ли хаб уже там: для этого добавьте его адрес, vpnhub home cancel "+s.Place.Host+". Двум хабам нельзя управлять одними серверами. Включить хаб здесь?",
-			"Nobody will ask the server "+s.Place.Host+" whether the hub works there already: add its address for that, vpnhub home cancel "+s.Place.Host+". Two hubs must not manage the same servers. Turn the hub on here?"); err != nil {
+	}
+	if asked {
+		err = c.atHome(ask, nil)
+		told := (*problem)(nil)
+		if err == nil {
+			return c.stayed(a)
+		}
+		if !errors.As(err, &told) || slices.Contains([]string{"leaving", "elsewhere", "moved_already", "place"}, told.id) {
 			return err
 		}
-		ask["sure"] = true
+		c.note(told.text)
 	}
+	switch host := s.Place.Host; {
+	case comes:
+		err = c.sure("Хаб на сервере может остаться выключенным: тогда включите его сами, в его панели. Отменить переезд?",
+			"The hub on the server may stay off: turn it on yourself then, in its panel. Call the move off?")
+	case asked:
+		err = c.sure("Хаб на сервере "+host+", может быть, уже работает. Двум хабам нельзя управлять одними серверами. Включить хаб здесь?",
+			"The hub on the server "+host+" may be at work already. Two hubs must not manage the same servers. Turn the hub on here?")
+	default:
+		err = c.sure("Сервер "+host+" никто не спросит, работает ли хаб уже там: для этого добавьте его адрес, vpnhub home cancel "+host+". Двум хабам нельзя управлять одними серверами. Включить хаб здесь?",
+			"Nobody will ask the server "+host+" whether the hub works there already: add its address for that, vpnhub home cancel "+host+". Two hubs must not manage the same servers. Turn the hub on here?")
+	}
+	if err != nil {
+		return err
+	}
+	ask["sure"] = true
 	if err := c.atHome(ask, nil); err != nil {
 		return err
+	}
+	return c.stayed(a)
+}
+
+// stayed shows where the hub is after all: the server may have told that it is there.
+func (c *cli) stayed(a *app) error {
+	var s athome.State
+	if err := c.atHome(map[string]any{"do": "state"}, &s); err != nil {
+		return err
+	}
+	if h := a.homeEntry(); h != nil && s.Place != nil && s.Place.To != "" {
+		if err := c.readdress(h, s.Place.To); err != nil {
+			return err
+		}
 	}
 	return c.showHome()
 }

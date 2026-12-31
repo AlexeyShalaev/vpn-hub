@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -41,7 +42,7 @@ func TestAHubMovesToAServer(t *testing.T) {
 					}
 				}
 				switch {
-				case strings.Contains(command, "/var/lib/vpnhub-setup/copy"):
+				case strings.Contains(command, "/var/lib/vpnhub-setup/copy.new"):
 					sent = []byte(in)
 					return "", code
 				case strings.HasSuffix(command, "id -u") || in == "id -u":
@@ -61,7 +62,7 @@ func TestAHubMovesToAServer(t *testing.T) {
 				t.Errorf("came %q", sent)
 			}
 			script := s.heard[len(s.heard)-1]
-			for _, one := range []string{"touch moving\n", "master='the key of the hub'\n", `"login":false`, `"master":"the key of the hub"`, "phone='+10000000000'", "password='Aa1"} {
+			for _, one := range []string{">moving\nmv -f copy.new copy\n", "master='the key of the hub'\n", `"login":false`, `"master":"the key of the hub"`, "phone='+10000000000'", "password='Aa1"} {
 				if !strings.Contains(script, one) {
 					t.Errorf("no %s", one)
 				}
@@ -85,7 +86,7 @@ func TestAHubMovesToAServer(t *testing.T) {
 			}
 			for said, want := range map[string]string{"seen\n": "moved_already", "gone\n": "<nil>", "nothing\n": "<nil>"} {
 				answer = said
-				if err := Drop(t.Context(), access); id(err) != want {
+				if err := Drop(t.Context(), access, "the key of the hub"); id(err) != want {
 					t.Errorf("%s: %v", said, err)
 				}
 			}
@@ -94,9 +95,9 @@ func TestAHubMovesToAServer(t *testing.T) {
 }
 
 func TestTheStateOfAMove(t *testing.T) {
-	const begin = "moving=1\nurl=https://203.0.113.7:8443\nkey=master\nstep=server ok\nstep=docker ok\nstep=hub ok\nstep=https ok\nstep=enter ok\n"
+	const begin = "moving=0123\nurl=https://203.0.113.7:8443\nkey=master\nstep=server ok\nstep=docker ok\nstep=hub ok\nstep=https ok\nstep=enter ok\n"
 	got := read(begin+"step=restore run\n==log\n", stepsMove)
-	if len(got.Steps) != 5 || got.Steps[4].ID != "restore" || got.Steps[4].State != "run" {
+	if len(got.Steps) != 5 || got.Sent != "0123" || got.Steps[4].ID != "restore" || got.Steps[4].State != "run" {
 		t.Errorf("%+v", got.Steps)
 	}
 	got = read(begin+"step=restore fail Копия повреждена\n==log\n", stepsMove)
@@ -112,13 +113,28 @@ func TestWhatIsWrittenOnTheServer(t *testing.T) {
 		t.Skip("no shell here")
 	}
 	root := filepath.ToSlash(t.TempDir())
+	// what Docker does here: the real one must not hear of this
+	docker := func(text string) {
+		if err := os.WriteFile(filepath.Join(root, "docker"), []byte("#!/bin/sh\necho \"$*\" >>"+root+"/asked\n"+text+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	docker("")
 	run := func(script string) string {
 		t.Helper()
-		script = strings.NewReplacer("/root/vpn-hub", root+"/hub", hubFolder, root+"/setup", "setsid nohup bash ./work.sh", "echo only=").Replace(script)
+		for _, line := range strings.Split(script, "\n") {
+			if strings.Contains(line, "grep") && strings.Contains(line, "the key") {
+				t.Errorf("everybody on the server sees it: %s", line)
+			}
+		}
+		script = strings.NewReplacer("/root/vpn-hub", root+"/hub", hubFolder, root+"/setup", "setsid nohup bash ./work.sh", "echo only=",
+			"command -v docker", "command -v "+root+"/docker", "&& docker compose", "&& "+root+"/docker compose").Replace(script)
 		command := exec.Command(sh, "-s")
 		command.Stdin = strings.NewReader(script)
 		out, err := command.CombinedOutput()
-		if err != nil {
+		if code := (*exec.ExitError)(nil); errors.As(err, &code) && len(out) == 0 {
+			return "" // it has stopped, and the app tells of a failure
+		} else if err != nil {
 			t.Fatalf("%v %s", err, out)
 		}
 		return last(string(out))
@@ -138,8 +154,13 @@ func TestWhatIsWrittenOnTheServer(t *testing.T) {
 		}
 		return launch(hubFolder, first)
 	}
-	mine := &Copy{Master: "the key"}
+	mine, later := &Copy{Master: "the key", Data: []byte("1")}, &Copy{Master: "the key", Data: []byte("2")}
+	of := func(c *Copy) string {
+		text, _ := os.ReadFile(filepath.Join(root, "setup/moving"))
+		return map[bool]string{true: "", false: string(text)}[strings.TrimSpace(string(text)) == c.Name()]
+	}
 
+	put("setup/copy.new", "1")
 	if said := run(script(mine)); said != "started" || !there("setup/moving") || !there("setup/secret") || !there("setup/work.sh") {
 		t.Fatalf("said %q", said)
 	}
@@ -150,11 +171,12 @@ func TestWhatIsWrittenOnTheServer(t *testing.T) {
 	if said := run(script(&Copy{Master: "the"})); said != "another" {
 		t.Errorf("another hub over one that moves: %q", said)
 	}
-	put("setup/copy", "")
-	if said := run(script(mine)); said != "started" || !there("setup/copy") || there("setup/restored") {
+	put("setup/copy.new", "1")
+	if said := run(script(mine)); said != "started" || !there("setup/copy") || there("setup/copy.new") || there("setup/restored") || of(mine) != "" {
 		t.Errorf("once more: %q", said)
 	}
-	put("setup/restored", "")
+	put("setup/restored", mine.Name()+"\n")
+	put("setup/copy.new", "1")
 	_ = os.Remove(filepath.Join(root, "setup/secret"))
 	if said := run(script(mine)); said != "started" || there("setup/copy") || there("setup/secret") {
 		t.Errorf("the data is there already: %q", said)
@@ -162,26 +184,67 @@ func TestWhatIsWrittenOnTheServer(t *testing.T) {
 	if log, _ := os.ReadFile(filepath.Join(root, "setup/log")); strings.TrimSpace(string(log)) != "only= https" {
 		t.Errorf("only the certificate is missing: %q", log)
 	}
+
+	// that move was called off, and now the hub comes with more than it had
+	put("setup/copy.new", "2")
+	put("setup/seen", "")
+	if said := run(script(later)); said != "another" || of(mine) != "" || !there("hub/.env") || there("setup/copy.new") {
+		t.Errorf("somebody may have used it: %q", said)
+	}
+	_ = os.Remove(filepath.Join(root, "setup/seen"))
+	put("setup/copy.new", "2")
+	docker("exit 1")
+	if said := run(script(later)); said == "started" || !there("hub/.env") {
+		t.Errorf("Docker does not answer: %q", said)
+	}
+	docker("")
+	if said := run(script(later)); said != "started" || there("hub") || there("setup/restored") || !there("setup/secret") || of(later) != "" {
+		t.Errorf("the earlier copy stays: %q", said)
+	}
+	if text, _ := os.ReadFile(filepath.Join(root, "setup/copy")); string(text) != "2" {
+		t.Errorf("the copy is %q", text)
+	}
+
+	put("hub/.env", "VPNHUB_MASTER_KEY=the key\n")
+	put("setup/restored", mine.Name()+"\n")
+	put("setup/seen", "")
+	put("setup/copy.new", "1")
 	_ = os.RemoveAll(filepath.Join(root, "hub")) // the person has deleted that hub
 	if said := run(script(mine)); said != "started" || there("setup/restored") || !there("setup/secret") {
 		t.Errorf("a new beginning: %q", said)
 	}
-	put("setup/restored", "")
+	put("setup/restored", mine.Name()+"\n")
 	if said := run(script(nil)); said != "started" || there("setup/restored") || there("setup/moving") {
 		t.Errorf("a new hub: %q", said)
 	}
 
-	if said := run(dropScript); said != "nothing" || !there("setup") {
+	put("hub/.env", "VPNHUB_MASTER_KEY=the key\n")
+	if said := run(drop("the key")); said != "nothing" || !there("setup") || !there("hub") {
 		t.Errorf("a hub that has not moved is taken away: %q", said)
 	}
-	put("setup/moving", "")
+	put("setup/moving", mine.Name())
+	if said := run(drop("another key")); said != "nothing" || !there("setup") || !there("hub") {
+		t.Errorf("the hub of somebody else is taken away: %q", said)
+	}
 	put("setup/seen", "")
-	if said := run(dropScript); said != "seen" || !there("setup") {
+	if said := run(drop("the key")); said != "seen" || !there("setup") {
 		t.Errorf("a hub that works is taken away: %q", said)
 	}
 	_ = os.Remove(filepath.Join(root, "setup/seen"))
-	if said := run(dropScript); said != "gone" || there("setup") {
+	docker("[ \"$2\" = ps ] || exit 1; echo it runs")
+	if said := run(drop("the key")); said != "" || !there("setup") || !there("hub") {
+		t.Errorf("it still runs: %q", said)
+	}
+	docker("exit 1")
+	if said := run(drop("the key")); said != "" || !there("setup") || !there("hub") {
+		t.Errorf("Docker does not answer: %q", said)
+	}
+	docker("[ \"$2\" = ps ] || exit 1") // there is nothing any more
+	if said := run(drop("the key")); said != "gone" || there("setup") || there("hub") {
 		t.Errorf("something is left: %q", said)
+	}
+	if text, _ := os.ReadFile(filepath.Join(root, "asked")); !strings.Contains(string(text), "compose down -v --timeout 20\n") {
+		t.Errorf("Docker has heard %q", text)
 	}
 }
 

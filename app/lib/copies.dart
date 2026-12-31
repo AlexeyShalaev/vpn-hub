@@ -81,8 +81,9 @@ class Moves {
     }
   }
 
-  /// Whether [key] opens the copy.
-  Future<void> open(String copy, String key) => _model.home.carry({'do': 'opens', 'copy': copy, 'key': key});
+  /// Whether [key] opens the copy, and what a server calls it.
+  Future<String> open(String copy, String key) async =>
+      (await _model.home.carry({'do': 'opens', 'copy': copy, 'key': key}))['sent'] as String? ?? '';
 
   /// Brings a hub to this computer, from its server or from a copy. It is done when this is.
   Future<void> here({Hub? hub, String password = '', String copy = '', required String key, bool sure = false}) =>
@@ -139,16 +140,16 @@ class Moves {
     return null;
   }
 
-  /// Calls off a move, also one that was cut off. [access] is of the server where the hub may be at work already; without it
-  /// nobody asks there.
-  Future<void> stay({Map<String, Object>? access}) async {
+  /// Calls off a move, also one that was cut off. [access] is of the server where the hub may be at work already. Nobody asks
+  /// there when the person is [sure] that it is not.
+  Future<void> stay({Map<String, Object>? access, bool sure = false}) async {
     final place = _model.home.place, from = _model.hubs.where((h) => h.url == place?.from).firstOrNull;
     final hub = place?.back == true ? _model.home.hub : from;
     await _model.home.carry({
       'do': 'stay', 'language': language, //
       'hub': ?(hub == null ? null : _remote(hub)),
       'access': ?access,
-      if (access == null && place?.comes == false && place?.back == false) 'sure': true,
+      if (sure) 'sure': true,
     });
     await _model.home.look();
   }

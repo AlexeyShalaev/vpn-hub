@@ -11,11 +11,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -93,8 +95,12 @@ type far struct {
 	servers string
 	key     string
 	rests   bool
+	turn    int
 	takers  bool
 	drops   bool // the answers of "back"
+	mute    bool // and there are no more of them after it
+	slow    bool // a proxy answers for it
+	gone    bool // nobody answers
 	old     bool
 	asked   []string
 }
@@ -118,6 +124,9 @@ func newFar(t *testing.T) *far {
 			ask.Password = r.FormValue("password")
 		}
 		switch {
+		case f.gone:
+			line, _, _ := w.(http.Hijacker).Hijack()
+			_ = line.Close()
 		case r.Header.Get("Authorization") != "Bearer token":
 			no(401, "")
 		case f.old && what != "GET profile":
@@ -125,11 +134,16 @@ func newFar(t *testing.T) *far {
 		case what == "GET profile":
 			moved := "null"
 			if f.rests {
-				moved = `{"to": "Мой компьютер"}`
+				moved = fmt.Sprintf(`{"to": "Мой компьютер", "turn": %d}`, f.turn)
 			}
 			_, _ = io.WriteString(w, `{"manage": {"copies": false, "moved": `+moved+`}}`)
 		case what == "DELETE move":
 			f.rests = false
+		case what == "DELETE move/back":
+			if f.rests {
+				f.turn++
+			}
+			_, _ = fmt.Fprintf(w, `{"rests": %v}`, f.rests)
 		case what == "DELETE copies":
 			f.takers = false
 		case what == "GET copies" && !f.takers:
@@ -143,7 +157,9 @@ func newFar(t *testing.T) *far {
 		case what == "POST move" && !f.rests && ask.To == "Мой компьютер":
 			f.rests = true
 			_, _ = w.Write(closed(f.key, f.servers))
-		case what == "POST move/back" && f.rests:
+		case what == "POST move/back" && f.slow:
+			w.WriteHeader(504)
+		case what == "POST move/back" && f.rests && r.FormValue("turn") == strconv.Itoa(f.turn):
 			file, _, _ := r.FormFile("file")
 			text, _ := io.ReadAll(file)
 			inside, ok := opened(text, f.key)
@@ -151,7 +167,7 @@ func newFar(t *testing.T) *far {
 				no(400, "Чужая копия")
 				return
 			}
-			f.servers, f.rests = inside, false
+			f.servers, f.rests, f.gone = inside, false, f.mute
 			if f.drops {
 				line, _, _ := w.(http.Hijacker).Hijack()
 				_ = line.Close()
@@ -163,6 +179,11 @@ func newFar(t *testing.T) *far {
 	t.Cleanup(page.Close)
 	f.Remote = Remote{ID: "far", Name: "Семейный", URL: strings.Replace(page.URL, "127.0.0.1", "localhost", 1), Token: "token"}
 	return f
+}
+
+func (h *Home) place() Place {
+	p, _ := h.where()
+	return p
 }
 
 func (f *far) resting() bool {
@@ -311,13 +332,154 @@ func TestAMoveThatFails(t *testing.T) {
 	if err := h.aside(master, f.URL); err != nil {
 		t.Fatal(err)
 	}
-	_ = h.want(on)
-	f.rests = true
+	p := h.place()
+	p.Asked, f.rests = true, true
+	_ = errors.Join(h.settle(p), h.want(on))
 	h.until(t, "an empty hub", func(s State) bool { return ready("1.1.0")(s) && s.Place.Comes })
 	h.asks(t, map[string]any{"do": "stay", "hub": f.Remote})
 	h.until(t, "the hub runs again", ready("1.1.0"))
 	if got := h.has(t); got != "[7]" || f.resting() || h.State().Place != nil {
 		t.Errorf("it was %s", got)
+	}
+}
+
+// The answer of the server is lost, and nobody here knows whether the hub works there.
+func TestAReturnWithoutAnAnswer(t *testing.T) {
+	was := patience
+	patience = 50 * time.Millisecond
+	t.Cleanup(func() { patience = was })
+	shop, h, f := newShop(t), newHome(t), newFar(t)
+	shop.offer(t, "1.0.0", "")
+	here := map[string]any{"do": "here", "hub": f.Remote, "password": "right", "key": master, "name": "Мой компьютер", "language": "ru"}
+	back := map[string]any{"do": "back", "hub": map[string]string{"token": "token"}, "password": "right", "language": "ru"}
+	stay := map[string]any{"do": "stay", "hub": map[string]string{"token": "token"}, "language": "ru"}
+	comes := func() {
+		t.Helper()
+		h.asks(t, here)
+		if got := h.waits(t); !got.Done {
+			t.Fatalf("%+v %v", got, got.Trouble)
+		}
+	}
+	comes()
+	h.puts(t, []int{4})
+
+	// a proxy gives up, the copy has not come and will not be taken any more
+	f.slow = true
+	h.asks(t, back)
+	if got := h.waits(t); got.Done || got.Trouble.ID != "silent" || f.turn != 1 {
+		t.Fatalf("%+v %v", got, got.Trouble)
+	}
+	h.until(t, "it goes on here", ready("1.0.0"))
+	if got := h.has(t); got != "[4]" || !f.resting() {
+		t.Errorf("here is %s", got)
+	}
+	f.slow = false
+
+	// nobody answers any more
+	f.drops, f.mute = true, true
+	h.asks(t, back)
+	got := h.waits(t)
+	if p := h.place(); got.Done || got.Trouble.ID != "silent" || !p.Back || h.wanted().text != off {
+		t.Fatalf("two hubs may work now: %+v %v", p, got.Trouble)
+	}
+	h.refuses(t, "silent", stay)
+	if h.wanted().text != off {
+		t.Error("two hubs may work now")
+	}
+	f.gone = false
+	h.asks(t, stay)
+	if p := h.place(); p.To != f.URL || h.wanted().text != off {
+		t.Errorf("it works there: %+v", p)
+	}
+}
+
+// What was here before comes back from every point where a move may be cut off.
+func TestAMoveThatIsCutOff(t *testing.T) {
+	shop, h, f := newShop(t), newHome(t), newFar(t)
+	shop.offer(t, "1.0.0", "")
+	stay := map[string]any{"do": "stay", "hub": f.Remote, "language": "ru"}
+	h.asks(t, map[string]any{"do": "start"})
+	h.until(t, "the hub runs", ready("1.0.0"))
+	h.puts(t, []int{7})
+	key := h.asks(t, map[string]any{"do": "key"})["key"]
+	same := func(when string) {
+		t.Helper()
+		h.until(t, when, func(s State) bool { return ready("1.0.0")(s) && s.Place == nil })
+		if got := h.has(t); got != "[7]" || h.asks(t, map[string]any{"do": "key"})["key"] != key || h.there("home.before") || h.there("settings.before") {
+			t.Fatalf("%s: it was %s", when, got)
+		}
+	}
+	_ = os.MkdirAll(h.path("home.before/data"), 0o700) // of a move that was over, and nobody has deleted it
+	for _, when := range []string{"only the mark", "the settings", "all of it", "a try more"} {
+		if when == "only the mark" || when == "the settings" {
+			_ = h.settle(Place{Comes: true, From: f.URL, Asked: true, Was: &Place{}, Wish: on, Held: true})
+			free, err := h.letGo()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = h.forget()
+			if when == "the settings" {
+				_ = rename(h.path("settings"), h.path("settings.before"))
+			}
+			free()
+		} else if err := h.aside(master, f.URL); err != nil {
+			t.Fatal(err)
+		}
+		if when == "a try more" {
+			if err := h.aside(master, f.URL); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p := h.place()
+		p.Asked = true
+		_ = h.settle(p)
+		f.rests, f.gone = true, true
+		h.refuses(t, "leaving", map[string]any{"do": "start"})
+		h.refuses(t, "leaving", map[string]any{"do": "back", "hub": f.Remote, "password": "right"}) // an empty hub
+		h.refuses(t, "silent", stay)
+		if p := h.place(); !p.Comes || h.State().Place == nil || h.wanted().text != off {
+			t.Fatalf("%s: nobody wakes the hub there: %+v", when, p)
+		}
+		f.gone = false
+		h.asks(t, stay)
+		if f.resting() {
+			t.Errorf("%s: the hub there does not work", when)
+		}
+		same(when)
+	}
+
+	// it has moved to a server, and that is so when another move is called off
+	_ = h.settle(Place{To: "https://hub.example.com"})
+	h.until(t, "it is off", func(s State) bool { return !s.Kept })
+	if err := h.aside(master, f.URL); err != nil {
+		t.Fatal(err)
+	}
+	h.asks(t, stay)
+	if p := h.place(); p.To != "https://hub.example.com" || h.wanted().text != off {
+		t.Errorf("two hubs may work now: %+v", p)
+	}
+
+	// another program is at it
+	free, err := h.mine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range []string{"here", "away", "back", "stay", "start", "update", "remove", "gone"} {
+		h.refuses(t, "leaving", map[string]any{"do": one, "key": master, "url": "https://hub.example.com", "sure": true})
+	}
+	free()
+
+	// a mark that does not open is not a hub that is here
+	_ = os.WriteFile(h.path("place"), nil, 0o600)
+	_ = h.want(on)
+	h.refuses(t, "place", map[string]any{"do": "start", "sure": true})
+	if s := h.State(); h.wanted().text != off || s.Trouble == nil || s.Trouble.ID != "place" {
+		t.Errorf("%+v", s)
+	}
+	_ = os.Remove(h.path("place"))
+	_ = h.want("")
+	if h.wanted().text != off {
+		t.Error("a wish that nobody has written")
 	}
 }
 
@@ -362,7 +524,12 @@ func TestAHubMovesToAServer(t *testing.T) {
 		return answer, bad
 	}
 	dropped := errors.New("nobody has asked")
-	drop = func(context.Context, setup.Access) error { return dropped }
+	drop = func(_ context.Context, a setup.Access, master string) error {
+		if a.Host != "203.0.113.7" || master != key {
+			t.Errorf("%+v is asked to take away %s", a, master)
+		}
+		return dropped
+	}
 
 	away := map[string]any{"do": "away", "access": map[string]string{"host": "203.0.113.7"}}
 	h.refuses(t, "login", away)
@@ -378,7 +545,8 @@ func TestAHubMovesToAServer(t *testing.T) {
 		t.Errorf("two hubs may work now: %+v", p)
 	}
 	dropped = nil
-	h.asks(t, map[string]any{"do": "stay"})
+	stay := map[string]any{"do": "stay", "access": away["access"]}
+	h.asks(t, stay)
 	h.until(t, "it goes on here", func(s State) bool { return ready("1.0.0")(s) && s.Place == nil })
 	answer.Started, bad = false, nil
 	if said := h.asks(t, away); said["started"] == true { // nobody has agreed to something
@@ -391,8 +559,21 @@ func TestAHubMovesToAServer(t *testing.T) {
 		t.Errorf("the server gets %q", inside)
 	}
 	h.until(t, "it is off", func(s State) bool { return !s.Kept && s.Place != nil && s.Place.Host == "203.0.113.7" })
-	h.refuses(t, "leaving", map[string]any{"do": "start"})
+	for _, one := range []string{"start", "update", "remove", "back"} {
+		h.refuses(t, "leaving", map[string]any{"do": one, "sure": true})
+	}
+	h.refuses(t, "leaving", map[string]any{"do": "here", "hub": Remote{URL: "https://hub.example.com"}, "key": master, "sure": true})
+	_ = h.want(on) // whatever writes it
+	if h.wanted().text != off {
+		t.Error("two hubs may work now")
+	}
 	got = setup.Copy{}
+	other := map[string]string{"host": "203.0.113.8"} // while the first one may be at work
+	h.refuses(t, "elsewhere", map[string]any{"do": "away", "access": other, "wish": away["wish"]})
+	h.refuses(t, "elsewhere", map[string]any{"do": "stay", "access": other})
+	if got.Data != nil {
+		t.Error("the copy went to two servers")
+	}
 	bad = trouble("off", "") // a failure of the second try does not wake the hub here: the server may be at work
 	h.refuses(t, "off", away)
 	if inside, _ := opened(got.Data, key); inside != "[3]" || h.wanted().text != off || h.place().Host == "" {
@@ -400,19 +581,27 @@ func TestAHubMovesToAServer(t *testing.T) {
 	}
 
 	dropped = trouble("moved", "")
-	h.refuses(t, "moved", map[string]any{"do": "stay"})
+	h.refuses(t, "moved", stay)
+	h.asks(t, map[string]any{"do": "stay", "sure": true}) // that server is gone
+	h.until(t, "it goes on here", func(s State) bool { return ready("1.0.0")(s) && s.Place == nil })
+	bad = nil
+	h.asks(t, away)
 	dropped = nil
-	h.asks(t, map[string]any{"do": "stay"})
+	h.asks(t, stay)
 	h.until(t, "it goes on here", func(s State) bool { return ready("1.0.0")(s) && s.Place == nil })
 
 	bad = nil
 	h.asks(t, away)
-	h.asks(t, map[string]any{"do": "gone", "url": "https://203.0.113.7:8443"})
+	h.refuses(t, "other", map[string]any{"do": "gone", "url": "https://203.0.113.7:8443", "sent": "of the first try"})
+	gone := map[string]any{"do": "gone", "url": "https://203.0.113.7:8443", "sent": got.Name()}
+	h.asks(t, gone)
+	h.asks(t, gone)
 	h.until(t, "it is there", func(s State) bool { return !s.Kept && s.Place != nil && s.Place.To == "https://203.0.113.7:8443" })
 	if h.there(leaves) {
 		t.Error("the copy for the server is still here")
 	}
 	h.refuses(t, "moved", away)
+	h.refuses(t, "moved", map[string]any{"do": "update"})
 	h.asks(t, map[string]any{"do": "start", "sure": true}) // that server is lost
 	h.until(t, "it goes on here", func(s State) bool {
 		return ready("1.0.0")(s) && s.Place != nil && s.Place.From == "https://203.0.113.7:8443"
@@ -425,10 +614,13 @@ func TestAHubMovesToAServer(t *testing.T) {
 	h.refuses(t, "copy_key", away)
 	away["key"] = master
 	h.asks(t, away)
-	h.asks(t, map[string]any{"do": "gone", "url": "https://203.0.113.7:8443"})
+	h.refuses(t, "other", gone)
 	if inside, _ := opened(got.Data, master); inside != "[9]" || h.State().Stage != "ready" {
 		t.Errorf("the server gets %q, here it is %s", inside, h.State().Stage)
 	}
+	_ = os.WriteFile(file, closed(key, "[9]"), 0o600) // of the hub that works here
+	away["key"] = key
+	h.refuses(t, "lives_here", away)
 }
 
 func TestAHubFromACopy(t *testing.T) {

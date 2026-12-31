@@ -175,7 +175,7 @@ func TestTrial(t *testing.T) {
 	}
 	move()
 	time.Sleep(40 * time.Second) // in the middle of it the person thinks better of it
-	if err := Drop(t.Context(), a); err != nil {
+	if err := Drop(t.Context(), a, before.Key); err != nil {
 		t.Fatal(err)
 	}
 	if found := asked(t, look); !found.Ready || found.Begun || found.Hub != "" {
@@ -185,7 +185,7 @@ func TestTrial(t *testing.T) {
 	if got = watched(t, access); !got.Done || got.Key != before.Key || got.URL != before.URL {
 		t.Fatalf("%+v\n%s", got.Trouble, got.Log)
 	}
-	if err := Drop(t.Context(), a); id(err) != "moved_already" {
+	if err := Drop(t.Context(), a, before.Key); id(err) != "moved_already" {
 		t.Errorf("a hub that works is taken away: %v", err)
 	}
 	if text, _ := json.Marshal(call("GET", "/api/v1/client/profile", fmt.Sprint(device["token"]), nil)["servers"]); !strings.Contains(string(text), `"ready"`) {

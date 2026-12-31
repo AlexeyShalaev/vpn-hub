@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,25 +20,44 @@ import (
 )
 
 // Place tells where the hub is, when it is not simply here. A hub works in one place at a time: two that manage the same
-// servers erase the keys of each other.
+// servers erase the keys of each other. It is written before each step that it tells of, so whatever is cut off, one hub at
+// most goes on by itself.
 type Place struct {
-	From  string `json:"from,omitempty"`  // the server it came from, the hub there rests
-	To    string `json:"to,omitempty"`    // it works there now, and here is what it had before
-	Host  string `json:"host,omitempty"`  // it is on its way to this server
-	Back  bool   `json:"back,omitempty"`  // that is the one it came from
-	Comes bool   `json:"comes,omitempty"` // it is on its way here
+	From string `json:"from,omitempty"` // the server it came from, the hub there rests
+	To   string `json:"to,omitempty"`   // it works there now, and here is what it had before
+	At   int64  `json:"at,omitempty"`
+
+	// It is on its way to a server, and off here.
+	Host string `json:"host,omitempty"`
+	Sent string `json:"sent,omitempty"` // the copy that goes there, see setup.Copy
+	Back bool   `json:"back,omitempty"` // that is the server it came from
 	// Nameless is an owner without a phone and a password: this computer has let them in, and a server will not.
-	Nameless bool  `json:"nameless,omitempty"`
-	At       int64 `json:"at,omitempty"`
+	Nameless bool `json:"nameless,omitempty"`
+
+	// It is on its way here.
+	Comes bool   `json:"comes,omitempty"`
+	Asked bool   `json:"asked,omitempty"` // the hub on the server may rest already
+	Held  bool   `json:"held,omitempty"`  // there was another one here, it waits in home.before
+	Was   *Place `json:"was,omitempty"`   // its place
+	Wish  string `json:"wish,omitempty"`  // and whether it was on
 }
 
+// away: it must not run here.
 func (p Place) away() bool { return p.To != "" || p.Host != "" }
 
-func (h *Home) place() (p Place) {
-	if text, err := os.ReadFile(h.path("place")); err == nil {
-		_ = json.Unmarshal(text, &p)
+// where reads the mark. One that does not open is a failure and not a hub that is here: it may work elsewhere.
+func (h *Home) where() (p Place, err error) {
+	text, err := h.text("place")
+	if errors.Is(err, os.ErrNotExist) {
+		return Place{}, nil
 	}
-	return p
+	if err == nil {
+		err = json.Unmarshal(text, &p)
+	}
+	if err != nil {
+		return Place{}, trouble("place", err.Error())
+	}
+	return p, nil
 }
 
 func (h *Home) settle(p Place) error {
@@ -50,6 +70,14 @@ func (h *Home) settle(p Place) error {
 		return err
 	}
 	return h.write("place", text)
+}
+
+// mine lets one program at a time move the hub: a window and a terminal do not know of each other.
+func (h *Home) mine() (free func(), err error) {
+	if free, err = h.hold("moving"); errors.Is(err, errKept) {
+		return nil, trouble("leaving", "")
+	}
+	return free, err
 }
 
 var stepsHere = []setup.Step{
@@ -66,13 +94,10 @@ var stepsBack = []setup.Step{
 // tells hears how a step goes on. words are about it, or empty.
 type tells func(id, state string, words setup.Words)
 
-// begin does a long work while the window looks at it with "moving".
-func (h *Home) begin(steps []setup.Step, work func(ctx context.Context, tell tells) (url string, err error)) {
+// begin does a long work while the window looks at it with "moving". free is called at its end.
+func (h *Home) begin(free func(), steps []setup.Step, work func(ctx context.Context, tell tells) (url string, err error)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.moving != nil && h.moving.Running {
-		return // it goes on
-	}
 	steps = slices.Clone(steps)
 	for i := range steps {
 		steps[i].State = "wait"
@@ -96,6 +121,7 @@ func (h *Home) begin(steps []setup.Step, work func(ctx context.Context, tell tel
 		url, err := work(ctx, tell)
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		free()
 		now := *h.moving
 		now.Running, now.Done, now.URL, now.Steps = false, err == nil, url, slices.Clone(now.Steps)
 		if err != nil {
@@ -123,21 +149,41 @@ func (h *Home) moves() setup.State {
 
 // here brings a hub to this computer: from a server, where it rests from then on, or from a copy.
 func (h *Home) here(a ask) error {
+	if h.moves().Running {
+		return nil // it goes on
+	}
+	free, err := h.mine()
+	if err != nil {
+		return err
+	}
 	a.Key = strings.TrimSpace(a.Key)
-	var copied []byte
+	copied, err := h.mayCome(a)
+	if err != nil {
+		free()
+		return err
+	}
+	h.begin(free, stepsHere, func(ctx context.Context, tell tells) (string, error) { return h.bring(ctx, a, copied, tell) })
+	return nil
+}
+
+func (h *Home) mayCome(a ask) (copied []byte, err error) {
 	if a.Copy != "" {
-		var err error
 		if copied, err = h.read(a.Copy, a.Key); err != nil {
-			return err
+			return nil, err
 		}
 	} else if len(a.Key) < 8 {
-		return trouble("copy_key", "")
+		return nil, trouble("copy_key", "")
 	}
-	if !a.Sure && !h.replaceable() {
-		return trouble("taken", "")
+	p, err := h.where()
+	switch {
+	case err != nil:
+		return nil, err
+	case p.Host != "" || p.Comes && p.From != a.Hub.URL:
+		return nil, trouble("leaving", "") // another move, and nobody would remember it after this one
+	case !a.Sure && !h.replaceable(p):
+		return nil, trouble("taken", "")
 	}
-	h.begin(stepsHere, func(ctx context.Context, tell tells) (string, error) { return h.bring(ctx, a, copied, tell) })
-	return nil
+	return copied, nil
 }
 
 func (h *Home) read(name, key string) ([]byte, error) {
@@ -150,8 +196,8 @@ func (h *Home) read(name, key string) ([]byte, error) {
 }
 
 // replaceable tells that nothing is lost with the hub that is here now.
-func (h *Home) replaceable() bool {
-	if p := h.place(); p.away() || p.Comes {
+func (h *Home) replaceable(p Place) bool {
+	if p.To != "" || p.Comes { // it works elsewhere, or the person has agreed already
 		return true
 	}
 	if !h.there("home/data") {
@@ -167,16 +213,18 @@ func (h *Home) replaceable() bool {
 }
 
 func (h *Home) bring(ctx context.Context, a ask, copied []byte, tell tells) (_ string, err error) {
-	nothing, was, place := setup.Words{}, h.wanted().text, h.place()
-	tell("program", "run", nothing)
-	if err := h.aside(a.Key, a.Hub.URL); err != nil {
-		return "", errors.Join(err, h.want(was))
-	}
+	nothing := setup.Words{}
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, h.undo(place, was))
+			ctx, done := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
+			defer done()
+			err = errors.Join(err, h.callOff(ctx, a.Hub, a.Language, false))
 		}
 	}()
+	tell("program", "run", nothing)
+	if err := h.aside(a.Key, a.Hub.URL); err != nil {
+		return "", err
+	}
 	if err := h.want(update); err != nil { // an older hub does not open the copy of a newer one
 		return "", err
 	}
@@ -187,23 +235,9 @@ func (h *Home) bring(ctx context.Context, a ask, copied []byte, tell tells) (_ s
 
 	tell("copy", "run", nothing)
 	if copied == nil {
-		// of a move that was cut off: the hub there still rests, and this device may wake it
-		_, _ = a.Hub.call(ctx, http.MethodDelete, "/client/move", nil, "", a.Language)
-		body, _ := json.Marshal(map[string]string{"password": a.Password, "to": a.Name})
-		defer func() {
-			if err != nil {
-				ctx, done := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-				defer done()
-				_, _ = a.Hub.call(ctx, http.MethodDelete, "/client/move", nil, "", a.Language)
-			}
-		}()
-		if copied, err = a.Hub.call(ctx, http.MethodPost, "/client/move", body, "", a.Language); err != nil {
+		if copied, err = h.fetch(ctx, a); err != nil {
 			return "", err
 		}
-		if _, err := opens(copied, a.Key); err != nil {
-			return "", err
-		}
-		_ = h.lay(a.Hub.folder(), copied) // one more copy does no harm
 	}
 	tell("copy", "ok", nothing)
 
@@ -225,38 +259,92 @@ func (h *Home) bring(ctx context.Context, a ask, copied []byte, tell tells) (_ s
 		return "", err
 	}
 	tell("data", "ok", nothing)
-	_ = errors.Join(h.clear("home.before"), h.clear("settings.before"))
+	_ = h.forget()
 	return h.State().URL, nil
 }
 
-// aside makes room for the hub that comes: what is here now waits next to it until undo is called, or the move is over.
+// fetch takes the hub away from its server: it rests from then on.
+func (h *Home) fetch(ctx context.Context, a ask) ([]byte, error) {
+	p, err := h.where()
+	if err != nil {
+		return nil, err
+	}
+	// it may rest since a move that was cut off, and this device may wake it
+	if _, err := a.Hub.call(ctx, http.MethodDelete, "/client/move", nil, "", a.Language); err != nil && (p.Asked || unsure(err)) {
+		return nil, err
+	}
+	p.Asked = true
+	if err := h.settle(p); err != nil {
+		return nil, err
+	}
+	body, _ := json.Marshal(map[string]string{"password": a.Password, "to": a.Name})
+	copied, err := a.Hub.call(ctx, http.MethodPost, "/client/move", body, "", a.Language)
+	if err != nil {
+		if !unsure(err) {
+			p.Asked = false
+			err = errors.Join(err, h.settle(p))
+		}
+		return nil, err
+	}
+	if _, err := opens(copied, a.Key); err != nil {
+		return nil, err
+	}
+	_ = h.lay(a.Hub.folder(), copied) // one more copy does no harm
+	return copied, nil
+}
+
+// unsure tells that the hub on the server may have done what it was asked for: only its answer is not here.
+func unsure(err error) bool {
+	t := (*setup.Trouble)(nil)
+	return errors.As(err, &t) && t.ID == "silent"
+}
+
+// aside makes room for the hub that comes: what is here now waits next to it until the move is over or called off. Running it
+// again goes on from the same place.
 func (h *Home) aside(key, from string) error {
+	p, err := h.where()
+	if err != nil {
+		return err
+	}
+	s, _ := h.settings() // those that do not open hold nothing for the new one
+	if !p.Comes {
+		if err := h.forget(); err != nil { // of a move that was over
+			return err
+		}
+		was, wish := p, h.wanted().text
+		p = Place{Comes: true, From: from, Was: &was, Wish: wish, Held: h.there("home")}
+		if err := errors.Join(h.want(off), h.settle(p)); err != nil {
+			return err
+		}
+	}
 	free, err := h.letGo()
 	if err != nil {
 		return err
 	}
 	defer free()
-	s, _ := h.settings() // those that do not open hold nothing for the new one
-	if h.there("home.before") {
-		// a move was cut off, what is in the place now is of no use to anybody
-		err = h.clear("home")
-	} else if h.there("home") {
-		if err = rename(h.path("settings"), h.path("settings.before")); err == nil {
-			if err = rename(h.path("home"), h.path("home.before")); err != nil {
-				err = errors.Join(err, rename(h.path("settings.before"), h.path("settings")))
-			}
+	if !p.Held || h.there("home.before") {
+		err = h.clear("home") // it is of a try before
+	} else {
+		if !h.there("settings.before") {
+			err = rename(h.path("settings"), h.path("settings.before"))
+		}
+		if err == nil {
+			err = rename(h.path("home"), h.path("home.before"))
 		}
 	}
 	if err != nil {
 		return err
 	}
-	return errors.Join(h.anew(s, key), h.settle(Place{Comes: true, From: from}))
+	return h.anew(s, key)
 }
 
 func (h *Home) there(name string) bool {
 	_, err := os.Stat(h.path(name))
 	return err == nil
 }
+
+// forget deletes what was here before the hub that has come.
+func (h *Home) forget() error { return errors.Join(h.clear("home.before"), h.clear("settings.before")) }
 
 // anew writes the settings of a hub without data. The program is the same, nobody wants to download it twice.
 func (h *Home) anew(s settings, key string) error {
@@ -267,33 +355,66 @@ func (h *Home) anew(s settings, key string) error {
 	return h.save(next)
 }
 
-// undo puts back what was here before.
-func (h *Home) undo(place Place, was string) error {
+// callOff ends a move to this computer: what was here before is back, and only then the hub on the server wakes. When that
+// one does not answer, the mark stays, and the person tries again or is sure.
+func (h *Home) callOff(ctx context.Context, r Remote, language string, sure bool) error {
+	p, err := h.where()
+	if err != nil || !p.Comes {
+		return err
+	}
+	if err := h.undo(p); err != nil {
+		return err
+	}
+	if p.Asked && !sure {
+		if r.URL != p.From {
+			return trouble("not_ours", "")
+		}
+		if _, err := r.call(ctx, http.MethodDelete, "/client/move", nil, "", language); err != nil {
+			return err
+		}
+	}
+	was := Place{}
+	if p.Was != nil {
+		was = *p.Was
+	}
+	if err := h.settle(was); err != nil || !p.Held || p.Wish == off {
+		return err
+	}
+	return h.want(on)
+}
+
+// undo puts back what was here before, however far aside has come. The order is that of aside, backwards.
+func (h *Home) undo(p Place) error {
 	free, err := h.letGo()
 	if err != nil {
 		return err
 	}
 	defer free()
-	if err := h.clear("home"); err != nil {
-		return err
-	}
-	if place.Comes { // that one was cut off too
-		place = Place{}
-	}
-	if !h.there("home.before") {
-		s, _ := h.settings()
-		return errors.Join(h.anew(s, secret()), h.clear("state"), h.settle(Place{}))
-	}
 	now, _ := h.settings()
-	err = errors.Join(rename(h.path("settings.before"), h.path("settings")), rename(h.path("home.before"), h.path("home")), h.settle(place))
+	if !p.Held {
+		if err := h.clear("home"); err != nil {
+			return err
+		}
+		return errors.Join(h.anew(now, secret()), h.clear("state"))
+	}
+	if h.there("home.before") {
+		if err := h.clear("home"); err != nil {
+			return err
+		}
+		if err := rename(h.path("home.before"), h.path("home")); err != nil {
+			return err
+		}
+	}
+	if h.there("settings.before") {
+		if err := rename(h.path("settings.before"), h.path("settings")); err != nil {
+			return err
+		}
+	}
 	if s, bad := h.settings(); bad == nil && !h.there("program-"+s.Version) { // the newer one has taken its place meanwhile
 		s.Version, s.Before = now.Version, ""
-		err = errors.Join(err, h.save(s))
+		return h.save(s)
 	}
-	if was != off {
-		err = errors.Join(err, h.want(on))
-	}
-	return err
+	return nil
 }
 
 // comes waits until the hub is ready and tells how far it is.
@@ -328,64 +449,80 @@ var nobodyKeeps = 20 * time.Second
 
 // away puts a hub on a server and this hub, or a copy of another one, into it. The work goes on there by itself, see
 // setup.Move, and "gone" tells of its end. This hub is off from the beginning: what it would change now is not in the copy.
-func (h *Home) away(ctx context.Context, a ask) (setup.Look, error) {
-	c, was := setup.Copy{Master: strings.TrimSpace(a.Key)}, h.place()
+func (h *Home) away(ctx context.Context, a ask) (looked setup.Look, err error) {
+	free, err := h.mine()
+	if err != nil {
+		return looked, err
+	}
+	defer free()
+	p, err := h.where()
+	if err != nil {
+		return looked, err
+	}
+	c := setup.Copy{Master: strings.TrimSpace(a.Key)}
 	if a.Copy != "" {
-		data, err := h.read(a.Copy, c.Master)
-		if err != nil {
-			return setup.Look{}, err
+		if c.Data, err = h.read(a.Copy, c.Master); err != nil {
+			return looked, err
 		}
-		if err := a.login(nameless(data, c.Master)); err != nil {
-			return setup.Look{}, err
+		if h.there("home/data") && p.To == "" {
+			if s, err := h.settings(); err == nil && s.Master == c.Master {
+				return looked, trouble("lives_here", "")
+			}
 		}
-		c.Data = data
+		if err := a.login(nameless(c.Data, c.Master)); err != nil {
+			return looked, err
+		}
 		return move(ctx, a.Access, a.Wish, c)
 	}
-	first := was.Host == "" // or this is the next try, and the hub is off already
-	if was.To != "" || was.Back || was.Comes {
-		return setup.Look{}, trouble("moved", "")
+	first, host := p.Host == "", strings.TrimSpace(a.Access.Host) // or this is the next try, and the hub is off already
+	switch {
+	case p.To != "":
+		return looked, trouble("moved", "")
+	case p.Back || p.Comes:
+		return looked, trouble("leaving", "")
+	case !first && !strings.EqualFold(p.Host, host): // the one that was begun may be at work already
+		return looked, trouble("elsewhere", p.Host)
 	}
-	alone := was.Nameless
+	alone := p.Nameless
 	if first {
 		answer, err := h.ask(ctx, http.MethodGet, "/auth/me", nil, a.Wish.Language)
 		if err != nil {
-			return setup.Look{}, err
+			return looked, err
 		}
 		var owner struct{ Phone *string }
 		_ = json.Unmarshal(answer.Body, &owner)
 		alone = owner.Phone != nil && *owner.Phone == ""
 	}
 	if err := a.login(alone); err != nil {
-		return setup.Look{}, err
+		return looked, err
 	}
 	if first {
 		data, err := h.pack(ctx, a.Wish.Language)
 		if err != nil {
-			return setup.Look{}, err
+			return looked, err
 		}
 		if err := h.write(leaves, data); err != nil {
-			return setup.Look{}, known(err, "copy")
+			return looked, known(err, "copy")
 		}
 	}
 	s, err := h.settings()
 	if err != nil {
-		return setup.Look{}, known(err, "secrets")
+		return looked, known(err, "secrets")
 	}
 	if c.Data, err = os.ReadFile(h.path(leaves)); err != nil {
-		return setup.Look{}, known(err, "copy")
+		return looked, known(err, "copy")
 	}
 	c.Master = s.Master
-	if err := h.settle(Place{Host: a.Access.Host, From: was.From, Nameless: alone}); err != nil {
-		return setup.Look{}, err
+	if err := h.settle(Place{Host: host, Sent: c.Name(), From: p.From, Nameless: alone}); err != nil {
+		return looked, err
 	}
-	free, err := h.letGo() // the one on the server may be ready soon
-	if err != nil {
-		return setup.Look{}, errors.Join(err, h.goOn(was))
+	let, err := h.letGo() // the one on the server may be ready soon
+	if err == nil {
+		let()
+		looked, err = move(ctx, a.Access, a.Wish, c)
 	}
-	free()
-	looked, err := move(ctx, a.Access, a.Wish, c)
 	if first && !looked.Started {
-		err = errors.Join(err, h.goOn(was))
+		err = errors.Join(err, h.goOn(p))
 	}
 	return looked, err
 }
@@ -408,51 +545,72 @@ const leaves = "leaves.vhb" // the copy that goes to the server, until it is the
 
 // goOn makes the hub work here again.
 func (h *Home) goOn(place Place) error {
-	return errors.Join(h.settle(place), h.clear(leaves), h.want(on))
+	if err := h.settle(place); err != nil {
+		return err
+	}
+	return errors.Join(h.clear(leaves), h.want(on))
 }
 
-// arrived is the end of it: the hub works on the server.
-func (h *Home) arrived(address string) error {
+// arrived is the end of it: the hub works on the server. sent is what has come there.
+func (h *Home) arrived(address, sent string) error {
 	if at, err := url.Parse(address); err != nil || at.Host == "" {
 		return errors.New("not an address")
 	}
-	if p := h.place(); p.Host == "" || p.Back {
-		return nil // it was a copy, and this hub has nothing to do with it
+	free, err := h.mine()
+	if err != nil {
+		return err
+	}
+	defer free()
+	p, err := h.where()
+	switch {
+	case err != nil:
+		return err
+	case p.To == address:
+		return nil // it was told already
+	case p.Host == "" || p.Back || p.Sent != sent:
+		return trouble("other", "")
 	}
 	return errors.Join(h.settle(Place{To: address}), h.clear(leaves))
 }
 
-// stay calls a move off, also one that was cut off. The other side has to be asked first: the hub may work there already.
+// stay calls a move off, also one that was cut off. The other side has to be asked first: the hub may work there already. The
+// person who is sure knows that it does not.
 func (h *Home) stay(ctx context.Context, a ask) error {
-	if h.moves().Running {
-		return trouble("leaving", "")
+	free, err := h.mine()
+	if err != nil {
+		return err
 	}
-	switch was := h.place(); {
-	case was.Comes:
-		if a.Hub.URL != "" {
-			_, _ = a.Hub.call(ctx, http.MethodDelete, "/client/move", nil, "", a.Language)
+	defer free()
+	p, err := h.where()
+	switch {
+	case err != nil:
+		return err
+	case p.Comes:
+		return h.callOff(ctx, a.Hub, a.Language, a.Sure)
+	case p.Host == "":
+		return nil
+	case a.Sure:
+	case p.Back:
+		rests, err := (Remote{URL: p.From, Token: a.Hub.Token}).refuses(ctx, a.Language)
+		if err != nil {
+			return err
 		}
-		return h.undo(Place{}, on)
-	case was.Back:
-		if !a.Sure {
-			awake, err := (Remote{URL: was.From, Token: a.Hub.Token}).awake(ctx, a.Language)
-			if err != nil {
-				return err
-			}
-			if awake {
-				return h.settle(Place{To: was.From})
-			}
+		if !rests {
+			return h.settle(Place{To: p.From})
 		}
-		return h.goOn(Place{From: was.From})
-	case was.Host != "":
-		if !a.Sure {
-			if err := drop(ctx, a.Access); err != nil {
-				return err
-			}
+	default:
+		if !strings.EqualFold(p.Host, strings.TrimSpace(a.Access.Host)) {
+			return trouble("elsewhere", p.Host)
 		}
-		return h.goOn(Place{From: was.From})
+		s, err := h.settings()
+		if err != nil {
+			return known(err, "secrets")
+		}
+		if err := drop(ctx, a.Access, s.Master); err != nil {
+			return err
+		}
 	}
-	return nil
+	return h.goOn(Place{From: p.From})
 }
 
 // pack makes a copy of this hub.
@@ -484,64 +642,110 @@ func (h *Home) pack(ctx context.Context, language string) ([]byte, error) {
 // ── back to the server it came from ──
 
 func (h *Home) goBack(a ask) error {
-	if p := h.place(); p.From == "" || p.away() {
-		return trouble("nowhere", "")
+	if h.moves().Running {
+		return nil // it goes on
 	}
-	h.begin(stepsBack, func(ctx context.Context, tell tells) (string, error) { return h.giveBack(ctx, a, tell) })
+	free, err := h.mine()
+	if err != nil {
+		return err
+	}
+	p, err := h.where()
+	switch {
+	case err != nil:
+	case p.Host != "" || p.Comes:
+		err = trouble("leaving", "")
+	case p.From == "" || p.To != "":
+		err = trouble("nowhere", "")
+	}
+	if err != nil {
+		free()
+		return err
+	}
+	h.begin(free, stepsBack, func(ctx context.Context, tell tells) (string, error) { return h.giveBack(ctx, a, p, tell) })
 	return nil
 }
 
-func (h *Home) giveBack(ctx context.Context, a ask, tell tells) (string, error) {
-	was, nothing := h.place(), setup.Words{}
-	there := Remote{URL: was.From, Token: a.Hub.Token}
+func (h *Home) giveBack(ctx context.Context, a ask, p Place, tell tells) (string, error) {
+	nothing, there := setup.Words{}, Remote{URL: p.From, Token: a.Hub.Token}
 	tell("copy", "run", nothing)
+	turn, err := there.rests(ctx, a.Language)
+	if err != nil {
+		return "", err
+	}
 	data, err := h.pack(ctx, a.Language)
 	if err != nil {
 		return "", err
 	}
-	at, _ := url.Parse(was.From)
-	if err := h.settle(Place{From: was.From, Host: at.Hostname(), Back: true}); err != nil {
+	at, _ := url.Parse(p.From)
+	if err := h.settle(Place{From: p.From, Host: at.Hostname(), Back: true}); err != nil {
 		return "", err
 	}
 	free, err := h.letGo() // the other one begins to work at once
 	if err != nil {
-		return "", errors.Join(err, h.goOn(was))
+		return "", errors.Join(err, h.goOn(p))
 	}
 	free()
 	tell("copy", "ok", nothing)
 	tell("data", "run", nothing)
-	form, kind := parts(data, map[string]string{"password": a.Password})
+	form, kind := parts(data, map[string]string{"password": a.Password, "turn": strconv.Itoa(turn)})
 	_, err = there.call(ctx, http.MethodPost, "/client/move/back", form, kind, a.Language)
-	if t := (*setup.Trouble)(nil); errors.As(err, &t) && t.ID == "silent" {
-		pause(ctx, glance)
-		if awake, unsure := there.awake(ctx, a.Language); awake {
-			err = nil // the answer was lost and not the copy
-		} else if unsure != nil {
+	if unsure(err) {
+		if rests, lost := there.settled(ctx, a.Language); lost != nil {
 			return "", err // it may work there, so it must not work here: "stay" asks again
+		} else if !rests {
+			err = nil // the answer was lost and not the copy
 		}
 	}
 	if err != nil {
-		return "", errors.Join(err, h.goOn(was))
+		return "", errors.Join(err, h.goOn(p))
 	}
 	tell("data", "ok", nothing)
-	return was.From, h.settle(Place{To: was.From})
+	return p.From, h.settle(Place{To: p.From})
 }
 
-// awake tells whether a hub that has rested works again.
-func (r Remote) awake(ctx context.Context, language string) (bool, error) {
+// rests asks a hub that has moved here which return it waits for: a copy of an earlier one is not taken.
+func (r Remote) rests(ctx context.Context, language string) (turn int, err error) {
 	said, err := r.call(ctx, http.MethodGet, "/client/profile", nil, "", language)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	var profile struct {
 		Manage *struct {
-			Moved *struct{ To string }
+			Moved *struct{ Turn int }
 		}
 	}
-	if err := json.Unmarshal(said, &profile); err != nil || profile.Manage == nil {
-		return false, trouble("not_ours", "")
+	switch err := json.Unmarshal(said, &profile); {
+	case err != nil || profile.Manage == nil:
+		return 0, trouble("not_ours", "")
+	case profile.Manage.Moved == nil:
+		return 0, trouble("works_there", "")
 	}
-	return profile.Manage.Moved == nil, nil
+	return profile.Manage.Moved.Turn, nil
+}
+
+// refuses makes a hub that rests refuse everything it was sent before, however late it comes. False: it has taken it, and
+// works.
+func (r Remote) refuses(ctx context.Context, language string) (rests bool, err error) {
+	said, err := r.call(ctx, http.MethodDelete, "/client/move/back", nil, "", language)
+	if err != nil {
+		return false, err
+	}
+	var answer struct{ Rests *bool }
+	if json.Unmarshal(said, &answer) != nil || answer.Rests == nil {
+		return false, trouble("silent", "") // it was not the hub that has answered
+	}
+	return *answer.Rests, nil
+}
+
+var patience = 2 * time.Minute // a restart of the hub or of a router is shorter
+
+// settled asks that until there is an answer.
+func (r Remote) settled(ctx context.Context, language string) (rests bool, err error) {
+	for over := time.Now().Add(patience); ; pause(ctx, glance) {
+		if rests, err = r.refuses(ctx, language); err == nil || ctx.Err() != nil || time.Now().After(over) {
+			return rests, err
+		}
+	}
 }
 
 // parts is a form with a copy in it.

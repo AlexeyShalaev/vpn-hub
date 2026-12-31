@@ -458,8 +458,8 @@ func TestPublic(t *testing.T) {
 }
 
 func asked(t *testing.T, ask map[string]any) (out struct {
-	Look
-	State
+	Look    `json:"-"`
+	State   `json:"-"`
 	Trouble *Trouble `json:"trouble"`
 }) {
 	t.Helper()
@@ -468,8 +468,10 @@ func asked(t *testing.T, ask map[string]any) (out struct {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(said), &out); err != nil {
-		t.Fatal(err)
+	for _, one := range []any{&out, &out.Look, &out.State} {
+		if err := json.Unmarshal([]byte(said), one); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return out
 }

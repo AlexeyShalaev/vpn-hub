@@ -157,7 +157,7 @@ if [ -f restored ]; then step restore ok # and the login of the first minutes is
 else
   { cat plan; echo; if [ -f moving ]; then base64 copy; else cat key; fi 2>/dev/null; :; } |
     inside env SSH_USER="$user" python -c "$(cat finish.py)" >>steps || exit 1
-  if [ -f moving ]; then touch restored; fi
+  if [ -f moving ]; then cp moving restored; fi # which copy it was
 fi
 # from here on the password is only in the head of the person, and the key only in the hub. The container has it among its
 # settings and would make the same administrator again after each start, so it gets new ones

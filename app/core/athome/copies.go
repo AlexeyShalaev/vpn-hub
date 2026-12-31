@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -340,6 +341,8 @@ func (r Remote) call(ctx context.Context, method, path string, body []byte, kind
 	switch code := answer.StatusCode; {
 	case err != nil:
 		return nil, trouble("silent", "")
+	case code >= 500: // of the hub, or of a proxy that has not waited for it
+		return nil, trouble("silent", fmt.Sprintf("HTTP %d", code))
 	case code < 300:
 		return said, nil
 	case code == http.StatusNotFound || code == http.StatusMethodNotAllowed:

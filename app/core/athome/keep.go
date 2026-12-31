@@ -40,6 +40,9 @@ func (h *Home) Keep(ctx context.Context) {
 	}
 }
 
+// lock is of the one that keeps the hub.
+func (h *Home) lock() (free func(), err error) { return h.hold("lock") }
+
 func pause(ctx context.Context, d time.Duration) {
 	select {
 	case <-ctx.Done():

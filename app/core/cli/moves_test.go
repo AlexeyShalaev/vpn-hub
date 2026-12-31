@@ -42,7 +42,8 @@ type mover struct {
 	moved        string // the address in the end
 	heard        []homeAsked
 	taken, login bool
-	begun        bool
+	begun        string // which copy is on the server
+	silent       bool   // it does not answer to "stay"
 }
 
 func (m *mover) answer(ask homeAsked) string {
@@ -50,10 +51,10 @@ func (m *mover) answer(ask homeAsked) string {
 	switch ask.Do {
 	case "state":
 		if ask.Access.Host != "" { // of the server
-			if !m.begun {
+			if m.begun == "" {
 				return `{"trouble": {"id": "nothing", ` + words + `}}`
 			}
-			return `{"done": true, "url": "` + m.moved + `", "steps": [{"id": "restore", "state": "ok", "title": {"ru": "Люди", "en": "People"}}]}`
+			return `{"done": true, "sent": "` + m.begun + `", "url": "` + m.moved + `", "steps": [{"id": "restore", "state": "ok", "title": {"ru": "Люди", "en": "People"}}]}`
 		}
 		if m.place != "" {
 			return `{"stage": "off", "kept": false, "place": ` + m.place + `}`
@@ -66,12 +67,23 @@ func (m *mover) answer(ask homeAsked) string {
 	case "moving":
 		return `{"done": true, "url": "` + m.moved + `", "steps": [{"id": "data", "state": "ok", "title": {"ru": "Люди", "en": "People"}}]}`
 	case "look":
-		return strings.Replace(fits, `"ready": true`, `"ready": true, "begun": `+map[bool]string{true: "true", false: "false"}[m.begun], 1)
+		if m.begun == "" {
+			return fits
+		}
+		return strings.Replace(fits, `"ready": true`, `"ready": true, "begun": true, "sent": "`+m.begun+`"`, 1)
+	case "opens":
+		return `{"version": "1.2.3", "sent": "of a file"}`
+	case "stay":
+		if m.silent && !ask.Sure {
+			return `{"trouble": {"id": "silent", ` + words + `}}`
+		}
 	case "away":
 		if m.login && ask.Wish.Phone == "" {
 			return `{"trouble": {"id": "login", ` + words + `}}`
 		}
-		m.begun = true
+		if m.begun = "of this hub"; ask.Copy != "" {
+			m.begun = "of a file"
+		}
 		return `{"started": true, "ready": true}`
 	case "copies":
 		return `{"folder": "/copies", "hubs": {"h1": {"name": "Family", "at": 1798700000, "trouble": {"id": "silent", ` + words + `}}}, "files": [{"path": "/copies/one.vhb"}]}`
@@ -190,13 +202,13 @@ func TestAHubMovesBothWays(t *testing.T) {
 	if heard != "state look away state gone" || !strings.Contains(out, "The hub has moved. The panel: "+there) {
 		t.Error(heard)
 	}
-	if one := m.one("away"); one.Wish.Password != "p4ss word" || one.Access.Password != "secret-old" || len(one.Wish.Agreed) != 1 || m.one("gone").URL != there {
+	if one := m.one("away"); m.one("gone").Sent != "of this hub" || one.Wish.Password != "p4ss word" || one.Access.Password != "secret-old" || len(one.Wish.Agreed) != 1 || m.one("gone").URL != there {
 		t.Errorf("%+v", one)
 	}
 	m.has(host, there)
 
 	// the command was stopped in the middle
-	m.place = `{"host": "203.0.113.7", "nameless": true}`
+	m.place = `{"host": "203.0.113.7", "sent": "of this hub", "nameless": true}`
 	if out, _ = m.does(0); !strings.Contains(out, "vpnhub home move 203.0.113.7") || !strings.Contains(out, "vpnhub home cancel 203.0.113.7") {
 		t.Error(out)
 	}
@@ -206,9 +218,21 @@ func TestAHubMovesBothWays(t *testing.T) {
 	if _, heard = m.does(0, "move", "203.0.113.7"); heard != "state look state gone" {
 		t.Error("it is ready there: ", heard)
 	}
+	m.begun = "of an earlier try" // the hub has changed since then
+	if _, heard = m.does(0, "move", "203.0.113.7", "--yes", "--phone", "+12025550123"); heard != "state look away state gone" || m.one("gone").Sent != "of this hub" {
+		t.Error("what is there is not this hub: ", heard)
+	}
 	if _, heard = m.does(0, "cancel", "203.0.113.7"); heard != "state look stay state" || m.one("stay").Sure || m.one("stay").Access.Host == "" {
 		t.Errorf("%s %+v", heard, m.one("stay"))
 	}
+	m.silent = true
+	if out, heard = m.does(2, "cancel", "203.0.113.7"); heard != "state look stay" || !strings.Contains(out, "What to do") || !strings.Contains(out, "may be at work already") {
+		t.Error("two hubs may work: ", heard)
+	}
+	if _, heard = m.does(0, "cancel", "203.0.113.7", "--yes"); heard != "state look stay state" || !m.one("stay").Sure {
+		t.Error(heard)
+	}
+	m.silent = false
 	m.does(2, "cancel")
 	if m.does(0, "cancel", "--yes"); !m.one("stay").Sure {
 		t.Error("the server is not asked, and nobody knows it")
@@ -227,5 +251,19 @@ func TestAHubMovesBothWays(t *testing.T) {
 	m.place = ""
 	if out, _ = m.does(1, "cancel"); !strings.Contains(out, "is not moving") {
 		t.Error(out)
+	}
+
+	// a copy on a new server, where another one was begun
+	setup := func() (string, string) {
+		m.heard = nil
+		return runs(t, 0, m.answer, map[string]string{"VPNHUB_RECOVERY_KEY": "the-key", "VPNHUB_SERVER_PASSWORD": "secret-old"},
+			"setup", "203.0.113.7", "--copy", "one.vhb", "--yes", "--phone", "+12025550123")
+	}
+	m.login = false
+	if _, heard = setup(); heard != "look opens away state" || m.one("away").Key != "the-key" {
+		t.Error("somebody else's hub is taken for the one in the file: ", heard)
+	}
+	if _, heard = setup(); heard != "look opens state" {
+		t.Error("it is ready there: ", heard)
 	}
 }

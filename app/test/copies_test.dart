@@ -313,6 +313,79 @@ void main() {
     expect(find.text('Добавить сервер'), findsOneWidget);
   });
 
+  testWidgets('a server that has something else than was sent', (tester) async {
+    const url = 'https://203.0.113.7:8443';
+    final (home, _) = await open(
+      tester,
+      before: (home) => home.states = [
+        {
+          'stage': 'off',
+          'place': {'host': '203.0.113.7', 'sent': 'today'},
+        },
+      ],
+    );
+    final look = {'ready': true, 'fingerprint': 'SHA256:own', 'findings': <Object>[]};
+    home.said['look'] = (_) => {...look, 'begun': true, 'sent': 'last week'};
+    home.work = [
+      {'done': true, 'steps': <Object>[], 'url': url, 'sent': 'last week'},
+    ];
+    await tap(tester, 'Мой VPN');
+    await tap(tester, 'Продолжить переезд');
+    await tester.enterText(field('Пароль'), 'first');
+    await tap(tester, 'Проверить сервер');
+    expect(home.all('state').where((ask) => ask['access'] != null), isEmpty); // nobody follows that work
+    expect(home.all('gone'), isEmpty);
+    home.said['away'] = (_) => _trouble('running');
+    await tap(tester, 'Перенести сюда');
+    expect(find.textContaining('Беда running'), findsOneWidget);
+    home.said['away'] = (_) => {...look, 'started': true};
+    home.said['gone'] = (ask) => ask['sent'] == 'today' ? {} : _trouble('other');
+    await tap(tester, 'Перенести сюда');
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(home.all('gone').single['sent'], 'last week');
+    expect(find.textContaining('Беда other'), findsOneWidget);
+
+    home.said['look'] = (_) => {...look, 'hub': url, 'sent': 'today'};
+    home.states = [
+      {
+        'stage': 'off',
+        'place': {'to': url},
+      },
+    ];
+    await tap(tester, 'Продолжить');
+    expect(home.all('gone').last, allOf(containsPair('sent', 'today'), containsPair('url', url)));
+    expect(find.text('Хаб переехал'), findsOneWidget);
+  });
+
+  testWidgets('a move that nobody on the server calls off', (tester) async {
+    final (home, _) = await open(
+      tester,
+      hub: _hub(),
+      before: (home) => home.states = [
+        {
+          'stage': 'off',
+          'place': {'from': _there, 'comes': true, 'asked': true},
+        },
+      ],
+    );
+    await toCopies(tester);
+    expect(find.text('Переезд прервался'), findsOneWidget);
+    for (final (id, asks) in [('leaving', false), ('silent', true)]) {
+      home.said['stay'] = (ask) => ask['sure'] == true ? {} : _trouble(id);
+      await tap(tester, 'Отменить переезд'); // the row
+      await tap(tester, 'Отменить переезд'); // the question
+      expect(home.all('stay').last['hub'], containsPair('token', 't-1'));
+      expect(find.textContaining('Беда $id'), findsOneWidget);
+      expect(find.text('Отменить всё равно?'), asks ? findsOneWidget : findsNothing);
+      if (!asks) await tester.pump(const Duration(seconds: 5));
+    }
+    home.states = [FakeHome.ready];
+    await tap(tester, 'Всё равно отменить');
+    expect(home.all('stay').last['sure'], isTrue);
+    expect(find.text('Переезд прервался'), findsNothing);
+  });
+
   testWidgets('back from a copy', (tester) async {
     final day = DateTime(2026, 5, 1, 12).millisecondsSinceEpoch ~/ 1000;
     final (home, model) = await open(
