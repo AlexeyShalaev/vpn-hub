@@ -229,7 +229,8 @@ The data in PostgreSQL is kept, and migrations run at startup.
 
 === "Compose / scripts (webhook → Watchtower)"
 
-    Add the `selfupdate.compose.yaml` overlay. It starts Watchtower in HTTP API mode
+    Installed with the script? Run it again with `--self-update`. By hand, add the
+    `selfupdate.compose.yaml` overlay. It starts Watchtower in HTTP API mode
     (it updates **on request**, without periodic polling) and turns the button on:
 
     ```bash

@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
     --lang)      UI_LANG="$2"; shift 2 ;;
     -h|--help)   if [ "$(L ru en)" = en ]; then
                    printf 'VPN Hub: uninstall. The data stays unless you confirm its deletion or give --purge.\nFlags: --dir PATH, --purge (delete the data too), --keep-data, --lang ru|en.\n'
-                 elif [ -f "$0" ] && head -n3 "$0" 2>/dev/null | grep -q 'VPN Hub'; then
+                 elif [ -f "$0" ] && grep -q 'VPN Hub' <<<"$(head -n3 "$0" 2>/dev/null)"; then
                    sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; s/^#//' | sed '$d'
                  else
                    printf 'VPN Hub — удаление. Флаги: --dir PATH, --purge (снести и данные), --keep-data.\n'

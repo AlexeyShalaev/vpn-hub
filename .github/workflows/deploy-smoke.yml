@@ -65,10 +65,12 @@ jobs:
           # Заглушки для обязательных (${VAR:?}) переменных — проверяем только синтаксис/интерполяцию.
           export VPNHUB_MASTER_KEY=x POSTGRES_PASSWORD=x VPNHUB_TAG=ci \
                  DATABASE_URL='postgresql+asyncpg://u:p@h:5432/db' \
-                 VPNHUB_DOMAIN=vpn.example.com
+                 VPNHUB_DOMAIN=vpn.example.com VPNHUB_UPDATE_TOKEN=x
           docker compose -f deploy/compose/compose.yaml config -q
           docker compose -f deploy/compose/compose.external-db.yaml config -q
           docker compose -f deploy/compose/compose.yaml -f deploy/compose/caddy.compose.yaml config -q
+          docker compose -f deploy/compose/compose.yaml -f deploy/compose/selfupdate.compose.yaml \
+            -f deploy/compose/caddy.compose.yaml config -q
           # без VPNHUB_DOMAIN оверлей обязан падать с понятной ошибкой (guard :?)
           if (unset VPNHUB_DOMAIN; docker compose -f deploy/compose/compose.yaml -f deploy/compose/caddy.compose.yaml config -q 2>/dev/null); then
             echo "::error::caddy-оверлей не требует VPNHUB_DOMAIN — guard сломан"; exit 1
@@ -352,8 +354,10 @@ jobs:
           bash deploy/scripts/install.sh --dry-run --dir "$RUNNER_TEMP/vpnhub-dry2" --domain smoke.example.org
           bash deploy/scripts/install.sh --dry-run --dir "$RUNNER_TEMP/vpnhub-dry3" --lan \
             --external-db 'postgresql+asyncpg://u:p@db.example.com:5432/vpnhub?ssl=require'
+          bash deploy/scripts/install.sh --dry-run --dir "$RUNNER_TEMP/vpnhub-dry5" --ip auto --self-update --install-docker
           # валидации обязаны падать (`! cmd` не валит шаг под set -e — только явный exit)
-          for bad in "--domain vpn.example.com" "--admin-phone +7900" "--external-db mysql://u:p@h/db"; do
+          for bad in "--domain vpn.example.com" "--admin-phone +7900" "--external-db mysql://u:p@h/db" \
+                     "--ip 192.168.1.5" "--ip example.org" "--ip auto --https-port 80" "--ip auto --lan"; do
             # shellcheck disable=SC2086
             if bash deploy/scripts/install.sh --dry-run $bad 2>/dev/null; then
               echo "::error::валидация не сработала: install.sh $bad"; exit 1
@@ -446,6 +450,79 @@ jobs:
           cat install.out reconf.out 2>/dev/null || true
           (cd "$RUNNER_TEMP/e2e" 2>/dev/null && docker compose logs --no-color) || true
 
+  # Сертификат на IP-адрес: настоящий Caddy, настоящий ACME, только вместо Let's Encrypt его тестовый сервер Pebble.
+  install-ip-e2e:
+    name: install.sh --ip e2e (Linux)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: vpnhub-image
+      - name: Load image
+        run: docker load -i image.tar
+
+      - name: Pebble вместо Let's Encrypt
+        run: |
+          set -euo pipefail
+          mkdir -p pebble
+          docker create --name files ghcr.io/letsencrypt/pebble:latest
+          docker cp files:/test/certs pebble/certs
+          docker cp files:/test/config/pebble-config.json pebble/usual.json
+          docker rm files
+          # адрес сервера проверяется там же, где у Let's Encrypt: порт 80
+          jq '.pebble.httpPort=80 | .pebble.certificate="/pebble/certs/localhost/cert.pem"
+              | .pebble.privateKey="/pebble/certs/localhost/key.pem"' pebble/usual.json > pebble/config.json
+          chmod -R a+rX pebble
+          docker run -d --name pebble --network host -e PEBBLE_VA_NOSLEEP=1 -v "$PWD/pebble:/pebble:ro" \
+            ghcr.io/letsencrypt/pebble:latest -config /pebble/config.json
+          for _ in $(seq 1 20); do curl -fsk https://127.0.0.1:15000/roots/0 -o root.pem && break; sleep 1; done
+          openssl x509 -in root.pem -noout -subject
+          # те же файлы, но Caddy доверяет Pebble и знает, где он
+          cp -r deploy/compose compose
+          yq -i '.services.caddy.environment.SSL_CERT_FILE = "/pebble.pem"
+            | .services.caddy.extra_hosts = ["pebble:host-gateway"]
+            | .services.caddy.volumes += [strenv(PWD) + "/pebble/certs/pebble.minica.pem:/pebble.pem:ro"]' compose/caddy.compose.yaml
+          echo "IP=$(hostname -I | awk '{print $1}')" >> "$GITHUB_ENV"
+
+      - name: Install (--ip, кнопка обновления, первый администратор)
+        run: |
+          set -euo pipefail
+          export VPNHUB_RAW_BASE="file://$PWD/compose" VPNHUB_ANY_IP=1 VPNHUB_ACME_CA=https://pebble:14000/dir
+          # этому корню верит только curl установщика, как верил бы Let's Encrypt
+          CURL_CA_BUNDLE="$PWD/root.pem" bash deploy/scripts/install.sh --dir "$RUNNER_TEMP/ip" --tag "$CI_TAG" --no-pull \
+            --ip "$IP" --self-update --install-docker \
+            --admin-phone +70000000001 --admin-password "$(openssl rand -hex 12)" | tee install.out
+          tail -n1 install.out | jq -e --arg url "https://$IP:8443" '.profile=="ip" and .url==$url and .https==true'
+
+      - name: Панель открывается по IP с сертификатом
+        run: |
+          set -euo pipefail
+          curl -fsS --cacert root.pem "https://$IP:8443/healthz"
+          # заходят и по http, тогда Caddy ведёт на верный порт
+          [ "$(curl -s -o /dev/null -w '%{redirect_url}' "http://$IP/")" = "https://$IP:8443/" ]
+          # программы не называют IP-адрес в приветствии TLS
+          openssl s_client -connect "$IP:8443" -noservername </dev/null 2>/dev/null \
+            | openssl x509 -noout -ext subjectAltName | grep -F "IP Address:$IP"
+          cd "$RUNNER_TEMP/ip" && docker compose ps
+
+      - name: Повторный запуск ничего не меняет
+        run: |
+          set -euo pipefail
+          export VPNHUB_RAW_BASE="file://$PWD/compose" VPNHUB_ACME_CA=https://pebble:14000/dir
+          cp "$RUNNER_TEMP/ip/.env" before.env
+          CURL_CA_BUNDLE="$PWD/root.pem" bash deploy/scripts/install.sh --dir "$RUNNER_TEMP/ip" --no-pull | tail -n1 | jq -e '.profile=="ip" and .https==true'
+          cmp before.env "$RUNNER_TEMP/ip/.env"
+          curl -fsS --cacert root.pem "https://$IP:8443/healthz"
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          docker logs --tail 50 pebble || true
+          cd "$RUNNER_TEMP/ip" && docker compose ps && docker compose logs --no-color --tail 80 caddy app
+
   # ── Tier 4 — supply chain: CVE-скан образа + SBOM ──
   image-scan:
     name: Vulnerability scan & SBOM
@@ -481,7 +558,7 @@ jobs:
   deploy-smoke-passed:
     name: Deploy smoke passed
     if: always()
-    needs: [validate, compose-smoke, k8s-smoke, arm64-smoke, install-scripts, install-e2e, image-scan]
+    needs: [validate, compose-smoke, k8s-smoke, arm64-smoke, install-scripts, install-e2e, install-ip-e2e, image-scan]
     runs-on: ubuntu-latest
     steps:
       - name: Verify

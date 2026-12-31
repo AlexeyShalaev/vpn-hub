@@ -1,0 +1,24 @@
+# HTTPS без домена: сертификат Let's Encrypt прямо на IP-адрес сервера (install.sh --ip …).
+# Адрес и порт подставляются из VPNHUB_DOMAIN и VPNHUB_HTTPS_PORT в .env. Редактировать файл не нужно.
+# Такой сертификат живёт шесть дней, Caddy обновляет его сам. Для этого порт 80 должен быть открыт всегда.
+{
+	# Когда сайт открывают по IP, браузер не называет имя, и Caddy должен знать, какой сертификат показать.
+	default_sni {$VPNHUB_DOMAIN}
+}
+
+{$VPNHUB_DOMAIN}:{$VPNHUB_HTTPS_PORT:8443} {
+	tls {
+		issuer acme {
+			dir {$VPNHUB_ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+			profile shortlived
+			disable_tlsalpn_challenge
+		}
+	}
+
+	# события панели доходят сразу, без буфера
+	@sse path /api/v1/stream
+	reverse_proxy @sse app:8000 {
+		flush_interval -1
+	}
+	reverse_proxy app:8000
+}

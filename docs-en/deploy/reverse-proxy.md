@@ -41,6 +41,10 @@ so there is no need to edit files.
     downloads the overlay, sets all the variables and ties the overlay to the stack in `COMPOSE_FILE`.
     You do not need to do anything from this section. See [Install script](scripts.md).
 
+!!! tip "No domain?"
+    `install.sh --ip auto` opens the panel at `https://IP:8443` with a real certificate for the IP address.
+    What it needs and what it cannot do: [HTTPS without a domain](scripts.md#ip).
+
 For a manual Compose installation, add three lines to `.env`:
 
 ```sh title=".env"

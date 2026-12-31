@@ -6,7 +6,7 @@
 
 | Способ | Кому | Быстрый старт |
 |---|---|---|
-| **Скрипт** | «поставь за меня» | `curl -fsSL .../deploy/scripts/install.sh \| bash` — локально; `… \| bash -s -- --domain vpn.example.com` — VPS с HTTPS |
+| **Скрипт** | «поставь за меня» | `curl -fsSL .../deploy/scripts/install.sh \| bash` — локально; `… \| bash -s -- --domain vpn.example.com` — VPS с HTTPS; `… \| sudo bash -s -- --ip auto --install-docker` — HTTPS без домена |
 | **Docker Compose** | стандарт для одного сервера | [`compose/`](compose/) → `docker compose up -d` |
 | **Один `docker run`** | попробовать / уже есть Postgres | см. [docs → Docker](https://alexeyshalaev.github.io/vpn-hub/deploy/docker/) |
 | **Kubernetes** | кластер | [`k8s/`](k8s/) → `kubectl apply -k` |
@@ -20,6 +20,7 @@ deploy/
 │   ├── compose.external-db.yaml#   приложение + ваша внешняя БД
 │   ├── caddy.compose.yaml      #   оверлей: автоматический HTTPS (Caddy)
 │   ├── Caddyfile               #   конфиг Caddy (домен берётся из VPNHUB_DOMAIN в .env, править не нужно)
+│   ├── Caddyfile.ip            #   то же без домена: сертификат на IP-адрес (install.sh --ip)
 │   ├── .env.example            #   шаблон переменных (встроенная БД)
 │   └── .env.external-db.example #  шаблон переменных (внешняя БД)
 ├── scripts/                    # Скрипты установки
@@ -54,6 +55,9 @@ deploy/
     # VPS с доменом — сразу HTTPS (подставьте свой домен)
     curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh \
       | bash -s -- --domain vpn.example.com
+    # VPS без домена — HTTPS на IP-адресе, https://IP:8443
+    curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy/scripts/install.sh \
+      | sudo bash -s -- --ip auto --install-docker
     ```
 
 === "Kubernetes"
