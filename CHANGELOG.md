@@ -5,6 +5,26 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.35.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.34.0...v0.35.0) (2026-12-31)
+
+
+### Features
+
+* a hub can live on the computer of its owner ([2c42c40](https://github.com/AlexeyShalaev/vpn-hub/commit/2c42c40cc7d618b809535c0caa9e9aade576a47c))
+* a hub on the computer of its owner ([90dd1ae](https://github.com/AlexeyShalaev/vpn-hub/commit/90dd1aee8c30e3838069800ea786fd6dc89d5010))
+* **deploy:** the hub in one file for Windows, macOS and Linux ([b6e95a7](https://github.com/AlexeyShalaev/vpn-hub/commit/b6e95a7e9947d31260a486bb8d39d365136b84bf))
+* **deploy:** the panel gets HTTPS without a domain ([d2c1f73](https://github.com/AlexeyShalaev/vpn-hub/commit/d2c1f736d59b0804adb8a52b9c7c26ea9afd022b))
+* **deploy:** the panel gets HTTPS without a domain ([020e675](https://github.com/AlexeyShalaev/vpn-hub/commit/020e675363f9ef52ae63bcf2a87b9be5b531ee55))
+* **hub:** a button for INCY next to the link, and how it differs from Clash ([18941f0](https://github.com/AlexeyShalaev/vpn-hub/commit/18941f01a053ebba62a51b2193f0c4c3694ced6e))
+* **hub:** the one link for all servers works in INCY ([3b3fcea](https://github.com/AlexeyShalaev/vpn-hub/commit/3b3fcea8581e80fe548fa249cfc6b2c1267a557e))
+* **hub:** the one link for all servers works in INCY ([c55cdcc](https://github.com/AlexeyShalaev/vpn-hub/commit/c55cdcc8f45b2032158000e87274ac144272ebb4))
+
+
+### Bug Fixes
+
+* **deploy:** the hub for a computer packs on a Mac with Intel and keeps its copy after a failed start ([d0c9f79](https://github.com/AlexeyShalaev/vpn-hub/commit/d0c9f79c945a49e4b1ea8aecdb1e615cff9984a4))
+* **frontend:** the panel of a hub on a computer does not invite people or offer passkeys ([aa5c0d3](https://github.com/AlexeyShalaev/vpn-hub/commit/aa5c0d3b744262ba605f934e59ee3a04b14b3867))
+
 ## [0.34.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.33.0...v0.34.0) - 2026-12-30
 
 - The button "Check from Russia and Europe" on the page of a server, the "Overview" tab. It tells whether the server is down, closed in Russia, or only out of reach of the hub. The address and the port of the server go to the public service Globalping. The administrator can turn on automatic checks in "System", they are off by default
