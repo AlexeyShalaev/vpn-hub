@@ -305,7 +305,7 @@ func TestPhone(t *testing.T) {
 	}
 	adb(t, "install", "-r", os.Getenv("APK"))
 	openApp(t)
-	look(t, "Connect a hub")
+	look(t, "Where do we start?")
 	photo(t, "1-first-start")
 
 	link := "vpnhub://pair?url=" + url.QueryEscape(home) + "&code=ABCD2345"

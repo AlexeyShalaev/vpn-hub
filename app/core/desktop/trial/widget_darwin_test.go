@@ -100,7 +100,7 @@ func TestWidget(t *testing.T) {
 	closeWindow(t)
 	part("the gallery", func(t *testing.T) {
 		desk(t, "add", "w-1-gallery", "1")
-		desk(t, "see", "Connect a hub") // the machines of GitHub speak English
+		desk(t, "see", "Not set up yet") // the machines of GitHub speak English
 		desk(t, "see", "VPN Hub")
 		picture(t, "w-1-no-hub")
 	})
