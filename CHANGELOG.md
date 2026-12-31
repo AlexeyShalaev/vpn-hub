@@ -5,25 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.35.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.34.0...v0.35.0) (2026-12-31)
+## [0.35.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.34.0...v0.35.0) - 2026-12-31
 
-
-### Features
-
-* a hub can live on the computer of its owner ([2c42c40](https://github.com/AlexeyShalaev/vpn-hub/commit/2c42c40cc7d618b809535c0caa9e9aade576a47c))
-* a hub on the computer of its owner ([90dd1ae](https://github.com/AlexeyShalaev/vpn-hub/commit/90dd1aee8c30e3838069800ea786fd6dc89d5010))
-* **deploy:** the hub in one file for Windows, macOS and Linux ([b6e95a7](https://github.com/AlexeyShalaev/vpn-hub/commit/b6e95a7e9947d31260a486bb8d39d365136b84bf))
-* **deploy:** the panel gets HTTPS without a domain ([d2c1f73](https://github.com/AlexeyShalaev/vpn-hub/commit/d2c1f736d59b0804adb8a52b9c7c26ea9afd022b))
-* **deploy:** the panel gets HTTPS without a domain ([020e675](https://github.com/AlexeyShalaev/vpn-hub/commit/020e675363f9ef52ae63bcf2a87b9be5b531ee55))
-* **hub:** a button for INCY next to the link, and how it differs from Clash ([18941f0](https://github.com/AlexeyShalaev/vpn-hub/commit/18941f01a053ebba62a51b2193f0c4c3694ced6e))
-* **hub:** the one link for all servers works in INCY ([3b3fcea](https://github.com/AlexeyShalaev/vpn-hub/commit/3b3fcea8581e80fe548fa249cfc6b2c1267a557e))
-* **hub:** the one link for all servers works in INCY ([c55cdcc](https://github.com/AlexeyShalaev/vpn-hub/commit/c55cdcc8f45b2032158000e87274ac144272ebb4))
-
-
-### Bug Fixes
-
-* **deploy:** the hub for a computer packs on a Mac with Intel and keeps its copy after a failed start ([d0c9f79](https://github.com/AlexeyShalaev/vpn-hub/commit/d0c9f79c945a49e4b1ea8aecdb1e615cff9984a4))
-* **frontend:** the panel of a hub on a computer does not invite people or offer passkeys ([aa5c0d3](https://github.com/AlexeyShalaev/vpn-hub/commit/aa5c0d3b744262ba605f934e59ee3a04b14b3867))
+- "One link for all servers" works in INCY too. The hub recognises the program and gives it the servers in a form it understands, together with the sites that are allowed past the VPN. The link is the same, there is no need to make a new one
+- The window with the link has two buttons: "Open in Clash" and "Open in INCY". In INCY you choose the city yourself: it does not move to another server
+- The panel opens over https without a domain too, with a real certificate: the install script with the flag --ip auto gives an address like https://203.0.113.7:8443. And the app 0.27 or newer puts a hub on your server by itself
+- The hub can work on an ordinary computer with Windows, macOS or Linux: without Docker and without a panel on the internet. The app 0.28 or newer runs it
 
 ## [0.34.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.33.0...v0.34.0) - 2026-12-30
 
