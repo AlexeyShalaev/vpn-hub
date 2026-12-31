@@ -203,7 +203,7 @@ func TestARealMove(t *testing.T) {
 	}
 	var made struct{ Code, Token string }
 	there.says(t, "POST", "/client/pairings", map[string]string{"name": "Ноутбук"}, &made)
-	words, _ := json.Marshal(map[string]string{"code": made.Code, "name": "Ноутбук", "platform": strings.Replace(runtime.GOOS, "darwin", "macos", 1)})
+	words, _ := json.Marshal(map[string]string{"code": made.Code, "name": "Ноутбук", "platform": strings.Replace(runtime.GOOS, "darwin", "mac", 1)})
 	server := Remote{ID: "h1", Name: "Дом", URL: there.State().URL}
 	said, err := server.call(t.Context(), http.MethodPost, "/client/pair", words, "", "ru")
 	if err != nil || json.Unmarshal(said, &made) != nil || made.Token == "" {
