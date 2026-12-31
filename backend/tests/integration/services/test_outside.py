@@ -20,6 +20,7 @@ from vpnhub.infra import globalping
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.globalping import LimitError
 from vpnhub.infra.probe import ProbeResult
+from vpnhub.infra.uow import Uow
 from vpnhub.services import outside
 from vpnhub.services.auth import Identity
 from vpnhub.services.evidence import record_probe
@@ -383,7 +384,7 @@ async def test_the_routes(uow, settings, session_maker, world, service) -> None:
 
     class Container:
         async def get(self, cls: type) -> Any:
-            return service if cls is OutsideService else cls(uow, settings)
+            return {OutsideService: service, Uow: uow}.get(cls) or cls(uow, settings)
 
     app = create_app()
     app.state.dishka_container = Container()

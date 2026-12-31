@@ -30,6 +30,7 @@ from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.probe import ProbeResult
 from vpnhub.infra.provisioning.ssh import SshClient
 from vpnhub.infra.security import encrypt_secret
+from vpnhub.infra.uow import Uow
 from vpnhub.services.admin import AdminService
 from vpnhub.services.auth import AuthService, Identity
 from vpnhub.services.backups import BackupService
@@ -569,7 +570,7 @@ async def test_protection_endpoint_contract(uow, settings, session_maker) -> Non
 
     class Container:
         async def get(self, cls):
-            return cls(uow, settings)
+            return uow if cls is Uow else cls(uow, settings)
 
     app = create_app()
     app.state.dishka_container = Container()

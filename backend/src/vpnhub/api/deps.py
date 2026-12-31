@@ -12,7 +12,9 @@ from vpnhub.api.config import Settings, get_settings
 from vpnhub.core.errors import Forbidden, TooManyRequests, Unauthorized
 from vpnhub.core.i18n import Lang, resolve_lang
 from vpnhub.infra.ratelimit import get_limiter
+from vpnhub.infra.uow import Uow
 from vpnhub.services.auth import AuthService, Identity
+from vpnhub.services.protection import require_here
 
 COOKIE = "vpnhub_session"
 
@@ -70,6 +72,24 @@ def service(cls: type) -> Any:
         return await request.app.state.dishka_container.get(cls)
 
     return _dep
+
+
+# What may still change in a hub that has moved: who looks at it, and where it works.
+_WHILE_AWAY = (
+    "/api/v1/auth/",
+    "/api/v1/setup/",
+    "/api/v1/admin/system/backups",
+    "/api/v1/admin/system/move",
+    "/api/v1/client/copies",
+    "/api/v1/client/move",
+    "/api/v1/client/pair/waiting",
+    "/api/v1/client/rules",
+)
+
+
+async def still_here(request: Request) -> None:
+    if request.method not in ("GET", "HEAD", "OPTIONS") and not request.url.path.startswith(_WHILE_AWAY):
+        await require_here(await _get(request, Uow))
 
 
 async def current_identity(request: Request) -> Identity | None:

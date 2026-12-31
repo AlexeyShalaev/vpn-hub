@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Iterable
 from dataclasses import replace
-from typing import Literal
+from typing import Any, Literal
 
 import structlog
 from sqlalchemy import select, update
@@ -19,6 +20,21 @@ from vpnhub.infra.uow import Uow, UowTransaction
 
 Mode = Literal["normal", "locked", "isolated"]
 log = structlog.get_logger(__name__)
+
+
+MOVED = "moved"
+
+
+async def moved(tx: UowTransaction) -> dict[str, Any] | None:
+    """Where the hub works now: {"to", "at", "device", "turn"}. None while it works here, see services/moves.py."""
+    note: dict[str, Any] | None = json.loads(await tx.settings.get_value(MOVED) or "null")
+    return note
+
+
+async def require_here(uow: Uow) -> None:
+    async with uow.query() as tx:
+        if note := await moved(tx):
+            raise DomainError("HUB_MOVED", http_status=409, key="moves.moved", params={"to": note["to"]})
 
 
 def require_allowed(mode: str, *, tcp: bool = False) -> None:
@@ -88,6 +104,7 @@ def guarded_creds(uow: Uow, server: m.Server, secret_key: str) -> ServerCreds:
     sid, revision = server.id, server.protection_revision
 
     async def authorize() -> None:
+        await require_here(uow)
         if not await still_allowed(uow, sid, revision):
             raise DomainError("SERVER_PROTECTED", http_status=409, key="server.protected")
 

@@ -27,6 +27,28 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.35.0",
+        "date": "2026-12-31",
+        "notes": [
+            {
+                "ru": "«Одна ссылка на все серверы» подходит и для INCY. Хаб сам узнаёт эту программу и отдаёт ей серверы в понятном ей виде вместе с сайтами, которым разрешено идти мимо VPN. Ссылка прежняя, создавать новую не нужно",  # noqa: E501
+                "en": '"One link for all servers" works in INCY too. The hub recognises the program and gives it the servers in a form it understands, together with the sites that are allowed past the VPN. The link is the same, there is no need to make a new one',  # noqa: E501
+            },
+            {
+                "ru": "В окне со ссылкой две кнопки: «Открыть в Clash» и «Открыть в INCY». В INCY город выбираете сами: на другой сервер она не переходит",  # noqa: E501
+                "en": 'The window with the link has two buttons: "Open in Clash" and "Open in INCY". In INCY you choose the city yourself: it does not move to another server',  # noqa: E501
+            },
+            {
+                "ru": "Панель открывается по https и без домена, с настоящим сертификатом: скрипт установки с флагом --ip auto даёт адрес вида https://203.0.113.7:8443. А приложение 0.27 и новее поставит хаб на ваш сервер само",  # noqa: E501
+                "en": "The panel opens over https without a domain too, with a real certificate: the install script with the flag --ip auto gives an address like https://203.0.113.7:8443. And the app 0.27 or newer puts a hub on your server by itself",  # noqa: E501
+            },
+            {
+                "ru": "Хаб умеет работать и на обычном компьютере с Windows, macOS или Linux: без Docker и без панели в интернете. Запускает его приложение 0.28 или новее",  # noqa: E501
+                "en": "The hub can work on an ordinary computer with Windows, macOS or Linux: without Docker and without a panel on the internet. The app 0.28 or newer runs it",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.34.0",
         "date": "2026-12-30",
         "notes": [

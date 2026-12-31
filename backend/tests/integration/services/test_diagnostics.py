@@ -31,6 +31,7 @@ from vpnhub.api.routers.diagnostics import ingest, payload
 from vpnhub.core.errors import BadRequest, DomainError, Forbidden, NotFound
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import EventBus
+from vpnhub.infra.uow import Uow
 from vpnhub.services import history
 from vpnhub.services.auth import AuthService, Identity
 from vpnhub.services.diagnostics import SIZES, ClientReport, DiagnosticService
@@ -434,7 +435,8 @@ class _Container:
     """Real diagnostic service; no session resolves, as for a request without a cookie."""
 
     def __init__(self, svc: DiagnosticService) -> None:
-        self.items = {DiagnosticService: svc, AuthService: SimpleNamespace(resolve=AsyncMock(return_value=None))}
+        nobody = SimpleNamespace(resolve=AsyncMock(return_value=None))
+        self.items = {DiagnosticService: svc, AuthService: nobody, Uow: svc.uow}
 
     async def get(self, cls: type) -> object:
         return self.items[cls]

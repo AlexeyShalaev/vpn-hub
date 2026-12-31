@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.35.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.34.0...v0.35.0) - 2026-12-31
+
+- "One link for all servers" works in INCY too. The hub recognises the program and gives it the servers in a form it understands, together with the sites that are allowed past the VPN. The link is the same, there is no need to make a new one
+- The window with the link has two buttons: "Open in Clash" and "Open in INCY". In INCY you choose the city yourself: it does not move to another server
+- The panel opens over https without a domain too, with a real certificate: the install script with the flag --ip auto gives an address like https://203.0.113.7:8443. And the app 0.27 or newer puts a hub on your server by itself
+- The hub can work on an ordinary computer with Windows, macOS or Linux: without Docker and without a panel on the internet. The app 0.28 or newer runs it
+
 ## [0.34.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.33.0...v0.34.0) - 2026-12-30
 
 - The button "Check from Russia and Europe" on the page of a server, the "Overview" tab. It tells whether the server is down, closed in Russia, or only out of reach of the hub. The address and the port of the server go to the public service Globalping. The administrator can turn on automatic checks in "System", they are off by default
