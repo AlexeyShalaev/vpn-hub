@@ -132,8 +132,10 @@ while IFS= read -r said; do
     *'Docker and Compose are here'*) step docker ok; at=hub; step hub run ;;
   esac
 done < <(
-  # a hub that moves here keeps its key: with another one the copies made before would not open
-  VPNHUB_RAW_BASE="file://$here" VPNHUB_HTTPS_TIMEOUT=0 VPNHUB_HEALTH_TIMEOUT=300 NO_COLOR=1 VPNHUB_MASTER_KEY="${master:-}" \
+  # a hub that moves here keeps its key: with another one the copies made before would not open.
+  # Without one nothing is set: Compose would take an empty value instead of the key in .env
+  [ -z "${master:-}" ] || export VPNHUB_MASTER_KEY="$master"
+  VPNHUB_RAW_BASE="file://$here" VPNHUB_HTTPS_TIMEOUT=0 VPNHUB_HEALTH_TIMEOUT=300 NO_COLOR=1 \
     VPNHUB_ADMIN_PHONE=$phone VPNHUB_ADMIN_PASSWORD=$password \
     bash install.sh --lang en --dir $hub --install-docker --self-update "${place[@]}" --https-port "$port" 2>&1
   echo $? >code
