@@ -78,7 +78,7 @@ func (m *mover) answer(ask homeAsked) string {
 			return `{"trouble": {"id": "silent", ` + words + `}}`
 		}
 	case "away":
-		if m.login && ask.Wish.Phone == "" {
+		if m.login && (ask.Wish.Phone == "" || ask.Wish.Password == "") {
 			return `{"trouble": {"id": "login", ` + words + `}}`
 		}
 		if m.begun = "of this hub"; ask.Copy != "" {
