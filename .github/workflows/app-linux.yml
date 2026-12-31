@@ -68,11 +68,11 @@ jobs:
       - name: An old .rpm for the trial
         run: |
           key=$(cd core && go run -tags $TAGS ./cmd/sign-update new ../build/linux-setup/trial.key)
-          root=build/linux-setup/root desktop=github.com/AlexeyShalaev/vpn-hub/app/core/desktop
+          root=build/linux-setup/root release=github.com/AlexeyShalaev/vpn-hub/app/core/release
           rm -r $root/DEBIAN
           echo rpm >$root/opt/vpn-hub/package
           (cd core && CGO_ENABLED=0 go build -trimpath -tags $TAGS -o ../$root/opt/vpn-hub/vpnhub-service \
-            -ldflags "-s -w -X main.version=0.0.1 -X $desktop.updateKey=$key -X $desktop.updateFrom=http://127.0.0.1:18099" ./cmd/vpnhub-service)
+            -ldflags "-s -w -X main.version=0.0.1 -X $release.Key=$key -X $release.From=http://127.0.0.1:18099" ./cmd/vpnhub-service)
           tool/pack_rpm.sh $root 0.0.1 build/linux-setup/old.rpm
       - uses: actions/upload-artifact@v7
         with:

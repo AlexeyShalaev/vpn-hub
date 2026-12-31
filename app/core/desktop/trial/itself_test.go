@@ -21,12 +21,13 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/release"
 )
 
 // signed is the entry of the installer in app.json.
-func signed(installer []byte, version string, key ed25519.PrivateKey) desktop.Build {
+func signed(installer []byte, version string, key ed25519.PrivateKey) release.Build {
 	hash := sha256.Sum256(installer)
-	build := desktop.Build{Version: version, Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
+	build := release.Build{Version: version, Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
 	build.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(key, build.Signed(desktop.System())))
 	return build
 }
@@ -63,8 +64,8 @@ func updateByItself(t *testing.T) {
 	oldService := func(more ...string) string {
 		t.Helper()
 		file, flags := filepath.Join(t.TempDir(), "old-service"), "-s -w -X main.version=0.0.1"
-		for _, one := range append(more, "updateFrom="+place.URL, "updateKey="+base64.StdEncoding.EncodeToString(public)) {
-			flags += " -X github.com/AlexeyShalaev/vpn-hub/app/core/desktop." + one
+		for _, one := range append(more, "From="+place.URL, "Key="+base64.StdEncoding.EncodeToString(public)) {
+			flags += " -X github.com/AlexeyShalaev/vpn-hub/app/core/release." + one
 		}
 		command := exec.Command("go", "build", "-trimpath", "-tags", os.Getenv("TAGS"), "-o", file, "-ldflags", flags,
 			"../../cmd/vpnhub-service")

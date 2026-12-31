@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/release"
 )
 
 // New versions are also installed without a click. An installation stops the VPN for some seconds, so it waits
@@ -63,7 +65,7 @@ func (v *VPN) updatesItself() bool {
 // loadNew loads a newer version when there is one, and tells when to look again.
 func (v *VPN) loadNew() time.Duration {
 	build, _, err := v.offer()
-	if err != nil && !errors.Is(err, errOld) {
+	if err != nil && !errors.Is(err, release.ErrOld) {
 		return askAgain
 	}
 	if err == nil && !v.triedLately(build.Version) {
