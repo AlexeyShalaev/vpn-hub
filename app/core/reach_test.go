@@ -282,6 +282,9 @@ func TestSilenceCountsOnlyWhileTheNetworkWorks(t *testing.T) {
 }
 
 func TestTheHubIsAskedThroughAnotherServer(t *testing.T) {
+	was := atHome
+	atHome = func(string) bool { return false }
+	t.Cleanup(func() { atHome = was })
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, r.Header.Get("Authorization")) }))
 	defer site.Close()
 	dead := &wire{to: "127.0.0.1:1"}

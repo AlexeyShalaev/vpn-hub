@@ -18,6 +18,7 @@ type ask struct {
 	Wish   Wish
 	Text   string
 	Fresh  string // password
+	Home   bool   // the hub is on the computer of the person, and the server gets only a VPN
 }
 
 // Look is what the check has found.
@@ -35,7 +36,7 @@ type Look struct {
 //
 //	hosters {}               → {"hosters", "countries", "payments"}: where a server can be rented, see hosters.go
 //	letter {"text"}          → what the letter of a hosting company tells: {"host", "port", "user", "password"}
-//	look   {"access"}        → Look, changes nothing
+//	look   {"access"}        → Look, changes nothing. With "home" it is for a server that gets only a VPN, see home.go
 //	renew  {"access", "fresh"} → {} sets a new password where the server wants one at once
 //	start  {"access", "wish"}  → Look with "started", the work goes on there by itself. Again goes on from the same place
 //	again  {"access"}        → {} goes on from the same place with what was wished the last time
@@ -91,33 +92,41 @@ func do(ctx context.Context, a ask) (any, error) {
 	case "again":
 		return map[string]any{}, l.again(ctx)
 	}
-	said, err := l.script(ctx, unix(lookScript))
+	out, f, agreed, err := l.look(ctx, a.Home, a.Wish.Agreed)
 	if err != nil {
 		return nil, err
 	}
-	f := factsOf(said)
-	if f["end"] == "" {
-		return nil, trouble("lost", "")
-	}
-	out := Look{Fingerprint: l.fingerprint, Findings: f.findings(!public(l.at)), Ready: true, Begun: f.unfinished()}
-	if country, ok := Countries[f["country"]]; ok {
-		out.Country = &country
-	}
-	if f["works"] != "" && !out.Begun && strings.HasPrefix(f["hub"], "https://") {
-		out.Hub = f["hub"]
-	}
-	agreed := true
-	for _, one := range out.Findings {
-		out.Ready = out.Ready && one.Level != halt
-		agreed = agreed && (one.Level != want || slices.Contains(a.Wish.Agreed, one.Agree))
-	}
-	if a.Do == "start" && out.Ready && agreed {
+	if a.Do == "start" && !a.Home && out.Ready && agreed {
 		if err := l.start(ctx, f, a.Wish); err != nil {
 			return nil, err
 		}
 		out.Started = true
 	}
 	return out, nil
+}
+
+func (l *line) look(ctx context.Context, home bool, yes []string) (out Look, f facts, agreed bool, err error) {
+	said, err := l.script(ctx, unix(lookScript))
+	if err != nil {
+		return out, nil, false, err
+	}
+	if f = factsOf(said); f["end"] == "" {
+		return out, nil, false, trouble("lost", "")
+	}
+	out = Look{Fingerprint: l.fingerprint, Ready: true}
+	out.Findings, out.Begun = f.findings(!public(l.at), home), !home && f.unfinished()
+	if country, ok := Countries[f["country"]]; ok {
+		out.Country = &country
+	}
+	if f["works"] != "" && !out.Begun && strings.HasPrefix(f["hub"], "https://") {
+		out.Hub = f["hub"]
+	}
+	agreed = true
+	for _, one := range out.Findings {
+		out.Ready = out.Ready && one.Level != halt
+		agreed = agreed && (one.Level != want || slices.Contains(yes, one.Agree))
+	}
+	return out, f, agreed, nil
 }
 
 func renew(ctx context.Context, a Access, fresh string) error {

@@ -1,4 +1,4 @@
-// sign-update makes the entry of an installer in app.json, see desktop/update.go:
+// sign-update makes the entry of an installer in app.json, see release/release.go:
 //
 //	sign-update <file with the key> <system> <version> <installer>
 //	sign-update new <file for the key>
@@ -17,7 +17,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/release"
 )
 
 func main() {
@@ -45,7 +45,7 @@ func main() {
 		hash := sha256.New()
 		size, err := io.Copy(hash, file)
 		check(err)
-		build := desktop.Build{Version: os.Args[3], Size: size, SHA256: hex.EncodeToString(hash.Sum(nil))}
+		build := release.Build{Version: os.Args[3], Size: size, SHA256: hex.EncodeToString(hash.Sum(nil))}
 		build.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(seed), build.Signed(os.Args[2])))
 		check(build.Check(os.Args[2], "0.0.0")) // the apps know only one key
 		check(json.NewEncoder(os.Stdout).Encode(build))

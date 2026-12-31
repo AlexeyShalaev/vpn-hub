@@ -7,6 +7,7 @@ import '../model.dart';
 import '../pairing.dart';
 import '../ui.dart';
 import 'connect.dart';
+import 'home_hub.dart';
 import 'settings.dart';
 
 class HubsScreen extends StatelessWidget {
@@ -93,7 +94,10 @@ class HubsScreen extends StatelessWidget {
       children: [
         for (final hub in model.hubs)
           Rows(title: hub.name, [
-            RowTile(hostOf(hub.url), subtitle: _spare(model, hub), onTap: () => _move(context, model, hub)),
+            if (hub.atHome)
+              const MyVpnTile()
+            else
+              RowTile(hostOf(hub.url), subtitle: _spare(model, hub), onTap: () => _move(context, model, hub)),
             if (hub.user.isNotEmpty) RowTile(hub.user, subtitle: tr('Учётная запись', 'Account')),
             if (model.profile(hub) case final p?)
               p.revoked

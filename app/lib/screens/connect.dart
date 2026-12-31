@@ -14,6 +14,7 @@ import '../setup.dart';
 import '../tv.dart';
 import '../ui.dart';
 import '../words.dart';
+import 'home_hub.dart';
 import 'move.dart';
 import 'own.dart';
 import 'setup.dart';
@@ -73,6 +74,7 @@ class StartScreen extends StatelessWidget {
               ],
             ),
             Rows(title: tr('Хаба нет', 'Without a hub'), [
+              if (context.model.home.there) const MyVpnTile(),
               const SetupTile(),
               RowTile(
                 addServerText,
@@ -206,15 +208,11 @@ class ConnectScreen extends StatelessWidget {
             if (canSetup) ...[
               const SizedBox(height: 10),
               BigButton(
-                context.model.settingUp
-                    ? tr('Вернуться к установке', 'Back to the installation')
-                    : tr('Поставить свой хаб на сервер', 'Put a hub of your own on a server'),
+                context.model.settingUp ? tr('Вернуться к установке', 'Back to the installation') : ownVpnText,
                 quiet: true,
                 onPressed: () => Navigator.push(
                   context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => context.model.settingUp ? const SetupScreen() : const ServerScreen(),
-                  ),
+                  MaterialPageRoute<void>(builder: (_) => context.model.settingUp ? const SetupScreen() : setupStart()),
                 ),
               ),
             ],

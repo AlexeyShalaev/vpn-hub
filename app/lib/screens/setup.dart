@@ -3,17 +3,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../i18n.dart';
 import '../main.dart';
+import '../model.dart';
 import '../native.dart';
 import '../setup.dart';
 import '../ui.dart';
 import 'connect.dart';
+import 'home_hub.dart';
 
 String get ownVpnText => tr('Создать свой VPN', 'Make a VPN of your own');
 
 void _open(BuildContext context, Widget screen) =>
     Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
 
-/// Leads to [ServerScreen], or back to what is going on already.
+/// The first question of a computer is where the hub will live, a phone cannot keep one.
+Widget setupStart() => onComputer ? const ManageWhereScreen() : const ServerScreen();
+
+/// Leads to [setupStart], or back to what is going on already.
 class SetupTile extends StatelessWidget {
   const SetupTile({super.key});
 
@@ -28,7 +33,7 @@ class SetupTile extends StatelessWidget {
           'We help to choose a server and set it all up there',
         ),
         leading: const Icon(Icons.dns_outlined),
-        onTap: () => _open(context, const ServerScreen()),
+        onTap: () => _open(context, setupStart()),
       );
     }
     final setup = model.setup;
@@ -48,7 +53,8 @@ class SetupTile extends StatelessWidget {
 
 /// A server is there already, or it has to be rented first.
 class ServerScreen extends StatefulWidget {
-  const ServerScreen({super.key});
+  const ServerScreen({super.key, this.home = false});
+  final bool home; // the hub is on this computer, the server gets only a VPN
 
   @override
   State<ServerScreen> createState() => _ServerScreenState();
@@ -94,7 +100,7 @@ class _ServerScreenState extends State<ServerScreen> {
             tr('Сервер уже есть', 'I have a server'),
             subtitle: tr('Введу адрес и пароль', 'With its address and password'),
             leading: const Icon(Icons.key_rounded),
-            onTap: () => _open(context, const SetupScreen()),
+            onTap: () => _open(context, SetupScreen(home: widget.home)),
           ),
         ]),
         if (hosters != null) ...[
@@ -165,7 +171,8 @@ class _ServerScreenState extends State<ServerScreen> {
 
 /// From the letter of the hosting company to a hub that works.
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key});
+  const SetupScreen({super.key, this.home = false});
+  final bool home; // see [ServerScreen.home]
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -183,7 +190,10 @@ class _SetupScreenState extends State<SetupScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     context.model; // it tells about every change
-    if (_seen == null) _phone.text = _setup.phone;
+    if (_seen == null) {
+      if (!_setup.ongoing) _setup.home = widget.home;
+      _phone.text = _setup.phone;
+    }
     // the password may have become another one since the fields were seen the last time
     if (_seen != _setup.stage && _setup.stage == SetupStage.access) _fill();
     _seen = _setup.stage;
@@ -436,16 +446,21 @@ class _SetupScreenState extends State<SetupScreen> {
           ? tr('Хаб здесь уже есть', 'A hub is here already')
           : setup.ready
           ? tr('Сервер подходит', 'The server suits')
+          : setup.home
+          ? tr('Этот сервер не подойдёт', 'This server does not suit')
           : tr('Сюда хаб не поставить', 'A hub cannot be put here'),
       intro: there ? setup.hubThere : [setup.host, setup.country].where((one) => one.isNotEmpty).join(', '),
       bottom: there
           ? BigButton(connectHubText, onPressed: () => _open(context, AddressScreen(start: setup.hubThere)))
           : setup.ready
           ? BigButton(
-              tr('Дальше', 'Next'),
-              onPressed: asks.every((one) => setup.agreed.contains(one.agree))
-                  ? () => setup.go(SetupStage.login)
-                  : null,
+              setup.home ? tr('Установить VPN', 'Install the VPN') : tr('Дальше', 'Next'),
+              busy: setup.busy,
+              onPressed: !asks.every((one) => setup.agreed.contains(one.agree))
+                  ? null
+                  : setup.home
+                  ? setup.start
+                  : () => setup.go(SetupStage.login),
             )
           : BigButton(tr('Проверить ещё раз', 'Check again'), busy: setup.busy, onPressed: setup.check),
       children: [
@@ -589,10 +604,15 @@ class _SetupScreenState extends State<SetupScreen> {
 
   Widget _works(BuildContext context) => Page2(
     title: tr('Устанавливаем', 'Installing'),
-    intro: trDevice(
-      'Это 5–10 минут. Приложение можно закрыть и выключить телефон: сервер работает сам.',
-      'It takes 5–10 minutes. You may close the app and turn the phone off: the server works by itself.',
-    ),
+    intro: _setup.home
+        ? tr(
+            'Это 5–10 минут. Окно можно закрыть, но не выходите из приложения и не выключайте компьютер.',
+            'It takes 5–10 minutes. You may close the window, but do not quit the app or turn the computer off.',
+          )
+        : trDevice(
+            'Это 5–10 минут. Приложение можно закрыть и выключить телефон: сервер работает сам.',
+            'It takes 5–10 minutes. You may close the app and turn the phone off: the server works by itself.',
+          ),
     children: [
       if (_setup.steps.isEmpty)
         const Padding(
@@ -613,13 +633,14 @@ class _SetupScreenState extends State<SetupScreen> {
           ),
         ),
       if (_setup.lost) Rows([_anew()]),
-      Text(
-        tr(
-          'Закрыли приложение совсем? Введите доступ к серверу ещё раз, и вы увидите, что уже готово.',
-          'Have you closed the app? Enter the access to the server once more, and you see what is ready.',
+      if (!_setup.home)
+        Text(
+          tr(
+            'Закрыли приложение совсем? Введите доступ к серверу ещё раз, и вы увидите, что уже готово.',
+            'Have you closed the app? Enter the access to the server once more, and you see what is ready.',
+          ),
+          style: Styles.small(context),
         ),
-        style: Styles.small(context),
-      ),
     ],
   );
 
@@ -693,10 +714,15 @@ class _SetupScreenState extends State<SetupScreen> {
     final trouble = _setup.trouble;
     final lines = _setup.log.split('\n');
     final text = [
-      tr(
-        'Я ставлю VPN Hub (https://github.com/AlexeyShalaev/vpn-hub) на свой сервер из приложения, и установка остановилась. Объясни простыми словами, что мне сделать.',
-        'I am installing VPN Hub (https://github.com/AlexeyShalaev/vpn-hub) on my server from the app, and the installation has stopped. Explain in simple words what I should do.',
-      ),
+      _setup.home
+          ? tr(
+              'Я ставлю VPN на свой сервер из приложения VPN Hub (https://github.com/AlexeyShalaev/vpn-hub), хаб у меня на компьютере. Установка остановилась. Объясни простыми словами, что мне сделать.',
+              'I am installing a VPN on my server from the app VPN Hub (https://github.com/AlexeyShalaev/vpn-hub), my hub is on my computer. The installation has stopped. Explain in simple words what I should do.',
+            )
+          : tr(
+              'Я ставлю VPN Hub (https://github.com/AlexeyShalaev/vpn-hub) на свой сервер из приложения, и установка остановилась. Объясни простыми словами, что мне сделать.',
+              'I am installing VPN Hub (https://github.com/AlexeyShalaev/vpn-hub) on my server from the app, and the installation has stopped. Explain in simple words what I should do.',
+            ),
       if (trouble != null) '${trouble.title}. ${trouble.text} ${trouble.said}'.trim(),
       for (final one in _setup.findings) '- ${one.title}: ${one.text}',
       for (final one in _setup.steps) '- ${one.title}: ${one.state}',
@@ -709,8 +735,44 @@ class _SetupScreenState extends State<SetupScreen> {
 
   // --- the end ---
 
+  Widget _doneHome(BuildContext context, Hub? hub) {
+    void leave(void Function() next) {
+      _setup.close();
+      next();
+    }
+
+    void toKeys() => leave(
+      () => Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const MyVpnScreen()),
+        (route) => route.isFirst,
+      ),
+    );
+    return Page2(
+      title: tr('VPN на сервере готов', 'The VPN is on the server'),
+      intro: hub == null
+          ? tr('Осталось подключить к нему этот компьютер.', 'Connect this computer to it now.')
+          : tr('Этот компьютер уже получил ключи.', 'This computer has its keys already.'),
+      bottom: BigButton(
+        tr('Дальше', 'Next'),
+        onPressed: hub == null ? toKeys : () => leave(() => openPreparing(context, hub)),
+      ),
+      children: [
+        Rows([
+          RowTile(
+            tr('Добавить близких', 'Add your family'),
+            subtitle: tr('Выдать ключ на телефон или другой компьютер', 'Give a key to a phone or another computer'),
+            leading: const Icon(Icons.group_outlined),
+            onTap: toKeys,
+          ),
+        ]),
+      ],
+    );
+  }
+
   Widget _done(BuildContext context) {
     final setup = _setup, hub = setup.hub;
+    if (setup.home) return _doneHome(context, hub);
     return Page2(
       title: tr('Хаб готов', 'The hub is ready'),
       intro: hub == null

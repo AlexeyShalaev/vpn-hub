@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import 'api.dart';
 import 'help.dart';
+import 'home_hub.dart';
 import 'guests.dart';
 import 'hotkey.dart';
 import 'i18n.dart';
@@ -62,6 +63,9 @@ class Hub {
 
   static const aloneId = 'own';
   bool get isAlone => id == aloneId;
+
+  /// It is on this computer, see lib/home_hub.dart.
+  bool get atHome => Uri.tryParse(url)?.host == '127.0.0.1';
 
   Hub.fromJson(Map<String, dynamic> j)
     : this(
@@ -549,6 +553,7 @@ class AppModel extends ChangeNotifier {
   Setup get setup => _setup ??= Setup(this);
   bool get settingUp => _setup?.ongoing ?? false;
   void setupChanged() => notifyListeners();
+  late final home = HomeHub(this);
   void forgetSetup() {
     _setup = null;
     notifyListeners();
@@ -637,14 +642,15 @@ class AppModel extends ChangeNotifier {
   DateTime _askForUpdate = DateTime(0); // not before this moment
   int _updateMisses = 0;
 
-  Future<void> checkUpdate({
+  /// Tells whether somebody has answered.
+  Future<bool> checkUpdate({
     Future<Offer?> Function(String? hub) ask = latestVersion,
     bool again = false,
     DateTime? at,
   }) async {
     final now = at ?? DateTime.now();
-    if (!again && now.isBefore(_askForUpdate)) return;
-    _askForUpdate = now.add(const Duration(hours: 12));
+    if (!again && now.isBefore(_askForUpdate)) return false;
+    _askForUpdate = now.add(const Duration(hours: 3));
     final offered = await ask(_hubAt);
     _updateMisses = offered == null ? _updateMisses + 1 : 0;
     if (offered == null) {
@@ -654,6 +660,7 @@ class AppModel extends ChangeNotifier {
       update = offered;
       notifyListeners();
     }
+    return offered != null;
   }
 
   /// The new version is being installed. True from the click until this program ends.
@@ -724,6 +731,7 @@ class AppModel extends ChangeNotifier {
     await poll();
     await _findLed();
     if (needs.containsValue(Need.auto)) await lookPast();
+    if (onComputer) await home.look();
     notifyListeners();
   }
 

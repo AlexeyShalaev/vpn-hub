@@ -54,7 +54,7 @@ func (l *line) state(ctx context.Context) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	out := read(said)
+	out := read(said, steps)
 	if !out.Running {
 		l.judge(ctx, &out)
 	}
@@ -69,7 +69,7 @@ func (l *line) state(ctx context.Context) (State, error) {
 type reached map[string][2]string // the last state of a step, and the words after it
 
 // read understands what stateScript has said.
-func read(said string) State {
+func read(said string, steps []Step) State {
 	head, log, _ := strings.Cut(said, "==log\n")
 	out, at := State{Log: strings.TrimSpace(log)}, reached{}
 	for _, one := range strings.Split(head, "\n") {

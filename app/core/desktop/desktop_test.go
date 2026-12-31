@@ -87,6 +87,9 @@ func TestWindowTalksToTheService(t *testing.T) {
 	if got := ask("nonsense", nil); got.Error == "" {
 		t.Error(got)
 	}
+	if got := ask("home", `{"do": "state"}`); got.Error != "" || !strings.Contains(string(got.Result), `\"stage\":\"none\"`) {
+		t.Error("the hub of this computer: ", string(got.Result), got.Error)
+	}
 	ask("start", nil) // no profile yet
 	v.wait(func() {})
 	var status struct{ State, Error string }

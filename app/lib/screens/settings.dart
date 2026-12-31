@@ -17,6 +17,7 @@ import 'check.dart';
 import 'connect.dart';
 import 'help.dart';
 import 'hotkey.dart';
+import 'home_hub.dart';
 import 'hubs.dart';
 import 'move.dart';
 import 'needs.dart';
@@ -270,6 +271,16 @@ List<Group> _parts(BuildContext context) {
               ),
         words: 'добавить отключить переименовать сервер add disconnect rename server',
       ),
+      if (model.home.there)
+        (
+          tile: RowTile(
+            myVpnText,
+            subtitle: tr('Серверы и ключи на этом компьютере', 'Servers and keys on this computer'),
+            leading: const _Sign(Icons.computer_rounded),
+            onTap: () => _open(context, const MyVpnScreen()),
+          ),
+          words: 'хаб панель выдать ключ близкие hub panel give key family',
+        ),
       part(Part.app, tr('Вид, обновления, перенос', 'Look, updates, moving'), const _Sign(Icons.web_asset_rounded), ''),
       if (onComputer)
         (
@@ -706,6 +717,50 @@ List<Group> _moving(BuildContext context) {
   ];
 }
 
+/// Asks for a new version now. The app asks by itself too, but only once in a few hours.
+class CheckUpdateTile extends StatefulWidget {
+  const CheckUpdateTile({super.key});
+
+  @override
+  State<CheckUpdateTile> createState() => _CheckUpdateTileState();
+}
+
+class _CheckUpdateTileState extends State<CheckUpdateTile> {
+  bool _asks = false;
+  String? _answer;
+
+  Future<void> _ask() async {
+    final model = context.model;
+    setState(() => _asks = true);
+    final answered = await model.checkUpdate(again: true);
+    if (!mounted) return;
+    setState(() {
+      _asks = false;
+      _answer = answered
+          ? tr('У вас последняя версия', 'You have the latest version')
+          : tr('Не получилось узнать. Проверьте интернет', 'Cannot find out. Check the internet');
+    });
+    if (model.update case final offer? when !model.updating) await offerUpdate(context, offer);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model, offer = model.update;
+    return RowTile(
+      offer == null
+          ? tr('Проверить обновление', 'Check for updates')
+          : tr('Обновить до ${offer.version}', 'Update to ${offer.version}'),
+      subtitle: _asks
+          ? tr('Проверяем…', 'Checking…')
+          : offer == null
+          ? _answer
+          : null,
+      value: model.updating ? updatingText(model) : null,
+      onTap: _asks || model.updating ? null : _ask,
+    );
+  }
+}
+
 class AboutAppScreen extends StatelessWidget {
   const AboutAppScreen({super.key});
 
@@ -717,6 +772,7 @@ class AboutAppScreen extends StatelessWidget {
 List<Group> _about(BuildContext context) => [
   card([
     (tile: RowTile(tr('Версия', 'Version'), value: context.model.device['version']), words: ''),
+    if (!onIPhone) (tile: const CheckUpdateTile(), words: 'обновить новая версия new version upgrade'),
     (
       tile: lacks.contains('browser')
           ? RowTile(tr('Исходный код, GPL-3.0', 'Source code, GPL-3.0'), subtitle: _source.split('//').last)

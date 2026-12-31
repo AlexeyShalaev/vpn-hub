@@ -721,8 +721,42 @@ void main() {
     answer = (version: '99.0.0', page: 'https://a.example/f');
     expect(await at(const Duration(minutes: 61)), 5);
     expect(model.update, answer);
-    expect(await at(const Duration(hours: 12)), 5);
-    expect(await at(const Duration(hours: 14)), 6);
+    expect(await at(const Duration(hours: 4)), 5);
+    expect(await at(const Duration(hours: 5)), 6);
+  });
+
+  testWidgets('the person asks for a new version', (tester) async {
+    final usual = Native.service;
+    addTearDown(() => Native.service = usual);
+    Native.service = const MethodChannel('vpnhub').invokeMethod;
+    onComputer = true;
+    addTearDown(() => onComputer = false);
+    final computer = Phone(
+      {
+        'hubs': [hub('a', 'Дом')],
+        'active': 'a',
+      },
+      {
+        'a': profile([server('s1', 'Амстердам')]),
+      },
+    );
+    String? newest;
+    computer.answers['offer'] = (_) => newest ?? (throw PlatformException(code: 'nobody answers'));
+    final model = await open(tester, computer);
+    await tap(tester, find.byIcon(Icons.tune_rounded));
+    await tap(tester, find.text('Приложение'));
+    await tap(tester, find.text('О приложении'));
+    await tap(tester, find.text('Проверить обновление'));
+    expect(find.textContaining('Проверьте интернет'), findsOneWidget);
+    newest = '';
+    await tap(tester, find.text('Проверить обновление'));
+    expect(find.text('У вас последняя версия'), findsOneWidget);
+    newest = '99.0.0';
+    await tap(tester, find.text('Проверить обновление'));
+    expect(find.text('Версия 99.0.0'), findsOneWidget, reason: 'it offers to install the version at once');
+    await tap(tester, find.text('Отмена'));
+    expect(find.text('Обновить до 99.0.0'), findsOneWidget);
+    expect(model.updating, isFalse);
   });
 
   testWidgets('a new version, the pause and the settings fit next to a long name', (tester) async {

@@ -93,7 +93,8 @@ the VPN goes on working. Fedora with GNOME is like that: the icon appears there 
 
 No hub, but you are ready to rent a server? Press **"Make a VPN of your own"** on the first screen. The app helps to choose a
 hosting company, checks the server, puts a hub with a VPN on it and connects. All you need is the letter of the hosting
-company with an address and a password: [how it goes](../deploy/app.md). An iPhone and a TV cannot do this, start with a
+company with an address and a password: [how it goes](../deploy/app.md). On a computer you can do without a panel on the internet: the app
+[keeps the hub itself](../deploy/computer.md). An iPhone and a TV cannot do this, start with a
 computer or an Android phone.
 
 ### Without a hub {#no-hub}
@@ -513,6 +514,9 @@ for a good moment:
 
 The phone needs your consent the first time: you get a notification, open it, press **"Update"** and allow the
 installation. After that there are no more questions if the phone has Android 12 or newer. An older Android asks every time.
+
+You do not want to wait? Open "Settings" → "The app" → "About" and press **"Check for updates"**. If there is a new version,
+the app offers to install it at once.
 
 Hubs, keys and settings stay. Only versions signed by the author of the app are installed.
 

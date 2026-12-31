@@ -11,10 +11,6 @@ import (
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
 
-// Only the system can open the files of the service, that is enough without another key.
-func seal(open []byte) ([]byte, error)     { return open, nil }
-func unseal(sealed []byte) ([]byte, error) { return sealed, nil }
-
 // Listen opens the place where the window finds the service.
 func Listen() (net.Listener, error) { return listen(client.Path) }
 

@@ -145,6 +145,9 @@ class Setup {
   Setup(this._model);
   final AppModel _model;
 
+  /// The hub is on this computer, and the server gets only a VPN. Then the last steps are done here and not there.
+  bool home = false;
+
   var stage = SetupStage.access;
   bool busy = false;
   SetupTrouble? trouble;
@@ -208,12 +211,12 @@ class Setup {
     final run = _run;
     Map<String, dynamic>? said;
     try {
-      said = await Native.setup(what);
+      said = await (what['do'] == 'add' || what['do'] == 'added' ? Native.home(what) : Native.setup(what));
     } on PlatformException {
       if (run == _run) wrong = tr('Не получилось. Попробуйте ещё раз.', 'It did not work. Try again.');
     }
     if (run != _run) throw _Left();
-    if (said?['trouble'] case final Map<String, dynamic> told when what['do'] != 'state') {
+    if (said?['trouble'] case final Map<String, dynamic> told when what['do'] != 'state' && what['do'] != 'added') {
       trouble = SetupTrouble(told);
       // a new password must go to the server that has asked for it
       if (told['fingerprint'] case final String shown) _fingerprint = shown;
@@ -261,7 +264,7 @@ class Setup {
   });
 
   Future<void> _check() async {
-    final look = await _ask({'do': 'look', 'access': _access});
+    final look = await _ask({'do': 'look', 'access': _access, if (home) 'home': true});
     if (look == null) {
       if (trouble?.id == 'password_expired') {
         stage = SetupStage.renew;
@@ -288,7 +291,17 @@ class Setup {
     await _check();
   });
 
-  Future<void> start() => _while(() async {
+  Future<void> start() => home ? _add() : _while(_start);
+
+  Future<void> _add() => _while(() async {
+    final wish = {'language': language, 'agreed': agreed.toList()};
+    if (await _ask({'do': 'add', 'access': _access, 'wish': wish}) == null) return;
+    steps = [];
+    log = '';
+    _follow();
+  });
+
+  Future<void> _start() async {
     final look = await _ask({
       'do': 'start', 'access': _access, //
       'wish': {
@@ -316,7 +329,7 @@ class Setup {
     steps = [];
     log = '';
     _follow();
-  });
+  }
 
   static const _typed = {'phone', 'password', 'domain', 'enter'};
 
@@ -328,6 +341,8 @@ class Setup {
     final id = trouble?.id;
     if (_typed.contains(id)) return go(SetupStage.login);
     if (_way.contains(id)) return leave();
+    if (id == 'changed') return check(); // something else is on the server now
+    if (home) return start();
     if (id == 'port_panel') return _while(_look); // the server has done everything
     // the certificate is all that is missing, or after a new start of the app nobody knows the login of the panel
     if (id == 'port80' || id == 'https' || phone.isEmpty) {
@@ -374,7 +389,7 @@ class Setup {
 
   /// Asks how far the server is, and asks again while it works.
   Future<void> _look() async {
-    final state = await _ask({'do': 'state', 'access': _access});
+    final state = await _ask(home ? {'do': 'added'} : {'do': 'state', 'access': _access});
     wrong = null;
     final told = switch (state?['trouble']) {
       final Map<String, dynamic> one => SetupTrouble(one),
@@ -382,7 +397,7 @@ class Setup {
     };
     final nothing = told?.id == 'nothing';
     if (nothing && stage == SetupStage.found) return;
-    if (state == null || state['steps'] == null && !nothing && !_way.contains(told?.id)) {
+    if (state == null || !home && state['steps'] == null && !nothing && !_way.contains(told?.id)) {
       stage = SetupStage.works;
       lost = true; // it is the way there, the work does not need it
       return _later();
@@ -395,13 +410,26 @@ class Setup {
       return _later();
     }
     trouble = told;
+    if (told == null) {
+      wrong = tr(
+        'Приложение закрылось, и установка прервалась. Продолжите её отсюда.',
+        'The app was closed, and that has interrupted the installation. Go on with it from here.',
+      );
+    }
     stage = SetupStage.help;
   }
 
   Future<void> _done(Map<String, dynamic> state) async {
     recoveryKey = state['key'] as String? ?? '';
     final run = _run;
-    if (phone.isNotEmpty) {
+    if (home) {
+      try {
+        final own = await _model.home.join();
+        if (run == _run) hub = own;
+      } on ApiError {
+        // the same
+      }
+    } else if (phone.isNotEmpty) {
       try {
         final found = await Api.login(url, phone, panelPassword, _model.device);
         await _model.add(found, keepSites: true);

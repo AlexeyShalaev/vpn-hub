@@ -1,5 +1,7 @@
 """Runs inside the hub: signs in, adds the server the hub itself lives on and puts a VPN there. It talks to the hub like
-the panel does. Every line it prints is a step: name, state and, after a failure, the words of the hub."""
+the panel does. Every line it prints is a step: name, state and, after a failure, the words of the hub.
+
+For a hub on the computer of its owner it runs there: the app has signed in already and tells where the hub is."""
 
 import http.client
 import json
@@ -9,7 +11,7 @@ import time
 
 plan, _, key = sys.stdin.read().partition("\n")
 plan = json.loads(plan)
-cookie = ""
+hub, cookie = os.environ.get("HUB", "127.0.0.1:8000"), os.environ.get("HUB_COOKIE", "")
 
 
 def step(*words):
@@ -18,7 +20,7 @@ def step(*words):
 
 def call(method, path, body=None):
     global cookie
-    line = http.client.HTTPConnection("127.0.0.1", 8000, timeout=300)
+    line = http.client.HTTPConnection(hub, timeout=300)
     headers = {
         "Content-Type": "application/json",
         "X-Requested-With": "vpnhub-setup",
@@ -40,13 +42,14 @@ def call(method, path, body=None):
 
 
 def main():
-    step("enter", "run")
-    try:
-        call("POST", "/auth/login", {"phone": plan["phone"], "password": plan["password"]})
-    except RuntimeError as e:
-        step("enter", "fail", e)
-        return 1
-    step("enter", "ok")
+    if not cookie:
+        step("enter", "run")
+        try:
+            call("POST", "/auth/login", {"phone": plan["phone"], "password": plan["password"]})
+        except RuntimeError as e:
+            step("enter", "fail", e)
+            return 1
+        step("enter", "ok")
 
     step("vpn", "run")
     server = next((one for one in call("GET", "/servers") if one["ip"] == plan["ip"]), None)

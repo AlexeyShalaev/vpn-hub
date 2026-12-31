@@ -140,6 +140,7 @@ void main() {
 
   Future<void> access(WidgetTester tester) async {
     await tap(tester, 'Создать свой VPN');
+    if (onComputer) await tap(tester, 'На сервере');
     await tap(tester, 'Сервер уже есть');
     await tester.enterText(field('Адрес'), '203.0.113.7');
     await tester.enterText(field('Пароль'), 'first');
@@ -172,6 +173,7 @@ void main() {
   testWidgets('from a letter to a hub that works', (tester) async {
     final (server, model) = await open(tester, computer: true);
     await tap(tester, 'Создать свой VPN');
+    if (onComputer) await tap(tester, 'На сервере');
     await tap(tester, 'Сервер уже есть');
     await tester.enterText(field('Адрес'), 'Ваш сервер готов\nIP: 203.0.113.7\nПароль: from-letter');
     await settle(tester);
@@ -217,12 +219,12 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
     expect(find.text('docker'), findsOneWidget);
-    await tester.pageBack();
-    await settle(tester);
-    await tester.pageBack();
-    await settle(tester);
+    for (var i = 0; i < 3; i++) {
+      await tester.pageBack();
+      await settle(tester);
+    }
     expect(find.text('Идёт сейчас'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 1400));
     await tap(tester, 'Установка на 203.0.113.7');
     expect(find.textContaining('Сервер сейчас не отвечает'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
@@ -537,6 +539,7 @@ void main() {
     server.phone.answers['importFile'] = (_) => null;
     server.phone.file = '-----BEGIN OPENSSH PRIVATE KEY-----';
     await tap(tester, 'Создать свой VPN');
+    if (onComputer) await tap(tester, 'На сервере');
     await tap(tester, 'Сервер уже есть');
     await tester.enterText(field('Адрес'), 'ubuntu@203.0.113.7');
     await tap(tester, 'Войти с файлом ключа');

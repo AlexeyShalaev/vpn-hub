@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/athome"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/cli"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/move"
@@ -19,6 +21,7 @@ import (
 // done here and not by the service, which has all rights.
 func Bridge(in io.Reader, out io.Writer, version string) {
 	var line client.Link
+	defer keepHub()()
 	answer(in, out, func(method string, args json.RawMessage) (any, error) {
 		if method == "web" {
 			var ask client.WebRequest
@@ -49,11 +52,38 @@ func Bridge(in io.Reader, out io.Writer, version string) {
 			}
 			return setup.Do(context.Background(), ask)
 		}
+		if method == "home" { // the hub on this computer belongs to the person and not to the service
+			ask := ""
+			if err := json.Unmarshal(args, &ask); err != nil {
+				return nil, err
+			}
+			return athome.Do(context.Background(), ask)
+		}
 		if result, done, err := asPerson(method, args); done {
 			return result, err
 		}
 		return line.Ask(method, args)
 	})
+}
+
+// keepHub looks after the hub of this computer until stop is called. The hub needs a moment to put everything on the disk,
+// and if it needs longer, it ends by itself.
+func keepHub() (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	over := make(chan struct{})
+	go func() {
+		defer close(over)
+		if h, err := athome.Of(); err == nil {
+			h.Keep(ctx)
+		}
+	}()
+	return func() {
+		cancel()
+		select {
+		case <-over:
+		case <-time.After(15 * time.Second):
+		}
+	}
 }
 
 // terminal carries out a command of the command line and gives its JSON. What the window has in common with it, plans for

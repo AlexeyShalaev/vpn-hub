@@ -2,34 +2,22 @@ package desktop
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/release"
 )
 
 // The service installs new versions itself: a person gives one click, not the password of an administrator. It
-// runs with all rights, so where a file comes from proves nothing. It takes only a file that the authors have
-// signed (tool/publish.sh), and only a newer one than itself.
-var (
-	// A test build has its own key and place, see trial/update_test.go.
-	updateKey  = "aWMHSnVuzmesphMJVxWtIN4L2NeorOFoCIBZEbUVNu0="
-	updateFrom = "https://github.com/AlexeyShalaev/vpn-hub/releases/download/app-latest"
-)
+// runs with all rights, so it takes only a file that the authors have signed, and only a newer one than itself, see
+// release.go.
 
 // UpdateFiles are the names of the installers on the page with the releases, see System. The versions up to 0.24 know only
 // the first three, so these stay what they are.
@@ -38,73 +26,10 @@ var UpdateFiles = map[string]string{
 	"linux-arm64": "vpn-hub-arm64.deb", "linux-rpm": "vpn-hub.rpm", "linux-arm64-rpm": "vpn-hub-arm64.rpm",
 }
 
-// Build is a signed installer in app.json.
-type Build struct {
-	Version   string `json:"version"`
-	Size      int64  `json:"size"`
-	SHA256    string `json:"sha256"`
-	Signature string `json:"signature"`
-}
-
-// Signed is the text under the signature. The system is in it, or a file for one could be offered to another.
-func (b Build) Signed(system string) []byte {
-	return fmt.Appendf(nil, "vpn-hub update\n%s\n%s\n%d\n%s\n", system, b.Version, b.Size, b.SHA256)
-}
-
-// Check tells why this system, with this version of the app, must not install the build.
-func (b Build) Check(system, current string) error {
-	key, err := base64.StdEncoding.DecodeString(updateKey)
-	if err != nil || len(key) != ed25519.PublicKeySize {
-		return errors.New("this build cannot check updates")
-	}
-	signature, err := base64.StdEncoding.DecodeString(b.Signature)
-	if err != nil || !ed25519.Verify(key, b.Signed(system), signature) {
-		return errors.New("the signature is wrong")
-	}
-	if !newer(b.Version, current) {
-		return errOld
-	}
-	if b.Size <= 0 || b.Size > 1<<30 {
-		return errors.New("the size is wrong")
-	}
-	return nil
-}
-
-var errOld = errors.New("not newer")
-
-func newer(offered, current string) bool {
-	a, b := numbers(offered), numbers(current)
-	if a == nil || b == nil {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return a[i] > b[i]
-		}
-	}
-	return false
-}
-
-func numbers(version string) []int {
-	parts := strings.Split(version, ".")
-	if len(parts) != 3 {
-		return nil
-	}
-	out := make([]int, 3)
-	for i, part := range parts {
-		n, err := strconv.Atoi(part)
-		if err != nil || n < 0 {
-			return nil
-		}
-		out[i] = n
-	}
-	return out
-}
-
 // places are where new versions are, in the order of asking: GitHub is closed in some networks, and a hub since
 // 0.19 hands out the same files.
 func (v *VPN) places() []string {
-	places := []string{updateFrom}
+	places := []string{release.From}
 	if st, err := v.store.State(); err == nil {
 		if h, ok := st.Hub(st.Active); ok {
 			places = append(places, v.store.At(h)+"/api/v1/client/files")
@@ -114,27 +39,21 @@ func (v *VPN) places() []string {
 }
 
 // offer finds a newer version. Nothing but the request itself tells anything about the person.
-func (v *VPN) offer() (build Build, place string, err error) {
+func (v *VPN) offer() (build release.Build, place string, err error) {
 	if UpdateFiles[System()] == "" {
-		return build, "", errOld // somebody has built it for a processor that we have no package for
+		return build, "", release.ErrOld // somebody has built it for a processor that we have no package for
 	}
 	err = errors.New("nobody answers")
 	for _, place := range v.places() {
-		var list struct {
-			Builds map[string]Build `json:"builds"`
-		}
-		text, e := loadText(place + "/app.json")
+		builds, e := release.List(context.Background(), open, place)
 		if e != nil {
 			continue
 		}
-		if e := json.Unmarshal(text, &list); e != nil {
-			continue
-		}
-		build, ok := list.Builds[System()]
+		build, ok := builds[System()]
 		if !ok {
-			return build, "", errOld
+			return build, "", release.ErrOld
 		}
-		if err = build.Check(System(), v.Version); err == nil || errors.Is(err, errOld) {
+		if err = build.Check(System(), v.Version); err == nil || errors.Is(err, release.ErrOld) {
 			return build, place, err
 		}
 		log.Printf("the list of versions: %v", err)
@@ -187,17 +106,6 @@ func open(ctx context.Context, address string) (*http.Response, error) {
 	return answer, nil
 }
 
-func loadText(address string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-	defer cancel()
-	answer, err := open(ctx, address)
-	if err != nil {
-		return nil, err
-	}
-	defer answer.Body.Close()
-	return io.ReadAll(io.LimitReader(answer.Body, 64<<10))
-}
-
 // updateDir is as closed as the rest of the files of the service: nobody can change the file after the check.
 func (v *VPN) updateDir() string { return filepath.Join(filepath.Dir(v.home), "update") }
 
@@ -236,7 +144,7 @@ func (v *VPN) update() error {
 	}
 	name := UpdateFiles[System()]
 	file := filepath.Join(dir, name)
-	err = v.loadFile(place+"/"+name, file, build)
+	err = release.Load(context.Background(), open, place+"/"+name, file, build, v.loaded.Store)
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		log.Printf("version %s is not loaded: %v", build.Version, err)
@@ -245,48 +153,6 @@ func (v *VPN) update() error {
 	log.Printf("version %s is loaded", build.Version)
 	v.ready, v.readyVersion = file, build.Version
 	return nil
-}
-
-const silence = time.Minute // a connection that brings nothing for so long is dead
-
-func (v *VPN) loadFile(address, path string, build Build) error {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
-	defer cancel()
-	answer, err := open(ctx, address)
-	if err != nil {
-		return err
-	}
-	defer answer.Body.Close()
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	quiet := time.AfterFunc(silence, cancel)
-	defer quiet.Stop()
-	hash, size, part := sha256.New(), int64(0), make([]byte, 128<<10)
-	for {
-		n, err := answer.Body.Read(part)
-		if size += int64(n); size > build.Size {
-			return errors.New("the file is too long")
-		}
-		hash.Write(part[:n])
-		if _, e := file.Write(part[:n]); e != nil {
-			return e
-		}
-		quiet.Reset(silence)
-		v.loaded.Store(size * 100 / build.Size)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return err
-		}
-	}
-	if size != build.Size || hex.EncodeToString(hash.Sum(nil)) != build.SHA256 {
-		return errors.New("the file is not the one that was signed")
-	}
-	return file.Sync()
 }
 
 var startInstaller = runInstaller

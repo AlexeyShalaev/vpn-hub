@@ -1,0 +1,273 @@
+// Package athome keeps a hub on the computer of its owner. It loads the packed hub (deploy/computer), runs it while the app
+// is open, lets the person in without a password and puts a VPN on their servers. Only this computer reaches that hub.
+package athome
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/big"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/sealed"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/setup"
+)
+
+// Home is the folder of one person on this computer.
+//
+//	settings       which program runs and the secrets of the hub, encrypted where the system can do that
+//	want           "on", "off" or "update": any program of the person writes it, the one that keeps the hub follows
+//	state          what the one that keeps the hub tells everybody
+//	lock           is held by the one that keeps the hub
+//	program-0.36.0 Python, PostgreSQL and the hub, as they came
+//	home           the data, the logs and the copies
+type Home struct {
+	Dir string
+
+	mu     sync.Mutex
+	cookie string       // of the owner
+	adding *setup.State // the work on one server, the window looks at it again and again
+}
+
+// Of is the hub of the person who runs this program.
+var Of = sync.OnceValues(func() (*Home, error) {
+	if dir := os.Getenv("VPNHUB_HOME"); dir != "" { // for a trial
+		return &Home{Dir: dir}, nil
+	}
+	dir, err := folder()
+	return &Home{Dir: dir}, err
+})
+
+func folder() (string, error) {
+	person, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	switch runtime.GOOS {
+	case "windows":
+		local := os.Getenv("LOCALAPPDATA")
+		if local == "" {
+			local = filepath.Join(person, "AppData", "Local")
+		}
+		return filepath.Join(local, "VPN Hub", "Hub"), nil
+	case "darwin":
+		return filepath.Join(person, "Library", "Application Support", "VPN Hub", "Hub"), nil
+	}
+	data := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(data) {
+		data = filepath.Join(person, ".local", "share")
+	}
+	return filepath.Join(data, "vpn-hub", "hub"), nil
+}
+
+func (h *Home) path(name string) string { return filepath.Join(h.Dir, name) }
+
+type settings struct {
+	Version  string `json:"version"`          // of the program that runs, empty before the first one is here
+	Before   string `json:"before,omitempty"` // the one to go back to while the new one has not started yet
+	Port     int    `json:"port"`
+	Database string `json:"database"`
+	Master   string `json:"master"`
+	Entry    string `json:"entry"`
+}
+
+// settings reads them, and makes them the first time. A file that does not open is a failure and not a first time: with new
+// secrets the data would be lost.
+func (h *Home) settings() (settings, error) {
+	var s settings
+	closed, err := os.ReadFile(h.path("settings"))
+	if errors.Is(err, os.ErrNotExist) {
+		s.Port, s.Database, s.Master, s.Entry = freshPort(), secret(), secret(), secret()
+		return s, h.save(s)
+	}
+	if err != nil {
+		return s, err
+	}
+	open, err := sealed.Open(closed)
+	if err != nil {
+		return s, err
+	}
+	return s, json.Unmarshal(open, &s)
+}
+
+func (h *Home) save(s settings) error {
+	open, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	closed, err := sealed.Close(open)
+	if err != nil {
+		return err
+	}
+	return h.write("settings", closed)
+}
+
+// write replaces a file at once: a reader sees the old text or the new one.
+func (h *Home) write(name string, text []byte) error {
+	if err := os.MkdirAll(h.Dir, 0o700); err != nil {
+		return err
+	}
+	next := h.path(name + ".new")
+	if err := os.WriteFile(next, text, 0o600); err != nil {
+		return err
+	}
+	return rename(next, h.path(name))
+}
+
+// rename waits for programs that look at each new file, as the antivirus of Windows does.
+func rename(from, to string) error {
+	err := os.Rename(from, to)
+	for left := 100; err != nil && left > 0 && runtime.GOOS == "windows"; left-- {
+		time.Sleep(100 * time.Millisecond)
+		err = os.Rename(from, to)
+	}
+	return err
+}
+
+func secret() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// freshPort is one that systems do not give to programs by themselves.
+func freshPort() int {
+	n, _ := rand.Int(rand.Reader, big.NewInt(12000))
+	return 20000 + int(n.Int64())
+}
+
+// What the person wants from the hub.
+const (
+	on     = "on"
+	off    = "off"
+	update = "update" // the newest version, and then on
+)
+
+type wish struct {
+	text string
+	at   time.Time // the same word written again means "try again"
+}
+
+func (h *Home) wanted() wish {
+	text, err := os.ReadFile(h.path("want"))
+	if err != nil {
+		return wish{text: off}
+	}
+	info, err := os.Stat(h.path("want"))
+	if err != nil {
+		return wish{text: off}
+	}
+	return wish{string(bytes.TrimSpace(text)), info.ModTime()}
+}
+
+func (h *Home) want(text string) error { return h.write("want", []byte(text)) }
+
+// State is what the window shows.
+type State struct {
+	Stage   string         `json:"stage"`             // none, loading, starting, ready, trouble or off
+	Step    string         `json:"step,omitempty"`    // of the start: make, copy, base, hub; of loading: file, unpack
+	Percent int64          `json:"percent,omitempty"` // of the file
+	URL     string         `json:"url,omitempty"`     // while it is ready
+	Version string         `json:"version,omitempty"`
+	Newer   string         `json:"newer,omitempty"`   // a version that can be installed
+	Trouble *setup.Trouble `json:"trouble,omitempty"` // also after a start that went well: the new version did not
+	Kept    bool           `json:"kept"`              // a program looks after it right now
+}
+
+func (h *Home) tell(s State) {
+	s.Kept = true
+	if text, err := json.Marshal(s); err == nil {
+		_ = h.write("state", text)
+	}
+}
+
+// State is what the one that keeps the hub has told last, as long as there is one.
+func (h *Home) State() State {
+	var s State
+	text, err := os.ReadFile(h.path("state"))
+	if err != nil || json.Unmarshal(text, &s) != nil {
+		return State{Stage: "none"}
+	}
+	if free, err := h.lock(); err == nil { // nobody keeps it
+		free()
+		s = State{Stage: "off", Version: s.Version, Newer: s.Newer, Trouble: s.Trouble}
+	}
+	return s
+}
+
+var errKept = errors.New("somebody else keeps the hub")
+
+func trouble(id, said string) *setup.Trouble {
+	words := troubles[id]
+	return &setup.Trouble{ID: id, Title: words[0], Text: words[1], Said: said}
+}
+
+var troubles = map[string][2]setup.Words{
+	"system": {
+		{Ru: "Для этого компьютера хаба нет", En: "There is no hub for this computer"},
+		{Ru: "Он работает на Windows и Linux и на macOS 12 и новее. Поставьте хаб на сервер.", En: "It runs on Windows, on Linux and on macOS 12 or later. Put the hub on a server instead."}},
+	"load": {
+		{Ru: "Не удалось скачать хаб", En: "The hub could not be downloaded"},
+		{Ru: "Проверьте интернет и попробуйте ещё раз. Файл лежит на GitHub.", En: "Check the internet and try again. The file is on GitHub."}},
+	"file": {
+		{Ru: "Скачался не тот файл", En: "The wrong file has come"},
+		{Ru: "Его подпись не сошлась, поэтому запускать его нельзя. Попробуйте ещё раз позже.", En: "Its signature does not match, so it must not run. Try again later."}},
+	"space": {
+		{Ru: "На диске не хватает места", En: "There is not enough room on the disk"},
+		{Ru: "Нужно около 1 ГБ. Освободите место и попробуйте ещё раз.", En: "About 1 GB is needed. Free some room and try again."}},
+	"unpack": {
+		{Ru: "Не удалось распаковать хаб", En: "The hub could not be unpacked"},
+		{Ru: "Чаще всего мешает антивирус. Попробуйте ещё раз.", En: "Most often an antivirus is in the way. Try again."}},
+	"path": {
+		{Ru: "Хаб не запускается из этой папки", En: "The hub does not start from this folder"},
+		{Ru: "В имени папки пользователя есть нелатинские буквы, а короткие имена в Windows выключены. Поставьте хаб на сервер.", En: "The name of your user folder has letters that are not Latin, and Windows keeps no short names. Put the hub on a server instead."}},
+	"base": {
+		{Ru: "База данных хаба не запустилась", En: "The database of the hub did not start"},
+		{Ru: "Попробуйте ещё раз. Если не поможет, перезагрузите компьютер.", En: "Try again. If that does not help, restart the computer."}},
+	"port": {
+		{Ru: "Хабу не досталось порта", En: "There is no port for the hub"},
+		{Ru: "Порты этого компьютера заняты другими программами. Перезагрузите его и попробуйте ещё раз.", En: "Other programs have taken the ports of this computer. Restart it and try again."}},
+	"hub": {
+		{Ru: "Хаб не запустился", En: "The hub did not start"},
+		{Ru: "Попробуйте ещё раз. Данные на месте.", En: "Try again. The data is safe."}},
+	"update": {
+		{Ru: "Новая версия хаба не запустилась", En: "The new version of the hub did not start"},
+		{Ru: "Вернулась прежняя, данные на месте.", En: "The previous one is back, the data is safe."}},
+	"secrets": {
+		{Ru: "Не открываются настройки хаба", En: "The settings of the hub do not open"},
+		{Ru: "Их может открыть только тот же пользователь на том же компьютере. Верните папку на место или восстановите хаб из копии.", En: "Only the same person on the same computer can open them. Put the folder back or restore the hub from a copy."}},
+	"off": {
+		{Ru: "Хаб выключен", En: "The hub is off"},
+		{Ru: "Включите его и попробуйте ещё раз.", En: "Turn it on and try again."}},
+}
+
+// known is the trouble for the person, whatever has happened.
+func known(err error, otherwise string) *setup.Trouble {
+	if t := (*setup.Trouble)(nil); errors.As(err, &t) {
+		return t
+	}
+	if full(err) {
+		otherwise = "space"
+	}
+	return trouble(otherwise, err.Error())
+}
+
+func (h *Home) url(s settings) string { return fmt.Sprintf("http://127.0.0.1:%d", s.Port) }
+
+// local talks to the hub: never through a proxy, and a redirect is an answer.
+var local = &http.Client{
+	Timeout:       5 * time.Minute, // a check of a server takes long
+	Transport:     &http.Transport{Proxy: nil},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+func readable(text string) string { return strings.TrimSpace(strings.ToValidUTF8(text, "?")) }

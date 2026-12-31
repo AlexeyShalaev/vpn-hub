@@ -4,7 +4,8 @@ Installing VPN Hub means starting **one Docker image**, `ghcr.io/alexeyshalaev/v
 (linux/amd64 and arm64), next to **PostgreSQL**, which starts automatically. All you need is a
 machine with **Docker** (Engine 20.10+ with Compose v2). It takes a couple of minutes.
 
-No wish to deal with commands? [The VPN Hub app](app.md) puts the panel on your server by itself, together with a VPN.
+No wish to deal with commands? [The VPN Hub app](app.md) puts the panel on your server by itself, together with a VPN. It can
+also keep the panel [right on your computer](computer.md).
 
 ## Quick install
 
@@ -65,6 +66,7 @@ what you already have and what you find easier to manage.
 | Way | When to choose it | Page |
 |---|---|---|
 | **From the app** | you only have the access to a server, no commands and no domain are needed | [From the app](app.md) |
+| **On your own computer** | for you and a couple of relatives, with no panel on the internet | [On a computer](computer.md) |
 | **Docker Compose** | the standard for one server (VPS), recommended for most people | [Docker Compose](compose.md) |
 | **Install script** | "just set it up for me": the same Compose with one command | [Script](scripts.md) |
 | **Docker without Compose** | you want to build the stack by hand with `docker run` | [Docker without Compose](docker.md) |

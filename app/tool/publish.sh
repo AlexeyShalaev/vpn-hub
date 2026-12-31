@@ -2,6 +2,8 @@
 # Puts a tested build on the page that people download from:
 #   tool/publish.sh android vpn-hub.apk
 #   tool/publish.sh linux-arm64-rpm vpn-hub-arm64.rpm
+# The hub for a computer has the version of the hub, its files come from the workflow "Hub for a computer" of that tag:
+#   tool/publish.sh computer-linux-amd64 vpn-hub-computer-linux-amd64.tar.zst 0.36.0
 # The page is the prerelease `app-latest`. Its links never change, only the files behind them, and app.json
 # tells the installed apps which version is there. Computers install it themselves when it has a signature: the
 # key is outside the repository, in ../.signing or in $UPDATE_KEY. The hubs skip prereleases, so they do not take it for theirs.
@@ -16,12 +18,17 @@ case $system in
   linux-arm64) name=vpn-hub-arm64.deb ;;
   linux-rpm) name=vpn-hub.rpm ;;
   linux-arm64-rpm) name=vpn-hub-arm64.rpm ;;
+  computer-windows-amd64 | computer-darwin-arm64 | computer-darwin-amd64 | computer-linux-amd64 | computer-linux-arm64)
+    name=vpn-hub-$system.tar.zst ;; # core/athome/install.go
   *) echo "no such system: $system" >&2; exit 1 ;;
 esac
-case $system in linux*) # four files that differ only in the name: a wrong one would get a good signature
+case $system in linux* | computer*) # these differ only in the name: a wrong one would get a good signature
   [ "$(basename "$file")" = "$name" ] || { echo "$system needs $name" >&2; exit 1; } ;;
 esac
-version=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml)
+case $system in
+  computer*) version=${3:?the version of the hub} ;;
+  *) version=$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml) ;;
+esac
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 release=$(gh api "repos/$repo/releases/tags/app-latest" -q .id)
 dir=$(mktemp -d)
@@ -57,7 +64,8 @@ old=$(asset app.json)
 [ -z "$old" ] && echo '{}' >"$dir/old.json" ||
   gh api -H "Accept: application/octet-stream" "repos/$repo/releases/assets/$old" >"$dir/old.json"
 jq --arg system "$system" --arg version "$version" --argjson build "$build" \
-  '.[$system] = $version | if $build then .builds[$system] = $build else . end' "$dir/old.json" >"$dir/app.json"
+  'if $system | startswith("computer") then . else .[$system] = $version end
+   | if $build then .builds[$system] = $build else . end' "$dir/old.json" >"$dir/app.json" # the hubs show the versions of the app
 replace "$dir/app.json" app.json
 cat "$dir/app.json"
 shasum -a 256 "$file"

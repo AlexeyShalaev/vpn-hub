@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/release"
 )
 
 func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
@@ -23,23 +25,23 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 	public, private, _ := ed25519.GenerateKey(nil)
 	_, stranger, _ := ed25519.GenerateKey(nil)
 	installer, served := []byte("the new version"), []byte(nil)
-	build := func(signer ed25519.PrivateKey, system, version string) Build {
+	build := func(signer ed25519.PrivateKey, system, version string) release.Build {
 		hash := sha256.Sum256(installer)
-		b := Build{Version: version, Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
+		b := release.Build{Version: version, Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
 		b.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(signer, b.Signed(system)))
 		return b
 	}
-	var offered Build
+	var offered release.Build
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/app.json" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"windows": "9.9.9", "builds": map[string]Build{System(): offered}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"windows": "9.9.9", "builds": map[string]release.Build{System(): offered}})
 			return
 		}
 		_, _ = w.Write(served)
 	}))
 	defer server.Close()
-	defer func(key, from string) { updateKey, updateFrom = key, from }(updateKey, updateFrom)
-	updateKey, updateFrom = base64.StdEncoding.EncodeToString(public), server.URL
+	defer func(key, from string) { release.Key, release.From = key, from }(release.Key, release.From)
+	release.Key, release.From = base64.StdEncoding.EncodeToString(public), server.URL
 	v := opened(t, server.URL)
 	v.Version = "0.6.0"
 
@@ -50,7 +52,7 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 		other = "linux"
 	}
 	for name, one := range map[string]struct {
-		build  Build
+		build  release.Build
 		served string
 		good   bool
 	}{
@@ -60,7 +62,7 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 		"another version":           {changed, "the new version", false},
 		"older":                     {build(private, System(), "0.5.9"), "the new version", false},
 		"the same":                  {build(private, System(), "0.6.0"), "the new version", false},
-		"no signature":              {Build{Version: "0.6.1", Size: 15}, "the new version", false},
+		"no signature":              {release.Build{Version: "0.6.1", Size: 15}, "the new version", false},
 		"another file":              {build(private, System(), "0.6.1"), "the bad version", false},
 		"a longer file":             {build(private, System(), "0.6.1"), "the new version and more", false},
 		"a shorter file":            {build(private, System(), "0.6.1"), "the new", false},
@@ -91,7 +93,7 @@ func TestOnlySignedAndNewerVersionsAreInstalled(t *testing.T) {
 		t.Error(version, err)
 	}
 	server.Close()
-	if _, err := v.Handle("offer", nil); err == nil || errors.Is(err, errOld) {
+	if _, err := v.Handle("offer", nil); err == nil || errors.Is(err, release.ErrOld) {
 		t.Error("nobody answers:", err)
 	}
 }
@@ -103,12 +105,12 @@ func TestNewVersionsWaitForAQuietMoment(t *testing.T) {
 	public, private, _ := ed25519.GenerateKey(nil)
 	installer := []byte("the new version")
 	hash := sha256.Sum256(installer)
-	offered := Build{Version: "1.3.0", Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
+	offered := release.Build{Version: "1.3.0", Size: int64(len(installer)), SHA256: hex.EncodeToString(hash[:])}
 	offered.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(private, offered.Signed(System())))
 	loads := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/app.json" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"builds": map[string]Build{System(): offered}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"builds": map[string]release.Build{System(): offered}})
 			return
 		}
 		loads++
@@ -117,9 +119,9 @@ func TestNewVersionsWaitForAQuietMoment(t *testing.T) {
 	defer server.Close()
 	started := 0
 	defer func(key, from string, run func(string) error) {
-		updateKey, updateFrom, startInstaller = key, from, run
-	}(updateKey, updateFrom, startInstaller)
-	updateKey, updateFrom = base64.StdEncoding.EncodeToString(public), server.URL
+		release.Key, release.From, startInstaller = key, from, run
+	}(release.Key, release.From, startInstaller)
+	release.Key, release.From = base64.StdEncoding.EncodeToString(public), server.URL
 	startInstaller = func(string) error { started++; return nil }
 	v := opened(t, server.URL)
 	says := func() bool { return strings.Contains(v.status(), `"install":true`) }

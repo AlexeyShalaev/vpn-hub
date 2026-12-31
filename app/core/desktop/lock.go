@@ -13,6 +13,7 @@ import (
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/sealed"
 )
 
 // "No internet without the VPN". The internet past the VPN is closed from the moment the person turns the VPN on until
@@ -155,5 +156,5 @@ func isClosed(status json.RawMessage) bool {
 }
 
 func storeIn(dir string) hub.Store {
-	return hub.Store{Dir: filepath.Join(dir, "store"), Seal: seal, Unseal: unseal}
+	return hub.Store{Dir: filepath.Join(dir, "store"), Seal: sealed.Close, Unseal: sealed.Open}
 }

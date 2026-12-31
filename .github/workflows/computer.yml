@@ -11,6 +11,9 @@ on:
       - "backend/pyproject.toml"
       - "backend/uv.lock"
       - "backend/migrations/**"
+      - "app/core/athome/**"
+      - "app/core/setup/home.go"
+      - "app/core/setup/server/**"
       - ".github/workflows/computer.yml"
   workflow_dispatch:
 
@@ -66,8 +69,52 @@ jobs:
             case "$least" in ''|10.*|11.*|12.*) ;; *) echo "$least $file" ;; esac
           done | tee newer.txt
           [ ! -s newer.txt ]
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - name: The app keeps it
+        working-directory: app/core
+        run: |
+          pack=../../../dist/vpn-hub-computer-${{ matrix.system }}.tar.zst
+          HUB_PACK=$pack go test -v -run Real -timeout 15m ./athome
       - uses: actions/upload-artifact@v7
         with:
           name: computer-${{ matrix.system }}
           path: dist/*.tar.zst
           compression-level: 0
+
+  server:
+    name: A new server gets a VPN
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SERVER: 10.77.0.2
+      LOGIN: owner
+      PASSWORD: First&password(1 # the shell must never read it
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: computer-linux-amd64
+          path: dist
+      - name: A new server
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          MEMORY=1024 tools/server-safety/vm.sh debian 13 /tmp/vm
+          ssh -i /tmp/vm/key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "owner@$SERVER" sudo bash -s <<SERVER
+          set -e
+          echo '$LOGIN:$PASSWORD' | chpasswd
+          printf 'PasswordAuthentication yes\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/00-trial.conf
+          systemctl restart ssh
+          rm -f /etc/sudoers.d/90-cloud-init-users
+          SERVER
+      - name: Trial
+        working-directory: app/core
+        run: HUB_PACK=../../../dist/vpn-hub-computer-linux-amd64.tar.zst go test -v -tags trial -run Real -timeout 30m ./athome

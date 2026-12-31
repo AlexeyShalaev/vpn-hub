@@ -96,6 +96,7 @@ command asks you to write more letters.
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
 | `vpnhub setup <address of a server>` | [Puts a hub of your own](#setup) on a server. With `--check` it only looks at it |
+| `vpnhub home` | Keeps [a hub on this computer](#home): `start`, `stop`, `add`, `open`, `update` and others |
 | `vpnhub hosters <country>` | Shows where to rent a server for a hub of your own, and how it is paid |
 | `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `address`, `refresh` and `remove` change them |
 | `vpnhub notice` | Shows the announcements of the owner of the hub, `done` closes them. `vpnhub status` shows them too |
@@ -105,7 +106,7 @@ command asks you to write more letters.
 | `vpnhub subs` | Shows the [subscriptions](#subs). `update`, `servers`, `rename` and `remove` load them again, change the servers, rename and remove them |
 | `vpnhub run -- <command>` | Runs one command through the VPN |
 | `vpnhub logs` | Shows the last events: who has turned the VPN off and why it has connected again. With `-f` waits for new ones |
-| `vpnhub update` | Installs a new version of the app. On Windows, running `vpnhub` commands are closed when this happens |
+| `vpnhub update` | Installs a new version of the app. On Windows, running `vpnhub` commands are closed when this happens. `--check` only tells whether there is one |
 | `vpnhub version` | Shows the version |
 | `vpnhub completion <shell>` | Turns on completion with Tab |
 | `vpnhub help <command>` | Tells more about a command |
@@ -371,6 +372,25 @@ takes 5–10 minutes, and the server works by itself: stop the command, run it a
 
 No server yet? `vpnhub hosters` lists the countries, `vpnhub hosters nl --pay card,paypal` the companies that take such a
 payment. What exactly appears on the server is told [here](../deploy/app.md).
+
+### A hub on this computer {#home}
+
+```console
+$ vpnhub home start
+$ vpnhub home add 203.0.113.7
+```
+
+The first command downloads the hub (about 60 MB), starts it and connects this computer to it. The second one puts a VPN
+on your server, which takes 3–7 minutes, and its flags `--check`, `--key`, `--name` and `--yes` are those of [`setup`](#setup).
+The hub runs while the app VPN Hub is open. On a computer without windows `vpnhub home run` keeps it.
+
+- `vpnhub home` tells whether the hub runs and whether there is a new version, `update` updates it.
+- `vpnhub home open` opens the panel, `open /devices` a page of it.
+- `vpnhub home api GET /servers` asks the hub directly. That does everything the panel can, in a script for example.
+- `vpnhub home key` shows the recovery key. Keep it in a password manager.
+- `vpnhub home stop` turns the hub off, `remove` deletes it with its data. The VPN on the servers goes on working.
+
+When such a hub is handier than one on a server is told [here](../deploy/computer.md).
 
 ### Without a hub {#no-hub}
 

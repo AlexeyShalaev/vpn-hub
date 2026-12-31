@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/release"
 )
 
 // TestRPM goes the way of a person on Fedora or openSUSE, see rpm.sh: installs the package, turns the VPN on, gets a new
@@ -105,7 +106,7 @@ func TestRPM(t *testing.T) {
 	files := http.NewServeMux()
 	files.HandleFunc("/app.json", func(answer http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(answer).Encode(map[string]any{"builds": map[string]any{
-			system: signed(installer, version, ed25519.NewKeyFromSeed(seed)), "linux": desktop.Build{Version: "9.9.9"},
+			system: signed(installer, version, ed25519.NewKeyFromSeed(seed)), "linux": release.Build{Version: "9.9.9"},
 		}})
 	})
 	files.HandleFunc("/"+desktop.UpdateFiles[system], func(answer http.ResponseWriter, _ *http.Request) { _, _ = answer.Write(installer) })

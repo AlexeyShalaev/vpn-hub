@@ -43,7 +43,7 @@ jobs:
           path: app/build/macos-setup/vpn-hub.pkg
       - name: Service tests
         working-directory: app/core
-        run: go vet -tags $TAGS,trial ./cmd/... ./desktop/... && go test -tags $TAGS ./desktop ./desktop/programs
+        run: go vet -tags $TAGS,trial ./cmd/... ./desktop/... && go test -tags $TAGS ./desktop ./desktop/programs ./athome
 
   trial:
     name: Trial (${{ matrix.system }})

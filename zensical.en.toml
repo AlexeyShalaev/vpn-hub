@@ -31,6 +31,7 @@ nav = [
         { "First sign-in" = "guide/first-run.md" },
         { "Ways to install" = [
             { "From the app" = "deploy/app.md" },
+            { "On your own computer" = "deploy/computer.md" },
             { "Docker Compose" = "deploy/compose.md" },
             { "Script (one command)" = "deploy/scripts.md" },
             { "Docker without Compose" = "deploy/docker.md" },

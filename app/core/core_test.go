@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -280,6 +281,23 @@ func TestFetchKeepsTheTokenAtOneAddress(t *testing.T) {
 	}
 }
 
+// The address of this computer means another one at the end of the VPN, and that one must not see the token.
+func TestAHubOfThisComputerIsNotAskedThroughTheVPN(t *testing.T) {
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(r.Header.Get("Authorization")))
+	}))
+	defer hub.Close()
+	mu.Lock()
+	running = true // and no server that could be asked
+	mu.Unlock()
+	defer func() { mu.Lock(); running = false; mu.Unlock() }()
+	for name, by := range map[string]func(string, string) (*Answer, error){"Fetch": Fetch, "FetchHub": FetchHub, "FetchPast": FetchPast} {
+		if answer, err := by(hub.URL, `{"Authorization": "token"}`); err != nil || answer.Body != "token" {
+			t.Errorf("%s: %+v, %v", name, answer, err)
+		}
+	}
+}
+
 func TestFetchNeedsTheVPN(t *testing.T) {
 	if _, err := Fetch("https://hub.example.com", "{}"); err == nil {
 		t.Error("loaded with the VPN off")
@@ -428,6 +446,28 @@ func TestProgramsOfLinux(t *testing.T) {
 	if want := []string{"PROCESS-PATH-REGEX,^/opt/chat/,DIRECT", "PROCESS-PATH,/usr/bin/chat,DIRECT", `PROCESS-PATH-REGEX,^/usr/bin/chat\s,DIRECT`,
 		"MATCH,VPN", "MATCH,REJECT"}; !reflect.DeepEqual(rules, want) {
 		t.Error(rules)
+	}
+}
+
+func TestTheHubOfThisComputerReachesItsServersPastTheVPN(t *testing.T) {
+	if _, rules := built(t, `{"hubs": ["https://hub.example.com"]}`); len(rules) != 2 {
+		t.Error("the hub is somewhere else: ", rules)
+	}
+	_, rules := built(t, `{"hubs": ["https://hub.example.com", "http://127.0.0.1:20000"], "onlyApps": true, "apps": ["chrome.exe"]}`)
+	if len(rules) != 4 || rules[0] != hubAtHome {
+		t.Fatal(rules)
+	}
+	way := regexp.MustCompile(strings.TrimSuffix(strings.TrimPrefix(hubAtHome, "PROCESS-PATH-REGEX,"), ",DIRECT"))
+	for path, want := range map[string]bool{
+		`C:\Users\Юлия\AppData\Local\VPN Hub\Hub\program-0.36.0\python\python.exe`:                 true,
+		"/Users/anna/Library/Application Support/VPN Hub/Hub/program-0.36.0/python/bin/python3.15": true,
+		"/home/anna/.local/share/vpn-hub/hub/program-0.36.0/python/bin/python3.15":                 true,
+		"/usr/bin/python3.15":                 false,
+		`C:\Program Files\VPN Hub\vpnhub.exe`: false,
+	} {
+		if way.MatchString(path) != want {
+			t.Error(path)
+		}
 	}
 }
 

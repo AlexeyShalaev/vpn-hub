@@ -19,6 +19,7 @@ import (
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/release"
 )
 
 const (
@@ -650,7 +651,7 @@ func (v *VPN) Handle(method string, args json.RawMessage) (any, error) {
 		return nil, nil
 	case "offer":
 		build, _, err := v.offer()
-		if errors.Is(err, errOld) {
+		if errors.Is(err, release.ErrOld) {
 			return "", nil
 		}
 		return build.Version, err

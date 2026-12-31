@@ -62,6 +62,7 @@ var nextWords = map[string][]string{
 	"programs": {"all", "add", "remove"}, "others": {"off", "leave", "ask"}, "hubs": {"use", "rename", "address", "remove", "refresh"}, "notice": {"done"},
 	"shared": {"on", "off", "sync", "hub", "alone", "together", "lists"}, "backup": {"save", "load", "reset"}, "move": {"give", "take"}, "proxy": {"on", "off", "new-password"},
 	"guests": {"on", "off", "password", "new-password", "here", "let", "forget"},
+	"home":   {"start", "stop", "run", "update", "open", "add", "key", "api", "remove"},
 	"subs":   {"update", "servers", "rename", "remove"},
 	"advice": {"yes", "later", "never"}, "ask": {"done"}, "assistants": {"connect", "disconnect"},
 }
