@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.36.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.35.0...v0.36.0) - 2026-12-31
+
+- The app on the computer of an administrator can keep a copy of the hub, one a day, the last 14. "System", the block of backups, shows who does it, and you can forbid it there. It needs the app 0.29 or newer
+- The hub can move from a server to your computer and back, with its people, servers and keys. The keys that people have go on working, and the hub that was left rests: it shows everything and changes nothing. The computer is lost? A button in the panel turns the hub on the server on again
+- A copy made by an earlier version of the hub can be restored now
+- Fixed: after restoring a copy with another master key the hub could not come in to the servers
+
 ## [0.35.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.34.0...v0.35.0) - 2026-12-31
 
 - "One link for all servers" works in INCY too. The hub recognises the program and gives it the servers in a form it understands, together with the sites that are allowed past the VPN. The link is the same, there is no need to make a new one

@@ -27,6 +27,28 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.36.0",
+        "date": "2026-12-31",
+        "notes": [
+            {
+                "ru": "Приложение на компьютере администратора может раз в день сохранять у себя копию хаба, последние 14. Кто это делает, видно в «Системе», в блоке резервных копий: там же это можно запретить. Нужно приложение 0.29 или новее",  # noqa: E501
+                "en": 'The app on the computer of an administrator can keep a copy of the hub, one a day, the last 14. "System", the block of backups, shows who does it, and you can forbid it there. It needs the app 0.29 or newer',  # noqa: E501
+            },
+            {
+                "ru": "Хаб можно перенести с сервера на свой компьютер и обратно вместе с людьми, серверами и ключами. Ключи у людей продолжают работать, а оставленный хаб отдыхает: он всё показывает, но ничего не меняет. Компьютер потерялся? Кнопка в панели снова включит хаб на сервере",  # noqa: E501
+                "en": "The hub can move from a server to your computer and back, with its people, servers and keys. The keys that people have go on working, and the hub that was left rests: it shows everything and changes nothing. The computer is lost? A button in the panel turns the hub on the server on again",  # noqa: E501
+            },
+            {
+                "ru": "Копия, сделанная прошлой версией хаба, теперь восстанавливается",
+                "en": "A copy made by an earlier version of the hub can be restored now",
+            },
+            {
+                "ru": "Исправлено: после восстановления копии с другим мастер-ключом хаб не мог войти на серверы",
+                "en": "Fixed: after restoring a copy with another master key the hub could not come in to the servers",
+            },
+        ],
+    },
+    {
         "v": "0.35.0",
         "date": "2026-12-31",
         "notes": [
