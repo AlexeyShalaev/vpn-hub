@@ -396,7 +396,11 @@ func homeScreen(t *testing.T, android int, hub *fakeHub, amsterdam *vpnServer, o
 		time.Sleep(5 * time.Second) // Android writes changed settings to the disk a moment later, and this restart does not wait
 		adb(t, "reboot")
 		time.Sleep(10 * time.Second)
-		adb(t, "wait-for-device", "shell", `while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done`)
+		for over := time.Now().Add(6 * time.Minute); !strings.HasPrefix(output("timeout", "20", "adb", "shell", "getprop", "sys.boot_completed"), "1"); time.Sleep(2 * time.Second) {
+			if time.Now().After(over) { // adb loses the phone now and then while it starts
+				t.Fatal("the phone does not start")
+			}
+		}
 		time.Sleep(15 * time.Second)
 		shell("wm dismiss-keyguard")
 	}
