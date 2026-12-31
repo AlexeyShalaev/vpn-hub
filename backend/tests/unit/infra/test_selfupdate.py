@@ -60,6 +60,10 @@ def test__detect_mode__k8s_disabled_without_cluster(monkeypatch: pytest.MonkeyPa
     assert su.detect_mode(_settings(update_k8s=True)) == "manual"
 
 
+def test__detect_mode__app_on_the_computer_of_the_owner() -> None:
+    assert su.detect_mode(_settings(on_computer=True, update_command="echo hi")) == "app"
+
+
 def test__detect_mode__manual_when_nothing_configured() -> None:
     assert su.detect_mode(_settings()) == "manual"
 

@@ -632,9 +632,11 @@ export function SystemScreen() {
             </span>
           )}
         </div>
-        <div className="mono" style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 8 }}>
-          {sys.image}:{sys.version}
-        </div>
+        {sys.updateMode !== "app" && (
+          <div className="mono" style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 8 }}>
+            {sys.image}:{sys.version}
+          </div>
+        )}
 
         {updateAvailable && release0 && (
           <div
@@ -684,14 +686,16 @@ export function SystemScreen() {
             marginTop: 14,
           }}
         >
-          <Btn onClick={() => checkMut.mutate()} disabled={checkMut.isPending}>
-            <span className={checkMut.isPending ? "spin" : ""} style={{ display: "inline-flex" }}>
-              <Icon name="refresh" size={16} />
-            </span>
-            {checkMut.isPending ? t("system.checking") : t("system.checkUpdates")}
-          </Btn>
+          {sys.updateMode !== "app" && (
+            <Btn onClick={() => checkMut.mutate()} disabled={checkMut.isPending}>
+              <span className={checkMut.isPending ? "spin" : ""} style={{ display: "inline-flex" }}>
+                <Icon name="refresh" size={16} />
+              </span>
+              {checkMut.isPending ? t("system.checking") : t("system.checkUpdates")}
+            </Btn>
+          )}
           <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>
-            {t("system.updateChannel", { channel: sys.channel })}
+            {sys.updateMode === "app" ? sys.updateHint : t("system.updateChannel", { channel: sys.channel })}
           </span>
         </div>
       </div>
@@ -829,8 +833,8 @@ export function SystemScreen() {
         </div>
       </div>
 
-      <NoticeCard />
-      <HubAddressesCard />
+      {sys.updateMode !== "app" && <NoticeCard />}
+      {sys.updateMode !== "app" && <HubAddressesCard />}
       <DirectSitesCard />
       <AppListsCard />
       <OutsideCard />

@@ -456,6 +456,17 @@ async def test__apply_update__image_published_or_unknown__starts(
     assert started == ["9.9.9"]
 
 
+async def test__update__on_the_computer_of_the_owner__is_left_to_the_app(admin_service, settings, session_maker):
+    settings.on_computer = True
+    async with seed(session_maker) as s:  # a hub that came from a server brings what it has read there
+        s.add(m.Setting(key="update_feed_cache", value=json.dumps({"latest": "9.9.9"})))
+    info = await admin_service.system()
+    checked = await admin_service.check_updates()
+    applied = await admin_service.apply_update()
+    assert (info["updateAvailable"], info["updateSupported"], checked["available"], applied["ok"]) == (False,) * 4
+    assert info["updateHint"] == checked["reason"] == applied["message"] != ""
+
+
 # --- system --------------------------------------------------------------
 
 

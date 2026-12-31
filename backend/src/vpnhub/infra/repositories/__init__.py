@@ -49,6 +49,12 @@ class AdminRepo(_Repo):
         res = await self.session.execute(select(func.count()).select_from(m.Admin))
         return int(res.scalar_one())
 
+    async def first(self) -> m.User | None:
+        """The one who has set the hub up."""
+        res = await self.session.execute(select(m.Admin).order_by(m.Admin.created_at, m.Admin.user_id).limit(1))
+        admin = res.scalar_one_or_none()
+        return admin.user if admin else None
+
 
 class UserRepo(_Repo):
     model = m.User

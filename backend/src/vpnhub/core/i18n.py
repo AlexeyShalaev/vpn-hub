@@ -53,6 +53,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Автообновление не настроено. Обновите образ вручную.",
         "en": "Auto-update is not configured. Update the image manually.",
     },
+    "update.by_app": {
+        "ru": "Этот хаб живёт на вашем компьютере, новые версии ставит приложение VPN Hub.",
+        "en": "This hub lives on your computer, and the VPN Hub app installs its new versions.",
+    },
     "update.already_latest": {
         "ru": "Установлена последняя версия — обновлять нечего",
         "en": "You already have the latest version — nothing to update",
@@ -140,8 +144,13 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Заполните имя, телефон и пароль",
         "en": "Please fill in name, phone, and password",
     },
+    "auth.entry_expired": {
+        "ru": "Эта ссылка уже не действует. Откройте панель из приложения VPN Hub ещё раз.",
+        "en": "This link no longer works. Open the panel from the VPN Hub app again.",
+    },
     "auth.invalid_credentials": {"ru": "Неверный телефон или пароль", "en": "Invalid phone or password"},
     "auth.invalid_phone": {"ru": "Введите корректный номер телефона", "en": "Enter a valid phone number"},
+    "auth.owner": {"ru": "Владелец", "en": "Owner"},
     "auth.passwords_mismatch": {"ru": "Пароли не совпадают", "en": "Passwords do not match"},
     "auth.phone_already_registered": {
         "ru": "Этот номер уже зарегистрирован",

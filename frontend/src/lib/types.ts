@@ -16,6 +16,7 @@ export interface Me {
   theme: "system" | "light" | "dark" | null;
   lang: "ru" | "en" | null;
   financeCurrency: string | null;
+  onComputer?: boolean; // хаб живёт на компьютере владельца: другие устройства его не видят
 }
 
 export interface Vpn {
@@ -883,7 +884,7 @@ export interface SystemInfo {
   masterKeyInsecure: boolean;
   masterKeyFromEnv: boolean;
   updateSupported: boolean;
-  updateMode: "command" | "webhook" | "k8s" | "manual";
+  updateMode: "command" | "webhook" | "k8s" | "app" | "manual";
   updateHint?: string; // почему кнопка недоступна (напр. в k8s не применён RBAC)
   db: { engine: string; host: string; name: string; status: string; latency: string | null };
   lastBackup: string;
@@ -927,7 +928,7 @@ export interface SystemStorage {
     tz: string;
     image: string;
     edition: string;
-    updateMode: string; // command | webhook | k8s | manual
+    updateMode: string; // command | webhook | k8s | app | manual
     baseUrl: string;
   };
   dirs: {

@@ -67,7 +67,8 @@ export const getMe = () => http.get<Me | null>("/auth/me");
 export const changePanelSettings = (
   changes: Partial<Pick<Me, "menuRoleSwitch" | "theme" | "lang" | "financeCurrency">>,
 ) => http.patch<{ ok: boolean }>("/auth/me", changes);
-export const setupStatus = () => http.get<{ needed: boolean; keyFromEnv: boolean }>("/setup/status");
+export const setupStatus = () =>
+  http.get<{ needed: boolean; keyFromEnv: boolean; onComputer?: boolean }>("/setup/status");
 export const setupAdmin = (b: {
   name: string;
   phone: string;

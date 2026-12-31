@@ -1,0 +1,73 @@
+# The same hub packed for the computer of its owner: Python, PostgreSQL and the panel in one file, see deploy/computer.
+# The app downloads it from the page with its own versions, where app/tool/publish.sh puts the files of a release.
+name: Hub for a computer
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  pull_request:
+    paths:
+      - "deploy/computer/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "backend/migrations/**"
+      - ".github/workflows/computer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: computer-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pack:
+    name: Pack (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows-amd64, os: windows-latest }
+          - { system: darwin-arm64, os: macos-15 }
+          - { system: darwin-amd64, os: macos-15-intel }
+          - { system: linux-amd64, os: ubuntu-22.04 } # the oldest one that the app supports
+          - { system: linux-arm64, os: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@v7
+      - name: The panel
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Pack
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          [ "$GITHUB_REF_TYPE" = tag ] || version=$(jq -r '."."' .release-please-manifest.json)
+          uv run --no-project --python 3.15 python deploy/computer/pack.py "$version" dist
+      - name: Trial
+        run: uv run --no-project --python 3.15 python deploy/computer/trial.py dist/vpn-hub-computer-${{ matrix.system }}.tar.zst
+      - name: Works on macOS 12
+        if: runner.os == 'macOS'
+        run: |
+          uv run --no-project --python 3.15 python -c "import tarfile; tarfile.open('dist/vpn-hub-computer-${{ matrix.system }}.tar.zst').extractall('all', filter='tar')"
+          find all -type f \( -perm +111 -o -name '*.so' -o -name '*.dylib' \) -print0 | while IFS= read -r -d '' file; do
+            least=$({ vtool -show-build "$file" 2>/dev/null || true; } | awk '$1 == "minos" || $1 == "version" {print $2; exit}')
+            case "$least" in ''|10.*|11.*|12.*) ;; *) echo "$least $file" ;; esac
+          done | tee newer.txt
+          [ ! -s newer.txt ]
+      - uses: actions/upload-artifact@v7
+        with:
+          name: computer-${{ matrix.system }}
+          path: dist/*.tar.zst
+          compression-level: 0
