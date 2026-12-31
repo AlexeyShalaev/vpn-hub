@@ -506,7 +506,7 @@ jobs:
           # программы не называют IP-адрес в приветствии TLS
           openssl s_client -connect "$IP:8443" -noservername </dev/null 2>/dev/null \
             | openssl x509 -noout -ext subjectAltName | grep -F "IP Address:$IP"
-          docker compose --project-directory "$RUNNER_TEMP/ip" ps
+          cd "$RUNNER_TEMP/ip" && docker compose ps
 
       - name: Повторный запуск ничего не меняет
         run: |
