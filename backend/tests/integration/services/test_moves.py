@@ -33,7 +33,8 @@ class Backups:
             raise BadRequest(key="backup.encryption_key_not_set")
         return b"a copy every day" if automatic else b"a copy"
 
-    async def restore_own(self, data: bytes) -> None:
+    async def restore_own(self, data: bytes, away: dict | None = None) -> None:
+        assert away is not None
         self.restored = data
 
 
@@ -200,6 +201,22 @@ async def test_it_comes_back_with_its_changes(moves, home, backups):
         await moves.come_back(home.admin, "wrong", b"newer")
     assert backups.restored is None
     await moves.come_back(home.admin, PASSWORD, b"newer")
+    assert backups.restored == b"newer"
+
+
+async def test_a_copy_that_was_called_off_does_not_come(moves, home, backups, uow):
+    assert not await moves.not_back(home.admin)  # it works here
+    await moves.leave(home.computer, home.admin, PASSWORD, "Computer")
+    with pytest.raises(Forbidden):
+        await moves.not_back(home.other)
+    assert await moves.not_back(home.admin)
+    with pytest.raises(BadRequest, match="никуда не переезжал"):
+        await moves.come_back(home.admin, PASSWORD, b"late", 0)
+    assert backups.restored is None
+
+    turn = (await view(uow, home.computer))["moved"]["turn"]
+    await moves.come_back(home.admin, PASSWORD, b"newer", turn)
+
     assert backups.restored == b"newer"
 
 

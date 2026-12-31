@@ -51,7 +51,7 @@ from vpnhub.infra.db.orm import models as _models  # noqa: F401  (регистр
 from vpnhub.infra.db.orm.models import Server
 from vpnhub.infra.security import hash_password, is_default_master_key, normalize_phone
 from vpnhub.infra.uow import Uow
-from vpnhub.services.protection import MOVED, require_allowed
+from vpnhub.services.protection import MOVED, moved, require_allowed
 
 log = structlog.get_logger(__name__)
 
@@ -260,11 +260,16 @@ class BackupService:
                 await self._write_rows(tx.session, out, migrate.head())
         return packed.getvalue()
 
-    async def _load(self, rev: str | None, batches: Iterable[Batch]) -> None:
-        """Replace the data with the batches (parents before children) in one transaction."""
+    async def _load(self, rev: str | None, batches: Iterable[Batch], away: dict[str, Any] | None = None) -> None:
+        """Replace the data with the batches (parents before children) in one transaction.
+
+        away is the note of a move that this copy ends. Nobody else may have ended it meanwhile.
+        """
         tables = {t.name: t for t in _backup_tables()}
         async with self.uow.transaction() as tx:
-            await tx.session.execute(text("LOCK TABLE servers IN ACCESS EXCLUSIVE MODE"))
+            await tx.session.execute(text("LOCK TABLE servers, settings IN ACCESS EXCLUSIVE MODE"))
+            if away is not None and await moved(tx) != away:
+                raise BadRequest(key="moves.not_moved")
             if await tx.session.scalar(select(Server.id).where(Server.protection_mode != "normal").limit(1)):
                 require_allowed("locked")
             cur = (await tx.session.execute(text("SELECT version_num FROM alembic_version"))).scalar()
@@ -348,9 +353,9 @@ class BackupService:
         log.info("backup created", name=name, size=len(blob), kind=kind)
         return {"ok": True, "id": name, "size": len(blob)}
 
-    async def restore_own(self, data: bytes) -> None:
+    async def restore_own(self, data: bytes, away: dict[str, Any] | None = None) -> None:
         """A copy of this very hub, closed with its own key."""
-        await self._restore(await asyncio.to_thread(_decrypt, data, await self._key() or ""))
+        await self._restore(await asyncio.to_thread(_decrypt, data, await self._key() or ""), away)
 
     async def restore_from_bytes(self, data: bytes, key: str, phone: str = "", password: str = "") -> dict:
         """phone and password are for an owner who has none: they had the hub on their own computer."""
@@ -378,7 +383,7 @@ class BackupService:
             if owner is not None and not owner.phone and not await tx.users.by_phone(normalize_phone(phone)):
                 owner.phone, owner.password_hash = normalize_phone(phone), hash_password(password)
 
-    async def _restore(self, raw: bytes) -> None:
+    async def _restore(self, raw: bytes, away: dict[str, Any] | None = None) -> None:
         try:
             rev, batches = await asyncio.to_thread(_read_dump, raw)
         except Exception:
@@ -387,7 +392,7 @@ class BackupService:
             if rev is None or not migrate.is_known(rev):
                 raise BadRequest(key="backup.newer_version")
             rev, batches = await asyncio.to_thread(_read_dump, await self._brought_up(rev, batches))
-        await self._load(rev, batches)
+        await self._load(rev, batches, away)
 
     def _prune(self) -> None:
         autos = [name for name, _, _, kind in self._files() if kind == "auto"]

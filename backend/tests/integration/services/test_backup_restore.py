@@ -177,6 +177,25 @@ async def test_a_hub_that_has_moved_works_after_a_restore(uow: Uow, tmp_path: Pa
         assert await moved(tx) is None
 
 
+async def test_a_move_that_has_ended_in_another_way_takes_no_copy(
+    uow: Uow, tmp_path: Path, copy_of_another: bytes
+) -> None:
+    hub = await _hub(uow, tmp_path, master_key=OTHER)
+    note = {"to": "Computer", "at": 1, "device": "d"}
+    async with uow.transaction() as tx:
+        await tx.settings.set_value(MOVED, json.dumps(note | {"turn": 1}))
+    packed = await hub.pack()
+
+    with pytest.raises(BadRequest, match="никуда не переезжал"):
+        await hub.restore_own(packed, note)
+
+    async with uow.query() as tx:
+        assert await moved(tx) == note | {"turn": 1}
+    await hub.restore_own(packed, note | {"turn": 1})
+    async with uow.query() as tx:
+        assert await moved(tx) is None
+
+
 async def test_the_owner_of_a_computer_gets_a_login_on_a_server(
     uow: Uow, tmp_path: Path, copy_of_another: bytes
 ) -> None:

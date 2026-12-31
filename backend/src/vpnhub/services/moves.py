@@ -162,13 +162,27 @@ class MoveService:
                 AuditService.record_tx(tx, actor=actor, type=audit_types.HUB_RETURNED)
             await tx.settings.drop(MOVED)
 
-    async def come_back(self, user_id: str, password: str, data: bytes) -> None:
+    async def come_back(self, user_id: str, password: str, data: bytes, turn: int = 0) -> None:
         """The hub comes back from the computer with everything that has changed there."""
         async with self.uow.query() as tx:
             await self._admin(tx, user_id, password)
-            if not await moved(tx):
-                raise BadRequest(key="moves.not_moved")
-        await self.backups.restore_own(data)
+            note = await moved(tx)
+        if note is None or note.get("turn", 0) != turn:
+            raise BadRequest(key="moves.not_moved")
+        await self.backups.restore_own(data, note)
+
+    async def not_back(self, user_id: str) -> bool:
+        """The computer has lost the answer to its copy and wants to go on by itself. Whatever it has sent before is
+        refused from now on, however late it comes. False: the hub works here already."""
+        async with self.uow.transaction() as tx:
+            if not await tx.admins.is_admin(user_id):
+                raise Forbidden(key="deps.admin_required")
+            note = await moved(tx)
+            if note is None:
+                return False
+            note["turn"] = note.get("turn", 0) + 1
+            await tx.settings.set_value(MOVED, json.dumps(note, ensure_ascii=False))
+            return True
 
     async def about(self) -> dict[str, Any] | None:
         async with self.uow.query() as tx:
