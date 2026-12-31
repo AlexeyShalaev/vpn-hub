@@ -4,6 +4,7 @@ import { AppListsCard } from "../components/AppListsCard";
 import { type ChartLine, LineChart } from "../components/chart";
 import { DirectSitesCard } from "../components/DirectSitesCard";
 import { HubAddressesCard } from "../components/HubAddressesCard";
+import { CopyTakers } from "../components/MovedHub";
 import { NoticeCard } from "../components/NoticeCard";
 import { OutsideCard } from "../components/OutsideCard";
 import { Btn, FilePicker, Icon, KeyInput, Modal, ScreenHeader, Segmented, Spinner } from "../components/ui";
@@ -1028,6 +1029,8 @@ export function SystemScreen() {
             ))}
           </div>
         )}
+
+        <CopyTakers />
 
         <p style={{ fontSize: 12, color: "var(--text-3)", marginTop: 12, lineHeight: 1.45 }}>
           {t("system.backupExplain")}

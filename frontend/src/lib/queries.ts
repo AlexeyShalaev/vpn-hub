@@ -15,6 +15,7 @@ import type {
   AwgUpdatePreview,
   ChainLink,
   ConfigResult,
+  CopyTaker,
   CostReport,
   Device,
   DeviceLimit,
@@ -415,6 +416,9 @@ export const adminImportBackup = (file: File, key: string) => {
   fd.append("key", key);
   return http.upload<{ ok: boolean }>("/admin/system/backups/import", fd);
 };
+export const adminBackHere = () => http.del<{ ok: boolean }>("/admin/system/move");
+export const adminCopies = () => http.get<{ items: CopyTaker[] }>("/admin/system/copies");
+export const adminStopCopies = (id: string) => http.del(`/admin/system/copies/${encodeURIComponent(id)}`);
 export const adminSetBackupSettings = (b: { frequency?: string; key?: string }) =>
   http.put<{ ok: boolean }>("/admin/system/backup-settings", b);
 export const adminSetDeviceLimit = (defaultDevicesPerUser: number) =>

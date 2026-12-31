@@ -34,9 +34,11 @@ There are two ways to restore.
 In the backups block press **"Import"**, choose a `.vhb` file and enter the **master key the
 backup was made with**. Confirm:
 
-> Current data will be replaced with the backup's contents. This action is irreversible.
+> The current data will be replaced with the backup's contents. Only another backup can bring it back.
 
-After restoring, it is recommended to restart the service.
+A backup of the same or an earlier version will do: the hub brings it up to its own by itself. It does not take a backup of a
+later version, so update the hub first. Does the hub have a master key of its own? It stays, and the credentials of the
+servers from the backup are closed with it.
 
 ### During the first setup
 
@@ -46,6 +48,24 @@ If you are deploying the instance from scratch (an empty database), you can rest
 !!! danger "You need the same key to restore"
     A backup is encrypted with the master key. You can restore it on another host (or after a reset)
     **only with the same key** it was made with. Without the key the file is useless.
+
+## The hub has moved {#moved}
+
+The VPN Hub app can take the hub to the computer of the administrator. Then **"The hub has moved"** appears here: the panel
+opens and shows everything as it was, but changes nothing and does not enter the servers. The VPN works, and the apps of
+your family still take their settings from here.
+
+The app brings the hub back too, with everything that has changed on the computer. If that computer is gone, press **"Manage
+from here again"**: this place then has what it had before the move.
+
+!!! warning "The hub works in one place"
+    Do not run both at once. Two hubs that change one server erase the keys of each other.
+
+## Copies on computers {#computers}
+
+The app on the computer of an administrator can take a copy of the hub once a day. To allow this, the app asks for the
+password of the panel once. The backups block lists such computers, and you can turn them off there. Without the master key
+a copy cannot be opened.
 
 ## Master key {#master-key}
 

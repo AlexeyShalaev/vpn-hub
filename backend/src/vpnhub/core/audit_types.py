@@ -31,6 +31,9 @@ APP_LISTS = "hub.app_lists"
 APP_NOTICE = "hub.app_notice"
 HUB_ADDRESSES = "hub.addresses"
 OUTSIDE_CHECK = "hub.outside_check"
+COPIES_ON = "hub.copies_on"
+HUB_MOVED = "hub.moved"
+HUB_RETURNED = "hub.returned"
 TELEGRAM_INSTALL = "telegram.install"
 TELEGRAM_REMOVE = "telegram.remove"
 TELEGRAM_LINK = "telegram.link"
@@ -66,6 +69,9 @@ LABELS: dict[str, dict[Lang, str]] = {
         "ru": "Включена или выключена проверка серверов из других сетей",
         "en": "Checks of servers from other networks turned on or off",
     },
+    COPIES_ON: {"ru": "Устройству разрешено хранить копии хаба", "en": "A device may keep copies of the hub"},
+    HUB_MOVED: {"ru": "Хаб переехал", "en": "The hub has moved"},
+    HUB_RETURNED: {"ru": "Хаб снова работает здесь", "en": "The hub works here again"},
     TELEGRAM_INSTALL: {"ru": "Установка прокси для Telegram", "en": "Telegram proxy installed"},
     TELEGRAM_REMOVE: {"ru": "Удалён прокси для Telegram", "en": "Telegram proxy removed"},
     TELEGRAM_LINK: {"ru": "Выдана ссылка для Telegram", "en": "Link for Telegram issued"},

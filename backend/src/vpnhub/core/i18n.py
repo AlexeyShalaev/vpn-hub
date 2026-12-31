@@ -183,8 +183,31 @@ MESSAGES: dict[str, dict[Lang, str]] = {
     "backup.not_a_backup_file": {"ru": "Файл не является бэкапом VPN Hub", "en": "This file is not a VPN Hub backup"},
     "backup.not_found": {"ru": "Бэкап не найден", "en": "Backup not found"},
     "backup.schema_version_mismatch": {
-        "ru": "Бэкап сделан на другой версии схемы (в бэкапе {backup_rev}, сейчас {current_rev}). Восстановление возможно только на совпадающей версии приложения.",  # noqa: E501
-        "en": "The backup was made on a different schema version (backup has {backup_rev}, current is {current_rev}). Restore is only possible on a matching application version.",  # noqa: E501
+        "ru": "База хаба не той версии, что его программа ({current_rev} вместо {backup_rev}). Перезапустите хаб и повторите",  # noqa: E501
+        "en": "The database of the hub is not of the version of its program ({current_rev} instead of {backup_rev}). Restart the hub and try again",  # noqa: E501
+    },
+    "backup.newer_version": {
+        "ru": "Копия сделана более новой версией хаба. Обновите этот хаб и повторите",
+        "en": "The copy was made by a later version of the hub. Update this hub and try again",
+    },
+    "moves.moved": {
+        "ru": "Хаб переехал: {to}. Здесь можно только смотреть, меняйте всё там",
+        "en": "The hub has moved: {to}. Here you can only look, change everything there",
+    },
+    "moves.moved_already": {"ru": "Этот хаб уже переехал", "en": "This hub has moved already"},
+    "moves.not_moved": {"ru": "Этот хаб никуда не переезжал", "en": "This hub has not moved anywhere"},
+    "moves.busy": {
+        "ru": "На сервер сейчас ставится VPN. Дождитесь конца и повторите",
+        "en": "A VPN is being installed on a server. Wait for the end and try again",
+    },
+    "moves.wrong_password": {"ru": "Неверный пароль от панели", "en": "Wrong password of the panel"},
+    "moves.no_copies": {
+        "ru": "Этому устройству не разрешено хранить копии хаба",
+        "en": "This device may not keep copies of the hub",
+    },
+    "moves.another_device": {
+        "ru": "Хаб увезло другое устройство. Вернуть его сюда можно в панели",
+        "en": "Another device has taken the hub away. The panel can bring it back here",
     },
     "backup.wrong_key_or_corrupted": {
         "ru": "Неверный ключ или повреждённый файл бэкапа",
