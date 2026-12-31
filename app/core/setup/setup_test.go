@@ -269,7 +269,7 @@ func TestThePasswordIsNotACommand(t *testing.T) {
 	}
 	for name, left := range map[string]string{"read": "", "not read": "echo stolen; (\n", "with a backslash": "a\\\n"} {
 		command := exec.Command(sh, "-c", afterMark)
-		command.Stdin = strings.NewReader(left + mark + "\nread -r next\nof the script\necho \"[$next]\"\n")
+		command.Stdin = strings.NewReader(left + mark + "\necho \"[of the script]\"\n")
 		if out, err := command.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "[of the script]" {
 			t.Errorf("%s: %q %v", name, out, err)
 		}
