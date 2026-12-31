@@ -218,6 +218,7 @@ class MainActivity : FlutterActivity() {
             "ownLoad" -> inBackground(result) { Core.loadOwn(text) }
             "ownMerge" -> inBackground(result) { Core.mergeOwn(text) }
             "move" -> inBackground(result, patient) { Core.move(text) }
+            "setup" -> inBackground(result, patient) { Core.setup(text) }
             "ownLook" -> inBackground(result) {
                 Core.lookOwn(JSONObject(text).put("home", JSONArray(homeNetworks())).toString())
             }

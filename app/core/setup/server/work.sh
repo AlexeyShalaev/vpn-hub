@@ -132,7 +132,8 @@ if certificate 90; then step https ok; else step https fail; fi
 
 # ── VPN on the same server ──
 # finish.py writes the steps "enter", "xray", "awg" and so on
-{ cat plan; echo; cat key; } | inside env SSH_USER="$user" python -c "$(cat finish.py)" >>steps || exit 1
+# a hub that has its server already does not need the key, which is gone by then
+{ cat plan; echo; cat key 2>/dev/null; :; } | inside env SSH_USER="$user" python -c "$(cat finish.py)" >>steps || exit 1
 # from here on the password is only in the head of the person, and the key only in the hub
 sed -i '/^VPNHUB_ADMIN_PHONE=/d; /^VPNHUB_ADMIN_PASSWORD=/d' $hub/.env
 rm -f wish plan key

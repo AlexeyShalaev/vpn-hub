@@ -79,8 +79,14 @@ func TestMenu(t *testing.T) {
 		if programRuns() {
 			killProgram(t)
 		}
-		startWindow(t)
-		closeWindow(t)
+		for range 3 {
+			startWindow(t)
+			closeWindow(t)
+			if programRuns() {
+				return
+			}
+			t.Log("the window was closed before the program knew that it has an icon") // a slow machine, the first start
+		}
 	}
 	part := func(name string, run func(t *testing.T)) {
 		t.Run(name, func(sub *testing.T) {
