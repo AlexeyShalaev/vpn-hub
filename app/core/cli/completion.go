@@ -188,7 +188,7 @@ func (c *cli) citiesFor(typed string) []string {
 		return nil
 	}
 	found := []string{"auto"}
-	for _, h := range a.Hubs {
+	for _, h := range a.places() {
 		for _, s := range h.servers {
 			if !s.ready() {
 				continue

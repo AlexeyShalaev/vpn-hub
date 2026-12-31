@@ -38,14 +38,17 @@ func chooseCommands() []command {
 	}
 }
 
-// ofActive leaves only the servers of the hub in use, without the own files.
+// ofActive are the servers that the automatic choice may take: those of the hub in use, or the own ones without a hub.
 func (a *app) ofActive() []*server {
 	h := a.active()
 	if h == nil {
 		return nil
 	}
-	return slices.DeleteFunc(slices.Clone(h.servers), func(s *server) bool { return s.own != nil })
+	return slices.DeleteFunc(slices.Clone(h.servers), func(s *server) bool { return s.beside() })
 }
+
+// beside tells of an own server that stands next to those of a hub: only the person chooses it.
+func (s *server) beside() bool { return s.own != nil && !s.hub.alone }
 
 func idsOf(servers []*server) []string {
 	ids := []string{}
@@ -69,7 +72,7 @@ func (c *cli) auto(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.needHub(a); err != nil {
+	if err := c.needPlace(a); err != nil {
 		return err
 	}
 	h := a.active()
@@ -86,8 +89,8 @@ func (c *cli) auto(args []string) error {
 			if err != nil {
 				return err
 			}
-			if s.own != nil {
-				return &problem{misused, "own_file", s.Name + c.tr(": свои файлы «Авто» не берёт", ": the automatic choice never takes your own files")}
+			if s.beside() {
+				return &problem{misused, "own_file", s.Name + c.tr(": пока есть хаб, свои файлы «Авто» не берёт", ": while there is a hub, the automatic choice never takes your own files")}
 			}
 			named = append(named, s.ID)
 		}
@@ -120,7 +123,7 @@ func (c *cli) auto(args []string) error {
 				return err
 			}
 			if h = a.active(); h == nil {
-				return c.needHub(a)
+				return c.needPlace(a)
 			}
 		}
 	}
@@ -156,7 +159,7 @@ func (c *cli) entry(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.needHub(a); err != nil {
+	if err := c.needPlace(a); err != nil {
 		return err
 	}
 	h := a.active()
@@ -173,7 +176,7 @@ func (c *cli) entry(args []string) error {
 			if err != nil {
 				return err
 			}
-			if s.own != nil || s.ID == h.Server {
+			if s.beside() || s.ID == h.Server {
 				return &problem{misused, "not_first", s.Name + c.tr(": этот сервер не может стоять первым", ": this server cannot stand first")}
 			}
 			if !s.ready() {

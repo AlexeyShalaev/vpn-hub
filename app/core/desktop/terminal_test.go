@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +38,7 @@ type fakeCore struct {
 	settings core.Settings
 	silent   bool
 	deaf     string // the city that does not answer
+	usual    string // the city of the automatic choice
 	ownDown  string
 	ways     map[string]string
 	first    string // the server before the city
@@ -68,7 +70,7 @@ func (f *fakeCore) city() string {
 	if f.settings.Server != "" {
 		return f.settings.Server
 	}
-	return "s1"
+	return cmp.Or(f.usual, "s1")
 }
 
 func (f *fakeCore) status() string {
@@ -97,7 +99,7 @@ type computer struct {
 
 func newComputer(t *testing.T) *computer {
 	t.Helper()
-	client.Path = fmt.Sprintf(`\\.\pipe\vpnhub-test-%d`, time.Now().UnixNano()) // Windows does not release a name at once
+	client.Path = pipe()
 	if runtime.GOOS != "windows" {
 		dir, err := os.MkdirTemp("", "") // the name of a socket has to be short
 		if err != nil {

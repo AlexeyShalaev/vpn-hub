@@ -32,6 +32,13 @@ func (s *Store) path(name string) (string, error) {
 
 // Read answers with an empty text only when there is no such file: a failure must not look like "no hubs".
 func (s *Store) Read(name string) (string, error) {
+	if name == "profile-"+core.Alone { // it is made of the choices, so it is never old
+		state, err := s.Read("state")
+		if err != nil {
+			return "", err
+		}
+		return core.OwnProfile(state), nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	path, err := s.path(name)

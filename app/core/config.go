@@ -86,11 +86,14 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 		return "", fmt.Errorf("settings: %w", err)
 	}
 
-	own := set.ownParts()
+	own := set.ownParts(profile)
 	proxies, servers, connections := []any{}, []string{}, map[string][]string{}
 	usable := map[string][]string{} // also what only the own ways use
 	found := own.city != nil
 	for _, server := range profile.Servers {
+		if own.city != nil && server.ID == set.Server { // of a device without a hub, see alone.go
+			continue
+		}
 		protos := []string{}
 		for _, conn := range server.Connections {
 			protos = append(protos, conn.Proto)

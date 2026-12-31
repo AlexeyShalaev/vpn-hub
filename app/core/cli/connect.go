@@ -319,6 +319,8 @@ func (c *cli) addHub(h map[string]any) error {
 					h[what] = value
 				}
 			}
+		} else if len(a.Hubs) == 0 && a.chosen() != nil { // the own server stays the chosen one
+			h["server"] = a.chosen().ID
 		}
 		list, _ := state["hubs"].([]any)
 		list = slices.DeleteFunc(slices.Clone(list), func(one any) bool {

@@ -18,7 +18,7 @@ func (c *cli) find(a *app, text string) (*server, error) {
 		return nil, c.misused(c.tr("какой город? Список: vpnhub cities", "which city? The list: vpnhub cities"))
 	}
 	all, best, found := []string{}, 2*unlike, []*server{}
-	for _, h := range a.Hubs {
+	for _, h := range a.places() {
 		for _, s := range h.servers {
 			if s.ID == text {
 				return s, nil

@@ -226,8 +226,13 @@ func drop(state map[string]any, key string, ids []string) {
 		}
 	}
 	state[key] = kept
+	leaveCities(state, ids)
+}
+
+// leaveCities goes back to the automatic choice where one of these cities was chosen.
+func leaveCities(state map[string]any, ids []string) {
 	hubs, _ := state["hubs"].([]any)
-	for _, one := range hubs {
+	for _, one := range append(slices.Clone(hubs), state["alone"]) {
 		if h, ok := one.(map[string]any); ok && slices.Contains(ids, textIn(h, "server")) {
 			h["server"] = ""
 		}
@@ -344,7 +349,7 @@ func (a *app) uses(o *ownFile) bool {
 		return false
 	}
 	h := a.active()
-	return !o.whole() || h != nil && h.Server == o.ID || slices.ContainsFunc(a.Ways, func(w *ownWay) bool { return w.Server == o.ID })
+	return !o.whole() || h != nil && (h.Server == o.ID || h.alone && h.Server == "") || slices.ContainsFunc(a.Ways, func(w *ownWay) bool { return w.Server == o.ID })
 }
 
 func (c *cli) updateSubs(a *app, subs []*sub) error {
@@ -499,6 +504,9 @@ func (c *cli) takeServers(a *app, list *serverList, chosen []string, id, name, u
 		}
 		come = append(come, file)
 	}
+	if h := a.active(); len(come) > 0 && h != nil && h.alone && h.Server == "" {
+		how = again // the automatic choice takes them
+	}
 	return c.edit(how, func(state map[string]any) {
 		if url != "" && inList(state, "subs", id) == nil {
 			subs, _ := state["subs"].([]any)
@@ -516,9 +524,6 @@ func (c *cli) takeServers(a *app, list *serverList, chosen []string, id, name, u
 func (c *cli) importList(url string, list *serverList) error {
 	a, err := c.load()
 	if err != nil {
-		return err
-	}
-	if err := c.needHub(a); err != nil {
 		return err
 	}
 	id, name := "", ""
@@ -554,6 +559,8 @@ func (c *cli) importList(url string, list *serverList) error {
 	}
 	if len(chosen) == 0 {
 		c.say(c.tr("Подходящих серверов в списке нет", "The list has no servers that fit"))
+	} else if len(a.places()) == 0 {
+		c.say(c.tr("Серверы добавлены: ", "The servers are added: ") + strings.Join(chosen, ", ") + c.tr(". Включить VPN: vpnhub on", ". To turn the VPN on: vpnhub on"))
 	} else {
 		c.say(c.tr("Новые города: ", "New cities: ") + strings.Join(chosen, ", ") + c.tr(". Выбрать: vpnhub city ", ". To choose one: vpnhub city ") + quoted(chosen[0]))
 	}

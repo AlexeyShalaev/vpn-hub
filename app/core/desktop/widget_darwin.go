@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/hub"
 )
@@ -114,7 +115,7 @@ func (v *VPN) widget() (widgetView, error) {
 	v.mu.Unlock()
 
 	out.Pause = offered(st)
-	active, _ := st.Hub(st.Active)
+	active, _ := st.Place()
 	out.Off, out.Hub, out.Chosen = state == off, active.ID, active.Server
 	out.Cities, err = v.cities(st, active)
 	if err != nil {
@@ -207,7 +208,7 @@ func (v *VPN) cities(st hub.State, h hub.Hub) ([]widgetCity, error) {
 		}
 	}
 	for _, own := range st.Own {
-		if own.On && own.Whole() {
+		if own.On && own.Whole() && h.ID != core.Alone { // there they are the servers
 			out = append(out, widgetCity{own.ID, own.Name})
 		}
 	}
@@ -256,8 +257,7 @@ func (v *VPN) saveCity(hubID, city string) error {
 		return err
 	}
 	next, err := client.Edit(text, func(state map[string]any) {
-		state["active"] = hubID
-		client.HubIn(state, hubID)["server"] = city
+		client.Choose(state, hubID, city)
 	})
 	if err != nil {
 		return err
