@@ -3,12 +3,17 @@ package hub
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/AlexeyShalaev/vpn-hub/app/core"
 )
 
-// ErrNoHub means that there is no hub or its keys were taken away.
+// ErrNoHub means that there is no hub or its keys were taken away, and no own connection takes its place.
 var ErrNoHub = errors.New("no hub")
+
+// ErrNothing is an ErrNoHub that no hub can solve by answering again: the person has removed the last way out.
+var ErrNothing = fmt.Errorf("nothing is left: %w", ErrNoHub)
 
 // Hub is one connected hub.
 type Hub struct {
@@ -45,6 +50,7 @@ type State struct {
 	Fraud     *bool      `json:"fraud"`   // sites of fraud are closed, see core/guard.go
 	Allowed   []string   `json:"allowed"` // names that stay open anyway
 	DNS       string     `json:"dns"`
+	Alone     Hub        `json:"alone"` // the choice of the city while there is no hub, see Place
 	Own       []core.Own `json:"own"`   // WireGuard files, with their keys
 	Ways      []core.Way `json:"ways"`  // sites and programs with a server of their own
 	Usage     bool       `json:"usage"` // the device counts what takes the traffic, see core/usage.go
@@ -121,8 +127,16 @@ func (s *Store) At(h Hub) string {
 	return core.HubAt(saved, h.URL)
 }
 
-// Hub finds a hub by its id.
+// Hub finds a hub by its id. The place without a hub, core.Alone, is there while something can take the internet.
 func (s State) Hub(id string) (Hub, bool) {
+	if id == core.Alone {
+		if !slices.ContainsFunc(s.Own, func(own core.Own) bool { return own.On && own.Whole() }) {
+			return Hub{}, false
+		}
+		alone := s.Alone
+		alone.ID, alone.URL, alone.Token, alone.HubSites = id, "", "", false
+		return alone, true
+	}
 	for _, h := range s.Hubs {
 		if h.ID == id {
 			return h, true
@@ -131,18 +145,29 @@ func (s State) Hub(id string) (Hub, bool) {
 	return Hub{}, false
 }
 
+// Place is what the VPN uses: the chosen hub, or the person's own connections when there is no hub, see core/alone.go.
+func (s State) Place() (Hub, bool) {
+	if len(s.Hubs) > 0 {
+		return s.Hub(s.Active)
+	}
+	return s.Hub(core.Alone)
+}
+
 // Plan is everything needed to switch the VPN on without the window.
 type Plan struct {
 	HubID, Revision, Profile, Settings string
 }
 
-// Plan gives ErrNoHub when there is no hub or its keys were taken away.
+// Plan gives ErrNoHub when there is nothing to connect to.
 func (s *Store) Plan() (Plan, error) {
 	st, err := s.State()
 	if err != nil {
 		return Plan{}, err
 	}
-	h, ok := st.Hub(st.Active)
+	h, ok := st.Place()
+	if !ok && st.Hubs != nil && len(st.Hubs) == 0 { // choices that are lost altogether are nobody's decision
+		return Plan{}, ErrNothing
+	}
 	if !ok {
 		return Plan{}, ErrNoHub
 	}
@@ -167,8 +192,14 @@ func (s *Store) Why(home, state string, questions []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	h, _ := st.Hub(st.Active) // the lists work the same without one
+	h, _ := st.Place() // the lists work the same without one
 	last, err := s.Saved(h.ID)
+	if state != "" && h.ID == core.Alone { // that profile is a part of the choices
+		last = Saved{}
+		if text := core.OwnProfile(state); text != "" {
+			err = json.Unmarshal([]byte(text), &last)
+		}
+	}
 	if err != nil {
 		return "", err
 	}

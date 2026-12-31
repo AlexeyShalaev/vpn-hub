@@ -16,3 +16,14 @@ func TestJournal(t *testing.T) {
 		t.Error(len(lines), last)
 	}
 }
+
+func TestTheJournalDoesNotNameServers(t *testing.T) {
+	own := ownKey(t, "own-abcd", "vpn.example.net")
+	if _, err := Build(profileIn(t, asText(map[string]any{"own": []Own{own}})), "{}"); err != nil {
+		t.Fatal(err)
+	}
+	got := Hide("own-abcd/vless: VPN.example.net:443 connect error: lookup vpn.example.net: no such host, not vpn.example.net.org, curl.exe")
+	if want := "own-abcd/vless: (address):443 connect error: lookup (address): no such host, not vpn.example.net.org, curl.exe"; got != want {
+		t.Error(got)
+	}
+}

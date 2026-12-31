@@ -39,7 +39,7 @@ func (c *cli) compare(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.needHub(a); err != nil {
+	if err := c.needPlace(a); err != nil {
 		return err
 	}
 	about := service{}
@@ -51,10 +51,10 @@ func (c *cli) compare(args []string) error {
 	}
 	h := a.active()
 	if h == nil {
-		h = a.Hubs[0]
+		h = a.places()[0]
 	}
 	c.note(c.tr("Открываем без VPN и через каждый город, это до минуты…", "Opening it without the VPN and through every city, this takes up to a minute…"))
-	servers := slices.DeleteFunc(slices.Clone(h.servers), func(s *server) bool { return s.own != nil || !s.ready() })
+	servers := slices.DeleteFunc(slices.Clone(h.servers), func(s *server) bool { return s.beside() || !s.ready() })
 	found, slots := make([]compared, len(servers)+1), make(chan struct{}, atATime)
 	var all sync.WaitGroup
 	all.Go(func() { found[0] = c.opens("opensPast", about.ID) })

@@ -3,6 +3,7 @@ package io.github.alexeyshalaev.vpnhub
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import core.Core
 import java.io.File
 import java.io.IOException
 import java.security.KeyStore
@@ -15,13 +16,15 @@ import javax.crypto.spec.GCMParameterSpec
  * Encrypted files of the app. The key never leaves the Android Keystore, and the files are kept out of
  * backups: a copy on another phone could not be read anyway.
  *
- * `state` is written by the interface (hubs, tokens, choices), `profile-<hub id>` only by [HubApi].
+ * `state` is written by the interface (hubs, tokens, choices), `profile-<hub id>` only by [HubApi]. The profile of a phone
+ * without a hub has no file: it is made of the choices, see core/alone.go.
  */
 class Store(context: Context) {
     private val dir = File(context.noBackupFilesDir, "store").apply { mkdirs() }
 
     /** Null only when there is no such file. A Keystore that fails for a moment must not look like "no hubs". */
     fun read(name: String): String? = synchronized(lock) {
+        if (name == HubApi.file(Core.Alone)) return Core.ownProfile(read("state").orEmpty()).ifEmpty { null }
         val file = file(name)
         if (!file.exists()) return null
         val bytes = file.readBytes()

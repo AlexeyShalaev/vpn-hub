@@ -196,6 +196,9 @@ func (c *cli) removeHub(a *app, h *hub) error {
 				state["active"] = first["id"]
 			}
 		}
+		if o := a.ownFile(h.Server); len(list) == 0 && o != nil {
+			client.Choose(state, client.Alone, o.ID)
+		}
 	})
 	if err != nil {
 		return err

@@ -11,6 +11,7 @@ import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
 import 'others.dart';
+import 'own.dart';
 import 'servers.dart';
 import 'hubs.dart';
 import 'settings.dart';
@@ -86,6 +87,8 @@ class _HelpScreenState extends State<HelpScreen> {
         _open(const HubsScreen());
       case Repair.others:
         _open(const OthersScreen());
+      case Repair.own:
+        _open(const OwnScreen());
       default:
         await _work(() async {
           await repair(model, finding, _look);
@@ -143,15 +146,16 @@ class _HelpScreenState extends State<HelpScreen> {
               BigButton(finding.button, busy: _busy || _look.running, onPressed: () => _repair(finding)),
               const SizedBox(height: 10),
             ],
-            BigButton(
-              request == null ? writeText : tr('Уже не нужно', 'No longer needed'),
-              quiet: finding == null || finding.repair != Repair.none || request != null,
-              onPressed: _busy
-                  ? null
-                  : request == null
-                  ? write
-                  : () => _work(() => model.closeHelp(hub!)),
-            ),
+            if (model.hubs.isNotEmpty) // or there is nobody to write to
+              BigButton(
+                request == null ? writeText : tr('Уже не нужно', 'No longer needed'),
+                quiet: finding == null || finding.repair != Repair.none || request != null,
+                onPressed: _busy
+                    ? null
+                    : request == null
+                    ? write
+                    : () => _work(() => model.closeHelp(hub!)),
+              ),
           ],
         ],
       ),

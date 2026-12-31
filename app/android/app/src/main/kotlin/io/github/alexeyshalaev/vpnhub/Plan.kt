@@ -30,15 +30,25 @@ class Plan(
     fun canWait() = Core.canWait(profile, settings)
 
     companion object {
+        /**
+         * What the VPN uses: the chosen hub, or the own servers of the person when there is no hub, see core/alone.go.
+         * Whether these can carry the internet, only their profile tells.
+         */
+        fun place(state: JSONObject): JSONObject? {
+            val hubs = state.objects("hubs")
+            if (hubs.isEmpty()) return (state.optJSONObject("alone") ?: JSONObject()).put("id", Core.Alone)
+            return hubs.firstOrNull { it.getString("id") == state.optString("active") }
+        }
+
         /** The hub that the VPN should use. It still runs the one before when this one has nothing ready. */
         fun chosenHub(context: Context): String? =
-            runCatching { Store(context).read("state")?.let(::JSONObject)?.optString("active") }.getOrNull()
+            runCatching { Store(context).read("state")?.let(::JSONObject)?.let(::place)?.getString("id") }.getOrNull()
 
-        /** Null when there is no hub or its keys were taken away. */
+        /** Null when there is nothing to connect to: no hub, or its keys were taken away. */
         fun load(context: Context): Plan? {
             val store = Store(context)
             val state = store.read("state")?.let(::JSONObject) ?: return null
-            val hub = state.objects("hubs").firstOrNull { it.getString("id") == state.optString("active") } ?: return null
+            val hub = place(state) ?: return null
             val id = hub.getString("id")
             val profile = store.read(HubApi.file(id))?.let(::JSONObject)?.optJSONObject("profile") ?: return null
             val onlySites = state.optBoolean("onlySites")

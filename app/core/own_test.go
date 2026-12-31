@@ -194,14 +194,19 @@ var twoServers = strings.Replace(hubProfile, `"id": "VPN"`, `"id": "s2"`, 1)
 
 func runOwn(t *testing.T, settings map[string]any) ran {
 	t.Helper()
+	return runOwnIn(t, twoServers, settings)
+}
+
+func runOwnIn(t *testing.T, profileJSON string, settings map[string]any) ran {
+	t.Helper()
 	text, _ := json.Marshal(settings)
-	cfg, err := prepare(t.TempDir(), twoServers, string(text))
+	cfg, err := prepare(t.TempDir(), profileJSON, string(text))
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := ran{t, &strangers{ProxyAdapter: cfg.Proxies["REJECT"].Adapter()}}
 	for _, name := range []string{groupTop, "DIRECT"} {
-		if settings["server"] == nil || name != groupTop {
+		if settings["server"] == nil && profileJSON == twoServers || name != groupTop {
 			cfg.Proxies[name] = adapter.NewProxy(r.others)
 		}
 	}

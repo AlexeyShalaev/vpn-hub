@@ -9,6 +9,7 @@ import '../pairing.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'connect.dart';
+import 'own.dart';
 
 /// The cities of all hubs. Choosing one also chooses its hub. How to connect to it is in the fine tuning.
 class ServersScreen extends StatelessWidget {
@@ -19,15 +20,18 @@ class ServersScreen extends StatelessWidget {
     final model = context.model;
     return Page2(
       title: tr('Город', 'City'),
-      onRefresh: model.refreshAll,
-      bottom: BigButton(
-        tr('Добавить хаб', 'Add a hub'),
-        quiet: true,
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddHubScreen())),
-      ),
+      intro: model.hubs.isEmpty && model.active == null ? nothingYet(model) : null,
+      onRefresh: model.hubs.isEmpty ? null : model.refreshAll,
+      bottom: model.hubs.isEmpty
+          ? BigButton(addServerText, quiet: model.active != null, onPressed: () => addOwn(context))
+          : BigButton(
+              tr('Добавить хаб', 'Add a hub'),
+              quiet: true,
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddHubScreen())),
+            ),
       children: [
-        for (final hub in model.hubs) _HubServers(hub),
-        if (model.active case final hub? when model.ownCities.isNotEmpty) _OwnCities(hub),
+        for (final hub in model.hubs.isEmpty ? [?model.active] : model.hubs) _HubServers(hub),
+        if (model.active case final hub? when model.besideCities.isNotEmpty) _OwnCities(hub),
         if (model.active case final hub? when _offered(model, hub))
           Rows([
             RowTile(
@@ -103,7 +107,12 @@ class ThroughScreen extends StatelessWidget {
 }
 
 String _throughNote(AppModel model, Hub hub) => [
-  model.ownFile(hub.server) == null
+  hub.isAlone
+      ? tr(
+          'Без первого сервера до второго ничего не дойдёт.',
+          'Nothing gets to the second server without the first one.',
+        )
+      : model.ownFile(hub.server) == null
       ? tr('Трафик считается на обоих серверах.', 'Traffic is counted at both servers.')
       : tr(
           'Хаб считает трафик только на первом сервере. Без первого на ваш сервер ничего не пойдёт.',
@@ -128,7 +137,7 @@ class _OwnCities extends StatelessWidget {
       title: tr('Свои подключения', 'Your own connections'),
       note: tr('«Авто» их не выбирает, только вы сами.', '"Automatic" does not choose them, only you do.'),
       [
-        for (final s in model.ownCities.map((o) => o.city))
+        for (final s in model.besideCities.map((o) => o.city))
           ChoiceTile(
             s.name,
             selected: hub.server == s.id,
@@ -148,13 +157,17 @@ class _HubServers extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = context.model;
     final profile = model.profile(hub);
-    final active = model.activeId == hub.id;
+    final active = model.active == hub;
     void choose(String server) => model.choose(hub, server);
     void order() => Navigator.push(context, MaterialPageRoute(builder: (_) => AutomaticScreen(hub.id)));
     final several = [...?profile?.servers.where((s) => s.connections.length > 1)];
 
     return Rows(
-      title: hub.name == hostOf(hub.url) ? hub.name : '${hub.name}, ${hostOf(hub.url)}',
+      title: hub.isAlone
+          ? tr('Ваши серверы', 'Your servers')
+          : hub.name == hostOf(hub.url)
+          ? hub.name
+          : '${hub.name}, ${hostOf(hub.url)}',
       note: model.offline.contains(hub.id) && profile != null && !profile.revoked
           ? tr(
               'Хаб не отвечает. Данные обновлены ${ago(profile.fetchedAt)}',
@@ -225,7 +238,7 @@ class _HubServers extends StatelessWidget {
     );
   }
 
-  static String _autoText(List<Server> used, int all) => all < 2
+  String _autoText(List<Server> used, int all) => all < 2 && !hub.isAlone
       ? tr('Сам выбирает способ подключения', 'Finds a way to connect by itself')
       : used.length == 1
       ? tr('Только ${used.single.name}', 'Only ${used.single.name}')
@@ -273,7 +286,7 @@ class AutomaticScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final model = context.model;
-    final hub = model.hubs.where((h) => h.id == hubId).firstOrNull;
+    final hub = model.hub(hubId);
     final servers = [...?hub?.inOrder(model.profile(hub)?.servers ?? const []).where((s) => s.fits)];
     if (hub == null) return const Scaffold();
     // a VPN that does not use this choice has nothing to reconnect for
@@ -293,10 +306,12 @@ class AutomaticScreen extends StatelessWidget {
             ),
       children: [
         Rows(
-          note: tr(
-            'Когда владелец хаба добавит новый город, он встанет в конец списка.',
-            'A city that the owner of the hub adds later goes to the end of the list.',
-          ),
+          note: hub.isAlone
+              ? tr('Новые серверы встают в конец списка.', 'New servers go to the end of the list.')
+              : tr(
+                  'Когда владелец хаба добавит новый город, он встанет в конец списка.',
+                  'A city that the owner of the hub adds later goes to the end of the list.',
+                ),
           [
             OrderedRows(
               [for (final s in servers) (id: s.id, title: s.name, subtitle: _aboutCity(s))],
@@ -309,7 +324,9 @@ class AutomaticScreen extends StatelessWidget {
         ),
         if (hub.order.isNotEmpty || hub.skipped.isNotEmpty)
           BigButton(
-            tr('Вернуть порядок хаба', 'Back to the order of the hub'),
+            hub.isAlone
+                ? tr('Вернуть обычный порядок', 'Back to the usual order')
+                : tr('Вернуть порядок хаба', 'Back to the order of the hub'),
             quiet: true,
             onPressed: () => change(() {
               hub.order = [];
@@ -574,7 +591,7 @@ class ProtocolsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final model = context.model;
-    final hub = model.hubs.where((h) => h.id == hubId).firstOrNull;
+    final hub = model.hub(hubId);
     final server = model.server(hub, serverId);
     if (hub == null || server == null) return const Scaffold();
     final only = hub.protocols[serverId];

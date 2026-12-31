@@ -73,7 +73,7 @@ extension OtherVpns on AppModel {
   /// The server of a hub that stands at the same address as this file for the whole internet. The person has it already.
   ({Hub hub, Server server})? twin(Own own) {
     final host = '${own.core['server']}'.toLowerCase();
-    if (!own.whole) return null;
+    if (!own.whole || hubs.isEmpty) return null; // two keys of one's own may lead to the same server
     for (final hub in [?active, ...hubs]) {
       final server = this.server(hub, profile(hub)?.hosts[host] ?? '');
       if (server != null && server.ready) return (hub: hub, server: server);

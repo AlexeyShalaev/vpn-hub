@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
 
 // ownFile is a WireGuard file of the person, without its keys.
@@ -49,8 +51,8 @@ func ownCommands() []command {
 		{
 			name: "import", args: "<file, key or link>", flags: []string{"--name", "--servers"}, about: [2]string{"добавить файл WireGuard, ключ или подписку", "add a WireGuard file, a key or a subscription"},
 			more: [2]string{
-				"Подойдёт .conf от WireGuard и AmneziaWG. Через него пойдут только сети из AllowedIPs, остальное как обычно. Файл для всего интернета станет ещё одним городом. Вместо файла можно написать -, тогда он читается со стандартного ввода. Команды из файла (PostUp и другие) не выполняются. Ключ vless://, trojan://, vmess://, ss://, hysteria2:// или vpn:// и ссылку на подписку https:// пишите в кавычках. Они останутся в истории терминала; чтобы не остались, положите их в файл. Из подписки берутся все серверы, если их не больше пяти. Иначе назовите нужные: --servers 'Берлин, Рига' или --servers all.",
-				"A .conf of WireGuard or AmneziaWG is fine. Only the networks of AllowedIPs go through it, the rest as usual. A file for the whole internet becomes one more city. Write - instead of the file to read the standard input. Commands in the file (PostUp and others) are never run. Put a vless://, trojan://, vmess://, ss://, hysteria2:// or vpn:// key and the https:// link of a subscription in quotes. They stay in the history of the terminal; put them into a file to avoid that. All servers of a subscription are taken when there are five or fewer. Otherwise name those you need: --servers 'Berlin, Riga' or --servers all."},
+				"Хаб для этого не нужен. Подойдёт .conf от WireGuard и AmneziaWG. Через него пойдут только сети из AllowedIPs, остальное как обычно. Файл для всего интернета станет ещё одним городом. Вместо файла можно написать -, тогда он читается со стандартного ввода. Команды из файла (PostUp и другие) не выполняются. Ключ vless://, trojan://, vmess://, ss://, hysteria2:// или vpn:// и ссылку на подписку https:// пишите в кавычках. Они останутся в истории терминала; чтобы не остались, положите их в файл. Из подписки берутся все серверы, если их не больше пяти. Иначе назовите нужные: --servers 'Берлин, Рига' или --servers all.",
+				"No hub is needed for this. A .conf of WireGuard or AmneziaWG is fine. Only the networks of AllowedIPs go through it, the rest as usual. A file for the whole internet becomes one more city. Write - instead of the file to read the standard input. Commands in the file (PostUp and others) are never run. Put a vless://, trojan://, vmess://, ss://, hysteria2:// or vpn:// key and the https:// link of a subscription in quotes. They stay in the history of the terminal; put them into a file to avoid that. All servers of a subscription are taken when there are five or fewer. Otherwise name those you need: --servers 'Berlin, Riga' or --servers all."},
 			examples: []string{"vpnhub import cluster.conf", "vpnhub import cluster.conf --name Работа", "vpnhub import 'vless://…'", "vpnhub import 'https://…' --servers 'Берлин, Рига'"}, run: (*cli).importOwn,
 		},
 		{
@@ -66,7 +68,14 @@ func ownCommands() []command {
 
 // addOwnCities makes a city of every file for the whole internet.
 func (a *app) addOwnCities(c *cli) {
-	h := a.active()
+	h := a.hub(a.Active)
+	if len(a.Hubs) == 0 {
+		if a.Alone == nil {
+			a.Alone = &hub{}
+		}
+		h = a.Alone
+		h.ID, h.alone, h.Name = client.Alone, true, c.tr("свои подключения", "your own connections")
+	}
 	if h == nil {
 		return
 	}
@@ -88,7 +97,7 @@ func (c *cli) probe(s *server, protocol string) (ms *int, trouble *string) {
 		Error *string
 	}
 	var err error
-	if s.own != nil {
+	if s.own != nil && (s.hub == nil || !s.hub.alone) {
 		err = c.ask("ownProbe", s.own.raw, &text)
 	} else {
 		err = c.ask("probe", map[string]string{"hub": s.hub.ID, "name": s.ID + "/" + protocol}, &text)
@@ -227,13 +236,9 @@ func (c *cli) own(args []string) error {
 		}
 		state["own"] = next
 		if does != "on" { // the city is gone
-			hubs, _ := state["hubs"].([]any)
-			for _, one := range hubs {
-				if h, ok := one.(map[string]any); ok && h["server"] == o.ID {
-					h["server"] = ""
-				}
-			}
+			leaveCities(state, []string{o.ID})
 		}
+		keepAutomatic(state)
 	})
 	if err != nil {
 		return err
@@ -364,6 +369,8 @@ func (c *cli) tellOwn(id string, ignored []string) error {
 	}
 	switch {
 	case !o.On:
+	case o.whole() && a.State == "off" && len(a.Hubs) == 0 && len(a.Alone.servers) == 1:
+		c.say(o.Name + c.tr(": добавлен. Включить VPN: vpnhub on", ": added. To turn the VPN on: vpnhub on"))
 	case o.whole():
 		c.say(o.Name + c.tr(": ещё один город. Выбрать его: vpnhub city ", ": one more city. To choose it: vpnhub city ") + quoted(o.Name))
 	default:
@@ -375,7 +382,9 @@ func (c *cli) tellOwn(id string, ignored []string) error {
 		c.say(c.tr("Сервер не отвечает. Проверьте, что этот же файл не включён в другой программе или на другом устройстве",
 			"The server does not answer. Check that the same file is not on in another program or on another device"))
 	}
-	if o.On && !o.whole() && a.State == "off" {
+	if o.On && !o.whole() && len(a.places()) == 0 {
+		c.say(c.nothingYet(a))
+	} else if o.On && !o.whole() && a.State == "off" {
 		c.say(c.tr("VPN выключен, а файл работает вместе с ним: vpnhub on", "The VPN is off, and the file works together with it: vpnhub on"))
 	}
 	if len(found.Home) > 0 {
@@ -536,9 +545,6 @@ func (c *cli) importOwn(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.needHub(a); err != nil { // the files work next to the VPN of a hub
-		return err
-	}
 	if slices.ContainsFunc(a.Own, func(o *ownFile) bool { return strings.EqualFold(o.Name, name) }) {
 		return c.failed("name_taken", "файл «"+name+"» уже есть. Дайте другое имя: --name, или удалите прежний: vpnhub own remove "+quoted(name),
 			"there is “"+name+"” already. Give another name: --name, or remove the old one: vpnhub own remove "+quoted(name))
@@ -565,7 +571,7 @@ func (c *cli) importOwn(args []string) error {
 	if len(way.Clash) > 0 {
 		c.say(name + c.tr(": добавлен, но выключен. ", ": added, but it is off. ") + strings.Join(way.Clash[0].What, ", ") +
 			c.tr(" уже идёт через ", " already goes through ") + a.ownFile(way.Clash[0].ID).Name + c.tr(". Включить вместо него: vpnhub own on ", ". To turn it on instead: vpnhub own on ") + quoted(name))
-	} else if a.State != "off" && !o.whole() {
+	} else if a.State != "off" && a.uses(o) {
 		if err := c.again(); err != nil {
 			return err
 		}

@@ -169,7 +169,9 @@ class _NeedsScreenState extends State<NeedsScreen> {
           Rows([
             RowTile(
               settingsTitle,
-              subtitle: tr('Что помнит это устройство и что хаб', 'What this device remembers and what the hub does'),
+              subtitle: model.hubs.isEmpty
+                  ? tr('Что помнит это устройство', 'What this device remembers')
+                  : tr('Что помнит это устройство и что хаб', 'What this device remembers and what the hub does'),
               onTap: () async {
                 await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CountingScreen()));
                 await _load();

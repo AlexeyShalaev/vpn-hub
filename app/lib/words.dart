@@ -88,10 +88,23 @@ String get withoutSecondText => tr('Без второго сервера', 'With
 bool throughFails(AppModel model) {
   final status = model.status;
   return (model.active?.entry ?? '').isNotEmpty &&
-      (status.off || status.hub == model.activeId) &&
+      (status.off || status.hub == model.active?.id) &&
       (status.error == 'no_server' || (status.state == 'on' && status.health == 'down' && !status.listed)) &&
       !const ['both', 'theirs', 'names'].contains(status.beside);
 }
+
+/// Why there is nothing to connect to yet, when no hub is there. The same as nothingYet in core/cli.
+String nothingYet(AppModel model) => model.wholeFiles.isNotEmpty
+    ? tr(
+        'Свой сервер выключен. Включите его в «Своих подключениях».',
+        'Your own server is off. Turn it on among your own connections.',
+      )
+    : model.own.isNotEmpty
+    ? tr(
+        'Ваш файл ведёт только в свои сети, а VPN нужен сервер для всего интернета. Добавьте ключ или подписку либо подключите хаб.',
+        'Your file leads only to its own networks, and the VPN needs a server for the whole internet. Add a key or a subscription, or connect a hub.',
+      )
+    : tr('Добавьте ключ или подписку либо подключите хаб.', 'Add a key or a subscription, or connect a hub.');
 
 /// "Кластер и ещё 2" for the files that work now. Empty when there are none.
 String ownText(AppModel model) {

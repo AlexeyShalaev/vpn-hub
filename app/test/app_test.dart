@@ -191,10 +191,10 @@ void main() {
     }
   }
 
-  testWidgets('a new phone starts with connecting a hub', (tester) async {
+  testWidgets('a new phone asks where to start, and a hub needs only its address', (tester) async {
     await open(tester, Phone(null, {}));
-    expect(find.text('Подключите хаб'), findsOneWidget);
-    await tap(tester, find.text('Ввести адрес хаба'));
+    expect(find.text('С чего начнём?'), findsOneWidget);
+    await tap(tester, find.text('Подключиться к хабу'));
     await tester.enterText(find.byType(TextField), 'hub');
     await tap(tester, find.text('Продолжить'));
     expect(find.text('Это не похоже на адрес хаба'), findsOneWidget);
@@ -2200,10 +2200,19 @@ void main() {
     }
   });
 
-  testWidgets('without a hub a long press leads to connecting one', (tester) async {
+  testWidgets('before the start a long press leads to it', (tester) async {
     await open(tester, Phone(null, {})..screen = 'cities');
     await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('С чего начнём?'), findsOneWidget);
+  });
+
+  testWidgets('a new iPhone starts with connecting a hub', (tester) async {
+    onIPhone = true;
+    await open(tester, Phone(null, {}));
     expect(find.text('Подключите хаб'), findsOneWidget);
+    expect(find.text('Сканировать код'), findsOneWidget);
+    expect(find.text('Ввести адрес хаба'), findsOneWidget);
+    expect(find.textContaining('ключ или подписку'), findsNothing);
   });
 
   testWidgets('a widget is offered in the settings', (tester) async {

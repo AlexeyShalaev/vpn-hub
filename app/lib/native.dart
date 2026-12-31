@@ -47,6 +47,7 @@ bool get onAndroid => !onComputer && !onIPhone;
 
 /// Android on a television: a remote instead of a finger, and some screens of the system are missing. See [AppModel.load].
 bool onTv = false;
+bool get hasCamera => !onComputer && !onTv;
 
 /// What this television does not have: 'vpn' (the settings of VPNs), 'files' (a choice of files) or 'browser'. Empty on a
 /// phone, see MainActivity.kt.

@@ -42,7 +42,7 @@
     <string name="listed_about">Оператор сейчас пропускает только их. Поможет Wi-Fi. Когда это закончится, VPN включится сам</string>
     <string name="no_internet">Интернета нет</string>
     <string name="disconnected">Отключён от хаба</string>
-    <string name="connect_hub">Подключите хаб</string>
+    <string name="not_set_up">Ещё не настроен</string>
     <string name="auto">Авто</string>
     <string name="turn_on">Включить VPN</string>
     <string name="turn_off">Выключить VPN</string>
