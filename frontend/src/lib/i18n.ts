@@ -640,6 +640,8 @@ const ru = {
   "auth.haveAccount": "У меня уже есть аккаунт",
   "auth.passkeySignIn": "Войти с ключом доступа",
   "auth.passkeyError": "Не удалось войти по ключу доступа",
+  "auth.onComputer":
+    "Этот хаб живёт на этом компьютере, пароля у него нет. Откройте панель из приложения VPN Hub: «Мой VPN», «Панель целиком».",
   "auth.or": "или",
   "auth.initialSetup": "Первичная настройка",
   "auth.inviteInvalid": "Приглашение недействительно или было отозвано.",
@@ -1081,6 +1083,8 @@ const ru = {
   "newDevice.manualSub":
     "Для AmneziaVPN, Outline, OpenVPN и других. Ключ каждого сервера берёте сами в разделе «Серверы».",
   "newDevice.manualOnlySelf": "Отдельные ключи {name} берёт в своей учётной записи. Здесь можно создать только ссылку.",
+  "newDevice.onComputer":
+    "Хаб живёт на этом компьютере, другие устройства его не видят. Добавьте устройство, возьмите для него ключ в разделе «Серверы» и передайте QR-кодом, ссылкой или файлом.",
   "newDevice.routerHint": "Для роутера ключ ставится вручную: возьмите его в разделе «Серверы».",
   "newDevice.getLink": "Получить ссылку",
   "newDevice.readyTitle": "Ссылка для «{name}»",
@@ -3231,6 +3235,8 @@ const en = {
   "auth.haveAccount": "I already have an account",
   "auth.passkeySignIn": "Sign in with a passkey",
   "auth.passkeyError": "Passkey sign-in failed",
+  "auth.onComputer":
+    "This hub lives on this computer and has no password. Open the panel from the VPN Hub app: My VPN, The whole panel.",
   "auth.or": "or",
   "auth.initialSetup": "Initial setup",
   "auth.inviteInvalid": "The invitation is invalid or has been revoked.",
@@ -3672,6 +3678,8 @@ const en = {
   "newDevice.manualSub":
     "For AmneziaVPN, Outline, OpenVPN and others. You take the key of each server yourself in Servers.",
   "newDevice.manualOnlySelf": "{name} takes separate keys in their own account. Here you can only create a link.",
+  "newDevice.onComputer":
+    "The hub lives on this computer and other devices do not see it. Add the device, take its key in Servers and pass it on as a QR code, a link or a file.",
   "newDevice.routerHint": "A router is set up by hand: take its key in Servers.",
   "newDevice.getLink": "Get the link",
   "newDevice.readyTitle": "Link for “{name}”",

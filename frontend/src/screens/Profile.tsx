@@ -160,12 +160,14 @@ export function ProfileScreen() {
       <section>
         <h2>{t("profile.security")}</h2>
         <div className="card rows">
-          <Setting title={t("profile.password")}>
-            <Btn sm onClick={() => setPwOpen(true)}>
-              {t("profile.changePassword")}
-            </Btn>
-          </Setting>
-          <PasskeysSection />
+          {me?.phone && (
+            <Setting title={t("profile.password")}>
+              <Btn sm onClick={() => setPwOpen(true)}>
+                {t("profile.changePassword")}
+              </Btn>
+            </Setting>
+          )}
+          {!me?.onComputer && <PasskeysSection />}
           <details className="setting-fold">
             <summary className="setting">
               <span className="setting-text">

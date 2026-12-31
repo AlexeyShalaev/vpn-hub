@@ -297,7 +297,7 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useStore((s) => s.toast);
   const me = useStore((s) => s.me);
-  const isAdmin = me?.kind === "admin";
+  const isAdmin = me?.kind === "admin" && !me.onComputer;
   const [name, setName] = useState("");
   const [platform, setPlatform] = useState<Platform>("ios");
   const [wanted, setMethod] = useState<Method | null>(null); // null — лучший для выбранной платформы
@@ -312,7 +312,8 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
   const canLink = linkApps(platform).length > 0;
   const canApp = !!appFile(platform);
   const best: Method = canApp ? "app" : canLink ? "link" : "manual";
-  const method: Method = !wanted || (wanted === "app" && !canApp) || (wanted === "link" && !canLink) ? best : wanted;
+  const usual: Method = !wanted || (wanted === "app" && !canApp) || (wanted === "link" && !canLink) ? best : wanted;
+  const method: Method = me?.onComputer ? "manual" : usual; // код и ссылка ведут сюда, а другие устройства сюда не попадут
   const blocked = method === "manual" && !!other; // чужие конфиги вручную не ставим
 
   function refresh() {
@@ -403,7 +404,11 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </Field>
-      {canLink ? (
+      {me?.onComputer ? (
+        <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, margin: 0 }}>
+          {t("newDevice.onComputer")}
+        </p>
+      ) : canLink ? (
         <div role="radiogroup" aria-label={t("newDevice.method")} style={{ display: "grid", gap: 8 }}>
           {canApp && (
             <MethodCard

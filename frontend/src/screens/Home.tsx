@@ -23,6 +23,7 @@ const PEOPLE = 7;
 export function HomeScreen() {
   const t = useT();
   const isAdmin = useStore((s) => s.me?.isAdmin ?? false);
+  const onComputer = useStore((s) => s.me?.onComputer);
   const openSearch = useStore((s) => s.setSearchOpen);
 
   const { data: servers } = useQuery({ queryKey: ["servers"], queryFn: q.listServers, refetchInterval: 60000 });
@@ -128,10 +129,12 @@ export function HomeScreen() {
                     .join(" ")}
                 </NavLink>
               )}
-              <NavLink to="groups" className="overview-row overview-invite">
-                <Icon name="plus" size={18} />
-                {t("overview.invite")}
-              </NavLink>
+              {!onComputer && (
+                <NavLink to="groups" className="overview-row overview-invite">
+                  <Icon name="plus" size={18} />
+                  {t("overview.invite")}
+                </NavLink>
+              )}
             </div>
           </section>
         </div>

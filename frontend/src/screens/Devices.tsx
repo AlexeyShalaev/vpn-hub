@@ -78,6 +78,7 @@ function DeviceSheet({
   onManual: () => void;
 }) {
   const t = useT();
+  const onComputer = useStore((s) => s.me?.onComputer);
   const configs = d.configs ?? [];
   // группируем выданные конфиги по серверу (порядок серверов — по первому появлению),
   // чтобы внутри устройства показать «сервер → его протоколы», а не плоский список.
@@ -102,7 +103,7 @@ function DeviceSheet({
             <Icon name="trash" size={16} />
             {t("common.delete")}
           </Btn>
-          {canConnect(d.platform) && (
+          {canConnect(d.platform) && !onComputer && (
             <Btn onClick={onConnect}>
               <Icon name="link" size={16} />
               {t(d.app ? "connectDevice.openAgain" : "connectDevice.open")}

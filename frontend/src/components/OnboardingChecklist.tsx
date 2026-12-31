@@ -124,12 +124,13 @@ function StepRow({ step }: { step: Step }) {
 export function OnboardingChecklist() {
   const t = useT();
   const meId = useStore((s) => s.me?.id ?? null);
+  const onComputer = useStore((s) => s.me?.onComputer); // там всё это делает окно приложения
 
   const { data: servers } = useQuery({ queryKey: ["servers"], queryFn: q.listServers });
   const { data: groups } = useQuery({ queryKey: ["groups"], queryFn: q.listGroups });
 
   // Пока данные не пришли — не мигаем чеклистом (иначе он вспыхнет и свернётся).
-  if (servers === undefined || groups === undefined) return null;
+  if (servers === undefined || groups === undefined || onComputer) return null;
 
   const steps = computeSteps(servers, groups, meId);
   const done = steps.filter((s) => s.done).length;

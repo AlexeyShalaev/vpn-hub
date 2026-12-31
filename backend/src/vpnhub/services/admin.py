@@ -194,12 +194,12 @@ class AdminService:
         s = self.settings
         cache = await self._update_cache()
         latest = cache.get("latest") or s.version
-        newer = is_newer(latest, s.version)
+        newer = is_newer(latest, s.version) and not s.on_computer
         image_ready = await self._image_ready(latest, cache) if newer else True
         releases = local_releases(lang)  # ноты — из курируемого двуязычного changelog
         update_mode = selfupdate.detect_mode(s)
-        update_supported = update_mode != "manual"
-        update_hint = ""
+        update_supported = update_mode not in ("manual", "app")
+        update_hint = translate("update.by_app", lang) if update_mode == "app" else ""
         # k8s: кнопка активна, только если под реально может патчить свой Deployment (пре-чек прав),
         # иначе честно объясняем про RBAC, а не даём наткнуться на 403 при клике.
         if update_mode == "k8s":
@@ -328,6 +328,9 @@ class AdminService:
         current = self.settings.version
         url = self.settings.update_feed_url
         releases = local_releases(lang)
+        if self.settings.on_computer:
+            answer = {"available": False, "current": current, "latest": current, "checked": False, "releases": releases}
+            return answer | {"reason": translate("update.by_app", lang)}
         if feed_disabled(url):
             cache = await self._update_cache()
             latest = cache.get("latest") or current
@@ -378,6 +381,8 @@ class AdminService:
         не настроен — честный ручной путь с инструкцией (без фейкового прогресса).
         """
         s = self.settings
+        if selfupdate.detect_mode(s) == "app":
+            return {"ok": False, "manual": False, "message": translate("update.by_app", lang)}
         if selfupdate.detect_mode(s) == "manual":
             return {
                 "ok": False,

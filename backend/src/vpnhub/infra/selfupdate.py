@@ -59,7 +59,9 @@ _k8s_ready_cache: dict = {}  # {at, ok, reason}
 
 
 def detect_mode(settings: Settings) -> str:
-    """Какой драйвер доступен: command > webhook > k8s > manual."""
+    """Какой драйвер доступен: command > webhook > k8s > manual; на компьютере владельца обновляет приложение."""
+    if settings.on_computer:
+        return "app"
     if settings.update_command:
         return "command"
     if settings.update_webhook_url:
