@@ -31,17 +31,18 @@ jobs:
       matrix:
         include:
           - { system: ubuntu 22.04, login: root }
-          - { system: ubuntu 24.04, login: owner } # sudo asks for the password
+          - { system: ubuntu 24.04, login: owner, move: 1 } # sudo asks for the password
           - { system: ubuntu 26.04, login: owner, alone: 1 } # and root may not come in
           - { system: debian 12, login: root, expired: 1 } # the password is for one time only
           - { system: debian 13, login: owner, expired: 1 }
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       WORK: /tmp/vm
       SERVER: 10.77.0.2
       LOGIN: ${{ matrix.login }}
       EXPIRED: ${{ matrix.expired }}
+      MOVE: ${{ matrix.move }} # lose the hub and put it back from a copy
       PASSWORD: First&password(1 # the shell must never read it
     steps:
       - uses: actions/checkout@v7
@@ -80,7 +81,7 @@ jobs:
           ${{ matrix.expired && 'chage -d 0 $LOGIN' || ':' }}
           SERVER
       - name: Trial
-        run: /tmp/trial -test.v -test.run '^TestTrial$' -test.timeout 40m
+        run: /tmp/trial -test.v -test.run '^TestTrial$' -test.timeout 55m
       - name: What the server says
         if: failure()
         run: |

@@ -9,9 +9,12 @@ import '../i18n.dart';
 import '../main.dart';
 import '../model.dart';
 import '../native.dart';
+import '../pairing.dart';
+import '../setup.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'connect.dart';
+import 'copies.dart';
 import 'setup.dart';
 import 'tv.dart';
 
@@ -78,6 +81,7 @@ class ManageWhereScreen extends StatelessWidget {
           onTap: () => _here(context),
         ),
       ]),
+      Rows(title: tr('Хаб уже был', 'There was a hub before'), const [RestoreTile()]),
     ],
   );
 }
@@ -147,7 +151,11 @@ class _MyVpnScreenState extends State<MyVpnScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final model = context.model, home = model.home;
+    final model = context.model, home = model.home, place = home.place;
+    if (place?.halfway == true || model.moves.running) {
+      return Page2(title: myVpnText, children: [HalfwayRows(home)]);
+    }
+    if (place != null && place.to.isNotEmpty) return _moved(context, home, place.to);
     return Page2(
       title: myVpnText,
       intro: tr('Управление на этом компьютере', 'Managed on this computer'),
@@ -193,6 +201,62 @@ class _MyVpnScreenState extends State<MyVpnScreen> {
       ],
     );
   }
+
+  /// It works on a server now, and here is what it was before.
+  Widget _moved(BuildContext context, HomeHub home, String to) => Page2(
+    title: myVpnText,
+    children: [
+      Rows([
+        RowTile(
+          tr('Хаб переехал', 'The hub has moved'),
+          subtitle: tr('Теперь он на сервере: ${hostOf(to)}', 'It is on a server now: ${hostOf(to)}'),
+          leading: const Icon(Icons.public_rounded),
+          onTap: () => _do(() => Native.openUrl(to)),
+        ),
+        if (home.hub == null && context.model.hubs.any((h) => h.url == to && context.model.profile(h)?.manage != null))
+          RowTile(
+            tr('Вернуть на этот компьютер', 'Move it back to this computer'),
+            leading: const Icon(Icons.undo_rounded),
+            onTap: () => _open(context, HereScreen(context.model.hubs.firstWhere((h) => h.url == to))),
+          ),
+      ]),
+      Rows(title: tr('Если сервера больше нет', 'If the server is gone'), [
+        RowTile(
+          tr('Включить хаб здесь', 'Turn the hub on here'),
+          subtitle: tr('Таким, каким он был перед переездом', 'As it was before the move'),
+          leading: const Icon(Icons.power_settings_new_rounded),
+          onTap: () async {
+            final sure = await confirm(
+              context,
+              title: tr('Хаба на сервере точно нет?', 'Is the hub on the server gone for good?'),
+              text: tr(
+                'Если он ещё работает, два хаба станут управлять одними серверами и стирать ключи друг друга.',
+                'If it still works, two hubs will manage the same servers and erase the keys of each other.',
+              ),
+              action: tr('Включить здесь', 'Turn on here'),
+            );
+            if (sure) await _do(() => home.run('start', true));
+          },
+        ),
+        RowTile(
+          tr('Удалить старые данные', 'Delete the old data'),
+          color: context.c.danger,
+          leading: Icon(Icons.delete_outline_rounded, color: context.c.danger),
+          onTap: () async {
+            final sure = await confirm(
+              context,
+              title: tr('Удалить то, что осталось здесь?', 'Delete what is left here?'),
+              text: tr('Хаб на сервере продолжит работать.', 'The hub on the server goes on working.'),
+              action: tr('Удалить', 'Delete'),
+            );
+            if (!sure) return;
+            await _do(home.remove);
+            if (context.mounted && !home.there) Navigator.popUntil(context, (route) => route.isFirst);
+          },
+        ),
+      ]),
+    ],
+  );
 
   Widget _progress(BuildContext context, HomeHub home) => Rows(
     note: home.version.isEmpty
@@ -268,7 +332,7 @@ class _MyVpnScreenState extends State<MyVpnScreen> {
             RowTile(
               tr('Добавить сервер', 'Add a server'),
               leading: const Icon(Icons.add_rounded),
-              onTap: () => _open(context, const ServerScreen(home: true)),
+              onTap: () => _open(context, const ServerScreen(purpose: Purpose.vpn)),
             ),
         ],
       ),
@@ -329,6 +393,13 @@ class _MyVpnScreenState extends State<MyVpnScreen> {
           subtitle: tr('Протоколы, лимиты, расходы', 'Protocols, limits, costs'),
           leading: const Icon(Icons.dashboard_outlined),
           onTap: () => _do(home.open),
+        ),
+      if (home.stage != 'trouble')
+        RowTile(
+          copiesText,
+          subtitle: tr('На сервер и обратно, хаб из копии', 'To a server and back, a hub from a copy'),
+          leading: const Icon(Icons.move_up_rounded),
+          onTap: () => _open(context, const CopiesScreen()),
         ),
       if (home.newer.isNotEmpty)
         RowTile(

@@ -70,28 +70,48 @@ func unix(text []byte) string { return strings.ReplaceAll(string(text), "\r\n", 
 const end = "VPNHUB_END"
 
 // start hands the work over to the server.
-func (l *line) start(ctx context.Context, f facts, w Wish) error {
+func (l *line) start(ctx context.Context, f facts, w Wish, c *Copy) error {
+	first, err := l.wish(f, w, c)
+	if err != nil {
+		return err
+	}
+	return l.launch(ctx, hubFolder, first)
+}
+
+// wish writes down what the person wants, for work.sh and finish.py.
+func (l *line) wish(f facts, w Wish, c *Copy) (string, error) {
 	place := []string{"--ip", l.at.String()}
 	if w.Domain != "" {
 		place = []string{"--domain", w.Domain}
 	}
-	plan, err := l.plan(f, w)
-	if err != nil {
-		return err
+	// two hubs with one key would take each other for themselves
+	do, master := l.plan(f, w), "master="
+	first := "if [ -f moving ] && [ -f /root/vpn-hub/.env ]; then echo another; exit; fi\nrm -f moving copy restored\n"
+	if c != nil {
+		do["master"], do["login"] = c.Master, w.Phone != nobody
+		master = "master=" + quoted(c.Master)
+		first = "if [ -f /root/vpn-hub/.env ] && ! grep -qsxF " + quoted("VPNHUB_MASTER_KEY="+c.Master) + " /root/vpn-hub/.env; then echo another; exit; fi\ntouch moving\n"
 	}
-	files := file("plan", plan) + file("wish", strings.Join(append([]string{
+	plan, err := json.Marshal(do)
+	if err != nil {
+		return "", err
+	}
+	files := file("plan", string(plan)) + file("wish", strings.Join(append([]string{
 		"login=" + quoted(l.access.User),
 		fmt.Sprintf("ssh=%d", l.access.Port),
 		fmt.Sprintf("port=%d", f.port()),
-		"place=(" + place[0] + " " + quoted(place[1]) + ")",
+		"place=(" + place[0] + " " + quoted(place[1]) + ")", master,
 		"mirror=" + quoted(f.mirror()),
 		"free=" + quoted(servers[f["port80"]]), // the person has agreed, or it would not come to this
 	}, more...), "\n")) + file("secret", "phone="+quoted(w.Phone)+"\npassword="+quoted(w.Password))
-	return l.launch(ctx, hubFolder, files)
+	if c != nil { // the data is there, and what is left goes on as with "again"
+		files = "if [ -f restored ] && [ -f /root/vpn-hub/.env ]; then rm -f copy; [ -f secret ] || only=https\nelse rm -f restored\n" + files + "fi\n"
+	}
+	return first + files, nil
 }
 
 // plan is what finish.py does: which server the hub gets and what is installed there.
-func (l *line) plan(f facts, w Wish) (string, error) {
+func (l *line) plan(f facts, w Wish) map[string]any {
 	country := Countries[f["country"]]
 	where := country.Ru
 	group := "Семья"
@@ -104,11 +124,10 @@ func (l *line) plan(f facts, w Wish) (string, error) {
 	if w.Name == "" {
 		w.Name = where
 	}
-	plan, err := json.Marshal(map[string]any{
+	return map[string]any{
 		"phone": w.Phone, "password": w.Password, "lang": w.Language, "group": group,
 		"ip": l.at.String(), "port": l.access.Port, "name": w.Name, "location": where, "provider": w.Provider, "protos": f.protocols(),
-	})
-	return string(plan), err
+	}
 }
 
 // Folders on the server.
@@ -128,6 +147,20 @@ func file(name, text string) string {
 }
 
 func (l *line) launch(ctx context.Context, folder, first string) error {
+	said, err := l.script(ctx, launch(folder, first))
+	if err != nil {
+		return err
+	}
+	switch said = last(said); said {
+	case "started":
+		return nil
+	case "running", "nothing", "another":
+		return trouble(said, "")
+	}
+	return trouble("unknown", said)
+}
+
+func launch(folder, first string) string {
 	var out strings.Builder
 	out.WriteString("folder=" + folder + `
 set -e
@@ -137,33 +170,21 @@ cd $folder
 if [ -f pid ] && grep -qs work.sh "/proc/$(cat pid)/cmdline"; then echo running; exit; fi
 only=
 ` + first)
-	if err := fs.WalkDir(parcel, ".", func(name string, one fs.DirEntry, err error) error {
+	_ = fs.WalkDir(parcel, ".", func(name string, one fs.DirEntry, err error) error { // inside this program: never fails
 		if err != nil || one.IsDir() {
 			return err
 		}
 		text, err := parcel.ReadFile(name)
 		out.WriteString(file(path.Base(name), unix(text)))
 		return err
-	}); err != nil {
-		return err
-	}
+	})
 	out.WriteString(`rm -f seen
 if [ -f steps ]; then mv -f steps before; fi
 setsid nohup bash ./work.sh $only >log 2>&1 </dev/null &
 echo $! >pid
 echo started
 `)
-	said, err := l.script(ctx, out.String())
-	if err != nil {
-		return err
-	}
-	switch said = last(said); said {
-	case "started":
-		return nil
-	case "running", "nothing":
-		return trouble(said, "")
-	}
-	return trouble("unknown", said)
+	return out.String()
 }
 
 // more lines for the wish, for the trial with a certificate service of its own.

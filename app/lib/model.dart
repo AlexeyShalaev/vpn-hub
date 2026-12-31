@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'api.dart';
+import 'copies.dart';
 import 'help.dart';
 import 'home_hub.dart';
 import 'guests.dart';
@@ -274,6 +275,15 @@ class Profile {
             '$key': (count: count, at: DateTime.fromMillisecondsSinceEpoch(at * 1000)),
       },
       takesHelp = (j['profile'] as Map?)?['help'] is Map,
+      manage = switch ((j['profile'] as Map?)?['manage']) {
+        final Map<String, dynamic> one => (
+          moved: switch (one['moved']) {
+            {'to': final String to} => to,
+            _ => '',
+          },
+        ),
+        _ => null,
+      },
       request = HelpRequest.read(((j['profile'] as Map?)?['help'] as Map?)?['request']),
       servers = [for (final s in ((j['profile'] as Map?)?['servers'] as List?) ?? const []) ?_server(s)],
       hosts = {
@@ -315,6 +325,10 @@ class Profile {
   /// The hub is new enough to take a request for help, see lib/help.dart.
   final bool takesHelp;
   HelpRequest? request;
+
+  /// This is a device of the administrator, and the hub is new enough to give a copy of itself. [moved] tells where the hub
+  /// works now, when it only rests at this address.
+  final ({String moved})? manage;
   bool get preparing => servers.any((s) => s.state == 'preparing');
 }
 
@@ -554,6 +568,7 @@ class AppModel extends ChangeNotifier {
   bool get settingUp => _setup?.ongoing ?? false;
   void setupChanged() => notifyListeners();
   late final home = HomeHub(this);
+  late final moves = Moves(this);
   void forgetSetup() {
     _setup = null;
     notifyListeners();

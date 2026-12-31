@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -51,7 +52,7 @@ func Add(ctx context.Context, hub Hub, access Access, w Wish, tell func(State)) 
 	if !looked.Ready || !agreed {
 		return trouble("changed", "")
 	}
-	plan, err := l.plan(f, w)
+	plan, err := json.Marshal(l.plan(f, w))
 	if err != nil {
 		return err
 	}
@@ -104,7 +105,7 @@ func Add(ctx context.Context, hub Hub, access Access, w Wish, tell func(State)) 
 		return err
 	}
 	environment := []string{"HUB=" + hub.Address, "HUB_COOKIE=" + hub.Cookie, "SSH_USER=" + strings.TrimSpace(user)}
-	err = hub.Run(ctx, unix(program), environment, strings.NewReader(plan+"\n"+key), func(line string) {
+	err = hub.Run(ctx, unix(program), environment, strings.NewReader(string(plan)+"\n"+key), func(line string) {
 		done = append(done, "step="+line)
 		show("alive=1")
 	})

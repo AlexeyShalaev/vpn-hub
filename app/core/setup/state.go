@@ -30,6 +30,7 @@ type State struct {
 
 const stateScript = `cd /var/lib/vpnhub-setup 2>/dev/null && {
 [ -f pid ] && grep -qs work.sh "/proc/$(cat pid)/cmdline" && echo alive=1
+[ -f moving ] && echo moving=1
 sed -n 's/^VPNHUB_BASE_URL=/url=/p; s/^VPNHUB_MASTER_KEY=/key=/p' /root/vpn-hub/.env 2>/dev/null
 sed 's/^/step=/' steps 2>/dev/null
 echo ==log
@@ -49,12 +50,19 @@ var steps = []Step{
 	{ID: "awg", Title: Words{"VPN: AmneziaWG", "VPN: AmneziaWG"}},
 }
 
+// stepsMove are for a hub that comes from elsewhere: it has its servers already.
+var stepsMove = append(slices.Clone(steps[:4]), Step{ID: "restore", Title: Words{"Люди, серверы и ключи", "People, servers and keys"}})
+
 func (l *line) state(ctx context.Context) (State, error) {
 	said, err := l.script(ctx, stateScript)
 	if err != nil {
 		return State{}, err
 	}
-	out := read(said, steps)
+	list := steps
+	if strings.Contains("\n"+said, "\nmoving=1\n") {
+		list = stepsMove
+	}
+	out := read(said, list)
 	if !out.Running {
 		l.judge(ctx, &out)
 	}
@@ -117,6 +125,8 @@ func read(said string, steps []Step) State {
 			out.Trouble = trouble(id, "")
 		case id == "docker" || id == "hub":
 			out.Trouble = trouble(cause(id, out.Log), "")
+		case id == "restore":
+			out.Trouble = trouble(id, step.Text.Ru)
 		default:
 			out.Trouble = trouble("protocol", step.Text.Ru)
 		}

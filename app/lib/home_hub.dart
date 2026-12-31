@@ -6,6 +6,7 @@ import 'api.dart';
 import 'i18n.dart';
 import 'model.dart';
 import 'native.dart';
+import 'pairing.dart';
 import 'setup.dart';
 
 /// A server of the hub on this computer.
@@ -50,6 +51,37 @@ class HomeDevice {
   final List<HomeKey> keys;
 }
 
+/// Where the hub is when it is not simply here, see Place in core/athome/place.go.
+class HomePlace {
+  HomePlace(Map<String, dynamic> j)
+    : from = j['from'] ?? '',
+      to = j['to'] ?? '',
+      host = j['host'] ?? '',
+      back = j['back'] == true,
+      comes = j['comes'] == true;
+  final String from; // the server it came from, the hub there rests
+  final String to; // it works there now
+  final String host; // it is on its way to this server
+  final bool back; // and that is the one it came from
+  final bool comes; // it is on its way here
+
+  /// Somebody has to finish the move or call it off.
+  bool get halfway => host.isNotEmpty || comes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HomePlace &&
+      (from, to, host, back, comes) == (other.from, other.to, other.host, other.back, other.comes);
+  @override
+  int get hashCode => Object.hash(from, to, host, back, comes);
+}
+
+/// The hub has told why it did not work, and [trouble] has more than words.
+class Troubled extends ApiError {
+  Troubled(this.trouble) : super('${trouble.title}. ${trouble.text}');
+  final SetupTrouble trouble;
+}
+
 /// The hub that lives on this computer and that only this computer sees, see core/athome. The helper of the app looks after
 /// it, or "vpnhub home run" in a terminal does; here is only what the person sees.
 class HomeHub {
@@ -60,7 +92,8 @@ class HomeHub {
   String stage = 'none', step = '', version = '', newer = '';
   int percent = 0;
   SetupTrouble? trouble;
-  String _url = '';
+  String url = '';
+  HomePlace? place;
 
   var servers = <HomeServer>[];
   var devices = <HomeDevice>[];
@@ -78,7 +111,7 @@ class HomeHub {
       ? 1
       : !there
       ? 0
-      : stage == 'off'
+      : stage == 'off' && (place?.to ?? '').isEmpty
       ? 5
       : 30;
 
@@ -92,53 +125,74 @@ class HomeHub {
     } catch (_) {
       return; // the helper of the window has just ended
     }
+    if (place case HomePlace(:final to) when to.isNotEmpty) {
+      if (hub case final own?) await lead(own, to);
+      return;
+    }
     if (stage != 'ready') return;
+    if (place case HomePlace(:final from, halfway: false) when from.isNotEmpty && hub == null) {
+      if (_model.hubs.where((h) => h.url == from).firstOrNull case final own?) await lead(own, url);
+    }
     // another program may have taken the port, then the hub has got a new one
-    if (hub case final own? when own.url != _url && _url.isNotEmpty) {
-      await _model.change(() => own.moveTo(_url), reconnect: false);
+    if (hub case final own? when own.url != url && url.isNotEmpty) {
+      await _model.change(() => own.moveTo(url), reconnect: false);
     }
   }
 
+  static const _names = {'На этом компьютере', 'On this computer'};
+
+  /// [own] is the same hub at another address: nobody has to sign in again, and the choices stay.
+  Future<void> lead(Hub own, String to) async {
+    await _model.change(() {
+      final unnamed = own.name == hostOf(own.url) || _names.contains(own.name);
+      own.moveTo(to);
+      if (unnamed) own.name = own.atHome ? tr('На этом компьютере', 'On this computer') : hostOf(to);
+    }, reconnect: false);
+    unawaited(_model.refresh(own).catchError((_) {}));
+  }
+
   void _read(Map<String, dynamic> said) {
-    final before = (stage, step, percent, newer, version, trouble?.id, _asked);
+    final before = (stage, step, percent, newer, version, trouble?.id, _asked, place);
     stage = said['stage'] as String? ?? 'none';
     step = said['step'] as String? ?? '';
     percent = said['percent'] as int? ?? 0;
     version = said['version'] as String? ?? '';
     newer = said['newer'] as String? ?? '';
-    _url = said['url'] as String? ?? '';
+    url = said['url'] as String? ?? '';
     trouble = switch (said['trouble']) {
       final Map<String, dynamic> one => SetupTrouble(one),
       _ => null,
     };
     if (_asked > 0) _asked = stage == 'loading' || stage == 'starting' ? 0 : _asked - 1;
-    if (before != (stage, step, percent, newer, version, trouble?.id, _asked)) _model.setupChanged();
+    place = switch (said['place']) {
+      final Map<String, dynamic> one => HomePlace(one),
+      _ => null,
+    };
+    if (before != (stage, step, percent, newer, version, trouble?.id, _asked, place)) _model.setupChanged();
   }
 
-  Future<Map<String, dynamic>> _do(Map<String, Object?> what) async {
+  /// Asks for something and throws an [ApiError] when it has not worked. [whole] is an answer that has the trouble as a part.
+  Future<Map<String, dynamic>> carry(Map<String, Object?> what, {bool whole = false}) async {
     final Map<String, dynamic> said;
     try {
       said = await Native.home(what);
     } on PlatformException {
       throw ApiError(tr('Не получилось. Попробуйте ещё раз.', 'It did not work. Try again.'));
     }
-    if (said['trouble'] case final Map<String, dynamic> told) {
-      final trouble = SetupTrouble(told);
-      throw ApiError('${trouble.title}. ${trouble.text}');
-    }
+    if (said['trouble'] case final Map<String, dynamic> told when !whole) throw Troubled(SetupTrouble(told));
     return said;
   }
 
-  /// "start" or "update".
-  Future<void> run([String what = 'start']) async {
-    await _do({'do': what});
+  /// "start" or "update". A hub that has moved starts here again only when the person is [sure].
+  Future<void> run([String what = 'start', bool sure = false]) async {
+    await carry({'do': what, if (sure) 'sure': true});
     _asked = 12;
     _model.setupChanged();
     await look();
   }
 
   Future<void> stop() async {
-    await _do({'do': 'stop'});
+    await carry({'do': 'stop'});
     for (var left = 30; left > 0 && stage != 'off'; left--) {
       await look();
       if (stage != 'off') await Future<void>.delayed(const Duration(seconds: 1));
@@ -148,7 +202,7 @@ class HomeHub {
   /// The hub with everything in it. The servers go on working.
   Future<void> remove() async {
     if (hub case final own?) await _model.remove(own);
-    await _do({'do': 'remove'});
+    await carry({'do': 'remove'});
     servers = [];
     devices = [];
     listed = false;
@@ -157,13 +211,13 @@ class HomeHub {
 
   /// Opens a page of the panel in the browser of the person.
   Future<void> open([String page = '/']) async =>
-      Native.openUrl((await _do({'do': 'open', 'to': page}))['url'] as String);
+      Native.openUrl((await carry({'do': 'open', 'to': page}))['url'] as String);
 
-  Future<String> key() async => (await _do({'do': 'key'}))['key'] as String;
+  Future<String> key() async => (await carry({'do': 'key'}))['key'] as String;
 
   /// A request to the hub in the name of its owner.
   Future<dynamic> ask(String method, String path, [Map<String, Object?>? body]) async {
-    final said = await _do({'do': 'ask', 'method': method, 'path': path, 'language': language, 'body': ?body});
+    final said = await carry({'do': 'ask', 'method': method, 'path': path, 'language': language, 'body': ?body});
     final answer = said['body'];
     if (said['code'] as int < 400) return answer;
     throw ApiError(switch (answer) {
@@ -191,7 +245,7 @@ class HomeHub {
       return own;
     }
     final device = _model.device, made = await ask('POST', '/client/pairings', {'name': device['name'] ?? ''});
-    final own = await Api.pair((url: _url, code: made['code'] as String), device);
+    final own = await Api.pair((url: url, code: made['code'] as String), device);
     own.name = tr('На этом компьютере', 'On this computer');
     await _model.add(own, keepSites: true);
     unawaited(list().catchError((_) {}));

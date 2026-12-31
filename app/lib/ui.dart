@@ -675,12 +675,21 @@ Future<String?> askText(
   String? hint,
   String? help,
   int lines = 1,
+  bool secret = false,
   Future<String?> Function(String)? check,
 }) => showModalBottomSheet<String>(
   context: context,
   isScrollControlled: true,
-  builder: (_) =>
-      _TextSheet(title: title, action: action, value: value, hint: hint, help: help, lines: lines, check: check),
+  builder: (_) => _TextSheet(
+    title: title,
+    action: action,
+    value: value,
+    hint: hint,
+    help: help,
+    lines: lines,
+    secret: secret,
+    check: check,
+  ),
 );
 
 class _TextSheet extends StatefulWidget {
@@ -691,11 +700,13 @@ class _TextSheet extends StatefulWidget {
     this.hint,
     this.help,
     required this.lines,
+    this.secret = false,
     this.check,
   });
   final String title, action, value;
   final String? hint, help;
   final int lines;
+  final bool secret; // a password
   final Future<String?> Function(String)? check;
 
   @override
@@ -705,6 +716,7 @@ class _TextSheet extends StatefulWidget {
 class _TextSheetState extends State<_TextSheet> {
   late final _text = TextEditingController(text: widget.value);
   String? _error;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -713,9 +725,12 @@ class _TextSheetState extends State<_TextSheet> {
   }
 
   Future<void> _done() async {
-    final text = _text.text.trim();
+    if (_busy) return;
+    final text = widget.secret ? _text.text : _text.text.trim();
+    setState(() => _busy = true);
     final error = await widget.check?.call(text);
     if (!mounted) return;
+    setState(() => _busy = false);
     error == null ? Navigator.pop(context, text) : setState(() => _error = error);
   }
 
@@ -740,6 +755,8 @@ class _TextSheetState extends State<_TextSheet> {
           minLines: 1,
           maxLines: widget.lines,
           autocorrect: false,
+          obscureText: widget.secret,
+          enableSuggestions: !widget.secret,
           keyboardType: widget.lines > 1 ? TextInputType.multiline : TextInputType.text,
           onSubmitted: widget.lines > 1 ? null : (_) => _done(),
           decoration: InputDecoration(
@@ -751,7 +768,7 @@ class _TextSheetState extends State<_TextSheet> {
           ),
         ),
         const SizedBox(height: 16),
-        BigButton(widget.action, onPressed: _done),
+        BigButton(widget.action, busy: _busy, onPressed: _done),
       ],
     ),
   );

@@ -96,7 +96,8 @@ command asks you to write more letters.
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
 | `vpnhub setup <address of a server>` | [Puts a hub of your own](#setup) on a server. With `--check` it only looks at it |
-| `vpnhub home` | Keeps [a hub on this computer](#home): `start`, `stop`, `add`, `open`, `update` and others |
+| `vpnhub home` | Keeps [a hub on this computer](#home): `start`, `stop`, `add`, `open`, `move` and others |
+| `vpnhub copies` | [Saves a copy](#copies) of a hub on a server here every day: `on`, `off`, `now` |
 | `vpnhub hosters <country>` | Shows where to rent a server for a hub of your own, and how it is paid |
 | `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `address`, `refresh` and `remove` change them |
 | `vpnhub notice` | Shows the announcements of the owner of the hub, `done` closes them. `vpnhub status` shows them too |
@@ -367,6 +368,7 @@ takes 5–10 minutes, and the server works by itself: stop the command, run it a
 - `--key ~/.ssh/id_ed25519` comes in with a key instead of a password.
 - `--phone`, `--domain` and `--name` set the login of the panel, a domain of your own and the name of the server, `--yes`
   agrees to everything.
+- `--copy hub.vhb` puts there not a new hub but the one in the [copy](#copies).
 - In scripts the passwords come from the variables `VPNHUB_SERVER_PASSWORD` (of the server or of the key file) and
   `VPNHUB_PANEL_PASSWORD` (a new one, for the panel).
 
@@ -390,7 +392,28 @@ The hub runs while the app VPN Hub is open. On a computer without windows `vpnhu
 - `vpnhub home key` shows the recovery key. Keep it in a password manager.
 - `vpnhub home stop` turns the hub off, `remove` deletes it with its data. The VPN on the servers goes on working.
 
+This is how it [moves](../deploy/computer.md#move):
+
+- `vpnhub home take hub.example.com` takes the hub from its server to this computer, `vpnhub home back` returns it.
+- `vpnhub home move root@203.0.113.7` moves the hub from this computer to a new server.
+- `vpnhub home cancel` calls off a move that was cut off.
+- `vpnhub home take hub.vhb` brings a hub back here from a copy.
+
 When such a hub is handier than one on a server is told [here](../deploy/computer.md).
+
+### Copies of a hub {#copies}
+
+```console
+$ vpnhub copies on
+```
+
+Saves a copy of a hub on a server to this computer every day, while the app is open. The last 14 are kept. The command asks
+for your password of the panel once, it takes the rights of an administrator.
+
+- `vpnhub copies` shows when the last copy was made and where the files are.
+- `vpnhub copies now` saves a copy at once, `off` stops making them.
+- In scripts the password comes from the variable `VPNHUB_PANEL_PASSWORD`, and the recovery key for `home take` and
+  `setup --copy` from `VPNHUB_RECOVERY_KEY`.
 
 ### Without a hub {#no-hub}
 
@@ -573,6 +596,9 @@ The other commands:
 | `others` | The list `others`: `id`, `name`, `clashes` (it is in the way), `canTurnOff`, `work` (it looks like the VPN of a company), `left` (it is left as it is) |
 | `backup` | `done`. `backup save -` prints the file itself |
 | `move` | `done` (`give` or `take`), `device`, the lists of names `added`, `renewed` and `off` (turned off: another connection has the same networks), `settings`. The link is printed earlier, to the standard error |
+| `setup` | `running`, `done`, `steps` (`id`, `state`), `url` (of the panel), `key` (the recovery key), `log`, `trouble`. With `--check`: `ready`, `findings`, `country`, `hub` |
+| `home` | `stage` (`none`, `loading`, `starting`, `ready`, `trouble`, `off`), `version`, `newer`, `kept` (something keeps the hub right now), `url`, `trouble`, `place` (`from`, `to`, `host`, when the hub has moved) |
+| `copies` | `folder`, `hubs` (by the `id` of the hub: `name`, `at`, `trouble`) and the list `files`, the newest first: `path`, `hub`, `at`, `size` |
 | `hubs` | The list `hubs`: `id`, `name`, `url`, `account`, `active`, `disconnected` (the hub has disconnected this computer) |
 | `ask` | `request`: `null`, or `at`, `about`, `text`, `state` (`waiting`, `answered`, `closed`), `answer`, `offer` (what the owner advises) |
 | `check` | `works`, `hubAnswers`, `hub` and the list `connections`: `city`, `protocol`, `ms`, `problem` |

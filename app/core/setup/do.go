@@ -97,7 +97,7 @@ func do(ctx context.Context, a ask) (any, error) {
 		return nil, err
 	}
 	if a.Do == "start" && !a.Home && out.Ready && agreed {
-		if err := l.start(ctx, f, a.Wish); err != nil {
+		if err := l.start(ctx, f, a.Wish, nil); err != nil {
 			return nil, err
 		}
 		out.Started = true

@@ -8,6 +8,7 @@ import '../native.dart';
 import '../setup.dart';
 import '../ui.dart';
 import 'connect.dart';
+import 'copies.dart';
 import 'home_hub.dart';
 
 String get ownVpnText => tr('Создать свой VPN', 'Make a VPN of your own');
@@ -38,7 +39,9 @@ class SetupTile extends StatelessWidget {
     }
     final setup = model.setup;
     return RowTile(
-      tr('Установка на ${setup.host}', 'Installation on ${setup.host}'),
+      setup.moving
+          ? tr('Переезд хаба на ${setup.host}', 'The hub moves to ${setup.host}')
+          : tr('Установка на ${setup.host}', 'Installation on ${setup.host}'),
       subtitle: switch (setup.stage) {
         SetupStage.help => tr('Нужна ваша помощь', 'Your help is needed'),
         SetupStage.done => tr('Готово', 'Done'),
@@ -53,8 +56,9 @@ class SetupTile extends StatelessWidget {
 
 /// A server is there already, or it has to be rented first.
 class ServerScreen extends StatefulWidget {
-  const ServerScreen({super.key, this.home = false});
-  final bool home; // the hub is on this computer, the server gets only a VPN
+  const ServerScreen({super.key, this.purpose = Purpose.hub, this.copy = const {}});
+  final Purpose purpose;
+  final Map<String, String> copy; // see [Setup.copy]
 
   @override
   State<ServerScreen> createState() => _ServerScreenState();
@@ -100,7 +104,7 @@ class _ServerScreenState extends State<ServerScreen> {
             tr('Сервер уже есть', 'I have a server'),
             subtitle: tr('Введу адрес и пароль', 'With its address and password'),
             leading: const Icon(Icons.key_rounded),
-            onTap: () => _open(context, SetupScreen(home: widget.home)),
+            onTap: () => _open(context, SetupScreen(purpose: widget.purpose, copy: widget.copy)),
           ),
         ]),
         if (hosters != null) ...[
@@ -171,8 +175,9 @@ class _ServerScreenState extends State<ServerScreen> {
 
 /// From the letter of the hosting company to a hub that works.
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key, this.home = false});
-  final bool home; // see [ServerScreen.home]
+  const SetupScreen({super.key, this.purpose = Purpose.hub, this.copy = const {}});
+  final Purpose purpose;
+  final Map<String, String> copy;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -191,7 +196,13 @@ class _SetupScreenState extends State<SetupScreen> {
     super.didChangeDependencies();
     context.model; // it tells about every change
     if (_seen == null) {
-      if (!_setup.ongoing) _setup.home = widget.home;
+      if (!_setup.ongoing) {
+        _setup
+          ..purpose = widget.purpose
+          ..copy = widget.copy;
+        final begun = context.model.home.place?.host ?? '';
+        if (widget.purpose == Purpose.move && begun.isNotEmpty) _setup.host = begun;
+      }
       _phone.text = _setup.phone;
     }
     // the password may have become another one since the fields were seen the last time
@@ -277,6 +288,24 @@ class _SetupScreenState extends State<SetupScreen> {
         ..keyName = name.isEmpty ? tr('Ключ', 'The key') : name;
       _password.clear();
     });
+  }
+
+  /// The hub here is off from now on and until the end.
+  Future<void> _move() async {
+    final sure =
+        _setup.purpose == Purpose.copy ||
+        context.model.home.place?.host == _setup.host || // it was agreed before
+        await confirm(
+          context,
+          title: tr('Перенести хаб на ${_setup.host}?', 'Move the hub to ${_setup.host}?'),
+          text: tr(
+            'Здесь хаб сразу выключится. VPN у всех продолжит работать, выданные ключи останутся в силе.',
+            'The hub turns off here at once. The VPN goes on working for everybody, and the keys you have given stay good.',
+          ),
+          action: tr('Перенести', 'Move'),
+          danger: false,
+        );
+    if (sure) await _setup.start();
   }
 
   void _install() {
@@ -365,7 +394,7 @@ class _SetupScreenState extends State<SetupScreen> {
         decoration: InputDecoration(labelText: tr('Пользователь', 'User'), hintText: 'root'),
       ),
       const SizedBox(height: 12),
-      _Password(
+      PasswordField(
         _password,
         _setup.key.isEmpty
             ? tr('Пароль', 'Password')
@@ -454,10 +483,17 @@ class _SetupScreenState extends State<SetupScreen> {
           ? BigButton(connectHubText, onPressed: () => _open(context, AddressScreen(start: setup.hubThere)))
           : setup.ready
           ? BigButton(
-              setup.home ? tr('Установить VPN', 'Install the VPN') : tr('Дальше', 'Next'),
+              switch (setup.purpose) {
+                Purpose.vpn => tr('Установить VPN', 'Install the VPN'),
+                Purpose.move => tr('Перенести сюда', 'Move it here'),
+                Purpose.copy => tr('Поднять хаб здесь', 'Bring the hub back here'),
+                Purpose.hub => tr('Дальше', 'Next'),
+              },
               busy: setup.busy,
               onPressed: !asks.every((one) => setup.agreed.contains(one.agree))
                   ? null
+                  : setup.moving
+                  ? _move
                   : setup.home
                   ? setup.start
                   : () => setup.go(SetupStage.login),
@@ -495,6 +531,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 ),
             ],
           ),
+        if (setup.moving && setup.ready && !there) _domain(context),
         _trouble(context),
       ],
     );
@@ -502,11 +539,20 @@ class _SetupScreenState extends State<SetupScreen> {
 
   Widget _login(BuildContext context) => Page2(
     title: tr('Вход в панель', 'Login of the panel'),
-    intro: tr(
-      'В панели вы добавляете близких и следите за сервером. Придумайте, как в неё входить.',
-      'In the panel you add your family and look after the server. Think of a login for it.',
+    intro: _setup.moving
+        ? tr(
+            'На компьютере хаб узнавал вас сам, а на сервере спросит телефон и пароль. Придумайте их.',
+            'On the computer the hub knew you by itself, on the server it asks for a phone number and a password. Think of them.',
+          )
+        : tr(
+            'В панели вы добавляете близких и следите за сервером. Придумайте, как в неё входить.',
+            'In the panel you add your family and look after the server. Think of a login for it.',
+          ),
+    bottom: BigButton(
+      _setup.moving ? tr('Перенести', 'Move') : tr('Установить', 'Install'),
+      busy: _setup.busy,
+      onPressed: _install,
     ),
-    bottom: BigButton(tr('Установить', 'Install'), busy: _setup.busy, onPressed: _install),
     children: [
       AutofillGroup(
         child: Column(
@@ -524,7 +570,7 @@ class _SetupScreenState extends State<SetupScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            _Password(
+            PasswordField(
               _panel,
               tr('Новый пароль', 'A new password'),
               help: tr('От 8 знаков, буквы и цифры', '8 characters or more, letters and digits'),
@@ -536,62 +582,47 @@ class _SetupScreenState extends State<SetupScreen> {
       ),
       _trouble(context),
       const SizedBox(height: 18),
-      Rows(
-        note: tr(
-          'Без домена панель откроется по адресу сервера, тоже с настоящим сертификатом.',
-          'Without a domain the panel opens at the address of the server, with a real certificate too.',
-        ),
-        [
-          RowTile(
-            tr('Свой домен', 'A domain of your own'),
-            value: _setup.domain.isEmpty ? tr('Не нужен', 'Not needed') : _setup.domain,
-            onTap: () async {
-              final typed = await askText(
-                context,
-                title: tr('Свой домен', 'A domain of your own'),
-                action: tr('Сохранить', 'Save'),
-                value: _setup.domain,
-                hint: 'vpn.example.com',
-                help: tr(
-                  'Он уже должен указывать на ${_setup.host}. Пустое поле — без домена.',
-                  'It has to point at ${_setup.host} already. Empty means no domain.',
-                ),
-              );
-              if (typed != null && mounted) setState(() => _setup.domain = typed);
-            },
-          ),
-        ],
+      _domain(context),
+    ],
+  );
+
+  Widget _domain(BuildContext context) => Rows(
+    note: tr(
+      'Без домена панель откроется по адресу сервера, тоже с настоящим сертификатом.',
+      'Without a domain the panel opens at the address of the server, with a real certificate too.',
+    ),
+    [
+      RowTile(
+        tr('Свой домен', 'A domain of your own'),
+        value: _setup.domain.isEmpty ? tr('Не нужен', 'Not needed') : _setup.domain,
+        onTap: () async {
+          final typed = await askText(
+            context,
+            title: tr('Свой домен', 'A domain of your own'),
+            action: tr('Сохранить', 'Save'),
+            value: _setup.domain,
+            hint: 'vpn.example.com',
+            help: tr(
+              'Он уже должен указывать на ${_setup.host}. Пустое поле — без домена.',
+              'It has to point at ${_setup.host} already. Empty means no domain.',
+            ),
+          );
+          if (typed != null && mounted) setState(() => _setup.domain = typed);
+        },
       ),
     ],
   );
 
   // --- the work ---
 
-  Widget _steps(BuildContext context) => Rows([
-    for (final one in _setup.steps)
-      RowTile(
-        one.title,
-        subtitle: one.text.isNotEmpty
-            ? one.text
-            : one.state == 'fail' && _setup.stage == SetupStage.works
-            ? tr('Пока не вышло, вернёмся к этому в конце', 'It has not worked yet, we come back to it at the end')
-            : null,
-        leading: SizedBox.square(
-          dimension: 24,
-          child: switch (one.state) {
-            'ok' => Icon(Icons.check_circle_rounded, color: context.c.ok),
-            'fail' => Icon(Icons.error_outline_rounded, color: context.c.warn),
-            'run' when _setup.stage == SetupStage.works => const Padding(
-              padding: EdgeInsets.all(2),
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            _ => Icon(Icons.circle_outlined, color: context.c.track),
-          },
-        ),
-      ),
-    if (_setup.log.isNotEmpty)
-      RowTile(tr('Подробный журнал', 'The whole log'), onTap: () => _open(context, const _LogScreen())),
-  ]);
+  Widget _steps(BuildContext context) => StepRows(
+    _setup.steps,
+    going: _setup.stage == SetupStage.works,
+    more: [
+      if (_setup.log.isNotEmpty)
+        RowTile(tr('Подробный журнал', 'The whole log'), onTap: () => _open(context, const _LogScreen())),
+    ],
+  );
 
   Widget _anew() => RowTile(
     tr('Ввести доступ к серверу заново', 'Enter the access to the server again'),
@@ -603,7 +634,7 @@ class _SetupScreenState extends State<SetupScreen> {
   );
 
   Widget _works(BuildContext context) => Page2(
-    title: tr('Устанавливаем', 'Installing'),
+    title: _setup.moving ? tr('Переносим хаб', 'Moving the hub') : tr('Устанавливаем', 'Installing'),
     intro: _setup.home
         ? tr(
             'Это 5–10 минут. Окно можно закрыть, но не выходите из приложения и не выключайте компьютер.',
@@ -774,7 +805,11 @@ class _SetupScreenState extends State<SetupScreen> {
     final setup = _setup, hub = setup.hub;
     if (setup.home) return _doneHome(context, hub);
     return Page2(
-      title: tr('Хаб готов', 'The hub is ready'),
+      title: switch (setup.purpose) {
+        Purpose.move => tr('Хаб переехал', 'The hub has moved'),
+        Purpose.copy => tr('Хаб поднят из копии', 'The hub is back from the copy'),
+        _ => tr('Хаб готов', 'The hub is ready'),
+      },
       intro: hub == null
           ? tr('Осталось подключить к нему это устройство.', 'Connect this device to it now.')
           : tr('Это устройство уже подключено к нему.', 'This device is connected to it already.'),
@@ -783,9 +818,13 @@ class _SetupScreenState extends State<SetupScreen> {
         onPressed: () {
           final url = setup.url;
           setup.close();
-          hub == null
-              ? Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => AddressScreen(start: url)))
-              : openPreparing(context, hub);
+          if (hub != null && setup.moving) {
+            Navigator.popUntil(context, (route) => route.isFirst); // it has its keys and its choices
+          } else if (hub != null) {
+            openPreparing(context, hub);
+          } else {
+            Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => AddressScreen(start: url)));
+          }
         },
       ),
       children: [
@@ -806,11 +845,27 @@ class _SetupScreenState extends State<SetupScreen> {
             ],
           ),
         Rows(
-          note: tr(
-            'Панель открывается с любого устройства. Телефон и пароль вы придумали перед установкой.',
-            'The panel opens on any device. You have thought of the phone number and the password before the installation.',
-          ),
+          note: setup.moving
+              ? tr(
+                  'Панель теперь открывается с любого устройства. Люди, серверы и ключи переехали, выданные ключи работают дальше.',
+                  'The panel opens on any device now. People, servers and keys have moved, and the keys you have given go on working.',
+                )
+              : tr(
+                  'Панель открывается с любого устройства. Телефон и пароль вы придумали перед установкой.',
+                  'The panel opens on any device. You have thought of the phone number and the password before the installation.',
+                ),
           [
+            if (onComputer && hub != null && !setup.moving)
+              RowTile(
+                tr('Копия хаба', 'A copy of the hub'),
+                subtitle: tr(
+                  'Каждый день сохраняется на этот компьютер на случай, если сервер пропадёт',
+                  'It is saved on this computer every day, in case the server is lost',
+                ),
+                value: context.model.moves.kept.containsKey(hub.id) ? tr('Включена', 'On') : null,
+                leading: const Icon(Icons.copy_all_rounded),
+                onTap: () => _open(context, const CopiesScreen()),
+              ),
             RowTile(
               tr('Добавить близких', 'Add your family'),
               subtitle: tr('В панели: ${setup.url}', 'In the panel: ${setup.url}'),
@@ -824,8 +879,42 @@ class _SetupScreenState extends State<SetupScreen> {
   }
 }
 
-class _Password extends StatefulWidget {
-  const _Password(this.controller, this.title, {this.help, this.fresh = false, required this.onDone});
+/// How far something long is.
+class StepRows extends StatelessWidget {
+  const StepRows(this.steps, {super.key, required this.going, this.more = const []});
+  final List<SetupStep> steps;
+  final bool going; // or it has stopped
+  final List<Widget> more;
+
+  @override
+  Widget build(BuildContext context) => Rows([
+    for (final one in steps)
+      RowTile(
+        one.title,
+        subtitle: one.text.isNotEmpty
+            ? one.text
+            : one.state == 'fail' && going
+            ? tr('Пока не вышло, вернёмся к этому в конце', 'It has not worked yet, we come back to it at the end')
+            : null,
+        leading: SizedBox.square(
+          dimension: 24,
+          child: switch (one.state) {
+            'ok' => Icon(Icons.check_circle_rounded, color: context.c.ok),
+            'fail' => Icon(Icons.error_outline_rounded, color: context.c.warn),
+            'run' when going => const Padding(
+              padding: EdgeInsets.all(2),
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            _ => Icon(Icons.circle_outlined, color: context.c.track),
+          },
+        ),
+      ),
+    ...more,
+  ]);
+}
+
+class PasswordField extends StatefulWidget {
+  const PasswordField(this.controller, this.title, {super.key, this.help, this.fresh = false, required this.onDone});
   final TextEditingController controller;
   final String title;
   final String? help;
@@ -833,10 +922,10 @@ class _Password extends StatefulWidget {
   final VoidCallback onDone;
 
   @override
-  State<_Password> createState() => _PasswordState();
+  State<PasswordField> createState() => _PasswordFieldState();
 }
 
-class _PasswordState extends State<_Password> {
+class _PasswordFieldState extends State<PasswordField> {
   bool _hidden = true;
 
   @override

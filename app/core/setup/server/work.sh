@@ -98,6 +98,7 @@ allow() { # allow USER: the key opens the server for this user
   return 0
 }
 user=root
+if [ -f moving ]; then allow() { :; }; login=root; fi # that hub has its servers already and does not come in here
 rules=$(sshd -T 2>/dev/null || /usr/sbin/sshd -T 2>/dev/null)
 if [ "$login" != root ] && grep -qiE '^(permitrootlogin (no|forced-commands-only)|allowusers |allowgroups |denyusers |denygroups )' <<<"$rules"; then
   # root may not come in here, so the hub comes in as the same user and needs the rights without a password
@@ -131,7 +132,8 @@ while IFS= read -r said; do
     *'Docker and Compose are here'*) step docker ok; at=hub; step hub run ;;
   esac
 done < <(
-  VPNHUB_RAW_BASE="file://$here" VPNHUB_HTTPS_TIMEOUT=0 VPNHUB_HEALTH_TIMEOUT=300 NO_COLOR=1 \
+  # a hub that moves here keeps its key: with another one the copies made before would not open
+  VPNHUB_RAW_BASE="file://$here" VPNHUB_HTTPS_TIMEOUT=0 VPNHUB_HEALTH_TIMEOUT=300 NO_COLOR=1 VPNHUB_MASTER_KEY="${master:-}" \
     VPNHUB_ADMIN_PHONE=$phone VPNHUB_ADMIN_PASSWORD=$password \
     bash install.sh --lang en --dir $hub --install-docker --self-update "${place[@]}" --https-port "$port" 2>&1
   echo $? >code
@@ -148,14 +150,19 @@ fi
 
 certify
 
-# ── VPN on the same server ──
-# finish.py writes the steps "enter", "xray", "awg" and so on
+# ── VPN on the same server, or everything of the hub that moves here ──
+# finish.py writes the steps "enter", "xray", "awg", "restore" and so on
 # a hub that has its server already does not need the key, which is gone by then
-{ cat plan; echo; cat key 2>/dev/null; :; } | inside env SSH_USER="$user" python -c "$(cat finish.py)" >>steps || exit 1
+if [ -f restored ]; then step restore ok # and the login of the first minutes is gone with it
+else
+  { cat plan; echo; if [ -f moving ]; then base64 copy; else cat key; fi 2>/dev/null; :; } |
+    inside env SSH_USER="$user" python -c "$(cat finish.py)" >>steps || exit 1
+  if [ -f moving ]; then touch restored; fi
+fi
 # from here on the password is only in the head of the person, and the key only in the hub. The container has it among its
 # settings and would make the same administrator again after each start, so it gets new ones
 sed -i '/^VPNHUB_ADMIN_PHONE=/d; /^VPNHUB_ADMIN_PASSWORD=/d' $hub/.env
-rm -f secret plan key
+rm -f secret plan key copy
 (cd $hub && timeout 300 docker compose up -d --wait app)
 
 if grep -q '^https ok' steps; then certificate 60 # the hub has just been started again

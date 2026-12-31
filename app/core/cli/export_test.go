@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"time"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/athome"
 )
 
 // OpenPages takes the place of the browser of the person. For tests outside of this package, which use the service too.
@@ -20,7 +22,7 @@ func Servers(do func(context.Context, string) (string, error)) (undo func()) {
 }
 
 // Homes takes the place of the hub on this computer.
-func Homes(do func(context.Context, string) (string, error), keep func(context.Context) error) (undo func()) {
+func Homes(do func(context.Context, string) (string, error), keep func(context.Context, func() []athome.Remote) error) (undo func()) {
 	usual, keeps, wait := doHome, keepHome, lookAgain
 	doHome, keepHome, lookAgain = do, keep, time.Millisecond
 	return func() { doHome, keepHome, lookAgain = usual, keeps, wait }

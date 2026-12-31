@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/athome"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/cli"
 )
 
@@ -17,10 +18,19 @@ type homeAsked struct {
 	asked
 	To, Method, Path, Language string
 	Body                       json.RawMessage
+
+	Hub                            struct{ ID, URL, Token string }
+	Password, Key, Copy, Name, URL string
+	Sure                           bool
 }
 
 // atHome runs commands with a hub that answers by the function, and gives what was asked.
 func atHome(t *testing.T, want int, hub func(homeAsked) string, env map[string]string, args ...string) (string, string) {
+	t.Helper()
+	return runs(t, want, hub, env, append([]string{"home"}, args...)...)
+}
+
+func runs(t *testing.T, want int, hub func(homeAsked) string, env map[string]string, args ...string) (string, string) {
 	t.Helper()
 	heard := []string{}
 	do := func(_ context.Context, text string) (string, error) {
@@ -33,13 +43,13 @@ func atHome(t *testing.T, want int, hub func(homeAsked) string, env map[string]s
 		}
 		return hub(one), nil
 	}
-	defer cli.Homes(do, func(context.Context) error { heard = append(heard, "kept"); return nil })()
+	defer cli.Homes(do, func(context.Context, func() []athome.Remote) error { heard = append(heard, "kept"); return nil })()
 	defer cli.Servers(func(ctx context.Context, text string) (string, error) { return do(ctx, text) })()
 	var out strings.Builder
-	code := cli.Run(append([]string{"home"}, args...), "1", cli.IO{
+	code := cli.Run(args, "1", cli.IO{
 		Language: "en", Out: &out, Err: &out, Terminal: true, Env: func(name string) string { return env[name] },
 	})
-	t.Logf("vpnhub home %s → %d\n%s", strings.Join(args, " "), code, out.String())
+	t.Logf("vpnhub %s → %d\n%s", strings.Join(args, " "), code, out.String())
 	if code != want {
 		t.Errorf("%q: %d, not %d", args, code, want)
 	}

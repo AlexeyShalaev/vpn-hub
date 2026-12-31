@@ -123,6 +123,10 @@ func (s *server) serve(conn net.Conn, config *ssh.ServerConfig) {
 						s.heard = append(s.heard, command.Text+"\n"+string(in))
 						s.Unlock()
 						out, code := s.do(command.Text, string(in))
+						if code < 0 {
+							_ = line.Close()
+							return
+						}
 						_, _ = io.WriteString(channel, out)
 						_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{uint32(code)}))
 						_ = channel.Close()

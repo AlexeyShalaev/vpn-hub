@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -147,16 +149,68 @@ func TestTrial(t *testing.T) {
 	if !answers(t.Context(), at+":443") {
 		t.Error("Xray does not answer")
 	}
+	if os.Getenv("MOVE") == "" {
+		return
+	}
+
+	// the hub is lost and comes back from a copy; the VPN on the server does not notice
+	jar, _ := cookiejar.New(nil)
+	client.Jar = jar
+	call("POST", "/api/v1/auth/login", "", map[string]any{"phone": wish["phone"], "password": wish["password"]})
+	file, err := client.Get(got.URL + "/api/v1/admin/system/backups/" + url.PathEscape(fmt.Sprint(call("POST", "/api/v1/admin/system/backups", "", map[string]any{})["id"])) + "/download")
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, _ := io.ReadAll(file.Body)
+	_ = file.Body.Close()
+	before := got
+	if _, err := l.script(t.Context(), "cd /root/vpn-hub && docker compose down -v && cd / && rm -rf /root/vpn-hub /var/lib/vpnhub-setup"); err != nil {
+		t.Fatal(err)
+	}
+	move := func() {
+		t.Helper()
+		if looked, err := Move(t.Context(), a, Wish{Language: "en"}, Copy{Data: copied, Master: before.Key}); err != nil || !looked.Started {
+			t.Fatalf("%+v %v", looked, err)
+		}
+	}
+	move()
+	time.Sleep(40 * time.Second) // in the middle of it the person thinks better of it
+	if err := Drop(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	if found := asked(t, look); !found.Ready || found.Begun || found.Hub != "" {
+		t.Errorf("something is left: %+v", found.Look)
+	}
+	move()
+	if got = watched(t, access); !got.Done || got.Key != before.Key || got.URL != before.URL {
+		t.Fatalf("%+v\n%s", got.Trouble, got.Log)
+	}
+	if err := Drop(t.Context(), a); id(err) != "moved_already" {
+		t.Errorf("a hub that works is taken away: %v", err)
+	}
+	if text, _ := json.Marshal(call("GET", "/api/v1/client/profile", fmt.Sprint(device["token"]), nil)["servers"]); !strings.Contains(string(text), `"ready"`) {
+		t.Errorf("the device does not find its servers: %.600s", text)
+	}
+	jar, _ = cookiejar.New(nil)
+	client.Jar = jar
+	call("POST", "/api/v1/auth/login", "", map[string]any{"phone": wish["phone"], "password": wish["password"]})
+	if said, err := l.script(t.Context(), `ls /var/lib/vpnhub-setup; docker inspect $(docker ps -aq) | grep -c 'Aa1\|10000000000'; :`); err != nil || !strings.HasSuffix(said, "\n0\n") || strings.Contains(said, "copy\n") {
+		t.Errorf("something is left of the move: %s %v", said, err)
+	}
 }
 
 // carried starts the work and waits for its end.
 func carried(t *testing.T, start, access map[string]any) State {
 	t.Helper()
-	begun := time.Now()
 	if got := asked(t, start); got.Trouble != nil || start["do"] == "start" && !got.Started {
 		t.Fatalf("%+v %+v", got.Trouble, got.Look)
 	}
-	shown := ""
+	return watched(t, access)
+}
+
+func watched(t *testing.T, access map[string]any) State {
+	t.Helper()
+	begun, shown := time.Now(), ""
 	for time.Since(begun) < 25*time.Minute {
 		got := asked(t, map[string]any{"do": "state", "access": access})
 		now := ""

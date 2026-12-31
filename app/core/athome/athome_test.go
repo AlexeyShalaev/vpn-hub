@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/hmac"
@@ -93,6 +94,33 @@ func keeper(program string) int {
 			_, _ = w.Write([]byte(`{}`))
 		case r.URL.Path == "/api/v1/forget":
 			session = "nobody"
+		case r.URL.Path == "/api/v1/auth/me":
+			_, _ = w.Write([]byte(`{"phone": ""}`))
+		case r.URL.Path == "/api/v1/servers":
+			_, _ = w.Write([]byte(cmp.Or(words(data, "servers"), "[]")))
+		case r.URL.Path == "/api/v1/put": // the person changes something
+			body, _ := io.ReadAll(r.Body)
+			_ = os.WriteFile(filepath.Join(data, "servers"), body, 0o600)
+			_, _ = w.Write([]byte(`{}`))
+		case r.URL.Path == "/api/v1/admin/system/backups":
+			_, _ = w.Write([]byte(`{"id": "vpnhub-manual.vhb"}`))
+		case r.URL.Path == "/api/v1/admin/system/backups/vpnhub-manual.vhb/download":
+			_, _ = w.Write(closed(plan.Master, words(data, "servers")))
+		case r.URL.Path == "/api/v1/admin/system/backups/import":
+			file, _, err := r.FormFile("file")
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			text, _ := io.ReadAll(file)
+			if inside, ok := opened(text, r.FormValue("key")); ok && inside != "broken" && plan.Master == r.FormValue("key") {
+				_ = os.WriteFile(filepath.Join(data, "servers"), []byte(inside), 0o600)
+				session = "nobody"
+				_, _ = w.Write([]byte(`{"ok": true}`))
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"message": "Копия повреждена"}`))
 		case r.URL.Path == "/api/v1/fall":
 			os.Exit(1)
 		default:

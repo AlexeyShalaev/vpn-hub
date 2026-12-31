@@ -22,6 +22,7 @@ class FakeHome {
       final ask = jsonDecode(text! as String) as Map<String, dynamic>;
       asked.add(ask);
       return jsonEncode(switch (ask['do']) {
+        final String what when said.containsKey(what) => said[what]!(ask),
         'state' => states.length > 1 ? states.removeAt(0) : states.single,
         'open' => {'url': 'http://127.0.0.1:20000/api/v1/auth/entry?to=${ask['to']}'},
         'key' => {'key': 'the-key'},
@@ -47,6 +48,8 @@ class FakeHome {
                   {'id': 'system', 'level': 'ok', 'title': _both('Ubuntu 24.04'), 'text': _both('Подходит')},
                 ],
               }
+            : ask['do'] == 'state'
+            ? (work.length > 1 ? work.removeAt(0) : work.single)
             : {},
       );
     };
@@ -70,6 +73,12 @@ class FakeHome {
     {'stage': 'none'},
   ];
   List<Map<String, Object?>> added = [];
+
+  /// What a server says about its work.
+  List<Map<String, Object?>> work = [];
+
+  /// Answers to the actions that only some tests need.
+  final said = <String, Object? Function(Map<String, dynamic> ask)>{};
   final servers = <Map<String, Object?>>[], devices = <Map<String, Object?>>[];
   Map<String, Object?>? refusal; // of the hub, for a key
 

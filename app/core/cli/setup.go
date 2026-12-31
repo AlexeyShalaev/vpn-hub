@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/athome"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/setup"
 )
 
@@ -18,11 +20,11 @@ import (
 
 func setupCommand() command {
 	return command{
-		name: "setup", args: "[<user>@]<address>[:<port>]", flags: []string{"--check", "--key", "--phone", "--domain", "--name", "--yes"}, about: [2]string{"поставить свой хаб на сервер", "put a hub of your own on a server"},
+		name: "setup", args: "[<user>@]<address>[:<port>]", flags: []string{"--check", "--key", "--phone", "--domain", "--name", "--copy", "--yes"}, about: [2]string{"поставить свой хаб на сервер", "put a hub of your own on a server"},
 		more: [2]string{
-			"Нужен новый сервер с Ubuntu или Debian и доступ из письма хостера. Команда проверит его, поставит Docker, хаб и VPN, получит сертификат и подключит этот компьютер. На сервере это занимает 5–10 минут и идёт само: если прервать команду и запустить её снова, она продолжит с того же места. --check только проверяет и ничего не меняет. --key — файл ключа вместо пароля. --phone — ваш номер, это логин в панель. --domain — свой домен, без него панель откроется по адресу сервера. --name — название сервера. --yes соглашается со всем, о чём команда спросила бы. Пароли она спрашивает сама, а в скриптах берёт из переменных VPNHUB_SERVER_PASSWORD (от сервера или файла ключа) и VPNHUB_PANEL_PASSWORD (новый, для панели).",
-			"It takes a new server with Ubuntu or Debian and the access from the letter of the hosting company. The command checks it, installs Docker, the hub and a VPN, gets a certificate and connects this computer. On the server that takes 5–10 minutes and goes on by itself: stop the command, run it again, and it continues from the same place. --check only looks and changes nothing. --key is the file of a key instead of a password. --phone is your number, the login of the panel. --domain is a domain of your own, without it the panel opens at the address of the server. --name is the name of the server. --yes agrees to everything the command would ask. It asks for the passwords itself, and in scripts it takes them from the variables VPNHUB_SERVER_PASSWORD (of the server or of the file with the key) and VPNHUB_PANEL_PASSWORD (a new one, for the panel)."},
-		examples: []string{"vpnhub setup 203.0.113.7", "vpnhub setup ubuntu@203.0.113.7 --key ~/.ssh/id_ed25519", "vpnhub setup 203.0.113.7 --check"}, run: (*cli).setup,
+			"Нужен новый сервер с Ubuntu или Debian и доступ из письма хостера. Команда проверит его, поставит Docker, хаб и VPN, получит сертификат и подключит этот компьютер. На сервере это занимает 5–10 минут и идёт само: если прервать команду и запустить её снова, она продолжит с того же места. --check только проверяет и ничего не меняет. --key — файл ключа вместо пароля. --phone — ваш номер, это логин в панель. --domain — свой домен, без него панель откроется по адресу сервера. --name — название сервера. --copy поднимает хаб из файла копии: с людьми, серверами и ключами, вместо нового VPN; понадобится ключ восстановления, в скрипте это переменная VPNHUB_RECOVERY_KEY. --yes соглашается со всем, о чём команда спросила бы. Пароли она спрашивает сама, а в скриптах берёт из переменных VPNHUB_SERVER_PASSWORD (от сервера или файла ключа) и VPNHUB_PANEL_PASSWORD (новый, для панели).",
+			"It takes a new server with Ubuntu or Debian and the access from the letter of the hosting company. The command checks it, installs Docker, the hub and a VPN, gets a certificate and connects this computer. On the server that takes 5–10 minutes and goes on by itself: stop the command, run it again, and it continues from the same place. --check only looks and changes nothing. --key is the file of a key instead of a password. --phone is your number, the login of the panel. --domain is a domain of your own, without it the panel opens at the address of the server. --name is the name of the server. --copy brings a hub back from the file of a copy, with its people, servers and keys instead of a new VPN; it takes the recovery key, in a script that is the variable VPNHUB_RECOVERY_KEY. --yes agrees to everything the command would ask. It asks for the passwords itself, and in scripts it takes them from the variables VPNHUB_SERVER_PASSWORD (of the server or of the file with the key) and VPNHUB_PANEL_PASSWORD (a new one, for the panel)."},
+		examples: []string{"vpnhub setup 203.0.113.7", "vpnhub setup ubuntu@203.0.113.7 --key ~/.ssh/id_ed25519", "vpnhub setup 203.0.113.7 --check", "vpnhub setup 203.0.113.7 --copy 2026-12-31.vhb"}, run: (*cli).setup,
 	}
 }
 
@@ -40,11 +42,11 @@ func (c *cli) setup(args []string) error {
 	if err != nil || c.has("--check") {
 		return err
 	}
-	if looked.Hub != "" {
-		return c.failed("hub_is_there", "подключиться к этому хабу: vpnhub connect "+looked.Hub, "to connect to that hub: vpnhub connect "+looked.Hub)
+	if err := c.mayStart(looked); err != nil {
+		return err
 	}
-	if !looked.Ready {
-		return c.failed("server_unfit", "на этот сервер хаб не поставить", "a hub cannot be put on this server")
+	if c.has("--copy") {
+		return c.setupFromCopy(access, looked)
 	}
 	going := false
 	if looked.Begun { // the command was stopped, and the server has gone on or is ready
@@ -86,7 +88,49 @@ func (c *cli) setup(args []string) error {
 	if err := c.addHub(h); err != nil {
 		return err
 	}
-	return c.waitKeys(h["id"].(string))
+	if err := c.waitKeys(h["id"].(string)); err != nil {
+		return err
+	}
+	mine := athome.Remote{ID: h["id"].(string), Name: hostOf(state.URL), URL: state.URL, Token: h["token"].(string)}
+	if c.atHome(map[string]any{"do": "allow", "hub": mine, "password": wish.Password, "language": wish.Language}, nil) == nil {
+		c.say(c.tr("Копия хаба будет каждый день сохраняться на этот компьютер. Выключить: vpnhub copies off", "A copy of the hub will be saved on this computer every day. To turn that off: vpnhub copies off"))
+	}
+	return nil
+}
+
+func (c *cli) mayStart(looked setup.Look) error {
+	if looked.Hub != "" {
+		return c.failed("hub_is_there", "подключиться к этому хабу: vpnhub connect "+looked.Hub, "to connect to that hub: vpnhub connect "+looked.Hub)
+	}
+	if !looked.Ready {
+		return c.failed("server_unfit", "на этот сервер хаб не поставить", "a hub cannot be put on this server")
+	}
+	return nil
+}
+
+func (c *cli) setupFromCopy(access setup.Access, looked setup.Look) error {
+	file, err := filepath.Abs(c.flags["--copy"])
+	if err != nil {
+		return err
+	}
+	key := ""
+	if err := c.password(&key, recoveryKey, "Ключ восстановления хаба", "The recovery key of the hub"); err != nil {
+		return err
+	}
+	state, err := c.sendCopy(access, looked, true, map[string]any{"copy": file, "key": key})
+	if err != nil {
+		return err
+	}
+	c.say(c.tr("Панель: ", "The panel: ") + state.URL)
+	a, err := c.load()
+	if err != nil {
+		return err
+	}
+	if known, err := c.rejoin(a, state.URL); err != nil || known {
+		return err
+	}
+	c.say(c.tr("Осталось подключить этот компьютер: ", "This computer has to be connected yet: ") + "vpnhub connect " + state.URL)
+	return nil
 }
 
 // inspect comes in to a server and shows what the check has found there. home: the hub is on this computer.
@@ -154,15 +198,7 @@ func (c *cli) begin(access setup.Access, looked setup.Look, wish *setup.Wish) er
 	if err := c.agree(looked, wish); err != nil {
 		return err
 	}
-	if wish.Phone == "" {
-		if !c.Reads {
-			return c.misused(c.tr("нужен телефон, это логин в панель: --phone +79001234567", "a phone number is needed, it is the login of the panel: --phone +12025550123"))
-		}
-		c.note(c.tr("Придумайте вход в панель. Телефон — это логин, сообщений на него не приходит.", "Think of a login for the panel. The phone number is the login, nothing is sent to it."))
-		_, _ = fmt.Fprint(c.Err, c.tr("Ваш телефон: ", "Your phone number: "))
-		wish.Phone = c.answer()
-	}
-	if err := c.password(&wish.Password, "VPNHUB_PANEL_PASSWORD", "Новый пароль для панели", "A new password for the panel"); err != nil {
+	if err := c.login(wish); err != nil {
 		return err
 	}
 	if trouble, err := c.asked(map[string]any{"do": "start", "access": access, "wish": wish}, &looked); err != nil {
@@ -173,6 +209,19 @@ func (c *cli) begin(access setup.Access, looked setup.Look, wish *setup.Wish) er
 		return c.failed("changed", "сервер изменился, пока вы отвечали. Запустите команду ещё раз", "the server has changed while you were answering. Run the command again")
 	}
 	return nil
+}
+
+// login asks for the phone and the password of the first administrator.
+func (c *cli) login(wish *setup.Wish) error {
+	if wish.Phone == "" {
+		if !c.Reads {
+			return c.misused(c.tr("нужен телефон, это логин в панель: --phone +79001234567", "a phone number is needed, it is the login of the panel: --phone +12025550123"))
+		}
+		c.note(c.tr("Придумайте вход в панель. Телефон — это логин, сообщений на него не приходит.", "Think of a login for the panel. The phone number is the login, nothing is sent to it."))
+		_, _ = fmt.Fprint(c.Err, c.tr("Ваш телефон: ", "Your phone number: "))
+		wish.Phone = c.answer()
+	}
+	return c.password(&wish.Password, "VPNHUB_PANEL_PASSWORD", "Новый пароль для панели", "A new password for the panel")
 }
 
 // agree asks about each thing that is done only with a yes.

@@ -215,7 +215,8 @@ func (l *line) script(ctx context.Context, text string) (string, error) {
 // is left over must not reach the shell: it would be run as a command.
 const (
 	mark      = "VPNHUB_GO"
-	afterMark = `while read -r one && [ "$one" != ` + mark + ` ]; do :; done; exec sh -s`
+	untilMark = `while read -r one && [ "$one" != ` + mark + ` ]; do :; done; `
+	afterMark = untilMark + `exec sh -s`
 )
 
 var question, old, shell = regexp.MustCompile(`(?i)password:\s*$`), regexp.MustCompile(`(?i)current|old`), regexp.MustCompile(`[$#>] $`)

@@ -399,6 +399,9 @@ class Native {
 
   static Future<String?> importFile() async => (await openFile())?.text;
 
+  /// Where the file is that the person has chosen, on a computer.
+  static Future<String?> chooseFile() async => (await FileSelectorPlatform.instance.openFile())?.path;
+
   /// A file that the person has chosen. The name is empty when the system does not tell it.
   static Future<({String name, String text})?> openFile() async {
     if (!onComputer) {

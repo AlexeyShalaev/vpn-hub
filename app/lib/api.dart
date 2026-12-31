@@ -72,6 +72,15 @@ class Api {
     );
   }
 
+  /// Whether the hub at [url] is the same one: it knows the token of this device.
+  static Future<bool> knows(Hub hub, String url) async {
+    try {
+      return (await _send('GET', '$url/api/v1/client/profile', token: hub.token))['servers'] is List;
+    } on Exception {
+      return false;
+    }
+  }
+
   static Future<({String user, String device})> preview(Invitation invitation, {String secret = ''}) async {
     final r = await _send(
       'POST',
