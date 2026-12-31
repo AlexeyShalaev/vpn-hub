@@ -412,3 +412,6 @@ class SettingRepo(_Repo):
             row.value = value
         else:
             self.session.add(m.Setting(key=key, value=value))
+
+    async def drop(self, key: str) -> None:
+        await self.session.execute(sa_delete(m.Setting).where(m.Setting.key == key))

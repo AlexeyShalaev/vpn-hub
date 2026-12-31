@@ -15,6 +15,7 @@ from vpnhub.services.admin import AdminService
 from vpnhub.services.auth import Identity
 from vpnhub.services.backups import BackupService
 from vpnhub.services.metrics import MetricsService
+from vpnhub.services.moves import MoveService
 from vpnhub.services.outside import OutsideService
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -132,10 +133,32 @@ async def download_backup(
 async def import_backup(
     file: UploadFile = File(...),
     key: str = Form(...),
+    phone: str = Form(""),
+    password: str = Form(""),
     _: Identity = Depends(require_admin),
     svc: BackupService = Depends(service(BackupService)),
 ) -> dict:
-    return await svc.restore_from_bytes(await file.read(), key)
+    return await svc.restore_from_bytes(await file.read(), key, phone, password)
+
+
+@router.delete("/system/move")
+async def back_here(ident: Identity = Depends(require_admin), svc: MoveService = Depends(service(MoveService))) -> dict:
+    """The hub has moved to a computer, and it is to work here again."""
+    await svc.back_here(ident)
+    return {"ok": True}
+
+
+@router.get("/system/copies")
+async def copies(_: Identity = Depends(require_admin), svc: MoveService = Depends(service(MoveService))) -> dict:
+    return {"items": await svc.takers()}
+
+
+@router.delete("/system/copies/{device_id}")
+async def forbid_copies(
+    device_id: str, _: Identity = Depends(require_admin), svc: MoveService = Depends(service(MoveService))
+) -> dict:
+    await svc.forbid_copies(device_id)
+    return {"ok": True}
 
 
 @router.put("/system/backup-settings")

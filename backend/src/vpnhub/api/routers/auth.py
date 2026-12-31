@@ -26,6 +26,7 @@ from vpnhub.core.i18n import resolve_lang, translate
 from vpnhub.services.auth import AuthService, Identity
 from vpnhub.services.backups import BackupService
 from vpnhub.services.groups import GroupService
+from vpnhub.services.moves import MoveService
 from vpnhub.services.passkeys import PasskeyService
 from vpnhub.services.servers import ServerService
 
@@ -77,6 +78,7 @@ class SetupIn(BaseModel):
 
 
 async def build_me(request: Request, ident: Identity) -> dict:
+    moves: MoveService = await request.app.state.dishka_container.get(MoveService)
     role = "owner"
     if ident.kind == "user":
         servers: ServerService = await request.app.state.dishka_container.get(ServerService)
@@ -95,6 +97,7 @@ async def build_me(request: Request, ident: Identity) -> dict:
         "lang": ident.lang,
         "financeCurrency": ident.finance_currency,
         "onComputer": get_settings().on_computer,
+        "moved": await moves.about() if ident.kind == "admin" else None,
     }
 
 

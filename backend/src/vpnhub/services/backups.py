@@ -7,8 +7,8 @@ JSON, сжатые gzip и зашифрованные парольной фра�
 (`backup_frequency`: off|daily|weekly|monthly).
 
 В отличие от pg_dump-подхода, логический бэкап **не требует совпадения версий Postgres** и вообще
-не нуждается в `pg_dump`/`psql`: мы владеем схемой (модели + миграции). Restore возможен только на
-совпадающей alembic-ревизии (иначе — понятная ошибка).
+не нуждается в `pg_dump`/`psql`: мы владеем схемой (модели + миграции). A copy of an earlier version is brought up
+by the migrations in a schema of its own (`_brought_up`), one of a later version is refused.
 
 Формат файла `vpnhub-<kind>-<ts>.vhb`: `VHB1` + salt(16) + nonce(12) + AES-256-GCM(gzip(text)).
 Text is JSON lines: a header `{"format":2,"app_version":…,"alembic_revision":…}`, then batches
@@ -25,6 +25,7 @@ import gzip
 import io
 import json
 import os
+import secrets
 import time
 from collections.abc import Iterable, Iterator
 from datetime import date, datetime
@@ -36,19 +37,21 @@ import structlog
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
-from sqlalchemy import JSON, Date, DateTime, Insert, Numeric, Table, bindparam, select, text
+from sqlalchemy import JSON, Date, DateTime, Insert, MetaData, Numeric, Table, bindparam, select, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy_foundation_kit import Base
 
 from vpnhub.api.config import Settings
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.core.i18n import say
 from vpnhub.infra import keyring
+from vpnhub.infra.db import migrate
 from vpnhub.infra.db.orm import models as _models  # noqa: F401  (регистрирует таблицы в Base.metadata)
 from vpnhub.infra.db.orm.models import Server
-from vpnhub.infra.security import is_default_master_key
+from vpnhub.infra.security import hash_password, is_default_master_key, normalize_phone
 from vpnhub.infra.uow import Uow
-from vpnhub.services.protection import require_allowed
+from vpnhub.services.protection import MOVED, require_allowed
 
 log = structlog.get_logger(__name__)
 
@@ -66,6 +69,7 @@ _CACHE_TABLES = frozenset({"provider_plan_snapshots", "metric_samples"})
 _JSON_OR_NULL = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
 _BATCH = 1000
 _HEADER = b'{"format":2,'
+Batch = tuple[str, list[dict[str, Any]]]
 
 
 def _backup_tables() -> list:
@@ -140,7 +144,21 @@ def _line(value: dict[str, Any]) -> bytes:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
 
 
-def _read_dump(raw: bytes) -> tuple[str | None, Iterator[tuple[str, list[dict[str, Any]]]]]:
+async def _insert_all(session: AsyncSession, batches: Iterable[Batch], tables: dict[str, Table]) -> None:
+    source = iter(batches)
+    while (batch := await asyncio.to_thread(next, source, None)) is not None:
+        name, rows = batch
+        t = tables.get(name)
+        if t is None or not rows:
+            continue
+        insert, params = _insert(t)
+        converted = [
+            {params.get(k, k): _deser(t.columns[k].type, v) for k, v in r.items() if k in t.columns} for r in rows
+        ]
+        await session.execute(insert, converted)
+
+
+def _read_dump(raw: bytes) -> tuple[str | None, Iterator[Batch]]:
     """(alembic revision, batches of rows) of a decrypted file, in the current or the older format."""
     src = gzip.GzipFile(fileobj=io.BytesIO(raw))
     first = src.readline(len(_HEADER))
@@ -213,15 +231,36 @@ class BackupService:
             ):
                 require_allowed("isolated")
             rev = (await tx.session.execute(text("SELECT version_num FROM alembic_version"))).scalar()
-            header = {"format": 2, "app_version": self.settings.version, "alembic_revision": rev}
-            await asyncio.to_thread(out.write, _line(header))
-            for t in _backup_tables():
-                result = await tx.session.stream(select(t).execution_options(yield_per=_BATCH))
-                async for part in result.mappings().partitions():
-                    rows = [{k: _ser(v) for k, v in row.items()} for row in part]
-                    await asyncio.to_thread(out.write, _line({"table": t.name, "rows": rows}))
+            await self._write_rows(tx.session, out, rev)
 
-    async def _load(self, rev: str | None, batches: Iterable[tuple[str, list[dict[str, Any]]]]) -> None:
+    async def _write_rows(self, session: AsyncSession, out: gzip.GzipFile | io.BytesIO, rev: str | None) -> None:
+        header = {"format": 2, "app_version": self.settings.version, "alembic_revision": rev}
+        await asyncio.to_thread(out.write, _line(header))
+        for t in _backup_tables():
+            result = await session.stream(select(t).execution_options(yield_per=_BATCH))
+            async for part in result.mappings().partitions():
+                rows = [{k: _ser(v) for k, v in row.items()} for row in part]
+                await asyncio.to_thread(out.write, _line({"table": t.name, "rows": rows}))
+
+    async def _brought_up(self, rev: str, batches: Iterable[Batch]) -> bytes:
+        """The rows of an earlier version as they would be after an update to this one.
+
+        They go through the migrations in a schema that nobody else sees: the transaction is never committed.
+        """
+        packed, schema = io.BytesIO(), f"restore_{secrets.token_hex(8)}"
+        async with self.uow.query() as tx:
+            conn = await tx.session.connection()
+            await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
+            await conn.run_sync(migrate.upgrade_schema, schema, rev)
+            old = MetaData(schema=schema)
+            await conn.run_sync(old.reflect)
+            await _insert_all(tx.session, batches, {t.name: t for t in old.tables.values()})
+            await conn.run_sync(migrate.upgrade_schema, schema, "head")
+            with gzip.GzipFile(fileobj=packed, mode="wb", compresslevel=1) as out:
+                await self._write_rows(tx.session, out, migrate.head())
+        return packed.getvalue()
+
+    async def _load(self, rev: str | None, batches: Iterable[Batch]) -> None:
         """Replace the data with the batches (parents before children) in one transaction."""
         tables = {t.name: t for t in _backup_tables()}
         async with self.uow.transaction() as tx:
@@ -236,18 +275,8 @@ class BackupService:
                 )
             names = ", ".join(f'"{name}"' for name in tables)
             await tx.session.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
-            source = iter(batches)
-            while (batch := await asyncio.to_thread(next, source, None)) is not None:
-                name, rows = batch
-                t = tables.get(name)
-                if t is None or not rows:
-                    continue
-                insert, params = _insert(t)
-                converted = [
-                    {params.get(k, k): _deser(t.columns[k].type, v) for k, v in r.items() if k in t.columns}
-                    for r in rows
-                ]
-                await tx.session.execute(insert, converted)
+            await _insert_all(tx.session, batches, tables)
+            await tx.settings.drop(MOVED)  # it works from now on, wherever the copy comes from
 
     # --- файлы бэкапов ---
 
@@ -299,14 +328,18 @@ class BackupService:
     def delete_backup(self, bid: str) -> None:
         Path(self._path(bid)).unlink(missing_ok=True)
 
-    async def create_backup(self, kind: str = "manual") -> dict:
+    async def pack(self, *, automatic: bool = False) -> bytes:
+        """The content of a .vhb file."""
         key = await self._key()
         if not key:
             raise BadRequest(key="backup.encryption_key_not_set")
         packed = io.BytesIO()
         with gzip.GzipFile(fileobj=packed, mode="wb", compresslevel=6) as out:
-            await self._write_dump(out, automatic=kind == "auto")
-        blob = await asyncio.to_thread(_encrypt, packed.getvalue(), key)
+            await self._write_dump(out, automatic=automatic)
+        return await asyncio.to_thread(_encrypt, packed.getvalue(), key)
+
+    async def create_backup(self, kind: str = "manual") -> dict:
+        blob = await self.pack(automatic=kind == "auto")
         Path(self._dir).mkdir(parents=True, exist_ok=True)
         name = f"vpnhub-{kind}-{time.strftime('%Y-%m-%d_%H-%M-%S')}.vhb"
         part = Path(self._dir) / f"{name}.part"  # a crash halfway must not leave a file that looks like a copy
@@ -315,27 +348,46 @@ class BackupService:
         log.info("backup created", name=name, size=len(blob), kind=kind)
         return {"ok": True, "id": name, "size": len(blob)}
 
-    async def restore_from_bytes(self, data: bytes, key: str) -> dict:
+    async def restore_own(self, data: bytes) -> None:
+        """A copy of this very hub, closed with its own key."""
+        await self._restore(await asyncio.to_thread(_decrypt, data, await self._key() or ""))
+
+    async def restore_from_bytes(self, data: bytes, key: str, phone: str = "", password: str = "") -> dict:
+        """phone and password are for an owner who has none: they had the hub on their own computer."""
         if not key:
             raise BadRequest(key="backup.enter_master_key")
         # пользователь вводит мастер-ключ → пробуем производную парольную фразу, затем сам ключ
         # как «сырой» (legacy-бэкапы, сделанные старым backup-ключом напрямую).
-        raw: bytes | None = None
-        for passphrase in (keyring.derive_backup_key(key), key):
-            try:
-                raw = _decrypt(data, passphrase)
-                break
-            except BadRequest:
-                continue
-        if raw is None:
-            raise BadRequest(key="backup.wrong_key_or_corrupted")
+        master = True
+        try:
+            raw = await asyncio.to_thread(_decrypt, data, keyring.derive_backup_key(key))
+        except BadRequest:
+            master = False
+            raw = await asyncio.to_thread(_decrypt, data, key)
+        await self._restore(raw)
+        if master:
+            await keyring.adopt(self.uow, self.settings, key)
+        if phone:
+            await self._name_owner(phone, password)
+        log.info("backup restored", size=len(data))
+        return {"ok": True}
+
+    async def _name_owner(self, phone: str, password: str) -> None:
+        async with self.uow.transaction() as tx:
+            owner = await tx.admins.first()
+            if owner is not None and not owner.phone and not await tx.users.by_phone(normalize_phone(phone)):
+                owner.phone, owner.password_hash = normalize_phone(phone), hash_password(password)
+
+    async def _restore(self, raw: bytes) -> None:
         try:
             rev, batches = await asyncio.to_thread(_read_dump, raw)
         except Exception:
             raise BadRequest(key="backup.corrupted_file") from None
+        if rev != migrate.head():
+            if rev is None or not migrate.is_known(rev):
+                raise BadRequest(key="backup.newer_version")
+            rev, batches = await asyncio.to_thread(_read_dump, await self._brought_up(rev, batches))
         await self._load(rev, batches)
-        log.info("backup restored", size=len(data))
-        return {"ok": True}
 
     def _prune(self) -> None:
         autos = [name for name, _, _, kind in self._files() if kind == "auto"]
