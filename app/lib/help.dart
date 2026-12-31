@@ -35,7 +35,7 @@ enum Trouble {
 }
 
 /// What the one button does.
-enum Repair { none, again, turnOn, reconnect, auto, city, way, straight, update, cities, hubs, others }
+enum Repair { none, again, turnOn, reconnect, auto, city, way, straight, update, cities, hubs, others, own }
 
 /// With [server] when the button leads to a city.
 typedef Finding = ({Trouble trouble, String title, String text, Repair repair, String button, String server});
@@ -53,6 +53,15 @@ Finding? knownTrouble(AppModel model) {
         'Перезагрузите компьютер. Если не поможет, установите приложение заново.',
         'Restart the computer. If that does not help, install the app again.',
       ),
+    );
+  }
+  if (hub == null && model.hubs.isEmpty) {
+    return found(
+      Trouble.access,
+      tr('VPN пока не к чему подключаться', 'The VPN has nothing to connect to yet'),
+      nothingYet(model),
+      Repair.own,
+      tr('Открыть свои подключения', 'Open your own connections'),
     );
   }
   if (profile?.revoked == true || status.error == 'no_hub') {
@@ -162,6 +171,18 @@ Finding findTrouble(AppModel model, ConnectionCheck check) {
         tr(
           'Подключение начинается, а данные не идут. ${otherNetwork()}',
           'Connections start, but no data comes. ${otherNetwork()}',
+        ),
+        repair,
+        button,
+      );
+    }
+    if (hub.isAlone) {
+      return found(
+        Trouble.silent,
+        tr('Ни один ваш сервер не отвечает', 'None of your servers answers'),
+        tr(
+          'Проверьте, открываются ли сайты без VPN. Если да, ключ мог закончиться: попросите новый у того, кто его дал. ${otherNetwork()}',
+          'Check whether sites open without the VPN. If they do, the key may have expired: ask for a new one where you got it. ${otherNetwork()}',
         ),
         repair,
         button,
@@ -299,7 +320,7 @@ Future<void> repair(AppModel model, Finding finding, ConnectionCheck check) asyn
       await model.change(() => _unpin(model, hub, check));
     case Repair.straight:
       await model.goStraight();
-    case Repair.none || Repair.again || Repair.update || Repair.cities || Repair.hubs || Repair.others:
+    case Repair.none || Repair.again || Repair.update || Repair.cities || Repair.hubs || Repair.others || Repair.own:
       break;
   }
 }
@@ -472,7 +493,7 @@ String? offerText(AppModel model, Hub hub, HelpRequest request) {
 Future<void> takeOffer(AppModel model, Hub hub, HelpRequest request) async {
   final server = '${request.offer['server'] ?? ''}';
   await model.change(() {
-    model.activeId = hub.id;
+    model.activate(hub);
     hub.server = server;
     if (request.offer['do'] == 'way') hub.protocols[server] = '${request.offer['proto']}';
   });

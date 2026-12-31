@@ -17,7 +17,7 @@ struct Words {
     case "connecting": tr("Подключаемся…", "Connecting…")
     case "paused": tr("Пауза до \(clock(now.end))", "Paused until \(clock(now.end))")
     case "closed": tr("Интернет закрыт", "The internet is closed")
-    case "no_hub": tr("Подключите хаб", "Connect a hub")
+    case "no_hub": tr("Ещё не настроен", "Not set up yet")
     case "disconnected": tr("Отключён от хаба", "Disconnected from the hub")
     case "no_server": tr("Город недоступен", "City not available")
     case "no_internet": tr("Интернета нет", "No internet")

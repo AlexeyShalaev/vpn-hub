@@ -14,9 +14,92 @@ import '../tv.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'move.dart';
+import 'own.dart';
 import 'tv.dart';
 
-/// The first screen, also for one more hub.
+/// The first screen: a hub, a key of one's own, or another device. An iPhone knows only hubs, and a television shows a code.
+class StartScreen extends StatelessWidget {
+  const StartScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (onTv) return const TvScreen();
+    if (onIPhone) return const ConnectScreen();
+    void open(Widget screen) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(20, onComputer ? 14 : 20, 20, 24),
+          children: [
+            Row(
+              children: [
+                Logo(size: onComputer ? 24 : 28),
+                const SizedBox(width: 10),
+                Text('VPN Hub', style: Styles.row.copyWith(fontWeight: FontWeight.w600)),
+              ],
+            ),
+            SizedBox(height: onComputer ? 22 : 32),
+            Semantics(header: true, child: Text(tr('С чего начнём?', 'Where do we start?'), style: Styles.title)),
+            const SizedBox(height: 18),
+            Rows(
+              title: tr('Есть хаб', 'With a hub'),
+              note: [
+                tr(
+                  'Хаб — это сервер с панелью VPN Hub: ваш или того, кто дал вам VPN. Ключи и новые серверы приходят от него сами.',
+                  'A hub is a server with the VPN Hub panel: yours, or of the person who gave you the VPN. Keys and new servers come from it by themselves.',
+                ),
+                if (!onComputer)
+                  trDevice(
+                    'Панель открыта на этом телефоне? Нажмите в ней «Открыть в приложении».',
+                    'Is the panel open on this phone? Tap "Open in the app" there.',
+                  ),
+              ].join(' '),
+              [
+                if (!onComputer)
+                  RowTile(
+                    tr('Сканировать код', 'Scan the code'),
+                    subtitle: tr('Из панели или с другого устройства', 'Of the panel or of another device'),
+                    leading: const Icon(Icons.qr_code_scanner_rounded),
+                    onTap: () => _scan(context, own: true),
+                  ),
+                RowTile(
+                  connectHubText,
+                  subtitle: tr('По адресу панели', 'With the address of the panel'),
+                  leading: const Icon(Icons.home_outlined),
+                  onTap: () => open(const AddressScreen()),
+                ),
+              ],
+            ),
+            Rows(title: tr('Хаба нет', 'Without a hub'), [
+              RowTile(
+                addServerText,
+                subtitle: tr(
+                  'От друга, продавца VPN или из другой программы',
+                  'Of a friend, a seller or another program',
+                ),
+                leading: const Icon(Icons.vpn_key_outlined),
+                onTap: () => addOwn(context),
+              ),
+            ]),
+            Rows([
+              RowTile(
+                moveHereText,
+                subtitle: tr('Свои подключения и настройки', 'Your own connections and settings'),
+                leading: const Icon(Icons.devices_rounded),
+                onTap: () => open(const MoveScreen(gives: false)),
+              ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String get connectHubText => tr('Подключиться к хабу', 'Connect to a hub');
+String get moveHereText => tr('Перенести с другого устройства', 'Move from another device');
+
+/// For one more hub, or the first one of a device that has lived without.
 class AddHubScreen extends StatelessWidget {
   const AddHubScreen({super.key});
 
@@ -24,39 +107,53 @@ class AddHubScreen extends StatelessWidget {
   Widget build(BuildContext context) => onTv ? const TvScreen() : const ConnectScreen();
 }
 
+/// Reads a code of the panel or of another device. With [own] a key does too.
+Future<void> _scan(BuildContext context, {bool own = false}) async {
+  final hubs = [for (final hub in context.model.hubs) ...context.model.addressesOf(hub)];
+  final found = await Navigator.push<Object>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ScanScreen<Object>(
+        read: (text) =>
+            parseInvitation(text) ??
+            parseTv(text) ??
+            parseMove(text) ??
+            (isTvHubPage(text, hubs) ? text : null) ??
+            (own && ownKey(text) != null ? (key: text) : null),
+        hint: own
+            ? tr(
+                'Наведите камеру на код в панели, на другом устройстве или на QR-код ключа',
+                'Point the camera at the code in the panel, on another device, or at the QR code of a key',
+              )
+            : tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
+        wrong: own
+            ? tr('Это другой код, в нём нет ни хаба, ни ключа', 'This is another code, it has neither a hub nor a key')
+            : tr(
+                'Это другой код. Нужен код из панели VPN Hub',
+                'This is another code. Use the one from the VPN Hub panel',
+              ),
+        instead: tr('Введите адрес хаба вручную.', 'Enter the address of the hub.'),
+      ),
+    ),
+  );
+  if (!context.mounted) return;
+  switch (found) {
+    case final Invitation invitation:
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => ConfirmScreen(invitation)));
+    case final TvCall call:
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => ConnectTvScreen(call)));
+    case final MoveCall call:
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => MoveScreen.met(call)));
+    case (key: final String text):
+      await takeOwn(context, text);
+    case final String page:
+      await Native.openUrl(page);
+  }
+}
+
 /// Ways to connect a hub: scan the code from the panel, or type the address.
 class ConnectScreen extends StatelessWidget {
   const ConnectScreen({super.key});
-
-  Future<void> _scan(BuildContext context) async {
-    final hubs = [for (final hub in context.model.hubs) ...context.model.addressesOf(hub)];
-    final found = await Navigator.push<Object>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ScanScreen<Object>(
-          read: (text) =>
-              parseInvitation(text) ?? parseTv(text) ?? parseMove(text) ?? (isTvHubPage(text, hubs) ? text : null),
-          hint: tr('Наведите камеру на код в панели', 'Point the camera at the code in the panel'),
-          wrong: tr(
-            'Это другой код. Нужен код из панели VPN Hub',
-            'This is another code. Use the one from the VPN Hub panel',
-          ),
-          instead: tr('Введите адрес хаба вручную.', 'Enter the address of the hub.'),
-        ),
-      ),
-    );
-    if (!context.mounted) return;
-    switch (found) {
-      case final Invitation invitation:
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => ConfirmScreen(invitation)));
-      case final TvCall call:
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => ConnectTvScreen(call)));
-      case final MoveCall call:
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => MoveScreen.met(call)));
-      case final String page:
-        await Native.openUrl(page);
-    }
-  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -103,14 +200,6 @@ class ConnectScreen extends StatelessWidget {
               quiet: !onComputer,
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddressScreen())),
             ),
-            if (context.model.hubs.isEmpty && !onIPhone) ...[
-              const SizedBox(height: 4),
-              TextButton(
-                onPressed: () =>
-                    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const MoveScreen(gives: false))),
-                child: Text(tr('Перенести с другого устройства', 'Move from another device')),
-              ),
-            ],
             const SizedBox(height: 10),
             Text(
               trDevice(

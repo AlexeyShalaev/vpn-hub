@@ -23,7 +23,7 @@ class HubApi(private val context: Context) {
     /** `updated` means that the connections changed and a running VPN has to be restarted. */
     enum class Result { UPDATED, SAME, REVOKED, OFFLINE }
 
-    fun refresh(hubId: String): Result = try {
+    fun refresh(hubId: String): Result = if (hubId == Core.Alone) Result.SAME else try { // nobody to ask there
         load(hubId).also { if (it != Result.REVOKED) loadLists() }
     } catch (e: Exception) { // the storage, or an answer that makes no sense
         Log.w("VpnHub", "refresh: ${e.message}")
@@ -122,7 +122,7 @@ class HubApi(private val context: Context) {
     private fun reports() = store.read("state")?.let(::JSONObject)?.optBoolean("reports", true) ?: false
 
     /** The hub should hear about its servers before the usual time. */
-    fun news() = Core.reachNews() && reports()
+    fun news() = Core.reachNews() && reports() && Plan.chosenHub(context) != Core.Alone
 
     private fun headers(token: String) = mapOf(
         "Authorization" to "Bearer $token",

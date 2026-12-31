@@ -52,11 +52,13 @@ class Now private constructor(
             fun servers(hub: String) = store.read(HubApi.file(hub))?.let(::JSONObject)?.optJSONObject("profile")
                 ?.objects("servers").orEmpty()
 
-            val hub = state.objects("hubs").firstOrNull { it.getString("id") == state.optString("active") }
+            val alone = state.objects("hubs").isEmpty()
+            val place = Plan.place(state)
+            val servers = place?.let { servers(it.getString("id")) }.orEmpty()
+            val hub = place.takeIf { !alone || servers.isNotEmpty() }
             val id = hub?.getString("id").orEmpty()
-            val servers = if (hub == null) emptyList() else servers(id)
             val chosen = hub?.optString("server").orEmpty()
-            val own = ownCities(state)
+            val own = if (alone) emptyList() else ownCities(state) // there they are the servers
             val name = when {
                 hub == null -> words.getString(R.string.app_name)
                 chosen.isNotEmpty() -> (servers + own).firstOrNull { it.optString("id") == chosen }?.optString("name")
@@ -74,7 +76,7 @@ class Now private constructor(
             return when (Vpn.state) {
                 Vpn.State.CONNECTING -> now(Look.WAIT, R.string.connecting)
                 Vpn.State.OFF -> when {
-                    hub == null -> now(Look.OFF, R.string.connect_hub)
+                    hub == null -> now(Look.OFF, R.string.not_set_up)
                     servers.isEmpty() -> now(Look.OFF, R.string.disconnected)
                     Pause.lasts(context) ->
                         Now(Look.OFF, name, words.getString(R.string.paused_short, Pause.time(context)), id, chosen, cities)

@@ -40,11 +40,18 @@ class _CheckScreenState extends State<CheckScreen> {
   Future<void> _save() async {
     final sure = await confirm(
       context,
-      title: tr('Отчёт для владельца хаба', 'A report for the owner of the hub'),
-      text: tr(
-        'Сохранится файл: версии, серверы, итог проверки и последние события. Паролей, ключей и посещённых сайтов в нём нет. Отправьте его тому, кто дал вам VPN.',
-        'A file will be saved: versions, servers, results of this check and the last events. It has no passwords, keys or visited sites. Send it to the person who gave you the VPN.',
-      ),
+      title: context.model.hubs.isEmpty
+          ? tr('Отчёт о связи', 'A report about the connection')
+          : tr('Отчёт для владельца хаба', 'A report for the owner of the hub'),
+      text: context.model.hubs.isEmpty
+          ? tr(
+              'Сохранится файл: версии, итог проверки и последние события. Названий и адресов серверов, ключей и посещённых сайтов в нём нет. Отправьте его тому, кто помогает вам с VPN.',
+              'A file will be saved: versions, results of this check and the last events. It has no names or addresses of servers, no keys and no visited sites. Send it to the person who helps you with the VPN.',
+            )
+          : tr(
+              'Сохранится файл: версии, серверы, итог проверки и последние события. Паролей, ключей и посещённых сайтов в нём нет. Отправьте его тому, кто дал вам VPN.',
+              'A file will be saved: versions, servers, results of this check and the last events. It has no passwords, keys or visited sites. Send it to the person who gave you the VPN.',
+            ),
       action: tr('Сохранить', 'Save'),
       danger: false,
     );
@@ -111,13 +118,14 @@ class _CheckScreenState extends State<CheckScreen> {
       ),
       children: [
         Rows([
-          RowTile(
-            tr('Хаб', 'Hub'),
-            subtitle: _look.hub == false
-                ? tr('Не отвечает. VPN работает и без него', 'No answer. The VPN works without it')
-                : null,
-            trailing: _mark(context, _look.hub),
-          ),
+          if (model.hubs.isNotEmpty)
+            RowTile(
+              tr('Хаб', 'Hub'),
+              subtitle: _look.hub == false
+                  ? tr('Не отвечает. VPN работает и без него', 'No answer. The VPN works without it')
+                  : null,
+              trailing: _mark(context, _look.hub),
+            ),
           if (model.status.picking)
             RowTile(pickingText, subtitle: tr('Обычные здесь не проходят', 'The usual ones do not get through here'))
           else if (model.status.picked.isNotEmpty)
@@ -150,7 +158,7 @@ class _CheckScreenState extends State<CheckScreen> {
   /// "Амстердам, Xray Reality: похож на Safari".
   String _picked(AppModel model) {
     final status = model.status, way = (status.entry.isEmpty ? status.connection : status.entry).split('/');
-    final city = model.server(model.hubs.where((h) => h.id == status.hub).firstOrNull, way.first)?.name;
+    final city = model.server(model.hub(status.hub), way.first)?.name;
     return '${city ?? way.first}, ${protocolName(way.last)}: ${pickedText(status.picked)}';
   }
 

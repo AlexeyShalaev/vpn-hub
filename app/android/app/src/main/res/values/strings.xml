@@ -43,7 +43,7 @@
     <string name="listed_about">Your operator lets through nothing else now. Wi-Fi helps. The VPN comes back by itself when this ends</string>
     <string name="no_internet">No internet</string>
     <string name="disconnected">Disconnected from the hub</string>
-    <string name="connect_hub">Connect a hub</string>
+    <string name="not_set_up">Not set up yet</string>
     <string name="auto">Automatic</string>
     <string name="turn_on">Turn the VPN on</string>
     <string name="turn_off">Turn the VPN off</string>

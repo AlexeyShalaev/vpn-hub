@@ -61,12 +61,14 @@ class Own {
     if (item.isNotEmpty) 'item': item,
   };
 
-  Server get city => Server({
+  /// In the form in which a hub describes its servers.
+  Map<String, dynamic> get asServer => {
     'id': id, 'name': name, 'state': 'ready', //
     'connections': [
-      {'proto': proto, 'state': 'ready'},
+      {'proto': proto, 'state': 'ready', 'core': core},
     ],
-  });
+  };
+  Server get city => Server(asServer);
 }
 
 String _random() {
@@ -141,13 +143,26 @@ extension OwnFiles on AppModel {
   /// The files that can be chosen like a city of a hub.
   Iterable<Own> get ownCities => own.where((o) => o.on && o.whole);
 
+  /// Those that stand next to the cities of a hub. Without a hub they are all there is, see [Hub.aloneId].
+  Iterable<Own> get besideCities => hubs.isEmpty ? const [] : ownCities;
+
   /// The files that work now, whatever the city is.
   Iterable<Own> get ownNetworks => own.where((o) => o.on && !o.whole);
 
-  bool ownSilent(Own o) => o.on && status.state == 'on' && status.own(o.id) == 'down';
+  bool ownSilent(Own o) =>
+      o.on &&
+      status.state == 'on' &&
+      (status.own(o.id) == 'down' || (hubs.isEmpty && o.whole && delay(alone, o.city) == 0));
 
-  /// Whether the running VPN has something to do with the file.
-  bool _used(Own o) => o.on && (!o.whole || active?.server == o.id || leadsWays(o));
+  /// Whether the running VPN has something to do with the file. Without a hub "Automatic" takes any of them.
+  bool _used(Own o) => o.on && _wanted(o);
+  bool _wanted(Own o) => !o.whole || leadsWays(o) || (hubs.isEmpty ? mayUse(alone, o.id) : active?.server == o.id);
+
+  /// Without a hub the VPN ends with the last connection that it could use.
+  Future<void> _changeOwn(void Function() edit, {required bool reconnect}) async {
+    await change(edit, reconnect: reconnect);
+    if (hubs.isEmpty && ownCities.isEmpty && (!status.off || status.pause != null)) await keepOff();
+  }
 
   /// Whether some sites or programs have it as their own way.
   bool leadsWays(Own o) => ways.any((w) => w.server == o.id);
@@ -179,7 +194,7 @@ extension OwnFiles on AppModel {
 
   Future<void> turnOwn(String id, bool on, {Iterable<Own> instead = const []}) {
     final off = {for (final e in instead) e.id}, o = ownFile(id);
-    return change(reconnect: o != null && (!o.whole || leadsWays(o) || _used(o)), () {
+    return _changeOwn(reconnect: o != null && _wanted(o), () {
       if (on) {
         _turnOff(off);
         ownFile(id)?.on = true;
@@ -191,7 +206,7 @@ extension OwnFiles on AppModel {
 
   Future<void> removeOwn(String id) {
     final o = ownFile(id);
-    return change(reconnect: o != null && _used(o), () {
+    return _changeOwn(reconnect: o != null && _used(o), () {
       _turnOff({id});
       own.removeWhere((o) => o.id == id);
     });
@@ -212,7 +227,7 @@ extension OwnFiles on AppModel {
     for (final o in own.where((o) => ids.contains(o.id))) {
       o.on = false;
     }
-    for (final hub in hubs.where((h) => ids.contains(h.server))) {
+    for (final hub in [...hubs, alone].where((h) => ids.contains(h.server))) {
       hub.server = ''; // this city is gone
     }
   }
@@ -242,7 +257,7 @@ extension OwnFiles on AppModel {
             'from': sub?.id, 'item': sub == null ? null : o.item,
           }),
     ];
-    return change(reconnect: own.any((o) => leave.contains(o.id) && _used(o)), () {
+    return _changeOwn(reconnect: [...own.where((o) => leave.contains(o.id)), ...come].any(_used), () {
       if (sub != null) {
         if (this.sub(sub.id) == null) subs.add(sub);
         this.sub(sub.id)!._take(list);
@@ -289,7 +304,7 @@ extension OwnFiles on AppModel {
 
   Future<void> removeSub(Sub s) {
     final ids = {for (final o in filesOf(s)) o.id};
-    return change(reconnect: filesOf(s).any(_used), () {
+    return _changeOwn(reconnect: filesOf(s).any(_used), () {
       _turnOff(ids);
       own.removeWhere((o) => ids.contains(o.id));
       subs.removeWhere((e) => e.id == s.id);

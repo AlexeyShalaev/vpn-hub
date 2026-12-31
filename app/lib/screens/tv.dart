@@ -15,6 +15,8 @@ import '../pairing.dart';
 import '../tv.dart';
 import '../ui.dart';
 import 'connect.dart';
+import 'move.dart';
+import 'own.dart';
 
 /// The first screen on a television: a code for the phone. The television listens for the phone only while this is seen.
 class TvScreen extends StatefulWidget {
@@ -115,14 +117,55 @@ class _TvScreenState extends State<TvScreen> with WidgetsBindingObserver {
         'На телефоне нужен VPN Hub, и телефон должен быть в том же Wi-Fi. Если это не так, введите адрес хаба.',
         'The phone needs VPN Hub and the same Wi-Fi. If it has not, enter the address of the hub.',
       ),
-      button: BigButton(
-        tr('Ввести адрес хаба', 'Enter the address'),
-        first: true,
-        quiet: true,
-        onPressed: () => _open(const AddressScreen()),
+      button: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BigButton(
+            tr('Ввести адрес хаба', 'Enter the address'),
+            first: true,
+            quiet: true,
+            onPressed: () => _open(const AddressScreen()),
+          ),
+          if (!context.model.started) ...[
+            const SizedBox(height: 10),
+            BigButton(tr('Хаба нет', 'I have no hub'), quiet: true, onPressed: () => _open(const WithoutHubScreen())),
+          ],
+        ],
       ),
     );
   }
+}
+
+/// A key is long for a remote, so it comes from a phone or a computer.
+class WithoutHubScreen extends StatelessWidget {
+  const WithoutHubScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Page2(
+    title: tr('Без хаба', 'Without a hub'),
+    intro: tr(
+      'Хватит ключа или подписки. Проще всего добавить их в VPN Hub на телефоне или компьютере и перенести сюда.',
+      'A key or a subscription is enough. The easiest way is to add it to VPN Hub on a phone or a computer and move it here.',
+    ),
+    children: [
+      Rows([
+        RowTile(
+          tr('Перенести с телефона или компьютера', 'Move from a phone or a computer'),
+          subtitle: tr('Здесь появится код', 'A code appears here'),
+          onTap: () => Navigator.pushReplacement(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const MoveScreen(gives: false)),
+          ),
+        ),
+        RowTile(
+          addServerText,
+          subtitle: tr('Набрать пультом', 'Type it with the remote'),
+          onTap: () => addOwn(context),
+        ),
+      ]),
+    ],
+  );
 }
 
 /// The same for a phone in another network or without the app: the code leads straight to the page of the hub, and the
@@ -319,7 +362,7 @@ class CodePicture extends StatelessWidget {
         final text? => CustomPaint(painter: _QrPainter(text)),
         null => Center(
           child: instead == null
-              ? const CircularProgressIndicator()
+              ? const CircularProgressIndicator(color: Colors.black26) // the card is white in both themes
               : Text(instead!, textAlign: TextAlign.center, style: Styles.row),
         ),
       },
@@ -439,7 +482,7 @@ class _ConnectTvScreenState extends State<ConnectTvScreen> {
   @override
   Widget build(BuildContext context) {
     final model = context.model, hubs = model.hubs, name = widget.call.name;
-    final hub = _hub ?? model.active ?? hubs.firstOrNull;
+    final hub = _hub ?? (hubs.isEmpty ? null : model.active ?? hubs.first);
     final tv = name.isEmpty ? tr('телевизор', 'the TV') : tr('«$name»', name);
     void leave() => Navigator.popUntil(context, (route) => route.isFirst);
 

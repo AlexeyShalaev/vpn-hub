@@ -12,6 +12,7 @@ import '../notice.dart';
 import '../others.dart';
 import '../own.dart';
 import '../ui.dart';
+import '../ways.dart';
 import '../words.dart';
 import 'blocked.dart';
 import 'help.dart';
@@ -107,19 +108,27 @@ class HomeScreen extends StatelessWidget {
       ],
     ];
     // the switch stays in its place also when the rest has to be scrolled
-    final toggle = BigButton(
-      paused
-          ? turnOnNowText
-          : status.off
-          ? tr('Включить VPN', 'Turn the VPN on')
-          : status.lock == 'closed' && view.look != Look.on
-          ? tr('Выключить и открыть интернет', 'Turn off and open the internet')
-          : tr('Выключить', 'Turn off'),
-      color: status.off ? context.c.ok : null,
-      quiet: !status.off,
-      first: true,
-      onPressed: () => _toggle(context, model),
-    );
+    final ready = model.hubs.isNotEmpty || model.active != null, off = model.wholeFiles.isNotEmpty;
+    final toggle = !ready
+        ? BigButton(
+            off ? tr('Открыть свои подключения', 'Open your own connections') : addServerText,
+            color: context.c.ok,
+            first: true,
+            onPressed: () => off ? open(const OwnScreen()) : addOwn(context),
+          )
+        : BigButton(
+            paused
+                ? turnOnNowText
+                : status.off
+                ? tr('Включить VPN', 'Turn the VPN on')
+                : status.lock == 'closed' && view.look != Look.on
+                ? tr('Выключить и открыть интернет', 'Turn off and open the internet')
+                : tr('Выключить', 'Turn off'),
+            color: status.off ? context.c.ok : null,
+            quiet: !status.off,
+            first: true,
+            onPressed: () => _toggle(context, model),
+          );
     final route = _Route(
       view.look,
       onFirst: () => open(const ThroughScreen()),
@@ -639,7 +648,7 @@ class _Route extends StatelessWidget {
 
   /// The server of a connection of the running VPN. It may still use the hub that was chosen before.
   static Server? _server(AppModel model, String connection) =>
-      model.server(model.hubs.where((h) => h.id == model.status.hub).firstOrNull, connection.split('/').first);
+      model.server(model.hub(model.status.hub), connection.split('/').first);
 
   /// What stands next to the middle circle.
   static (String, String) _city(AppModel model, Look look) {
@@ -923,6 +932,7 @@ class SwitchView {
     }
     if (status.off) {
       final off = tr('VPN выключен', 'VPN is off');
+      if (model.hubs.isEmpty && model.active == null) return SwitchView(Look.off, off, nothingYet(model));
       if (profile?.revoked == true || status.error == 'no_hub') {
         return SwitchView(
           Look.off,
@@ -947,8 +957,8 @@ class SwitchView {
         _ => '',
       });
     }
-    if (status.state == 'on' && status.error.isNotEmpty && status.health == 'ok' && status.hub != model.activeId) {
-      final before = model.hubs.where((h) => h.id == status.hub).firstOrNull?.name;
+    if (status.state == 'on' && status.error.isNotEmpty && status.health == 'ok' && status.hub != model.active?.id) {
+      final before = status.hub == Hub.aloneId ? model.serverInUse?.name : model.hub(status.hub)?.name;
       return SwitchView(
         Look.on,
         tr('VPN включён', 'VPN is on'),
@@ -1007,7 +1017,7 @@ class SwitchView {
     }
     if (status.state == 'on' && status.health == 'ok') {
       final id = status.connection.split('/').first;
-      final name = model.server(model.hubs.where((h) => h.id == status.hub).firstOrNull, id)?.name;
+      final name = model.server(model.hub(status.hub), id)?.name;
       final on = tr('VPN включён', 'VPN is on');
       if (name == null) return SwitchView(Look.on, on, '');
       if (status.beside == 'both' && status.others.isNotEmpty && model.rival == null) {
@@ -1123,6 +1133,11 @@ String _noServer(AppModel model) => (model.active?.entry ?? '').isNotEmpty
           ? tr(
               'Способы подключения, которые вы оставили, сейчас недоступны. Разрешите другие в настройках города',
               'The ways of connecting that you left are not available now. Allow others in the settings of the city',
+            )
+          : model.hubs.isEmpty
+          ? tr(
+              'Ваш сервер сейчас использовать не получается. Проверьте его в «Своих подключениях»',
+              'Your own server cannot be used now. Check it among your own connections',
             )
           : tr(
               'На хабе сейчас нет готовых серверов. Попробуйте позже',

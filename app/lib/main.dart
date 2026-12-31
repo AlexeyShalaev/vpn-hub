@@ -199,7 +199,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       Look.off => 'off',
       Look.trouble => 'trouble',
     };
-    final home = model.hubs.isNotEmpty && _screens.open < 2;
+    final home = model.started && _screens.open < 2;
     final menu = trayMenu(model);
     final now = '$look $home $menu';
     if (now != _tray) {
@@ -299,7 +299,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
         await model.poll();
         if (model.status.pause != null) await model.keepOff(); // or the VPN is back already
         _updateTray();
-      case 'hotkey' when model.hubs.isEmpty:
+      case 'hotkey' when model.active == null: // there is nothing to turn on
         await Native.show();
       case 'on' || 'off' || 'hotkey':
         await model.poll();
@@ -370,7 +370,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
 
   /// Other apps can ask for this too, so it shows a screen and changes nothing.
   void _openScreen(String name) {
-    if (model.hubs.isEmpty) return; // the screen for connecting is already there
+    if (!model.started) return; // the screen for connecting is already there
     final screen = switch (name) {
       'cities' => const ServersScreen(),
       'direct' => const RoutesScreen(),
@@ -390,8 +390,8 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
 
   /// A tap on a city in the widget or next to the clock. The app may not have looked at the VPN for a while.
   Future<bool> _chooseCity(String hubId, String server) async {
-    final hub = model.hubs.where((h) => h.id == hubId).firstOrNull;
-    if (hub == null) return false;
+    final hub = model.hub(hubId);
+    if (hub == null || hub.isAlone && model.hubs.isNotEmpty) return false; // it has got a hub meanwhile
     await model.poll();
     await model.choose(hub, server);
     return true;
@@ -427,7 +427,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
                   child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child),
                 ),
               ),
-        home: model.hubs.isEmpty ? const AddHubScreen() : const HomeScreen(),
+        home: model.started ? const HomeScreen() : const StartScreen(),
       ),
     ),
   );
