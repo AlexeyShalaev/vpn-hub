@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import { DialogHost } from "../components/DialogHost";
+import { MovedHub } from "../components/MovedHub";
 import { NavLink } from "../components/NavLink";
 import { PhoneField } from "../components/PhoneField";
 import { RoleSwitch, RoleToggle, useSwitchRole } from "../components/RoleSwitch";
@@ -649,7 +650,10 @@ function Shell({ me }: { me: Me }) {
 
       <main className="main">
         <div className="content">
-          <div className="col">{renderScreen()}</div>
+          <div className="col">
+            <MovedHub me={me} />
+            {renderScreen()}
+          </div>
         </div>
       </main>
 

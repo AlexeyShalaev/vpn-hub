@@ -4,6 +4,13 @@ import { type TKey, tg } from "./i18n";
 
 export type VpnType = "amnezia" | "openvpn" | "outline" | "hysteria2";
 
+/** Компьютер, который хранит копии хаба. */
+export interface CopyTaker {
+  id: string;
+  name: string;
+  at: number | null;
+}
+
 export interface Me {
   id: string;
   kind: "admin" | "user";
@@ -17,6 +24,7 @@ export interface Me {
   lang: "ru" | "en" | null;
   financeCurrency: string | null;
   onComputer?: boolean; // хаб живёт на компьютере владельца: другие устройства его не видят
+  moved?: { to: string; at: number } | null; // хаб переехал, здесь можно только смотреть
 }
 
 export interface Vpn {

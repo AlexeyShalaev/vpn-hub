@@ -10,7 +10,7 @@ import asyncio
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.types import Receive, Scope, Send
@@ -24,6 +24,7 @@ from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppIdentity, AppInf
 from vpnhub.services.direct_sites import DirectSiteService
 from vpnhub.services.help import TEXT, HelpService
 from vpnhub.services.hub_addresses import HubAddressService
+from vpnhub.services.moves import MoveService
 from vpnhub.services.route_choices import RouteChoiceService
 
 router = APIRouter(prefix="/api/v1/client", tags=["client"])
@@ -36,6 +37,7 @@ logger = logging.getLogger("vpnhub.client")
 Apps = Depends(service(ClientAppService))
 Notices = Depends(service(NoticeService))
 Addresses = Depends(service(HubAddressService))
+Moves = Depends(service(MoveService))
 
 
 class PairingIn(BaseModel):
@@ -82,6 +84,14 @@ class AuthorizeIn(BaseModel):
 class LoginIn(AppIn):
     phone: str = Field("", max_length=64)
     password: str = Field("", max_length=1024)
+
+
+class PasswordIn(BaseModel):
+    password: str = Field("", max_length=1024)
+
+
+class MoveIn(PasswordIn):
+    to: str = Field("", max_length=120)  # the name of the computer
 
 
 class ListsIn(BaseModel):
@@ -289,6 +299,51 @@ async def put_rules(
     """Adds the changes of one device to the common choice and answers with all of it."""
     result = await svc.change(ident.user_id, [(i.id, i.way, i.ago) for i in body.items], on=body.on)
     return JSONResponse(result, headers={"ETag": f'"{result["revision"]}"', **_PRIVATE})
+
+
+@router.put("/copies", dependencies=[Depends(rate_limit("login", 10, 300))])
+async def allow_copies(body: PasswordIn, ident: AppIdentity = Depends(require_app), svc: MoveService = Moves) -> dict:
+    """The app of an administrator keeps copies of the hub on its computer."""
+    await svc.allow_copies(ident.device_id, ident.user_id, body.password)
+    return {"ok": True}
+
+
+@router.delete("/copies")
+async def forbid_copies(ident: AppIdentity = Depends(require_app), svc: MoveService = Moves) -> dict:
+    await svc.forbid_copies(ident.device_id)
+    return {"ok": True}
+
+
+@router.get("/copies", dependencies=[Depends(rate_limit("client-copies", 10, 3600))])
+async def take_copy(ident: AppIdentity = Depends(require_app), svc: MoveService = Moves) -> Response:
+    return _copy(await svc.copy_for(ident.device_id, ident.user_id))
+
+
+@router.post("/move", dependencies=[Depends(rate_limit("login", 10, 300))])
+async def leave(body: MoveIn, ident: AppIdentity = Depends(require_app), svc: MoveService = Moves) -> Response:
+    """The hub goes to the computer of the administrator, here it only shows what it has."""
+    return _copy(await svc.leave(ident.device_id, ident.user_id, body.password, body.to))
+
+
+@router.delete("/move")
+async def stay(ident: AppIdentity = Depends(require_app), svc: MoveService = Moves) -> dict:
+    await svc.stay(ident.device_id)
+    return {"ok": True}
+
+
+@router.post("/move/back", dependencies=[Depends(rate_limit("login", 10, 300))])
+async def come_back(
+    file: UploadFile = File(...),
+    password: str = Form("", max_length=1024),
+    ident: AppIdentity = Depends(require_app),
+    svc: MoveService = Moves,
+) -> dict:
+    await svc.come_back(ident.user_id, password, await file.read())
+    return {"ok": True}
+
+
+def _copy(packed: bytes) -> Response:
+    return Response(packed, media_type="application/octet-stream", headers=_PRIVATE)
 
 
 @router.get("/direct-sites")

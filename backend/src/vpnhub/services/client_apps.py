@@ -36,6 +36,7 @@ from vpnhub.services.diagnostics import DiagnosticService, ReachReport
 from vpnhub.services.direct_sites import direct_sites
 from vpnhub.services.help import person_view
 from vpnhub.services.hub_addresses import hub_addresses
+from vpnhub.services.moves import manage_view
 
 SCHEMA = 1
 PAIRING_TTL = 30 * 60
@@ -371,6 +372,7 @@ class ClientAppService:
             lists = await offered(tx, self.lists)
             asked = person_view(await tx.session.get(m.HelpRequest, device.id))
             notice, addresses = await app_notice(tx), await hub_addresses(tx, self.settings)
+            manage = await manage_view(tx, device)
         running = [
             [view.server.id, conn.spec.id, conn.core]
             for view in views
@@ -394,6 +396,7 @@ class ClientAppService:
             "addresses": addresses,
             # the key itself tells the app that this Hub takes requests for help
             "help": {"request": asked},
+            "manage": manage,
             "servers": [
                 {
                     "id": view.server.id,

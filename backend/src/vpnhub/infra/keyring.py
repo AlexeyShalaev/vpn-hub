@@ -124,6 +124,23 @@ async def apply_master(uow: Uow, settings: Settings, master: str, *, source: str
     _state.update(master=master, insecure=is_default_master_key(master), source=source)
 
 
+async def adopt(uow: Uow, settings: Settings, master: str) -> None:
+    """After a restore: the secrets in the copy are closed with the master key of the hub that made it.
+
+    A hub with a key of its own (from the environment) closes them with that one, any other hub takes the key over.
+    """
+    theirs = data_secret(master)
+    if settings.master_key:
+        ours = data_secret(settings.master_key)
+        if ours != theirs:
+            log.info("secrets_reencrypted", count=await _reencrypt_all(uow, theirs, ours))
+        async with uow.transaction() as tx:
+            await tx.settings.set_value(_FP_SETTING, hash_token(ours)[:16])
+        return
+    settings.secret_key = theirs
+    await apply_master(uow, settings, master, source="db", persist=True)
+
+
 def startup_key_action(*, insecure: bool, setup_pending: bool, is_https: bool) -> str:
     """Решение на старте по состоянию мастер-ключа (чистая логика, отдельно тестируется).
 

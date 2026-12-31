@@ -33,6 +33,7 @@ from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.hub_addresses import HubAddressService
 from vpnhub.services.me import MeService
 from vpnhub.services.metrics import MetricsService
+from vpnhub.services.moves import MoveService
 from vpnhub.services.multihop import ChainService
 from vpnhub.services.outside import OutsideService
 from vpnhub.services.passkeys import PasskeyService
@@ -125,6 +126,7 @@ class AppProvider(Provider):
     me = provide(MeService)
     admin = provide(AdminService)
     backups = provide(BackupService)
+    moves = provide(MoveService)
     audit = provide(AuditService)
     finance = provide(FinanceService)
     traffic = provide(TrafficService)

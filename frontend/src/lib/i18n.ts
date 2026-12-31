@@ -934,6 +934,17 @@ const ru = {
   "notice.takeBack": "Убрать",
   "notice.said": "Объявление отправлено",
   "notice.gone": "Объявление убрано",
+  "moved.title": "Хаб переехал: {to}",
+  "moved.text":
+    "С {at} хаб работает там, а здесь можно только смотреть. VPN работает как прежде, и приложения близких берут настройки отсюда.",
+  "moved.back": "Управлять снова отсюда",
+  "moved.sure": "Вернуть управление сюда?",
+  "moved.sureText":
+    "Обычно хаб возвращают из приложения: тогда сюда приходит всё, что изменилось там. Без приложения здесь останется то, что было до переезда.\n\nСначала выключите хаб на том компьютере. Два хаба, которые меняют один сервер, стирают ключи друг друга.",
+  "copies.title": "Копии на компьютерах",
+  "copies.last": "Последняя {at}",
+  "copies.none": "Копий ещё не было",
+  "copies.stop": "Больше не давать копии",
   "hubAddress.title": "Адреса хаба",
   "hubAddress.hint":
     "Если основной адрес перестанет открываться, приложения сами перейдут на запасной, и никому не придётся входить заново. Так же переезжают на новый домен: сначала добавьте его сюда, а когда приложения о нём узнают, сделайте основным. Нужны приложения версии 0.26 и новее.",
@@ -1867,8 +1878,8 @@ const ru = {
   "system.backupCreated": "Бэкап создан",
   "system.backupDeleted": "Бэкап удалён",
   "system.backupExplain":
-    "Бэкап — логический дамп базы (строки всех таблиц, не зависит от версии PostgreSQL), зашифрованный ключом (AES-256-GCM). Файлы хранятся в томе контейнера; для восстановления на другом хосте нужен тот же ключ. Настройте выгрузку тома во внешнее хранилище для надёжности.",
-  "system.backupRestored": "Бэкап восстановлен — рекомендуется перезапустить сервис",
+    "В бэкапе всё, что знает хаб. Он зашифрован, и без мастер-ключа его не открыть. Его примет хаб этой же или более новой версии. Файлы лежат рядом с самим хабом, поэтому важные скачивайте или храните копии на компьютере: приложение VPN Hub, «Настройки» → «Перенос и копия».",
+  "system.backupRestored": "Бэкап восстановлен",
   "system.buildDate": "Дата сборки",
   "system.change": "Сменить",
   "system.changeMasterKeyTitle": "Сменить мастер-ключ",
@@ -1916,7 +1927,7 @@ const ru = {
   "system.import": "Импорт",
   "system.importBackupTitle": "Импорт бэкапа",
   "system.importWarn":
-    "Текущие данные будут заменены содержимым бэкапа. Действие необратимо — рекомендуется перезапустить сервис после восстановления.",
+    "Текущие данные будут заменены содержимым бэкапа. Вернуть их можно будет только из другого бэкапа.",
   "system.installingVersion": "Устанавливаем {v}…",
   "system.instanceUrl": "Адрес инстанса",
   "system.lastDbBackup": "Последний бэкап БД",
@@ -3530,6 +3541,17 @@ const en = {
   "notice.takeBack": "Take back",
   "notice.said": "The announcement is out",
   "notice.gone": "The announcement is gone",
+  "moved.title": "The hub has moved: {to}",
+  "moved.text":
+    "Since {at} the hub works there, and here you can only look. The VPN works as before, and the apps of your family take their settings from here.",
+  "moved.back": "Manage from here again",
+  "moved.sure": "Bring the management back here?",
+  "moved.sureText":
+    "Usually the app brings the hub back, and everything that has changed there comes too. Without the app, this place has what it had before the move.\n\nFirst turn the hub on that computer off. Two hubs that change one server erase the keys of each other.",
+  "copies.title": "Copies on computers",
+  "copies.last": "The last one: {at}",
+  "copies.none": "No copies yet",
+  "copies.stop": "Give no more copies",
   "hubAddress.title": "Addresses of the hub",
   "hubAddress.hint":
     "When the main address stops opening, the apps go over to the spare one by themselves, and nobody has to sign in again. A move to a new domain works the same way: add it here first, and make it the main one when the apps have learned about it. It takes version 0.26 of the app or newer.",
@@ -4471,8 +4493,8 @@ const en = {
   "system.backupCreated": "Backup created",
   "system.backupDeleted": "Backup deleted",
   "system.backupExplain":
-    "A backup is a logical database dump (rows of all tables, independent of PostgreSQL version) encrypted with a key (AES-256-GCM). Files are stored in the container volume; restoring on another host requires the same key. Set up volume export to external storage for reliability.",
-  "system.backupRestored": "Backup restored — restarting the service is recommended",
+    "A backup has everything that the hub knows. It is encrypted, and without the master key it cannot be opened. A hub of the same or a later version takes it. The files lie next to the hub itself, so download the important ones, or keep copies on a computer: the VPN Hub app, “Settings” → “Move and copy”.",
+  "system.backupRestored": "Backup restored",
   "system.buildDate": "Build date",
   "system.change": "Change",
   "system.changeMasterKeyTitle": "Change master key",
@@ -4520,7 +4542,7 @@ const en = {
   "system.import": "Import",
   "system.importBackupTitle": "Import backup",
   "system.importWarn":
-    "Current data will be replaced with the backup's contents. This action is irreversible — restarting the service after restoring is recommended.",
+    "The current data will be replaced with the backup's contents. Only another backup can bring it back.",
   "system.installingVersion": "Installing {v}…",
   "system.instanceUrl": "Instance address",
   "system.lastDbBackup": "Last database backup",

@@ -38,6 +38,7 @@ from vpnhub.services.bootstrap import ensure_bootstrap_admin, normalize_user_pho
 from vpnhub.services.help import HelpService
 from vpnhub.services.hostmetrics import HostMetricsService
 from vpnhub.services.metrics import MetricsService
+from vpnhub.services.moves import MoveService
 from vpnhub.services.outside import OutsideService
 from vpnhub.services.servers import ServerService
 from vpnhub.services.sync import SyncService
@@ -106,7 +107,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # never clean up. So the first run comes soon after every start.
     first_daily_run = datetime.now(UTC) + timedelta(minutes=10)
     backups = await container.get(BackupService)
-    scheduler.add_job(mx.instrument_job("backup-tick", backups.run_tick), "interval", hours=1, id="backup-tick")
+    here = (await container.get(MoveService)).while_here  # a hub that has moved does nothing with the servers
+    scheduler.add_job(mx.instrument_job("backup-tick", here(backups.run_tick)), "interval", hours=1, id="backup-tick")
 
     audit = await container.get(AuditService)
     scheduler.add_job(
@@ -183,7 +185,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     monitor = await container.get(ServerService)
     if settings.monitor_enabled:
         scheduler.add_job(
-            mx.instrument_job("server-monitor", monitor.run_tick),
+            mx.instrument_job("server-monitor", here(monitor.run_tick)),
             "interval",
             seconds=settings.monitor_interval,
             id="server-monitor",
@@ -193,7 +195,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         outside = await container.get(OutsideService)
         scheduler.add_job(
-            mx.instrument_job("outside-check", outside.run_tick),
+            mx.instrument_job("outside-check", here(outside.run_tick)),
             "interval",
             seconds=settings.monitor_interval,
             id="outside-check",
@@ -204,7 +206,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.sync_enabled:
         syncer = await container.get(SyncService)
         scheduler.add_job(
-            mx.instrument_job("server-sync", syncer.run_tick),
+            mx.instrument_job("server-sync", here(syncer.run_tick)),
             "interval",
             seconds=settings.sync_interval,
             id="server-sync",
@@ -213,7 +215,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         app_keys = await container.get(AppProvisioner)
         scheduler.add_job(
-            mx.instrument_job("app-keys", app_keys.run_tick),
+            mx.instrument_job("app-keys", here(app_keys.run_tick)),
             "interval",
             seconds=settings.sync_interval,
             id="app-keys",
@@ -229,7 +231,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         async def _initial_sweep() -> None:
             try:
-                await monitor.run_tick()
+                await here(monitor.run_tick)()
             except Exception:
                 log.warning("initial_server_sweep_failed", exc_info=True)
 
@@ -240,7 +242,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         async def _initial_sync() -> None:
             try:
-                await syncer.run_tick()
+                await here(syncer.run_tick)()
             except Exception:
                 log.warning("initial_sync_sweep_failed", exc_info=True)
 
