@@ -289,7 +289,10 @@ func TestAHubFromTheFirstDayToTheLast(t *testing.T) {
 	was := pid()
 	h.asks(t, map[string]any{"do": "start"}) // it runs already
 	_, _ = h.ask(t.Context(), "GET", "/fall", nil, "ru")
-	h.until(t, "it comes back after a fall", ready("1.0.0"))
+	h.until(t, "it comes back after a fall", func(State) bool { // for a moment the state is still of the one that fell
+		_, err := h.ask(t.Context(), "GET", "/me", nil, "ru")
+		return err == nil && ready("1.0.0")(h.State())
+	})
 	if pid() != was {
 		t.Fatal("another port without a reason")
 	}
