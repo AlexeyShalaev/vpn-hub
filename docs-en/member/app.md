@@ -515,6 +515,9 @@ for a good moment:
 The phone needs your consent the first time: you get a notification, open it, press **"Update"** and allow the
 installation. After that there are no more questions if the phone has Android 12 or newer. An older Android asks every time.
 
+You do not want to wait? Open "Settings" → "The app" → "About" and press **"Check for updates"**. If there is a new version,
+the app offers to install it at once.
+
 Hubs, keys and settings stay. Only versions signed by the author of the app are installed.
 
 **There are no new screens on your Mac, and the menu "About VPN Hub" shows an old version?** You have opened a copy of the
