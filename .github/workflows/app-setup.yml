@@ -1,0 +1,88 @@
+# The app puts a hub on a new server: virtual machines with the images that hosting companies use, 1 GB of memory and
+# nothing installed.
+name: Setup of a hub
+
+on:
+  pull_request:
+    paths:
+      - "app/core/setup/**"
+      - "deploy/compose/**"
+      - "deploy/scripts/install.sh"
+      - "tools/server-safety/vm.sh"
+      - ".github/workflows/app-setup.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-setup-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  trial:
+    name: Trial (${{ matrix.system }}, ${{ matrix.login }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: ubuntu 22.04, login: root }
+          - { system: ubuntu 24.04, login: owner } # sudo asks for the password
+          - { system: ubuntu 26.04, login: owner, alone: 1 } # and root may not come in
+          - { system: debian 12, login: root, expired: 1 } # the password is for one time only
+          - { system: debian 13, login: owner, expired: 1 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      WORK: /tmp/vm
+      SERVER: 10.77.0.2
+      LOGIN: ${{ matrix.login }}
+      EXPIRED: ${{ matrix.expired }}
+      PASSWORD: First-password-1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: app/core/go.mod
+          cache-dependency-path: app/core/go.sum
+      - name: Build
+        working-directory: app/core
+        run: go test -c -tags trial -o /tmp/trial ./setup
+      - name: Certificates like those of Let's Encrypt
+        run: |
+          docker create --name files ghcr.io/letsencrypt/pebble:latest
+          mkdir pebble
+          docker cp files:/test/certs pebble/certs
+          docker cp files:/test/config/pebble-config.json pebble/usual.json
+          jq '.pebble.httpPort=80 | .pebble.certificate="/pebble/certs/localhost/cert.pem"
+              | .pebble.privateKey="/pebble/certs/localhost/key.pem"' pebble/usual.json > pebble/config.json
+          chmod -R a+rX pebble
+          docker run -d --name pebble --network host -e PEBBLE_VA_NOSLEEP=1 -v "$PWD/pebble:/pebble:ro" \
+            ghcr.io/letsencrypt/pebble:latest -config /pebble/config.json
+          for _ in $(seq 20); do curl -fsk https://127.0.0.1:15000/roots/0 -o root.pem && break; sleep 1; done
+          echo "ROOT=$PWD/root.pem" >> "$GITHUB_ENV"
+          echo "MINICA=$PWD/pebble/certs/pebble.minica.pem" >> "$GITHUB_ENV"
+      - name: A new server
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          MEMORY=1024 tools/server-safety/vm.sh ${{ matrix.system }} "$WORK"
+          ssh -i "$WORK/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "owner@$SERVER" sudo bash -s <<SERVER
+          set -e
+          echo '$LOGIN:$PASSWORD' | chpasswd
+          printf 'PasswordAuthentication yes\nPermitRootLogin ${{ matrix.alone && 'no' || matrix.login == 'root' && 'yes' || 'prohibit-password' }}\n' > /etc/ssh/sshd_config.d/00-trial.conf
+          systemctl restart ssh
+          rm -f /etc/sudoers.d/90-cloud-init-users
+          ${{ matrix.expired && 'chage -d 0 $LOGIN' || ':' }}
+          SERVER
+      - name: Trial
+        run: /tmp/trial -test.v -test.run '^TestTrial$' -test.timeout 40m
+      - name: What the server says
+        if: failure()
+        run: |
+          tail -n 60 "$WORK/serial.log"
+          docker logs --tail 40 pebble
