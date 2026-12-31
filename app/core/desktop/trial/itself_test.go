@@ -64,8 +64,8 @@ func updateByItself(t *testing.T) {
 	oldService := func(more ...string) string {
 		t.Helper()
 		file, flags := filepath.Join(t.TempDir(), "old-service"), "-s -w -X main.version=0.0.1"
-		for _, one := range append(more, "From="+place.URL, "Key="+base64.StdEncoding.EncodeToString(public)) {
-			flags += " -X github.com/AlexeyShalaev/vpn-hub/app/core/release." + one
+		for _, one := range append(more, "release.From="+place.URL, "release.Key="+base64.StdEncoding.EncodeToString(public)) {
+			flags += " -X github.com/AlexeyShalaev/vpn-hub/app/core/" + one
 		}
 		command := exec.Command("go", "build", "-trimpath", "-tags", os.Getenv("TAGS"), "-o", file, "-ldflags", flags,
 			"../../cmd/vpnhub-service")
@@ -134,7 +134,7 @@ func updateByItself(t *testing.T) {
 
 	// and once more without the click, while the program is only an icon next to the clock
 	killProgram(t)
-	replaceService(t, oldService("autoFirst=25s", "autoQuiet=5s"))
+	replaceService(t, oldService("desktop.autoFirst=25s", "desktop.autoQuiet=5s"))
 	openWindow(t).until("on with the old service", working)
 	startWindow(t)
 	closeWindow(t)
