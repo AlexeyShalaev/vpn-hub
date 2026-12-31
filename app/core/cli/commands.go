@@ -99,7 +99,7 @@ func commands() []command {
 			examples: []string{"vpnhub logs", "vpnhub logs -f"}, run: (*cli).logs,
 		},
 		ownCommands()[0], ownCommands()[1], ownCommands()[2],
-		backupCommand(), moveCommand(),
+		backupCommand(), moveCommand(), setupCommand(), hostersCommand(),
 	}, planCommands(), aiCommands(), []command{
 		{name: "update", about: [2]string{"поставить новую версию приложения", "install a new version of the app"}, examples: []string{"vpnhub update"}, run: (*cli).update},
 		{name: "version", about: [2]string{"версия", "the version"}, examples: []string{"vpnhub version"}, run: (*cli).showVersion},
@@ -208,7 +208,7 @@ type hubJSON struct {
 }
 
 func hubOf(h *hub) *hubJSON {
-	if h == nil {
+	if h == nil || h.alone {
 		return nil
 	}
 	return &hubJSON{h.Name, h.URL}
@@ -323,7 +323,7 @@ func (c *cli) turnOn(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(a.Hubs) == 0 {
+	if len(a.places()) == 0 {
 		return &problem{failed, "no_hub", c.view(a).text}
 	}
 	if a.State == "off" {
@@ -427,6 +427,26 @@ func (c *cli) needHub(a *app) error {
 	return nil
 }
 
+// needPlace wants anything that carries the whole internet: a hub or a connection of one's own.
+func (c *cli) needPlace(a *app) error {
+	if len(a.places()) == 0 {
+		return &problem{failed, "no_hub", c.nothingYet(a)}
+	}
+	return nil
+}
+
+func (c *cli) nothingYet(a *app) string {
+	if i := slices.IndexFunc(a.Own, (*ownFile).whole); i >= 0 {
+		return c.tr("Свой сервер выключен. Включите его: vpnhub own on ", "Your own server is off. Turn it on: vpnhub own on ") + quoted(a.Own[i].Name)
+	}
+	first := ""
+	if len(a.Own) > 0 {
+		first = c.tr("Свой файл ведёт только в свои сети, а VPN нужен сервер для всего интернета. ", "Your file leads only to its own networks, and the VPN needs a server for the whole internet. ")
+	}
+	return first + c.tr("Подключите хаб: vpnhub connect. Или добавьте свой ключ либо подписку: vpnhub import",
+		"Connect a hub: vpnhub connect. Or add a key or a subscription of your own: vpnhub import")
+}
+
 func (c *cli) cities(args []string) error {
 	if err := c.nothingMore(args); err != nil {
 		return err
@@ -435,7 +455,7 @@ func (c *cli) cities(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.needHub(a); err != nil {
+	if err := c.needPlace(a); err != nil {
 		return err
 	}
 	type one struct {
@@ -450,7 +470,7 @@ func (c *cli) cities(args []string) error {
 	}
 	all, rows := []one{}, [][]string{}
 	now, _ := a.inUse()
-	for _, h := range a.Hubs {
+	for _, h := range a.places() {
 		for _, s := range h.servers {
 			next := one{cityJSON: *cityOf(s), Hub: hubOf(h), Ready: s.ready(), State: s.State, InUse: s == now, Chosen: s == a.chosen()}
 			if s.Reason != "" {
@@ -505,7 +525,7 @@ func (c *cli) city(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.needHub(a); err != nil {
+	if err := c.needPlace(a); err != nil {
 		return err
 	}
 	if len(args) == 0 {
@@ -531,14 +551,10 @@ func (c *cli) city(args []string) error {
 		h, id, name = s.hub, s.ID, s.Name
 	}
 	if h == nil {
-		h = a.Hubs[0]
+		h = a.places()[0]
 	}
-	if a.Active != h.ID || h.Server != id {
-		err := c.change(func(state map[string]any) {
-			state["active"] = h.ID
-			client.HubIn(state, h.ID)["server"] = id
-		})
-		if err != nil {
+	if a.active() != h || h.Server != id {
+		if err := c.change(func(state map[string]any) { client.Choose(state, h.ID, id) }); err != nil {
 			return err
 		}
 		if a.State != "off" {
@@ -779,12 +795,12 @@ func (c *cli) check(args []string) error {
 	if len(args) == 1 {
 		return c.checkSite(a, args[0])
 	}
-	if err := c.needHub(a); err != nil {
+	if err := c.needPlace(a); err != nil {
 		return err
 	}
 	h := a.active()
 	if h == nil {
-		h = a.Hubs[0]
+		h = a.places()[0]
 	}
 	c.note(c.tr("Пробуем каждый способ подключения, это занимает до минуты…", "Trying every way to connect, this takes up to a minute…"))
 	ways, hubAnswers := c.tryAll(h)
@@ -793,7 +809,11 @@ func (c *cli) check(args []string) error {
 		c.exit = failed
 	}
 	if c.json {
-		return c.print(map[string]any{"works": works, "hubAnswers": hubAnswers, "hub": hubOf(h), "connections": append([]tried{}, ways...)})
+		out := map[string]any{"works": works, "hubAnswers": hubAnswers, "hub": hubOf(h), "connections": append([]tried{}, ways...)}
+		if h.alone {
+			out["hubAnswers"] = nil
+		}
+		return c.print(out)
 	}
 	rows := [][]string{}
 	for _, way := range ways {
@@ -811,7 +831,7 @@ func (c *cli) check(args []string) error {
 		rows = append(rows, []string{way.City.Name, protocolName(way.Protocol), about})
 	}
 	c.table([]string{c.tr("Город", "City"), c.tr("Способ", "Way"), c.tr("Итог", "Result")}, rows)
-	if !hubAnswers {
+	if !hubAnswers && !h.alone {
 		c.say(c.tr("Хаб не отвечает. VPN работает и без него", "The hub does not answer. The VPN works without it"))
 	}
 	switch any := slices.ContainsFunc(ways, func(w tried) bool { return w.MS != nil }); {
@@ -838,11 +858,13 @@ type tried struct {
 	usable   bool // the person lets the VPN use it
 }
 
-// tryAll tries every way to connect of a hub, and the hub itself.
+// tryAll tries every way to connect of a place, and the hub itself.
 func (c *cli) tryAll(h *hub) (ways []tried, hubAnswers bool) {
 	found := make([][]tried, len(h.servers))
 	var all sync.WaitGroup
-	all.Go(func() { _, err := c.api(http.MethodGet, h.at+"/api/v1/client/info", nil, ""); hubAnswers = err == nil })
+	if !h.alone {
+		all.Go(func() { _, err := c.api(http.MethodGet, h.at+"/api/v1/client/info", nil, ""); hubAnswers = err == nil })
+	}
 	for i, s := range h.servers {
 		all.Go(func() { // the ways of one server in turn: they compete for the same line
 			for _, way := range s.Connections {
@@ -853,7 +875,7 @@ func (c *cli) tryAll(h *hub) (ways []tried, hubAnswers bool) {
 					continue
 				}
 				next.MS, next.Problem = c.probe(s, way.Proto)
-				chosen := h.Server == s.ID || h.Server == "" && s.own == nil && !slices.Contains(h.Skipped, s.ID)
+				chosen := h.Server == s.ID || h.Server == "" && !s.beside() && !slices.Contains(h.Skipped, s.ID)
 				next.usable = next.MS != nil && chosen && h.uses(s.ID, way.Proto)
 				found[i] = append(found[i], next)
 			}

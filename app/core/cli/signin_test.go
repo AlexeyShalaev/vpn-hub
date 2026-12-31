@@ -21,8 +21,9 @@ import (
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 )
 
-// The person signs in on the page of the hub, the window gets the link and hands it over to the service.
-func TestSigningInWithTheBrowser(t *testing.T) {
+// ownService is the service of a computer that nobody uses.
+func ownService(t *testing.T) *desktop.VPN {
+	t.Helper()
 	client.Path = `\\.\pipe\vpnhub-cli-test` // other tests may be running
 	if runtime.GOOS != "windows" {
 		dir, err := os.MkdirTemp("", "") // the name of a socket has to be short
@@ -39,13 +40,18 @@ func TestSigningInWithTheBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	t.Cleanup(func() { _ = listener.Close() })
 	service, err := desktop.Open(t.TempDir(), "1.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}
 	go func() { _ = service.Serve(listener) }()
+	return service
+}
 
+// The person signs in on the page of the hub, the window gets the link and hands it over to the service.
+func TestSigningInWithTheBrowser(t *testing.T) {
+	service := ownService(t)
 	routes := http.NewServeMux()
 	say := func(pattern, text string) {
 		routes.HandleFunc(pattern, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, text) })

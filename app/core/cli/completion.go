@@ -4,6 +4,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/AlexeyShalaev/vpn-hub/app/core/setup"
 )
 
 // The scripts ask the command itself what may come next: "vpnhub __complete <the words so far>", the last of them is
@@ -125,6 +127,11 @@ func (c *cli) complete(args []string) {
 		for _, one := range allAssistants {
 			found = append(found, one.id)
 		}
+	case len(before) == 1 && before[0] == "hosters":
+		for code := range setup.Countries {
+			found = append(found, strings.ToLower(code))
+		}
+		slices.Sort(found)
 	case len(before) == 1 && nextWords[before[0]] != nil:
 		found = nextWords[before[0]]
 	case len(before) > 1 && before[0] == "hubs", len(before) == 2 && before[0] == "shared" && before[1] == "hub":
@@ -188,7 +195,7 @@ func (c *cli) citiesFor(typed string) []string {
 		return nil
 	}
 	found := []string{"auto"}
-	for _, h := range a.Hubs {
+	for _, h := range a.places() {
 		for _, s := range h.servers {
 			if !s.ready() {
 				continue

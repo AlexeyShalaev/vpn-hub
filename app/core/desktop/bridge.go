@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"github.com/AlexeyShalaev/vpn-hub/app/core/cli"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/move"
+	"github.com/AlexeyShalaev/vpn-hub/app/core/setup"
 )
 
 // Bridge connects the window with the service: the window starts this program and talks to it over the
@@ -39,6 +41,13 @@ func Bridge(in io.Reader, out io.Writer, version string) {
 				}
 			}
 			return move.Do(ask)
+		}
+		if method == "setup" { // the password of a server is nothing for the service either
+			ask := ""
+			if err := json.Unmarshal(args, &ask); err != nil {
+				return nil, err
+			}
+			return setup.Do(context.Background(), ask)
 		}
 		if result, done, err := asPerson(method, args); done {
 			return result, err

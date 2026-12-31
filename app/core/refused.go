@@ -66,7 +66,8 @@ func (r *refusals) asked(name string, now time.Time) bool {
 	return true
 }
 
-// forget is called when another VPN comes, changes or goes. What was learned a moment before may be its work.
+// forget is called when another VPN comes, changes or goes, and when connections did not come to us for a moment. What
+// was learned before may be the work of that.
 func (r *refusals) forget() {
 	r.mu.Lock()
 	defer r.mu.Unlock()

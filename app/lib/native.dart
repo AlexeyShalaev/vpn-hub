@@ -47,6 +47,7 @@ bool get onAndroid => !onComputer && !onIPhone;
 
 /// Android on a television: a remote instead of a finger, and some screens of the system are missing. See [AppModel.load].
 bool onTv = false;
+bool get hasCamera => !onComputer && !onTv;
 
 /// What this television does not have: 'vpn' (the settings of VPNs), 'files' (a choice of files) or 'browser'. Empty on a
 /// phone, see MainActivity.kt.
@@ -291,6 +292,10 @@ class Native {
   /// The meeting with another device at home, see core/move/do.go. Some answers wait for a person.
   static Future<Map<String, dynamic>> move(Map<String, Object?> ask) async =>
       jsonDecode((await _call<String>('move', jsonEncode(ask)))!) as Map<String, dynamic>;
+
+  /// Puts a hub on a server, see core/setup/do.go. The check takes up to half a minute.
+  static Future<Map<String, dynamic>> setup(Map<String, Object?> ask) async =>
+      jsonDecode((await _call<String>('setup', jsonEncode(ask)))!) as Map<String, dynamic>;
 
   /// Turns off another VPN of this computer by its card, see core/beside_name.go. Throws when only its program can.
   static Future<void> otherOff(String card) => _call('otherOff', card);

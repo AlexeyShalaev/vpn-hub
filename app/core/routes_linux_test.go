@@ -36,7 +36,9 @@ func TestRoutingOfTheVPNComesBack(t *testing.T) {
 	before := ip("rule") + ip("route show table 2022")
 	t.Log(before)
 	stop := keepRoutes()
+	defer refused.forget()
 	for range 3 {
+		refused.asked("shop.example", time.Now().Add(-time.Second)) // and its connection goes nowhere
 		for _, pref := range []string{"9000", "9001", "9001", "9002", "9010"} {
 			ip("rule del pref " + pref)
 		}
@@ -45,6 +47,10 @@ func TestRoutingOfTheVPNComesBack(t *testing.T) {
 		if after := ip("rule") + ip("route show table 2022"); after != before {
 			t.Fatal("not the same:", after, "instead of", before)
 		}
+		if refused.asked("shop.example", time.Now()) {
+			t.Error("the routing was away, the program has refused nothing")
+		}
+		refused.forget()
 	}
 	stop()
 	ip("rule del pref 9000")

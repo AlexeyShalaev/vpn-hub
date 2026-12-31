@@ -271,7 +271,11 @@ func (c *cli) pair(place string, proof map[string]string, own device, user strin
 	for name, value := range proof {
 		body[name] = value
 	}
-	answer, err := c.api(http.MethodPost, place+"/api/v1/client/pair", body, "")
+	way := "pair"
+	if proof["password"] != "" {
+		way = "login"
+	}
+	answer, err := c.api(http.MethodPost, place+"/api/v1/client/"+way, body, "")
 	if err != nil {
 		return nil, c.explained(err)
 	}
@@ -319,6 +323,8 @@ func (c *cli) addHub(h map[string]any) error {
 					h[what] = value
 				}
 			}
+		} else if len(a.Hubs) == 0 && a.chosen() != nil { // the own server stays the chosen one
+			h["server"] = a.chosen().ID
 		}
 		list, _ := state["hubs"].([]any)
 		list = slices.DeleteFunc(slices.Clone(list), func(one any) bool {

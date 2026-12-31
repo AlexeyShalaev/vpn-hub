@@ -120,7 +120,7 @@ class _ListScreenState extends State<ListScreen> {
     await model.takeServers(widget.list, _servers.where((o) => _chosen.contains(o.item)), sub: sub);
     if (!mounted) return;
     if (sub == null || !_new) return Navigator.pop(context);
-    unawaited(Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => SubScreen(sub.id))));
+    unawaited(Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => SubScreen(sub.id, added: true))));
   }
 
   @override
@@ -237,8 +237,9 @@ class LeftOut extends StatelessWidget {
 
 /// One subscription: what the seller tells about it, and its servers.
 class SubScreen extends StatefulWidget {
-  const SubScreen(this.id, {super.key});
+  const SubScreen(this.id, {super.key, this.added = false});
   final String id;
+  final bool added; // a moment ago
 
   @override
   State<SubScreen> createState() => _SubScreenState();
@@ -310,6 +311,7 @@ class _SubScreenState extends State<SubScreen> {
     return Page2(
       title: sub.name,
       onRefresh: _refresh,
+      bottom: widget.added && model.active != null ? toTheSwitch(context) : null,
       children: [
         Rows(
           note: tr(

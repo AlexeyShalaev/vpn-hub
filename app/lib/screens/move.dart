@@ -243,11 +243,11 @@ class _MoveScreenState extends State<MoveScreen> {
           if (call != null)
             BigButton(tr('Передать', 'Give'), onPressed: any ? _meet : null)
           else ...[
-            if (_hasCamera) ...[
+            if (hasCamera) ...[
               BigButton(tr('Сканировать код', 'Scan the code'), onPressed: any ? _scan : null),
               const SizedBox(height: 10),
             ],
-            BigButton(tr('Показать код', 'Show a code'), quiet: _hasCamera, onPressed: any ? _show : null),
+            BigButton(tr('Показать код', 'Show a code'), quiet: hasCamera, onPressed: any ? _show : null),
           ],
         ],
       ),
@@ -308,7 +308,7 @@ class _MoveScreenState extends State<MoveScreen> {
     }
     return Page2(
       title: title,
-      bottom: _hasCamera && !_gives
+      bottom: hasCamera && !_gives
           ? BigButton(tr('Сканировать код', 'Scan the code'), quiet: true, onPressed: _scan)
           : onComputer
           ? BigButton(tr('Скопировать ссылку', 'Copy the link'), quiet: true, onPressed: _copy)
@@ -499,8 +499,6 @@ class _MoveScreenState extends State<MoveScreen> {
     ),
   );
 }
-
-bool get _hasCamera => !onComputer && !onTv;
 
 String _countOf(int files, int subs) => [
   count(files, ('подключение', 'подключения', 'подключений'), ('connection', 'connections')),

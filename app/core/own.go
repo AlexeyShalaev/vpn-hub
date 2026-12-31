@@ -124,7 +124,8 @@ type ownParts struct {
 	whole   map[string]string // files for the whole internet by their ids, and the connections of these
 }
 
-func (set Settings) ownParts() ownParts {
+// ownParts looks into the profile too: without a hub the files for the whole internet are its servers, see alone.go.
+func (set Settings) ownParts(profile Profile) ownParts {
 	parts := ownParts{policy: map[string]any{}, whole: map[string]string{}}
 	for _, own := range set.Own {
 		if !own.On || !ownID.MatchString(own.ID) {
@@ -133,7 +134,9 @@ func (set Settings) ownParts() ownParts {
 		way := own.ID
 		conn, ok := own.connection()
 		if own.Whole() && own.ID != set.Server {
-			if ok && set.wants(own.ID) { // only for the sites of an own way, see ways.go
+			if ok && set.wants(own.ID) && profile.has(own.ID) {
+				parts.whole[own.ID] = own.ID + "/" + own.protocol()
+			} else if ok && set.wants(own.ID) { // only for the sites of an own way, see ways.go
 				set.tune(conn)
 				delete(conn, "persistent-keepalive")
 				conn["name"] = way
@@ -151,9 +154,7 @@ func (set Settings) ownParts() ownParts {
 			}
 			way += "/" + own.protocol()
 			parts.city, parts.whole[own.ID] = group(own.ID, []string{way}), way
-			if host := conn["server"].(string); !isAddress(host) {
-				parts.host = strings.ToLower(host)
-			}
+			parts.host = serverName(conn)
 		}
 		if ok {
 			set.tune(conn)
@@ -741,7 +742,7 @@ func ownHealth(proxies map[string]C.Proxy) map[string]string {
 	for id, way := range ownWays(proxies) {
 		out[id] = way.road.health()
 	}
-	if city, protocol, _ := strings.Cut(inUse(proxies), "/"); ownID.MatchString(city) && protocol != "wireguard" {
+	if city := serverOf(inUse(proxies)); ownID.MatchString(city) && ownWays(proxies)[city] == nil {
 		if _, _, health := state(proxies); health != "checking" { // it is checked like a city of the hub
 			out[city] = health
 		}
@@ -799,6 +800,9 @@ func ProbeOwn(text string) string {
 		return own.probeLink()
 	}
 	way := ownWays(tunnel.Proxies())[own.ID] // a second connection with the same keys would break the one in use
+	if proxy := tunnel.Proxies()[own.ID+"/"+own.protocol()]; way == nil && proxy != nil && own.Whole() {
+		return probeAnswer(load(context.Background(), proxy.DialContext)) // "automatic" has it, see alone.go
+	}
 	patience := ownPatience
 	if way == nil {
 		conn, ok := own.connection()

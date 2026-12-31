@@ -98,6 +98,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 		return errors.New("the VPN interface could not be opened")
 	}
 	if !kept {
+		refused.forget() // without the interface no connection came to us
 		leaveRoutes = keepRoutes()
 	}
 	letCard()

@@ -334,7 +334,7 @@ class HubVpnService : VpnService(), Host {
             Core.check(home, plan.profile, plan.settings) // before the working connection is replaced
         } catch (e: Exception) {
             Log.w(TAG, "the profile cannot be used: ${e.message}")
-            return unusable("no_server", by)
+            return if (Core.gone(plan.settings)) shutDown("no_server", by) else unusable("no_server", by)
         }
         watcher.start()
         val tun = try {

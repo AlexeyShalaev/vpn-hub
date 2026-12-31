@@ -95,6 +95,8 @@ command asks you to write more letters.
 | `vpnhub move` | [Gives your own connections and settings](#move) to another device, or takes them from it |
 | `vpnhub check` | Tries every way of connecting. With the address of a site, tells which way it goes |
 | `vpnhub connect <link or address>` | Connects a hub |
+| `vpnhub setup <address of a server>` | [Puts a hub of your own](#setup) on a server. With `--check` it only looks at it |
+| `vpnhub hosters <country>` | Shows where to rent a server for a hub of your own, and how it is paid |
 | `vpnhub hubs` | Shows the [connected hubs](#hubs). `use`, `rename`, `address`, `refresh` and `remove` change them |
 | `vpnhub notice` | Shows the announcements of the owner of the hub, `done` closes them. `vpnhub status` shows them too |
 | `vpnhub ask <message>` | [Tells the owner of the hub](#ask) that the VPN does not work. Without a message, shows the answer |
@@ -349,6 +351,39 @@ administrator rights:
 - `vpnhub hubs refresh` asks the hubs for news.
 - `vpnhub hubs remove Cottage` disconnects the computer from the hub and erases the keys. To come back you need a new code.
 
+### Put a hub of your own on a server {#setup}
+
+```console
+$ vpnhub setup 203.0.113.7
+```
+
+It takes a new server with Ubuntu or Debian. The command asks for its password, checks the server, shows what it has found
+and asks you to think of a login for the panel. Then it installs Docker, the hub and a VPN and connects this computer. That
+takes 5–10 minutes, and the server works by itself: stop the command, run it again, and it goes on from the same place.
+
+- `--check` only looks and changes nothing.
+- `ubuntu@203.0.113.7:2222` sets the user and the port, without them it is `root` and 22.
+- `--key ~/.ssh/id_ed25519` comes in with a key instead of a password.
+- `--phone`, `--domain` and `--name` set the login of the panel, a domain of your own and the name of the server, `--yes`
+  agrees to everything.
+- In scripts the passwords come from the variables `VPNHUB_SERVER_PASSWORD` (of the server or of the key file) and
+  `VPNHUB_PANEL_PASSWORD` (a new one, for the panel).
+
+No server yet? `vpnhub hosters` lists the countries, `vpnhub hosters nl --pay card,paypal` the companies that take such a
+payment. What exactly appears on the server is told [here](../deploy/app.md).
+
+### Without a hub {#no-hub}
+
+A key of your own, a file for the whole internet or [a subscription](#subs) is enough:
+
+```console
+$ vpnhub import 'https://seller.example/sub/…'
+$ vpnhub on
+```
+
+`vpnhub city`, `vpnhub auto` and the other commands work with your own servers as with the cities of a hub.
+[More about it](app.md#no-hub).
+
 ## Write to the owner of the hub {#ask}
 
 ```console
@@ -477,7 +512,7 @@ contain no tokens, keys or passwords, except the one of `vpnhub guests password`
 
 | `problem` | Reason |
 |---|---|
-| `no_hub` | No hub is connected, or the hub has disconnected this computer |
+| `no_hub` | No hub is connected, or the hub has disconnected this computer, and there is no [server of your own](#no-hub) for the whole internet |
 | `no_server` | The chosen city or all cities are not available |
 | `failed` | The VPN did not turn on |
 | `other_vpn` | Another VPN is in the way |

@@ -40,6 +40,9 @@ front-build: ##@ Собрать фронт и положить в статику
 	rm -rf backend/src/vpnhub/static && mkdir -p backend/src/vpnhub/static
 	cp -r frontend/dist/* backend/src/vpnhub/static/
 
+hosters: ##@ Обновить список хостеров в приложении из каталога панели (providers.default.yaml)
+	cd backend && uv run python ../scripts/gen_hosters.py
+
 changelog: ##@ Сгенерировать CHANGELOG.md из курируемого источника (backend/.../infra/changelog.py)
 	cd backend && uv run python ../scripts/gen_changelog.py
 

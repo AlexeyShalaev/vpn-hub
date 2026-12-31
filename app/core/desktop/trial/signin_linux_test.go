@@ -30,7 +30,7 @@ func TestSignInWithTheBrowser(t *testing.T) {
 
 	adb(t, "shell", "pm clear "+appID)
 	adb(t, "shell", "am", "start", "-n", appID+"/.MainActivity")
-	tap(t, "Enter the address")
+	tap(t, "Connect to a hub")
 	home := strings.Replace(hub.URL, "127.0.0.1", computer, 1)
 	write(t, home)
 	tap(t, "Continue")

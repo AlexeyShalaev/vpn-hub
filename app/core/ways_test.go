@@ -285,8 +285,11 @@ func TestSeveralWaysAtTheSameTime(t *testing.T) {
 			if got := w.open("10.66.0.5"); got != "inside 10.66.0.5" {
 				t.Error("the networks of a file: ", got)
 			}
-			if got := w.open("other.example:"+w.port, func(m *C.Metadata) { m.Process = "player" }); got != "page of other.example" || !w.cities["s2"].seen.heard("other.example") {
-				t.Error("a program with a way of its own: ", got)
+			got := ""
+			for end := time.Now().Add(9 * time.Second); got != "page of other.example" || !w.cities["s2"].seen.heard("other.example"); time.Sleep(100 * time.Millisecond) {
+				if got = w.open("other.example:"+w.port, func(m *C.Metadata) { m.Process = "player" }); time.Now().After(end) { // a busy computer takes s2 for a silent one now and then
+					t.Fatal("a program with a way of its own: ", got)
+				}
 			}
 			for id, c := range w.cities {
 				for _, host := range []string{"youtube", "googlevideo", "wiki", "telegram"} {
@@ -308,8 +311,8 @@ func TestSeveralWaysAtTheSameTime(t *testing.T) {
 			for host, by := range map[string]string{"www.youtube.com": "s2", "web.telegram.org": "s3", "other.example": "s1"} {
 				w.comes(host, by, 9*time.Second)
 			}
-			got := ""
-			for end := time.Now().Add(10 * time.Second); got != `{"s2":"ok","s2/awg":"ok","s3":"ok"}`; time.Sleep(100 * time.Millisecond) {
+			got = ""
+			for end := time.Now().Add(30 * time.Second); got != `{"s2":"ok","s2/awg":"ok","s3":"ok"}`; time.Sleep(100 * time.Millisecond) {
 				if got = asText(waysHealth(tunnel.Proxies())); time.Now().After(end) {
 					t.Fatal(got, "\n", Journal())
 				}

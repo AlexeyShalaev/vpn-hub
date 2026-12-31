@@ -15,6 +15,7 @@ import android.util.Log
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import core.Core
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
@@ -235,10 +236,16 @@ open class HubWidget : AppWidgetProvider() {
             var changed = false
             Store(context).edit("state") { text ->
                 val state = JSONObject(text)
-                val chosen = state.objects("hubs").firstOrNull { it.optString("id") == hub } ?: return@edit null
-                chosen.put("server", city)
+                if (hub == Core.Alone) {
+                    if (state.objects("hubs").isNotEmpty()) return@edit null
+                    state.put("alone", Plan.place(state)?.put("server", city))
+                } else {
+                    val chosen = state.objects("hubs").firstOrNull { it.optString("id") == hub } ?: return@edit null
+                    chosen.put("server", city)
+                    state.put("active", hub)
+                }
                 changed = true
-                state.put("active", hub).toString()
+                state.toString()
             }
             if (changed) Vpn.restart(context)
         }

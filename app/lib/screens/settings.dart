@@ -14,6 +14,7 @@ import 'ai.dart';
 import 'apps.dart';
 import 'blocked.dart';
 import 'check.dart';
+import 'connect.dart';
 import 'help.dart';
 import 'hotkey.dart';
 import 'hubs.dart';
@@ -174,7 +175,7 @@ List<Setting> _all(BuildContext context) => [
     ..._parts(context),
     _ways(context),
     for (final part in Part.values) ...part.groups(context),
-    hubSettings(context),
+    if (context.model.hubs.isNotEmpty) hubSettings(context),
     ..._moving(context),
     ..._about(context),
   ])
@@ -194,6 +195,16 @@ class _Sign extends StatelessWidget {
     child: Icon(icon, size: onComputer ? 18 : 21, color: color ?? context.c.text),
   );
 }
+
+Setting _own(BuildContext context, [Widget? sign]) => (
+  tile: RowTile(
+    tr('Свои подключения', 'Your own connections'),
+    subtitle: ownSettingsText(context.model),
+    leading: sign,
+    onTap: () => _open(context, const OwnScreen()),
+  ),
+  words: 'wireguard vless trojan vmess shadowsocks hysteria файл ключ подписка ссылка работа учёба file key subscription link work school',
+);
 
 List<Group> _parts(BuildContext context) {
   final model = context.model, c = context.c;
@@ -242,13 +253,21 @@ List<Group> _parts(BuildContext context) {
       ),
     ]),
     card([
+      if (model.hubs.isEmpty) _own(context, const _Sign(Icons.vpn_key_outlined)), // the servers themselves
       (
-        tile: RowTile(
-          tr('Хабы', 'Hubs'),
-          value: model.hubs.length == 1 ? model.hubs.single.name : '${model.hubs.length}',
-          leading: const _Sign(Icons.home_outlined),
-          onTap: () => _open(context, const HubsScreen()),
-        ),
+        tile: model.hubs.isEmpty
+            ? RowTile(
+                connectHubText,
+                subtitle: tr('Серверы и ключи придут от него сами', 'Servers and keys come from it by themselves'),
+                leading: const _Sign(Icons.home_outlined),
+                onTap: () => _open(context, const AddHubScreen()),
+              )
+            : RowTile(
+                tr('Хабы', 'Hubs'),
+                value: model.hubs.length == 1 ? model.hubs.single.name : '${model.hubs.length}',
+                leading: const _Sign(Icons.home_outlined),
+                onTap: () => _open(context, const HubsScreen()),
+              ),
         words: 'добавить отключить переименовать сервер add disconnect rename server',
       ),
       part(Part.app, tr('Вид, обновления, перенос', 'Look, updates, moving'), const _Sign(Icons.web_asset_rounded), ''),
@@ -428,15 +447,7 @@ List<Group> _connection(BuildContext context) {
         ),
         words: 'принтер телевизор роутер локальная printer tv router local lan',
       ),
-      if (!onIPhone && (!lacks.contains('files') || model.own.isNotEmpty))
-        (
-          tile: RowTile(
-            tr('Свои подключения', 'Your own connections'),
-            subtitle: ownSettingsText(model),
-            onTap: () => _open(context, const OwnScreen()),
-          ),
-          words: 'wireguard vless trojan vmess shadowsocks hysteria файл ключ подписка ссылка работа учёба file key subscription link work school',
-        ),
+      if (model.hubs.isNotEmpty && !onIPhone && (!lacks.contains('files') || model.own.isNotEmpty)) _own(context),
       if (model.status.others.isNotEmpty)
         (
           tile: RowTile(
@@ -608,7 +619,9 @@ List<Group> _help(BuildContext context) => [
     (
       tile: RowTile(
         helpText,
-        subtitle: tr('Найти причину или написать владельцу', 'Find the reason or write to the owner'),
+        subtitle: context.model.hubs.isEmpty
+            ? tr('Найти причину', 'Find the reason')
+            : tr('Найти причину или написать владельцу', 'Find the reason or write to the owner'),
         onTap: () => _open(context, const HelpScreen()),
       ),
       words: 'не работает не открывается медленно broken does not work slow',

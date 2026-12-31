@@ -284,6 +284,7 @@ void main() {
       'code of the hub': (_) => const TvHubScreen('https://hub.example'),
       'confirm': (_) => const ConfirmScreen(answer, secret: 'x'),
       'first': (_) => const TvScreen(),
+      'without a hub': (_) => const WithoutHubScreen(),
     };
 
     for (final MapEntry(key: name, value: screen) in screens.entries) {

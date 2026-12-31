@@ -305,7 +305,7 @@ func TestPhone(t *testing.T) {
 	}
 	adb(t, "install", "-r", os.Getenv("APK"))
 	openApp(t)
-	look(t, "Connect a hub")
+	look(t, "Where do we start?")
 	photo(t, "1-first-start")
 
 	link := "vpnhub://pair?url=" + url.QueryEscape(home) + "&code=ABCD2345"
@@ -644,6 +644,7 @@ func TestPhone(t *testing.T) {
 		}
 	})
 
+	openApp(t) // the home screen may be in front
 	tap(t, "Turn off")
 	look(t, "VPN is off")
 	time.Sleep(2 * time.Second)
