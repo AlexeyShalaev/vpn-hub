@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from vpnhub.api.config import get_settings
 from vpnhub.api.deps import (
     COOKIE,
     clear_session_cookie,
@@ -18,7 +20,8 @@ from vpnhub.api.deps import (
     service,
     set_session_cookie,
 )
-from vpnhub.core.errors import BadRequest, Forbidden
+from vpnhub.core.errors import BadRequest, Forbidden, Unauthorized
+from vpnhub.core.i18n import resolve_lang, translate
 from vpnhub.services.auth import AuthService, Identity
 from vpnhub.services.backups import BackupService
 from vpnhub.services.groups import GroupService
@@ -90,13 +93,18 @@ async def build_me(request: Request, ident: Identity) -> dict:
         "theme": ident.theme,
         "lang": ident.lang,
         "financeCurrency": ident.finance_currency,
+        "onComputer": get_settings().on_computer,
     }
 
 
 @router.get("/setup/status")
 async def setup_status(auth: AuthService = Depends(service(AuthService))) -> dict:
     # keyFromEnv: ключ задан через VPNHUB_BACKUP_KEY → вводить его в форме не нужно
-    return {"needed": await auth.setup_needed(), "keyFromEnv": bool(auth.settings.master_key)}
+    return {
+        "needed": await auth.setup_needed(),
+        "keyFromEnv": bool(auth.settings.master_key),
+        "onComputer": auth.settings.on_computer,
+    }
 
 
 @router.post("/setup/admin", dependencies=[Depends(rate_limit("setup", 5, 600))])
@@ -135,6 +143,27 @@ async def setup_restore(
         raise Forbidden(key="authApi.system_already_configured")
     await backups.restore_from_bytes(await file.read(), key)
     return {"ok": True}
+
+
+@router.get("/auth/entry", include_in_schema=False)
+async def enter(
+    request: Request,
+    until: int,
+    nonce: str,
+    sign: str,
+    to: str = "/",
+    auth: AuthService = Depends(service(AuthService)),
+) -> Response:
+    """A link that the app opens for the owner of a hub on the same computer. An old one leads to the panel as it is."""
+    ip, ua = client_meta(request)
+    name = translate("auth.owner", resolve_lang(request.headers.get("accept-language")))
+    try:
+        token = await auth.enter(until, nonce, to, sign, name=name, ip=ip, ua=ua)
+    except Unauthorized:
+        return RedirectResponse("/", status_code=303)
+    response = RedirectResponse(to, status_code=303)
+    set_session_cookie(response, token, request=request)
+    return response
 
 
 @router.post("/auth/register", dependencies=[Depends(rate_limit("register", 5, 600))])

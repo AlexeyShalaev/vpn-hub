@@ -182,6 +182,10 @@ class Settings(BaseSettings):
     update_k8s: bool = True  # в k8s: патч образа собственного Deployment (нужен RBAC из deploy/k8s/base)
     update_k8s_deployment: str = "vpnhub"  # имя Deployment/контейнера — переопределяйте, если меняли манифесты
     update_k8s_container: str = "vpnhub"
+    # A hub on the computer of its owner, see deploy/computer: nothing outside of it reaches the hub. The app brings its
+    # new versions and lets the person in without a password, with links signed by this key (AuthService.enter).
+    on_computer: bool = False
+    entry_key: str = ""
     built: str = ""  # дата сборки (проставляется при build образа: VPNHUB_BUILT); пусто → mtime кода
     # ТОЛЬКО `PORT` (не `VPNHUB_PORT`): в Kubernetes сервис по имени `vpnhub` инжектит legacy-переменную
     # VPNHUB_PORT=tcp://<clusterIP>:<port>, которая ломала бы разбор int (под крашлупил). VPNHUB_PORT и так
@@ -201,6 +205,7 @@ class Settings(BaseSettings):
         "monitor_enabled",
         "sync_enabled",
         "update_k8s",
+        "on_computer",
         mode="before",
     )
     @classmethod

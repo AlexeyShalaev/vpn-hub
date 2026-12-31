@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hmac
 import json
 import time
 from dataclasses import dataclass
@@ -26,7 +27,9 @@ from vpnhub.infra.security import (
 )
 from vpnhub.infra.uow import Uow, UowTransaction
 from vpnhub.services.groups import bind_invites
+from vpnhub.services.limits import SETTING_DEFAULT_DEVICES
 
+ENTRY_TTL = 120
 _SEEN_THROTTLE = 60  # не чаще раза в минуту обновляем «последняя активность» сессии
 
 # Заглушка-хеш для входа постоянного времени: argon2-verify прогоняется даже когда телефон
@@ -59,10 +62,11 @@ class AuthService:
     def __init__(self, uow: Uow, settings: Settings) -> None:
         self.uow = uow
         self.settings = settings
+        self._entered: dict[str, float] = {}  # links that have been used, until they would be too old anyway
 
     async def setup_needed(self) -> bool:
         async with self.uow.query() as tx:
-            return (await tx.admins.count()) == 0 and not self.settings.admin_phone
+            return (await tx.admins.count()) == 0 and not self.settings.admin_phone and not self.settings.on_computer
 
     async def create_first_admin(
         self, name: str, phone: str, password: str, password2: str = "", *, ip: str | None = None, ua: str | None = None
@@ -76,7 +80,7 @@ class AuthService:
         if password != password2:
             raise BadRequest(key="auth.passwords_mismatch")
         async with self.uow.transaction() as tx:
-            if (await tx.admins.count()) > 0:
+            if (await tx.admins.count()) > 0 or self.settings.on_computer:
                 raise BadRequest(key="auth.admin_already_created")
             if await tx.users.by_phone(np):
                 raise BadRequest(key="auth.phone_already_registered")
@@ -110,6 +114,31 @@ class AuthService:
     async def login(self, phone: str, password: str, *, ip: str | None = None, ua: str | None = None) -> str:
         async with self.uow.transaction() as tx:
             return await self._finish_login(tx, await self.user_by_password(tx, phone, password), ip, ua)
+
+    async def enter(
+        self, until: int, nonce: str, to: str, sign: str, *, name: str, ip: str | None = None, ua: str | None = None
+    ) -> str:
+        """The app on the same computer lets its person in, see app/core/athome. A link works once, for two minutes.
+
+        The first time there is nobody yet, so the owner is made here. They have neither a phone nor a password: a hub
+        that only one computer reaches needs none, and they are asked for when it moves to a server.
+        """
+        key, now = self.settings.entry_key, time.time()
+        ours = hmac.new(key.encode(), f"{until}\n{nonce}\n{to}".encode(), "sha256").hexdigest()
+        good = bool(key) and hmac.compare_digest(ours.encode(), sign.encode()) and now < until <= now + ENTRY_TTL
+        if not good or nonce in self._entered:
+            raise Unauthorized(key="auth.entry_expired")
+        self._entered = {one: end for one, end in self._entered.items() if end > now} | {nonce: until}
+        async with self.uow.transaction() as tx:
+            user = await tx.admins.first()
+            if user is None:
+                user = m.User(phone="", name=name, password_hash=hash_password(new_session_token()), status="active")
+                tx.users.add(user)
+                await tx.session.flush()
+                tx.admins.add(m.Admin(user_id=user.id))
+                # relatives have no accounts here, so all their devices are among those of the owner
+                await tx.settings.set_value(SETTING_DEFAULT_DEVICES, "50")
+            return await self._make_session(tx, "admin", user.id, ip, ua)
 
     @staticmethod
     async def user_by_password(tx: UowTransaction, phone: str, password: str) -> m.User:

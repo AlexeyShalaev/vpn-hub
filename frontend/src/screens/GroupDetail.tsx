@@ -60,6 +60,7 @@ export function GroupDetailScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameName, setRenameName] = useState("");
+  const onComputer = useStore((s) => s.me?.onComputer); // ссылка-приглашение ведёт сюда, а снаружи сюда не попасть
   const [inviting, setInviting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editingGroupLimit, setEditingGroupLimit] = useState(false);
@@ -209,10 +210,12 @@ export function GroupDetailScreen() {
         onBack={() => go("groups")}
         action={
           <div className="rowflex" style={{ gap: 8 }}>
-            <Btn variant="primary" sm onClick={() => setInviting(true)}>
-              <Icon name="link" size={16} />
-              {t("groupDetail.inviteMember")}
-            </Btn>
+            {!onComputer && (
+              <Btn variant="primary" sm onClick={() => setInviting(true)}>
+                <Icon name="link" size={16} />
+                {t("groupDetail.inviteMember")}
+              </Btn>
+            )}
             <Btn
               variant="default"
               icon

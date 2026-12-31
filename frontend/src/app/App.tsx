@@ -231,6 +231,22 @@ function AuthScreen({ redirect = true, prompt }: { redirect?: boolean; prompt?: 
   );
 }
 
+/** У хаба на компьютере владельца нет пароля: внутрь пускает само приложение. */
+function OnComputerScreen() {
+  const t = useT();
+  return (
+    <div className="auth-wrap">
+      <main className="auth-card">
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+          <div className="brand-logo">V</div>
+          <div style={{ fontWeight: 800, fontSize: 18 }}>VPN Hub</div>
+        </div>
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{t("auth.onComputer")}</p>
+      </main>
+    </div>
+  );
+}
+
 function JoinScreen({ token, me }: { token: string; me: Me }) {
   const t = useT();
   const go = useNav((s) => s.go);
@@ -789,6 +805,7 @@ export function App() {
 
   if (!current) {
     if (setupQuery.data?.needed) return <SetupScreen keyFromEnv={!!setupQuery.data?.keyFromEnv} />;
+    if (setupQuery.data?.onComputer) return <OnComputerScreen />;
     return (
       <>
         <AuthScreen />

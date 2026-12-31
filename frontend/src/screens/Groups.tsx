@@ -28,6 +28,7 @@ function effectiveServerCount(g: Group, pools: Pool[]): number {
 export function GroupsScreen() {
   const toast = useStore((s) => s.toast);
   const go = useNav((s) => s.go);
+  const onComputer = useStore((s) => s.me?.onComputer);
   const qc = useQueryClient();
   const t = useT();
 
@@ -177,26 +178,28 @@ export function GroupsScreen() {
                 <div style={{ flex: 1 }} />
                 {/* Быстрый шаринг инвайт-ссылки прямо из списка — без захода в детали.
                     role=button внутри карточки-<button>, чтобы не вкладывать <button> в <button>. */}
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className="btn sm ghost"
-                  title={t("ux.shareInvite")}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    copyText(`${location.origin}/join/${c.token}`, toast, t("ux.inviteCopied"));
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
+                {!onComputer && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    className="btn sm ghost"
+                    title={t("ux.shareInvite")}
+                    onClick={(e) => {
                       e.stopPropagation();
-                      e.preventDefault();
                       copyText(`${location.origin}/join/${c.token}`, toast, t("ux.inviteCopied"));
-                    }
-                  }}
-                >
-                  <Icon name="share" size={15} />
-                  {t("ux.shareInvite")}
-                </span>
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        copyText(`${location.origin}/join/${c.token}`, toast, t("ux.inviteCopied"));
+                      }
+                    }}
+                  >
+                    <Icon name="share" size={15} />
+                    {t("ux.shareInvite")}
+                  </span>
+                )}
               </div>
             </button>
           ))}
