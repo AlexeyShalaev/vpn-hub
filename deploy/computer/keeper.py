@@ -7,6 +7,9 @@ write goes to files.
 """
 
 import asyncio
+import base64
+import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -36,7 +39,7 @@ class Trouble(Exception):
 
 
 def plain(path: Path) -> str:
-    """PostgreSQL does not start from C:\\Users\\Алексей: Windows has a short name for that, C:\\Users\\836D~1."""
+    """PostgreSQL does not start from C:\\Users\\Юлия: Windows has a short name for that, C:\\Users\\4B1A~1."""
     if not WINDOWS or str(path).isascii():
         return str(path)
     import ctypes  # noqa: PLC0415
@@ -45,6 +48,16 @@ def plain(path: Path) -> str:
     if ctypes.windll.kernel32.GetShortPathNameW(str(path), short, len(short)) and short.value.isascii():
         return short.value
     raise Trouble("path", str(path))
+
+
+def scram(password: str) -> str:
+    """What PostgreSQL itself keeps instead of a password. initdb takes it as well, so no file ever has the password."""
+    salt, rounds = secrets.token_bytes(16), 4096
+    salted = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, rounds)
+    client = hashlib.sha256(hmac.digest(salted, b"Client Key", "sha256")).digest()
+    server = hmac.digest(salted, b"Server Key", "sha256")
+    salt64, client64, server64 = (base64.b64encode(one).decode() for one in (salt, client, server))
+    return f"SCRAM-SHA-256${rounds}:{salt64}${client64}:{server64}"
 
 
 def free_port() -> int:
@@ -86,7 +99,7 @@ class Base:
         secret.unlink(missing_ok=True)
         try:
             with open(os.open(secret, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
-                file.write(self.password)
+                file.write(scram(self.password))
             key = Path(plain(secret.parent)) / secret.name
             words = ("-U", "vpnhub", "-A", "scram-sha-256", "-E", "UTF8", "--no-locale", "--no-instructions")
             if self.run("initdb", fresh, f"--pwfile={key}", *words):
@@ -194,10 +207,18 @@ def main() -> int:
         tell(step="make")
         base.make()
     elif seen.exists() and seen.read_text().strip() != version:
-        tell(step="copy")  # a new version changes the base; a copy lets us go back
-        base.left()
-        shutil.rmtree(before, ignore_errors=True)
-        shutil.copytree(base.data, before)
+        # A new version changes the base, and a copy lets the app go back. When this version has tried already and did
+        # not get to its end, the copy of that time is the good one.
+        mark = home / "data.before.for"
+        if not (mark.exists() and mark.read_text() == version):
+            tell(step="copy")
+            base.left()
+            fresh = home / "data.copy"
+            for left in (fresh, before):
+                shutil.rmtree(left, ignore_errors=True)
+            shutil.copytree(base.data, fresh)
+            fresh.rename(before)
+            mark.write_text(version)
     tell(step="base")
     base.start()
     try:

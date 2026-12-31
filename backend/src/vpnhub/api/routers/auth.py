@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from fastapi.responses import RedirectResponse
@@ -155,6 +156,9 @@ async def enter(
     auth: AuthService = Depends(service(AuthService)),
 ) -> Response:
     """A link that the app opens for the owner of a hub on the same computer. An old one leads to the panel as it is."""
+    place = urlparse(to)
+    if place.scheme or place.netloc or to.startswith("//") or "\\" in to:  # only a page of this hub
+        to = "/"
     ip, ua = client_meta(request)
     name = translate("auth.owner", resolve_lang(request.headers.get("accept-language")))
     try:

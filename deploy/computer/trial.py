@@ -24,7 +24,7 @@ WINDOW = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
 
 class Hub:
     def __init__(self, top: Path) -> None:
-        self.program, home = top / "Программа хаба", top / "Данные Алексея"
+        self.program, home = top / "Программа хаба", top / "Данные Юлии"
         self.home = home
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -111,6 +111,11 @@ def main(pack: str, top: Path, hub: Hub) -> None:
     assert [one["name"] for one in hub.ask("GET", "/groups")] == ["Семья"]
     hub.stop()
     assert (hub.home / "data.before" / "PG_VERSION").exists()
+
+    # the new version did not come to its end, and the copy of the time before it stays
+    (hub.home / "version").write_text("0.0.1")
+    assert hub.start() == ["base", "hub", "ready"]
+    hub.stop()
 
 
 if __name__ == "__main__":

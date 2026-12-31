@@ -38,6 +38,7 @@ WHEELS = {
     "linux-amd64": "x86_64-manylinux_2_31",
     "linux-arm64": "aarch64-manylinux_2_31",
 }
+BUILT_HERE = {"darwin-amd64": ("cbor2", "cryptography")}  # nobody publishes these for a Mac with Intel any more
 NOT_NEEDED = {
     "windows": ["tcl", "include", "libs", "Scripts", "DLLs/_tkinter*", "DLLs/tcl*", "DLLs/tk*"],
     "unix": [
@@ -86,7 +87,12 @@ def site(to: Path, work: Path, exe: Path, here: str) -> None:
     needs = work / "needs.txt"
     needs.write_text(run("uv", "export", "--frozen", "--no-dev", "--no-emit-project", cwd=ROOT / "backend"), "utf-8")
     env = os.environ | {"MACOSX_DEPLOYMENT_TARGET": "12.0"}
-    how = ("--require-hashes", "--no-deps", "--only-binary", ":all:", "--link-mode", "copy", "-r", needs)
+    how = ["--require-hashes", "--no-deps", "--link-mode", "copy", "-r", needs]
+    if ours := BUILT_HERE.get(here):
+        env |= {"OPENSSL_STATIC": "1", "OPENSSL_DIR": run("brew", "--prefix", "openssl@3").strip()}
+        how += [word for name in ours for word in ("--no-binary", name)]
+    else:
+        how += ["--only-binary", ":all:"]
     run("uv", "pip", "install", "--python", exe, "--python-platform", WHEELS[here], "--target", to, *how, env=env)
     drop(to, ["bin", "Scripts", ".lock"])
 
