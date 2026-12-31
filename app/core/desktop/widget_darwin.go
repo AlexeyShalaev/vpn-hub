@@ -160,9 +160,9 @@ func (v *VPN) widget() (widgetView, error) {
 		say("off", "paused")
 	case active.ID == "":
 		say("off", "no_hub")
-	case state == off && why == "no_hub":
+	case state == off && why == "no_hub" && active.ID != core.Alone:
 		say("off", "disconnected")
-	case state == off && why != "":
+	case state == off && why != "" && why != "no_hub":
 		say("off", why) // no_server, failed
 	case state == off:
 		say("off", "off")

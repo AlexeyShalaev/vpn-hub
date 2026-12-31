@@ -154,9 +154,7 @@ func (set Settings) ownParts(profile Profile) ownParts {
 			}
 			way += "/" + own.protocol()
 			parts.city, parts.whole[own.ID] = group(own.ID, []string{way}), way
-			if host := conn["server"].(string); !isAddress(host) {
-				parts.host = strings.ToLower(host)
-			}
+			parts.host = serverName(conn)
 		}
 		if ok {
 			set.tune(conn)

@@ -2,11 +2,16 @@ package core
 
 import (
 	"encoding/json"
+	"maps"
+	"net"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/metacubex/mihomo/tunnel"
+	D "github.com/miekg/dns"
 )
 
 func ownKey(t *testing.T, id, host string) Own {
@@ -143,5 +148,110 @@ func TestAnOwnServerWithoutAHubAtWork(t *testing.T) {
 	}
 	if got := inUse(tunnel.Proxies()); got != "own-abcd/wireguard" {
 		t.Error("the way out is", got)
+	}
+}
+
+// networkNames is the DNS server of the network here: it knows one server, and remembers what it was asked.
+func networkNames(t *testing.T, known string) (asked func() []string) {
+	t.Helper()
+	socket, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	heard := []string{}
+	server := &D.Server{PacketConn: socket, Handler: D.HandlerFunc(func(w D.ResponseWriter, q *D.Msg) {
+		answer, name := new(D.Msg).SetReply(q), strings.TrimSuffix(q.Question[0].Name, ".")
+		mu.Lock()
+		heard = append(heard, name)
+		mu.Unlock()
+		if name == known && q.Question[0].Qtype == D.TypeA {
+			answer.Answer = []D.RR{&D.A{Hdr: D.RR_Header{Name: q.Question[0].Name, Rrtype: D.TypeA, Class: D.ClassINET, Ttl: 60}, A: net.IPv4(127, 0, 0, 1)}}
+		}
+		_ = w.WriteMsg(answer)
+	})}
+	go func() { _ = server.ActivateAndServe() }()
+	usual := directDNS
+	directDNS = []string{socket.LocalAddr().String()}
+	t.Cleanup(func() { directDNS = usual; _ = server.Shutdown() })
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(heard)
+	}
+}
+
+func TestAnOwnServerWithAName(t *testing.T) {
+	for _, choice := range []string{"", "own-abcd"} {
+		t.Run("city "+choice, func(t *testing.T) {
+			file := strings.NewReplacer("10.66.0.0/24", "0.0.0.0/0, ::/0", "127.0.0.1", "vpn.example.com").Replace(openCluster(t, "").file)
+			own := ownOf(t, file, "own-abcd")
+			asked := networkNames(t, "vpn.example.com")
+			choices := map[string]any{"own": []Own{own}}
+			if choice != "" {
+				choices["server"] = choice
+			}
+			r := runOwnIn(t, profileIn(t, asText(choices)), choices)
+			if got := r.open("10.66.0.5"); got != "inside 10.66.0.5" {
+				t.Error(got)
+			}
+			if names := asked(); !slices.Contains(names, "vpn.example.com") || slices.ContainsFunc(names, func(name string) bool { return name != "vpn.example.com" }) {
+				t.Error("the network was asked for", names)
+			}
+		})
+	}
+}
+
+func TestWhoIsAskedForTheNamesOfServers(t *testing.T) {
+	all := []Own{ownKey(t, "own-aaaa", "A.example.com"), ownKey(t, "own-bbbb", "b.example.com"), ownKey(t, "own-cccc", "203.0.113.7")}
+	for _, c := range []struct {
+		name, server, through string
+		direct                bool
+		far                   []string
+	}{
+		{"any of them", "", "", true, nil},
+		{"one through another", "own-aaaa", "own-bbbb", true, []string{"a.example.com"}},
+		{"one through any", "own-bbbb", "auto", true, []string{"b.example.com"}},
+		{"any through any", "", "auto", true, nil},
+		{"any through an address", "", "own-cccc", true, []string{"a.example.com", "b.example.com"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, text := builtAlone(t, map[string]any{"own": all, "server": c.server, "through": c.through})
+			var config struct {
+				DNS struct {
+					Direct []string            `json:"proxy-server-nameserver"`
+					Policy map[string][]string `json:"proxy-server-nameserver-policy"`
+				}
+			}
+			if err := json.Unmarshal([]byte(text), &config); err != nil {
+				t.Fatal(err)
+			}
+			far := slices.Sorted(maps.Keys(config.DNS.Policy))
+			if (len(config.DNS.Direct) > 0) != c.direct || !slices.Equal(far, c.far) {
+				t.Error(config.DNS)
+			}
+		})
+	}
+	if _, text := builtAlone(t, map[string]any{"own": all[2:]}); strings.Contains(text, "proxy-server-nameserver") {
+		t.Error("nobody has a name here")
+	}
+}
+
+func TestAKeyThatIsGone(t *testing.T) {
+	place := openCluster(t, "")
+	own := ownOf(t, strings.Replace(place.file, "10.66.0.0/24", "0.0.0.0/0, ::/0", 1), "own-abcd")
+	choices := map[string]any{"own": []Own{own}}
+	if Gone(`{}`) {
+		t.Error("the VPN does not run")
+	}
+	runOwnIn(t, profileIn(t, asText(choices)), choices)
+	running = true
+	t.Cleanup(func() { running = false })
+	if Gone(asText(choices)) {
+		t.Error("it is still there")
+	}
+	own.On = false
+	if !Gone(asText(map[string]any{"own": []Own{own}})) || !Gone(`{}`) {
+		t.Error("nobody has noticed")
 	}
 }

@@ -238,6 +238,7 @@ func (c *cli) own(args []string) error {
 		if does != "on" { // the city is gone
 			leaveCities(state, []string{o.ID})
 		}
+		keepAutomatic(state)
 	})
 	if err != nil {
 		return err

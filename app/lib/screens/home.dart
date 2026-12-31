@@ -108,7 +108,7 @@ class HomeScreen extends StatelessWidget {
       ],
     ];
     // the switch stays in its place also when the rest has to be scrolled
-    final ready = model.hubs.isNotEmpty || model.active != null, off = model.wholeFiles.isNotEmpty;
+    final ready = model.hubs.isNotEmpty || model.active != null || !model.status.off, off = model.wholeFiles.isNotEmpty;
     final toggle = !ready
         ? BigButton(
             off ? tr('Открыть свои подключения', 'Open your own connections') : addServerText,
@@ -922,7 +922,7 @@ class SwitchView {
   }
 
   static SwitchView _of(AppModel model) {
-    final status = model.status, profile = model.profile(model.active), other = status.besideName;
+    final status = model.status, other = status.besideName;
     if (status.pause case final end? when status.off) {
       return SwitchView(
         Look.off,
@@ -933,7 +933,7 @@ class SwitchView {
     if (status.off) {
       final off = tr('VPN выключен', 'VPN is off');
       if (model.hubs.isEmpty && model.active == null) return SwitchView(Look.off, off, nothingYet(model));
-      if (profile?.revoked == true || status.error == 'no_hub') {
+      if (model.cutOff) {
         return SwitchView(
           Look.off,
           off,
@@ -970,7 +970,7 @@ class SwitchView {
               ),
       );
     }
-    if (status.state == 'on' && status.error == 'no_hub') {
+    if (status.state == 'on' && status.error == 'no_hub' && model.hubs.isNotEmpty) {
       return SwitchView(
         Look.trouble,
         trDevice('Телефон отключён от хаба', 'Disconnected from the hub'),

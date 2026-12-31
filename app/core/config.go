@@ -88,6 +88,7 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 
 	own := set.ownParts(profile)
 	proxies, servers, connections := []any{}, []string{}, map[string][]string{}
+	hosts := map[string][]string{}  // the names of servers that have no bare address
 	usable := map[string][]string{} // also what only the own ways use
 	found := own.city != nil
 	for _, server := range profile.Servers {
@@ -117,6 +118,9 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 			proxy["name"] = name
 			proxies = append(proxies, proxy)
 			usable[server.ID] = append(usable[server.ID], name)
+			if host := serverName(proxy); host != "" {
+				hosts[server.ID] = append(hosts[server.ID], host)
+			}
 		}
 		for _, proto := range used {
 			if name := server.ID + "/" + proto; slices.Contains(usable[server.ID], name) {
@@ -232,12 +236,21 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	if len(own.names) > 0 {
 		dns["fake-ip-filter"], dns["nameserver-policy"] = append(own.names, usualFilter...), own.policy
 	}
-	if own.host != "" { // it cannot be asked through the city itself
+	if own.host != "" {
+		hosts[set.Server] = []string{own.host}
+	}
+	if len(hosts) > 0 { // they cannot be asked through the servers themselves
 		dns["proxy-server-nameserver"] = directDNS
-		if entries != nil { // the network here must not hear which server stands second
-			dns["proxy-server-nameserver-policy"] = map[string]any{own.host: through(groupEntry)}
+		if far := farHosts(hosts, entries); len(far) > 0 {
+			policy := map[string]any{}
+			for _, host := range far {
+				policy[host] = through(groupEntry)
+			}
+			dns["proxy-server-nameserver-policy"] = policy
 		}
 	}
+	hideNames(own.proxies)
+	hideNames(proxies)
 	special := map[string]any{doorRules: slices.Concat(own.rules, fraud, ways.sites, []string{"MATCH," + groupTop})}
 	if runtime.GOOS != "android" && runtime.GOOS != "ios" { // a phone lets nobody in, and has little memory
 		special[guestRules] = slices.Concat(fraud, notToOwn(ways.sites), bySite, last)
@@ -267,6 +280,33 @@ func Build(profileJSON, settingsJSON string) (string, error) {
 	}
 	out, err := json.Marshal(config)
 	return string(out), err
+}
+
+// serverName gives the name of the server of a connection, empty when it is an address.
+func serverName(proxy map[string]any) string {
+	if host, _ := proxy["server"].(string); !isAddress(host) {
+		return strings.ToLower(host)
+	}
+	return ""
+}
+
+// farHosts are the names that the network here must not hear, because these servers only stand second.
+func farHosts(hosts map[string][]string, entries []string) (far []string) {
+	if entries == nil {
+		return nil
+	}
+	near := []string{}
+	for _, id := range entries {
+		near = append(near, hosts[id]...)
+	}
+	for _, names := range hosts {
+		for _, host := range names {
+			if !slices.Contains(near, host) {
+				far = append(far, host)
+			}
+		}
+	}
+	return far
 }
 
 // nameservers are asked through a way of the VPN. Bare are those that need no other server to find them.

@@ -240,6 +240,10 @@ func (v *VPN) connect() {
 	}
 	if err := core.Check(v.home, p.Profile, p.Settings); err != nil { // before the working connection is replaced
 		log.Printf("the profile cannot be used: %v", err)
+		if coreGone(p.Settings) {
+			v.shutDown("no_server")
+			return
+		}
 		v.unusable("no_server")
 		return
 	}
@@ -263,7 +267,7 @@ func (v *VPN) connect() {
 // Tests have no VPN and replace these.
 var (
 	coreStatus, coreConnections, coreProbe, coreOpens = core.Status, core.Connections, core.Probe, core.OpensThrough
-	corePast, coreCanWait                             = core.OpensPast, core.CanWait
+	corePast, coreCanWait, coreGone                   = core.OpensPast, core.CanWait, core.Gone
 
 	startDesktop = core.StartDesktop
 	awaitOldCard = core.AwaitOldCard

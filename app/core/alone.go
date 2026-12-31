@@ -4,6 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
+
+	"github.com/metacubex/mihomo/tunnel"
 )
 
 // Alone is the place of a device that has no hub, instead of the id of one. Its cities are the person's own connections
@@ -59,4 +62,26 @@ func (p Profile) has(id string) bool {
 		}
 	}
 	return false
+}
+
+// Gone tells that the running VPN uses a connection of the person's own that they have removed or turned off since. It
+// must not go on with that key, also when there is nothing else to connect to.
+func Gone(settingsJSON string) bool {
+	var set struct{ Own []Own }
+	if json.Unmarshal([]byte(settingsJSON), &set) != nil {
+		return false
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !running {
+		return false
+	}
+	proxies := tunnel.Proxies()
+	used := []string{serverOf(inUse(proxies))}
+	if entry := entryOf(proxies); entry != nil {
+		used = append(used, serverOf(inUse(entry.way)))
+	}
+	return slices.ContainsFunc(used, func(id string) bool {
+		return ownID.MatchString(id) && !slices.ContainsFunc(set.Own, func(own Own) bool { return own.ID == id && own.On })
+	})
 }

@@ -14,6 +14,7 @@ import 'package:vpnhub/report.dart';
 import 'package:vpnhub/screens/blocked.dart';
 import 'package:vpnhub/screens/check.dart';
 import 'package:vpnhub/screens/help.dart';
+import 'package:vpnhub/screens/home.dart';
 import 'package:vpnhub/screens/own.dart';
 import 'package:vpnhub/screens/servers.dart';
 import 'package:vpnhub/screens/settings.dart';
@@ -218,6 +219,60 @@ void main() {
     expect(p.state, isNot(contains('alone')));
     expect(model.active, isNull);
     expect(model.started, isTrue, reason: 'the other one is off');
+  });
+
+  test('a server that is gone is not used any more', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final p = phone([rome(), oslo()], on: true);
+    final model = AppModel();
+    await model.load();
+    model.alone.skipped.add('own-oslo');
+    await model.removeOwn('own-rome');
+    expect(model.alone.skipped, isEmpty, reason: 'the other one takes its place');
+    expect(p.calls, isNot(contains('stop')));
+
+    await model.addOwn(Own.fromJson(rome()));
+    await model.addOwn(Own.fromJson(file('own-riga', 'Рига', networks: everything)));
+    model.alone
+      ..server = 'own-rome'
+      ..through = 'own-oslo';
+    await model.turnOwn('own-oslo', false);
+    expect(model.alone.through, Hub.anyServer, reason: 'the way stays one through another');
+    model.alone.through = 'own-riga';
+    await model.removeOwn('own-riga');
+    expect(model.alone.through, '');
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(p.calls, contains('restart'));
+
+    // instead of the last one comes a file for a few networks
+    await model.addOwn(Own.fromJson(file('own-work', 'Работа')), instead: [model.ownFile('own-rome')!]);
+    expect(model.active, isNull);
+    expect(p.calls, contains('stop'));
+  });
+
+  test('a new hub with nothing ready does not keep a key that is gone', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final p = phone([rome()], on: true);
+    final model = AppModel();
+    await model.load();
+    await model.add(Hub.fromJson(hub('a', 'Дом')));
+    await Future<void>.delayed(const Duration(seconds: 1));
+    p.calls.clear();
+    await model.removeOwn('own-rome');
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(p.calls, contains('restart'), reason: 'the service sees that it is gone');
+  });
+
+  test('what a former hub said means nothing', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final p = phone([rome()])..status = {'state': 'off', 'error': 'no_hub'};
+    final model = AppModel();
+    await model.load();
+    await model.poll();
+    expect(p.status['error'], model.status.error);
+    expect(model.cutOff, isFalse);
+    expect(SwitchView.of(model).text, isNot(contains('хаб')));
+    expect(knownTrouble(model), isNull);
   });
 
   test('the first hub takes the place, and gives it back', () async {

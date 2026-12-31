@@ -165,7 +165,7 @@ func (s *Store) Plan() (Plan, error) {
 		return Plan{}, err
 	}
 	h, ok := st.Place()
-	if !ok && len(st.Hubs) == 0 {
+	if !ok && st.Hubs != nil && len(st.Hubs) == 0 { // choices that are lost altogether are nobody's decision
 		return Plan{}, ErrNothing
 	}
 	if !ok {

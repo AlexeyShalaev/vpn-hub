@@ -156,11 +156,19 @@ extension OwnFiles on AppModel {
 
   /// Whether the running VPN has something to do with the file. Without a hub "Automatic" takes any of them.
   bool _used(Own o) => o.on && _wanted(o);
-  bool _wanted(Own o) => !o.whole || leadsWays(o) || (hubs.isEmpty ? mayUse(alone, o.id) : active?.server == o.id);
+  bool _wanted(Own o) =>
+      !o.whole ||
+      leadsWays(o) ||
+      (hubs.isEmpty ? mayUse(alone, o.id) : active?.server == o.id) ||
+      (!status.off && serverInUse?.id == o.id); // a new hub may have nothing yet, and the VPN goes on as before
 
   /// Without a hub the VPN ends with the last connection that it could use.
   Future<void> _changeOwn(void Function() edit, {required bool reconnect}) async {
-    await change(edit, reconnect: reconnect);
+    await change(reconnect: reconnect, () {
+      edit();
+      // the person may have left out all that work now, and the automatic choice would have nothing to take
+      if (ownCities.isNotEmpty && ownCities.every((o) => alone.skipped.contains(o.id))) alone.skipped.clear();
+    });
     if (hubs.isEmpty && ownCities.isEmpty && (!status.off || status.pause != null)) await keepOff();
   }
 
@@ -186,7 +194,7 @@ extension OwnFiles on AppModel {
 
   Future<void> addOwn(Own o, {Iterable<Own> instead = const []}) {
     final off = {for (final e in instead) e.id};
-    return change(reconnect: _used(o), () {
+    return _changeOwn(reconnect: _used(o), () {
       if (ownFile(o.id) == null) own.add(o);
       _turnOff(off);
     });
@@ -227,8 +235,9 @@ extension OwnFiles on AppModel {
     for (final o in own.where((o) => ids.contains(o.id))) {
       o.on = false;
     }
-    for (final hub in [...hubs, alone].where((h) => ids.contains(h.server))) {
-      hub.server = ''; // this city is gone
+    for (final hub in [...hubs, alone]) {
+      if (ids.contains(hub.server)) hub.server = ''; // this city is gone
+      if (ids.contains(hub.through)) hub.through = ownCities.length > 1 ? Hub.anyServer : '';
     }
   }
 
@@ -262,10 +271,11 @@ extension OwnFiles on AppModel {
         if (this.sub(sub.id) == null) subs.add(sub);
         this.sub(sub.id)!._take(list);
       }
-      _turnOff(leave);
       own
-        ..removeWhere((o) => leave.contains(o.id) || come.any((c) => c.id == o.id))
+        ..removeWhere((o) => come.any((c) => c.id == o.id))
         ..addAll(come);
+      _turnOff(leave);
+      own.removeWhere((o) => leave.contains(o.id));
     });
   }
 

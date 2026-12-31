@@ -598,6 +598,9 @@ class AppModel extends ChangeNotifier {
               hub.entry == Hub.anyServer ||
               (hub.server.isEmpty ? !hub.skipped.contains(server) : hub.server == server));
 
+  /// The hub has cut this device off. What the service said about a hub that is no longer here means nothing.
+  bool get cutOff => hubs.isNotEmpty && (profile(active)?.revoked == true || status.error == 'no_hub');
+
   /// The server that the internet goes through now. The running VPN may still use the hub that was chosen before.
   Server? get serverInUse => server(hub(status.hub), status.connection.split('/').first);
 

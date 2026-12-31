@@ -166,6 +166,9 @@ func (c *cli) load() (*app, error) {
 	if a.addOwnCities(c); a.Alone != nil && len(a.Alone.servers) == 0 {
 		a.Alone = nil
 	}
+	if a.Error == "no_hub" && a.Alone != nil && len(a.Hubs) == 0 {
+		a.Error = "" // it was about a hub that is no longer here
+	}
 	return a, nil
 }
 

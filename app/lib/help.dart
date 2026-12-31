@@ -64,7 +64,7 @@ Finding? knownTrouble(AppModel model) {
       tr('Открыть свои подключения', 'Open your own connections'),
     );
   }
-  if (profile?.revoked == true || status.error == 'no_hub') {
+  if (model.cutOff) {
     return found(
       Trouble.revoked,
       trDevice('Телефон отключён от хаба', 'This phone was disconnected from the hub'),

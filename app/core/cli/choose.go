@@ -372,6 +372,7 @@ func (c *cli) addWay(a *app, what []string) error {
 					file["on"] = true
 				}
 			}
+			keepAutomatic(state)
 		}
 	})
 }
