@@ -19,6 +19,7 @@ import 'notice.dart';
 import 'shared.dart';
 import 'own.dart';
 import 'pairing.dart';
+import 'setup.dart';
 import 'update.dart';
 import 'ways.dart';
 
@@ -542,6 +543,16 @@ class AppModel extends ChangeNotifier {
   final tuning = Tuning();
   final proxy = LocalProxy();
   final guests = Guests();
+  Setup? _setup;
+
+  /// The hub that this device puts on a server.
+  Setup get setup => _setup ??= Setup(this);
+  bool get settingUp => _setup?.ongoing ?? false;
+  void setupChanged() => notifyListeners();
+  void forgetSetup() {
+    _setup = null;
+    notifyListeners();
+  }
 
   static const _usualLists = ['banks', 'gov', 'ru'];
 

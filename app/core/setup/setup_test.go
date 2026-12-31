@@ -571,3 +571,41 @@ func TestTheNamesOfTheSteps(t *testing.T) {
 		}
 	}
 }
+
+func TestTheHosters(t *testing.T) {
+	said, err := Do(t.Context(), `{"do": "hosters"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Hosters   []Hoster
+		Countries map[string]Words
+		Payments  []Payment
+	}
+	if err := json.Unmarshal([]byte(said), &got); err != nil || len(got.Hosters) < 500 {
+		t.Fatal(err, len(got.Hosters))
+	}
+	ways := map[string]bool{}
+	for _, one := range got.Payments {
+		ways[one.ID] = one.Title.Ru != "" && one.Title.En != ""
+	}
+	for _, one := range got.Hosters {
+		if one.Name == "" || !strings.HasPrefix(one.URL, "https://") || len(one.Countries) == 0 {
+			t.Errorf("%+v", one)
+		}
+		for _, code := range one.Countries {
+			if got.Countries[code].Ru == "" || got.Countries[code].En == "" {
+				t.Errorf("%s: %s has no name", one.Name, code)
+			}
+		}
+		for _, way := range one.Payments {
+			if !ways[way] {
+				t.Errorf("%s: %s has no name", one.Name, way)
+			}
+		}
+	}
+	some := Hosters("NL", "sbp", "ru_card")
+	if len(some) == 0 || len(some) >= len(Hosters("NL")) || len(Hosters("NL")) >= len(Hosters("")) {
+		t.Error("nothing is left out: ", len(some))
+	}
+}

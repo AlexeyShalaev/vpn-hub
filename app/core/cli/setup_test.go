@@ -215,3 +215,28 @@ func TestAnInstallationThatStops(t *testing.T) {
 		}
 	}
 }
+
+func TestWhereToRentAServer(t *testing.T) {
+	run := func(want int, args ...string) string {
+		t.Helper()
+		var out strings.Builder
+		none := func(string) string { return "" }
+		if code := cli.Run(append([]string{"hosters"}, args...), "1", cli.IO{Language: "ru", Out: &out, Err: &out, Env: none}); code != want {
+			t.Errorf("%q: %d\n%.300s", args, code, out.String())
+		}
+		return out.String()
+	}
+	if out := run(0); !strings.Contains(out, "Нидерланды") {
+		t.Errorf("%.300s", out)
+	}
+	byCode, byName := run(0, "nl", "--pay", "sbp"), run(0, "Нидерланды", "--pay", "sbp")
+	if byCode != byName || !strings.Contains(byCode, "СБП") || !strings.Contains(byCode, "https://") {
+		t.Errorf("%.300s", byCode)
+	}
+	var got struct{ Hosters []setup.Hoster }
+	if err := json.Unmarshal([]byte(run(0, "nl", "--json")), &got); err != nil || len(got.Hosters) < 100 {
+		t.Error(err, len(got.Hosters))
+	}
+	run(2, "atlantis")
+	run(2, "nl", "--pay", "gold")
+}

@@ -293,6 +293,10 @@ class Native {
   static Future<Map<String, dynamic>> move(Map<String, Object?> ask) async =>
       jsonDecode((await _call<String>('move', jsonEncode(ask)))!) as Map<String, dynamic>;
 
+  /// Puts a hub on a server, see core/setup/do.go. The check takes up to half a minute.
+  static Future<Map<String, dynamic>> setup(Map<String, Object?> ask) async =>
+      jsonDecode((await _call<String>('setup', jsonEncode(ask)))!) as Map<String, dynamic>;
+
   /// Turns off another VPN of this computer by its card, see core/beside_name.go. Throws when only its program can.
   static Future<void> otherOff(String card) => _call('otherOff', card);
 

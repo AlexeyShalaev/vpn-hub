@@ -10,11 +10,13 @@ import '../model.dart';
 import '../moving.dart';
 import '../native.dart';
 import '../pairing.dart';
+import '../setup.dart';
 import '../tv.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'move.dart';
 import 'own.dart';
+import 'setup.dart';
 import 'tv.dart';
 
 /// The first screen: a hub, a key of one's own, or another device. An iPhone knows only hubs, and a television shows a code.
@@ -71,6 +73,7 @@ class StartScreen extends StatelessWidget {
               ],
             ),
             Rows(title: tr('Хаба нет', 'Without a hub'), [
+              const SetupTile(),
               RowTile(
                 addServerText,
                 subtitle: tr(
@@ -200,6 +203,21 @@ class ConnectScreen extends StatelessWidget {
               quiet: !onComputer,
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddressScreen())),
             ),
+            if (canSetup) ...[
+              const SizedBox(height: 10),
+              BigButton(
+                context.model.settingUp
+                    ? tr('Вернуться к установке', 'Back to the installation')
+                    : tr('Поставить свой хаб на сервер', 'Put a hub of your own on a server'),
+                quiet: true,
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => context.model.settingUp ? const SetupScreen() : const ServerScreen(),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             Text(
               trDevice(

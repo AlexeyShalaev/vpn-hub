@@ -31,6 +31,7 @@ type Look struct {
 
 // Do carries out one of these. Passwords stay in the memory: they are not written down here and not told to any log.
 //
+//	hosters {}               → {"hosters", "countries", "payments"}: where a server can be rented, see hosters.go
 //	letter {"text"}          → what the letter of a hosting company tells: {"host", "port", "user", "password"}
 //	look   {"access"}        → Look, changes nothing
 //	renew  {"access", "fresh"} → {} sets a new password where the server wants one at once
@@ -57,6 +58,8 @@ func Do(ctx context.Context, text string) (string, error) {
 
 func do(ctx context.Context, a ask) (any, error) {
 	switch a.Do {
+	case "hosters":
+		return map[string]any{"hosters": json.RawMessage(hosters), "countries": Countries, "payments": Payments}, nil
 	case "letter":
 		return Letter(a.Text), nil
 	case "close":
