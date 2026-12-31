@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.36.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.35.0...v0.36.0) (2026-12-31)
+
+
+### Features
+
+* **app:** a button that checks for a new version ([bcb9d4b](https://github.com/AlexeyShalaev/vpn-hub/commit/bcb9d4bf77b97027d2286ef3ce1e71d89ba4762f))
+* **app:** put a hub on a server from the app ([17648e4](https://github.com/AlexeyShalaev/vpn-hub/commit/17648e4c588f2ea9cdb7b5b873cc6f0882f0ece0))
+* **app:** the hub can live on this computer ([6796988](https://github.com/AlexeyShalaev/vpn-hub/commit/67969889c762be2e66dc21424c17dbb53f95ded9))
+* **hub:** the hub moves with its copy, and copies of earlier versions can be restored ([38c4fd4](https://github.com/AlexeyShalaev/vpn-hub/commit/38c4fd4c88fbdfc1b1e47baf2347387158da2584))
+
 ## [0.35.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.34.0...v0.35.0) - 2026-12-31
 
 - "One link for all servers" works in INCY too. The hub recognises the program and gives it the servers in a form it understands, together with the sites that are allowed past the VPN. The link is the same, there is no need to make a new one
