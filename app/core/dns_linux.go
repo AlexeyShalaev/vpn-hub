@@ -5,10 +5,13 @@ package core
 import (
 	"context"
 	"log"
+	"net"
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -88,12 +91,17 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 			_, err := resolvectl(setting...)
 			lost = lost || err == nil
 		}
-		_, ready = look() // systemd-resolved drops everything once when it gets to know a new interface, maybe in between
+		_, ready = look()
 		return lost, ready
 	}
 	// nobody hears "on" before this
-	for started := time.Now(); ; time.Sleep(50 * time.Millisecond) {
-		if _, ready := repair(); ready {
+	for started, good := time.Now(), 0; ; time.Sleep(50 * time.Millisecond) {
+		if _, ready := repair(); ready && linkSettled(netifLinks, tun.Device) {
+			good++
+		} else {
+			good = 0
+		}
+		if _, err := os.Stat(netifLinks); good > 1 || good > 0 && err != nil {
 			break
 		}
 		if _, err := resolvectl("dns"); err != nil {
@@ -124,6 +132,32 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 }
 
 const dnsLimit = 5 * time.Second
+
+// netifLinks is where systemd-networkd writes what it thinks of every interface.
+var netifLinks = "/run/systemd/netif/links"
+
+// linkSettled waits for systemd-networkd to decide that the interface is not its business. The systemd-resolved of
+// Ubuntu 22.04 drops all the settings of the interface at that moment, also the ones that have just been set.
+func linkSettled(dir, name string) bool {
+	if _, err := os.Stat(dir); err != nil {
+		return true // another program looks after the network
+	}
+	link, err := net.InterfaceByName(name)
+	if err != nil {
+		return false
+	}
+	text, _ := os.ReadFile(filepath.Join(dir, strconv.Itoa(link.Index)))
+	return settled(string(text))
+}
+
+func settled(state string) bool {
+	for line := range strings.Lines(state) {
+		if word, found := strings.CutPrefix(strings.TrimSpace(line), "ADMIN_STATE="); found {
+			return word != "pending" && word != "initialized"
+		}
+	}
+	return false
+}
 
 // asksLink reads from "resolvectl status" whether names are looked up through the interface: "Current Scopes: DNS".
 func asksLink(status string) bool {
