@@ -138,6 +138,8 @@ func knockLikeApple(t *testing.T) {
 	traces["a program of macOS"] = "> " + noApple
 }
 
+func sendFromOurAddress(*testing.T, *net.Interface, string) {}
+
 // watchCard gives the text of what has gone through the card.
 func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
 	t.Helper()

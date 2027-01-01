@@ -263,6 +263,7 @@ func TestInstalledApp(t *testing.T) {
 		shot(t, "1-home", proceed, mainButton)
 		w.until("on", working)
 		w.ask("stop", nil)
+		w.until("off", func(s status) bool { return s.State == "off" })
 	})
 	killProgram(t)
 

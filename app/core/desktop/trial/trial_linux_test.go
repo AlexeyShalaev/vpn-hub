@@ -155,6 +155,8 @@ func addIPv6(t *testing.T, card *net.Interface) {
 
 func knockLikeApple(*testing.T) {}
 
+func sendFromOurAddress(*testing.T, *net.Interface, string) {}
+
 // watchCard gives the text of what has gone through the card.
 func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
 	t.Helper()

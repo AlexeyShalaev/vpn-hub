@@ -1,6 +1,7 @@
 package core
 
 import (
+	"net"
 	"net/netip"
 	"strconv"
 
@@ -19,7 +20,7 @@ func cardOf(name string) (id string) {
 }
 
 func closeSystem(now passes) error {
-	rules := tun.Passes{Servers: now.Servers, DNS: now.DNS}
+	rules := tun.Passes{Servers: now.Servers, DNS: now.DNS, Address: now.Address}
 	rules.Own, _ = strconv.ParseUint(now.Card, 10, 64)
 	for _, card := range now.Cards {
 		id, _ := strconv.ParseUint(card, 10, 64)
@@ -29,6 +30,24 @@ func closeSystem(now passes) error {
 		rules.Networks = append(rules.Networks, netip.MustParsePrefix(network))
 	}
 	return tun.CloseInternet(rules)
+}
+
+// ownAddress is nothing when another card has the same address, like one of Hyper-V: its packets are not ours.
+func ownAddress() netip.Addr {
+	own := tunPlace.Load().Addr()
+	cards, _ := net.Interfaces()
+	for _, card := range cards {
+		if card.Name == ownCard {
+			continue
+		}
+		list, _ := card.Addrs()
+		for _, one := range list {
+			if network, err := netip.ParsePrefix(one.String()); err == nil && network.Addr() == own {
+				return netip.Addr{}
+			}
+		}
+	}
+	return own
 }
 
 func openSystem() error { return tun.OpenInternet() }

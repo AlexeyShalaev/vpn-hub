@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"regexp"
@@ -67,6 +68,9 @@ func anchorIsCalled() bool {
 	rules, err := pf("", "-s", "rules")
 	return err == nil && strings.Contains(rules, `anchor "com.apple/*"`)
 }
+
+// ownAddress is not needed: pf looks at every packet.
+func ownAddress() netip.Addr { return netip.Addr{} }
 
 func openSystem() error {
 	_, err := pf("", "-a", lockAnchor, "-F", "rules")
