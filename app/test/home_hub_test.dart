@@ -376,6 +376,11 @@ void main() {
     await tap(tester, 'Попробовать ещё раз');
     expect(home.all('start'), hasLength(1));
     await until(tester, 'Панель целиком');
+    final works = home.phone.answers['url'];
+    home.phone.answers['url'] = (_) => throw PlatformException(code: 'failed');
+    await tap(tester, 'Панель целиком');
+    expect(find.text('Браузер не открылся. Попробуйте ещё раз.'), findsOneWidget);
+    home.phone.answers['url'] = works!; // and the page still answers
     await tap(tester, 'Панель целиком');
     expect(home.opened.single, endsWith('to=/'));
 

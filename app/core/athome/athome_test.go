@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AlexeyShalaev/vpn-hub/app/core/desktop/client"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/release"
 	"github.com/AlexeyShalaev/vpn-hub/app/core/setup"
 	"github.com/klauspost/compress/zstd"
@@ -276,6 +277,9 @@ func TestAHubFromTheFirstDayToTheLast(t *testing.T) {
 	link := h.asks(t, map[string]any{"do": "open", "to": "/devices"})["url"].(string)
 	if !strings.HasPrefix(link, first.URL+"/api/v1/auth/entry?") || !strings.Contains(link, "to=%2Fdevices") {
 		t.Fatalf("a strange link: %s", link)
+	}
+	if page, err := client.WebPage(link); err != nil || page != link {
+		t.Fatalf("the app does not open the panel in a browser: %q, %v", page, err)
 	}
 	if key := h.asks(t, map[string]any{"do": "key"})["key"].(string); len(key) != 64 {
 		t.Fatalf("a strange key: %q", key)

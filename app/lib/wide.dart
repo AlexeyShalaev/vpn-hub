@@ -12,8 +12,9 @@ class OpenScreens extends NavigatorObserver with ChangeNotifier {
   /// A dialog is open, and nothing around it answers.
   bool get asks => _routes.lastOrNull is PopupRoute;
 
-  /// Which page of the menu is open, also when the person has gone deeper from it. Null on the first screen.
-  Object? get section => _routes.length < 2 ? null : _routes[1].settings.arguments;
+  /// Which page of the menu is open, also when the person has gone deeper from it or has come to it from another one.
+  /// Null on the first screen.
+  Object? get section => _routes.skip(1).map((route) => route.settings.arguments).nonNulls.lastOrNull;
 
   /// The pages of the menu need no way back: the menu is always there.
   bool isSection(Route<dynamic>? route) =>
