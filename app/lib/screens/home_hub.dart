@@ -15,13 +15,13 @@ import '../ui.dart';
 import '../words.dart';
 import 'connect.dart';
 import 'copies.dart';
+import 'menu.dart';
 import 'setup.dart';
 import 'tv.dart';
 
 String get myVpnText => tr('Мой VPN', 'My VPN');
 
-void _open(BuildContext context, Widget screen) =>
-    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+void _open(BuildContext context, Widget screen) => Navigator.push(context, pageOf<void>(screen));
 
 /// Carries out something of the hub and says what went wrong. True when nothing did.
 Future<bool> _try(BuildContext context, Future<void> Function() work) async {
@@ -47,7 +47,7 @@ class ManageWhereScreen extends StatelessWidget {
     final home = context.model.home;
     if (!home.there && !await _try(context, home.run)) return;
     if (context.mounted) {
-      await Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => const MyVpnScreen()));
+      await Navigator.pushReplacement(context, pageOf<void>(const MyVpnScreen()));
     }
   }
 
@@ -159,6 +159,7 @@ class _MyVpnScreenState extends State<MyVpnScreen> {
     return Page2(
       title: myVpnText,
       intro: tr('Управление на этом компьютере', 'Managed on this computer'),
+      columns: true,
       onRefresh: home.ready ? () => _load(home) : null,
       bottom: home.starting || home.ready
           ? null

@@ -9,6 +9,7 @@ import '../native.dart';
 import '../others.dart';
 import '../own.dart';
 import '../ui.dart';
+import '../wide.dart';
 import '../words.dart';
 import 'connect.dart';
 import 'others.dart';
@@ -114,10 +115,9 @@ String get addServerText => tr('Добавить ключ или подписк�
 
 /// Asks for a file or a key and shows what is in it. [instead] is the VPN of another program that it comes from.
 Future<void> addOwn(BuildContext context, {OtherVpn? instead}) async {
-  final how = await showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) => SingleChildScrollView(
+  final how = await showSheet<String>(
+    context,
+    (context) => SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,

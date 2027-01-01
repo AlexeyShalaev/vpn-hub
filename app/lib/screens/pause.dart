@@ -7,13 +7,13 @@ import '../i18n.dart';
 import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
+import '../wide.dart';
 import '../words.dart';
 
 /// The usual lengths, the one that the person has set last, and the way to set another one.
-void choosePause(BuildContext home, AppModel model) => showModalBottomSheet<void>(
-  context: home,
-  isScrollControlled: true,
-  builder: (context) => SingleChildScrollView(
+void choosePause(BuildContext home, AppModel model) => showSheet<void>(
+  home,
+  (context) => SingleChildScrollView(
     padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -59,11 +59,7 @@ void choosePause(BuildContext home, AppModel model) => showModalBottomSheet<void
 
 /// Asks for hours and minutes. The length is remembered, so next time it stands next to the usual ones.
 Future<void> chooseOwnPause(BuildContext context, AppModel model) async {
-  final minutes = await showModalBottomSheet<int>(
-    context: context,
-    isScrollControlled: true,
-    builder: (_) => _OwnPause(model.ownPause > 0 ? model.ownPause : 30),
-  );
+  final minutes = await showSheet<int>(context, (_) => _OwnPause(model.ownPause > 0 ? model.ownPause : 30));
   if (minutes == null) return;
   HapticFeedback.mediumImpact();
   await model.pauseOwn(minutes);

@@ -9,7 +9,8 @@ macOS, Linux or Android.
 - **A server with a public IPv4 address**, Ubuntu 22.04 or newer or Debian 12 or newer, with 1 GB of memory or more and 4 GB
   of free disk. Best of all a new and empty one. No server yet? The app lists hosting companies by country and way of
   payment, and you rent the server on their site.
-- **The access from the letter of the hosting company**: an address, a user and a password, or a key file.
+- **The access from the letter of the hosting company**: an address, a user and a password, or an SSH key. Paste the
+  text of the whole key, or choose its file.
 
 ## Install
 

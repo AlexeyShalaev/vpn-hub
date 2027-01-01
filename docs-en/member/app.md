@@ -89,6 +89,9 @@ Click the icon, and the window opens near the clock. Click somewhere else, and i
 menu. On Linux the icon shows only the menu. If the Linux panel has no place for icons, the window closes completely, and
 the VPN goes on working. Fedora with GNOME is like that: the icon appears there with the GNOME extension AppIndicator.
 
+Maximize the window or make it wider: a menu with all sections appears on the left, and the first screen shows the cities
+next to the VPN. A wide window does not hide when you click somewhere else.
+
 ### A VPN of your own from scratch {#own-vpn}
 
 No hub, but you are ready to rent a server? Press **"Make a VPN of your own"** on the first screen. The app helps to choose a

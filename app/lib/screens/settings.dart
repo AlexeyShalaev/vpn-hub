@@ -20,6 +20,7 @@ import 'help.dart';
 import 'hotkey.dart';
 import 'home_hub.dart';
 import 'hubs.dart';
+import 'menu.dart';
 import 'move.dart';
 import 'needs.dart';
 import 'others.dart';
@@ -46,7 +47,7 @@ Widget settingRows(Group group) =>
 /// The settings by what they are about. The first screen and the search show the same rows.
 enum Part { guard, connection, app, help }
 
-extension on Part {
+extension PartGroups on Part {
   String get title => switch (this) {
     Part.guard => tr('Защита', 'Protection'),
     Part.connection => tr('Подключение', 'Connection'),
@@ -64,7 +65,7 @@ extension on Part {
 
 void _open(BuildContext context, Widget screen) {
   if (!onTv) FocusManager.instance.primaryFocus?.unfocus(); // or the keyboard is back together with this page
-  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+  Navigator.push(context, pageOf<void>(screen));
 }
 
 class SettingsScreen extends StatefulWidget {
@@ -89,6 +90,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final found = searches ? findSettings(_all(context), _text.text) : const <Setting>[];
     return Page2(
       title: tr('Настройки', 'Settings'),
+      columns: true,
       children: [
         if (!onTv) ...[
           // a remote types slowly, and there the list is short enough
@@ -137,7 +139,7 @@ class PartScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Page2(title: part.title, children: [for (final group in part.groups(context)) settingRows(group)]);
+      Page2(title: part.title, columns: true, children: [for (final group in part.groups(context)) settingRows(group)]);
 }
 
 /// Every word of [text] begins a word of the setting, or a word of the setting begins it: "банки" finds "банк". What has

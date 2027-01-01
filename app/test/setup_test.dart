@@ -542,12 +542,42 @@ void main() {
     if (onComputer) await tap(tester, 'На сервере');
     await tap(tester, 'Сервер уже есть');
     await tester.enterText(field('Адрес'), 'ubuntu@203.0.113.7');
-    await tap(tester, 'Войти с файлом ключа');
+    await tap(tester, 'SSH-ключ');
+    await tap(tester, 'Взять из файла');
     await tap(tester, 'Проверить сервер');
     expect(server.last('look')['access'], {
       'host': '203.0.113.7', 'port': 0, 'user': 'ubuntu', 'fingerprint': '', //
       'key': '-----BEGIN OPENSSH PRIVATE KEY-----', 'passphrase': '',
     });
+  });
+
+  testWidgets('a key that is pasted into the first field goes to its place', (tester) async {
+    final (server, _) = await open(tester);
+    await tap(tester, 'Создать свой VPN');
+    if (onComputer) await tap(tester, 'На сервере');
+    await tap(tester, 'Сервер уже есть');
+    await tester.enterText(
+      field('Адрес'),
+      '-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----',
+    );
+    await settle(tester);
+    await tester.enterText(field('Адрес'), '203.0.113.7');
+    await tester.enterText(field('Пароль от ключа, если он есть'), 'secret');
+    await tap(tester, 'Проверить сервер');
+    final access = server.last('look')['access'] as Map;
+    expect(access['key'], startsWith('-----BEGIN'));
+    expect(access['passphrase'], 'secret');
+    await tap(tester, 'Дальше');
+    await tester.binding.handlePopRoute(); // back to what was typed
+    await settle(tester);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.textContaining('AAAA'), findsOneWidget);
+    await tap(tester, 'Пароль');
+    await tester.enterText(field('Пароль'), 'first');
+    await tap(tester, 'Проверить сервер');
+    expect(server.last('look')['access'], containsPair('password', 'first'));
+    expect(server.last('look')['access'], isNot(contains('key')));
   });
 
   testWidgets('where to rent a server', (tester) async {

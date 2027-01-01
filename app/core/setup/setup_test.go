@@ -172,6 +172,7 @@ func TestComingIn(t *testing.T) {
 		"another server":   {false, func(a *Access) { a.Fingerprint = "SHA256:other" }, "stranger"},
 		"only a key":       {true, func(*Access) {}, "only_key"},
 		"key":              {true, func(a *Access) { a.Password, a.Key = "", plain }, "<nil>"},
+		"key in one line":  {true, func(a *Access) { a.Password, a.Key = "", strings.ReplaceAll(plain, "\n", " ") }, "<nil>"},
 		"key from Windows": {true, func(a *Access) { a.Password, a.Key = "", strings.ReplaceAll(plain, "\n", "\r\n") }, "<nil>"},
 		"locked key":       {true, func(a *Access) { a.Password, a.Key = "", closed }, "key_locked"},
 		"its password":     {true, func(a *Access) { a.Password, a.Key, a.Passphrase = "", closed, "secret" }, "<nil>"},
