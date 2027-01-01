@@ -7,6 +7,7 @@ import '../main.dart';
 import '../model.dart';
 import '../native.dart';
 import '../ui.dart';
+import '../wide.dart';
 
 /// The keys that work in every program, in the settings of a computer.
 class HotkeyTile extends StatelessWidget {
@@ -29,8 +30,7 @@ class HotkeyTile extends StatelessWidget {
           : tr('Включает и выключает VPN из любой программы', 'Turns the VPN on and off from any program'),
       subtitleColor: taken ? context.c.danger : null,
       value: model.hotkey.isEmpty ? tr('Не задана', 'None') : keySigns(model.hotkey),
-      onTap: () =>
-          showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => _HotkeySheet(model)),
+      onTap: () => showSheet<void>(context, (_) => _HotkeySheet(model)),
     );
   }
 }

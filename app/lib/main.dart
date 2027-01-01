@@ -18,6 +18,7 @@ import 'screens/blocked.dart';
 import 'screens/connect.dart';
 import 'screens/help.dart';
 import 'screens/home.dart';
+import 'screens/menu.dart';
 import 'screens/move.dart';
 import 'screens/others.dart';
 import 'screens/pause.dart';
@@ -28,6 +29,7 @@ import 'tray.dart';
 import 'tv.dart';
 import 'ui.dart';
 import 'update.dart';
+import 'wide.dart';
 
 final navigator = GlobalKey<NavigatorState>();
 
@@ -146,6 +148,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     };
     if (onComputer) {
       model.addListener(_updateTray);
+      _screens.addListener(_updateTray);
       _updateTray();
     }
     Native.firstLink().then((link) => link == null ? null : _openLink(link));
@@ -158,6 +161,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     model.removeListener(_updateTray);
     _timer?.cancel();
+    _screens.dispose();
     super.dispose();
   }
 
@@ -186,7 +190,8 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
   final _notices = <String, String?>{}; // the last announcement of each hub
   DateTime? _closed; // the last site of fraud that the person was told about
   bool? _asked; // the hotkey was pressed to turn the VPN on or off, and the person does not know yet what came out
-  late final _screens = _Screens(onComputer ? _updateTray : () {});
+  final _screens = OpenScreens();
+  bool _wide = false;
 
   void _updateTray() {
     if (model.hotkey != _hotkey) {
@@ -199,7 +204,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
       Look.off => 'off',
       Look.trouble => 'trouble',
     };
-    final home = model.started && _screens.open < 2;
+    final home = model.started && _screens.open < 2 && !_wide; // then a click elsewhere puts the window away
     final menu = trayMenu(model);
     final now = '$look $home $menu';
     if (now != _tray) {
@@ -208,7 +213,11 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     }
     if (Platform.isMacOS) {
       final widget = [
-        model.status.state, view.title, model.status.connection, model.theme, language, //
+        model.status.state,
+        view.title,
+        model.status.connection,
+        model.theme,
+        language, //
         for (final line in menu) '${line.title} ${line.does} ${line.tick}',
       ].join('\n');
       if (widget != _widget) Native.drawWidget();
@@ -385,7 +394,7 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
     _soon(
       (navigator) => navigator
         ..popUntil((route) => route.isFirst)
-        ..push(MaterialPageRoute<void>(builder: (_) => screen)),
+        ..push(pageOf<void>(screen)),
     );
   }
 
@@ -417,38 +426,46 @@ class _VpnHubAppState extends State<VpnHubApp> with WidgetsBindingObserver {
         },
         supportedLocales: const [Locale('en'), Locale('ru')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        // the screens are made for a phone, in a wide window they stay readable in the middle
         builder: (context, child) => onTv
             ? Remote(child: child!)
             : !onComputer
             ? child!
-            : ColoredBox(
-                color: context.c.bg,
-                child: Center(
-                  child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child),
-                ),
-              ),
+            : LayoutBuilder(builder: (context, room) => _window(context, room.maxWidth >= Wide.from, child!)),
         home: model.started ? const HomeScreen() : const StartScreen(),
       ),
     ),
   );
-}
 
-/// Counts the open screens, with dialogs and sheets.
-class _Screens extends NavigatorObserver {
-  _Screens(this.changed);
-  final VoidCallback changed;
-  int open = 0;
-
-  void _add(int n) {
-    open += n;
-    changed();
+  /// The navigator keeps its place among the widgets, so nothing that is open gets lost when the window changes its width.
+  Widget _window(BuildContext context, bool wide, Widget child) {
+    if (wide != _wide) {
+      _wide = wide;
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _updateTray() : null);
+    }
+    final size = MediaQuery.sizeOf(context);
+    final menu = wide && (model.started || model.home.there);
+    return Wide(
+      wide: wide,
+      screens: _screens,
+      child: ColoredBox(
+        color: context.c.bg,
+        child: Row(
+          children: [
+            SizedBox(width: menu ? Wide.menu : 0, child: menu ? const SideMenu() : null),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: wide ? double.infinity : 480),
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(size: Size(size.width - (menu ? Wide.menu : 0), size.height)),
+                    child: child,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _add(1);
-  @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _add(-1);
-  @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _add(-1);
 }

@@ -124,6 +124,7 @@ class _RoutesScreenState extends State<RoutesScreen> {
     final model = context.model, searches = _text.text.trim().isNotEmpty;
     return Page2(
       title: routesTitle,
+      columns: true,
       children: [
         Rows(
           note: model.onlyApps && model.vpnApps.isNotEmpty

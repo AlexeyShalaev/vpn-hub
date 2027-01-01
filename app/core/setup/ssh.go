@@ -119,8 +119,24 @@ func whyNot(err error, greeted bool, a Access) error {
 	return trouble("no_ssh", err.Error())
 }
 
+var keyText = regexp.MustCompile(`(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----)(.*?)(-----END [A-Z ]*PRIVATE KEY-----)`)
+
+// whole puts back the line breaks of a key that has come through a messenger or a field of one line.
+func whole(text string) string {
+	part := keyText.FindStringSubmatch(text)
+	if part == nil || strings.Contains(part[2], ":") { // an old form with headers, and they are lines too
+		return text
+	}
+	body := strings.Join(strings.Fields(part[2]), "")
+	lines := []string{part[1]}
+	for ; len(body) > 64; body = body[64:] {
+		lines = append(lines, body[:64])
+	}
+	return strings.Join(append(lines, body, part[3]), "\n")
+}
+
 func readKey(text, passphrase string) (ssh.Signer, error) {
-	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n")) + "\n"
+	text = whole(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))) + "\n"
 	key, err := ssh.ParsePrivateKey([]byte(text))
 	if missing := (*ssh.PassphraseMissingError)(nil); errors.As(err, &missing) {
 		if passphrase == "" {

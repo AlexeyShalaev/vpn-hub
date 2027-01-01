@@ -102,7 +102,7 @@ class _ServerScreenState extends State<ServerScreen> {
         Rows([
           RowTile(
             tr('Сервер уже есть', 'I have a server'),
-            subtitle: tr('Введу адрес и пароль', 'With its address and password'),
+            subtitle: tr('Введу адрес и пароль или ключ', 'With its address and a password or a key'),
             leading: const Icon(Icons.key_rounded),
             onTap: () => _open(context, SetupScreen(purpose: widget.purpose, copy: widget.copy)),
           ),
@@ -186,9 +186,10 @@ class SetupScreen extends StatefulWidget {
 class _SetupScreenState extends State<SetupScreen> {
   final _host = TextEditingController(), _user = TextEditingController(), _password = TextEditingController();
   final _fresh = TextEditingController(text: strongPassword());
+  final _key = TextEditingController(), _passphrase = TextEditingController();
   final _phone = TextEditingController(), _panel = TextEditingController();
   late final Setup _setup = context.model.setup;
-  bool _read = false;
+  bool _read = false, _byKey = false;
   SetupStage? _seen;
 
   @override
@@ -212,7 +213,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   @override
   void dispose() {
-    for (final one in [_host, _user, _password, _fresh, _phone, _panel]) {
+    for (final one in [_host, _user, _password, _key, _passphrase, _fresh, _phone, _panel]) {
       one.dispose();
     }
     super.dispose();
@@ -221,12 +222,22 @@ class _SetupScreenState extends State<SetupScreen> {
   void _fill() {
     _host.text = _setup.port == 0 || _setup.port == 22 ? _setup.host : '${_setup.host}:${_setup.port}';
     _user.text = _setup.user;
-    _password.text = _setup.password;
+    // a server may say that it lets nobody in without a key
+    _byKey = _setup.key.isNotEmpty || _setup.trouble?.id == 'only_key';
+    _key.text = _setup.key;
+    (_byKey ? _passphrase : _password).text = _setup.password;
   }
 
   /// A whole letter in the field of the address fills in everything.
   Future<void> _typed(String text) async {
     if (!text.contains('\n')) return;
+    if (text.contains('PRIVATE KEY-----')) {
+      _host.clear();
+      return setState(() {
+        _byKey = true;
+        _key.text = text.trim();
+      });
+    }
     if (text.trim().contains(RegExp(r'\s'))) {
       _setup
         ..host = ''
@@ -257,37 +268,21 @@ class _SetupScreenState extends State<SetupScreen> {
       ..host = typed.host
       ..port = typed.port
       ..user = typed.user.isEmpty ? _user.text.trim() : typed.user
-      ..password = _password.text.trim();
+      ..key = _byKey ? _key.text.trim() : ''
+      ..password = (_byKey ? _passphrase : _password).text.trim();
+    if (_byKey && _setup.key.isEmpty) {
+      return say(context, tr('Вставьте ключ или выберите файл', 'Paste the key or choose its file'));
+    }
     _setup.check(anew: true);
   }
 
   Future<void> _chooseKey() async {
-    String? text;
-    var name = '';
-    if (lacks.contains('files')) {
-      text = await askText(
-        context,
-        title: tr('Закрытый ключ', 'The private key'),
-        action: tr('Дальше', 'Next'),
-        hint: '-----BEGIN OPENSSH PRIVATE KEY-----',
-        lines: 8,
-      );
-    } else {
-      try {
-        final file = await Native.openFile();
-        text = file?.text;
-        name = file?.name ?? '';
-      } on Exception {
-        if (mounted) say(context, tr('Файл не прочитан, попробуйте ещё раз', 'The file was not read, try again'));
-      }
+    try {
+      final text = (await Native.openFile())?.text ?? '';
+      if (mounted && text.trim().isNotEmpty) setState(() => _key.text = text.trim());
+    } on Exception {
+      if (mounted) say(context, tr('Файл не прочитан, попробуйте ещё раз', 'The file was not read, try again'));
     }
-    if (text == null || text.trim().isEmpty || !mounted) return;
-    setState(() {
-      _setup
-        ..key = text!
-        ..keyName = name.isEmpty ? tr('Ключ', 'The key') : name;
-      _password.clear();
-    });
   }
 
   /// The hub here is off from now on and until the end.
@@ -394,38 +389,60 @@ class _SetupScreenState extends State<SetupScreen> {
         decoration: InputDecoration(labelText: tr('Пользователь', 'User'), hintText: 'root'),
       ),
       const SizedBox(height: 12),
-      PasswordField(
-        _password,
-        _setup.key.isEmpty
-            ? tr('Пароль', 'Password')
-            : tr('Пароль от ключа, если он есть', 'Password of the key, if any'),
-        onDone: _check,
+      TwoWays(
+        tr('Пароль', 'Password'),
+        tr('SSH-ключ', 'SSH key'),
+        second: _byKey,
+        onChanged: (second) => setState(() => _byKey = second),
       ),
+      const SizedBox(height: 12),
+      if (_byKey) ...[
+        TextField(
+          controller: _key,
+          minLines: 4,
+          maxLines: 8,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: TextInputType.multiline,
+          style: monospace.copyWith(fontSize: 12.5, height: 1.35),
+          decoration: InputDecoration(
+            labelText: tr('Закрытый ключ', 'The private key'),
+            alignLabelWithHint: true,
+            hintText: '-----BEGIN OPENSSH PRIVATE KEY-----',
+            hintMaxLines: 1,
+            helperText: tr('Вставьте его целиком', 'Paste the whole of it'),
+          ),
+        ),
+        if (!lacks.contains('files'))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _chooseKey,
+              icon: const Icon(Icons.folder_open_rounded, size: 19),
+              label: Text(tr('Взять из файла', 'Take it from a file')),
+            ),
+          ),
+        const SizedBox(height: 8),
+        PasswordField(
+          _passphrase,
+          tr('Пароль от ключа, если он есть', 'Password of the key, if any'),
+          key: const ValueKey('passphrase'),
+          onDone: _check,
+        ),
+      ] else
+        PasswordField(_password, tr('Пароль', 'Password'), key: const ValueKey('password'), onDone: _check),
       if (_read) ...[
         const SizedBox(height: 10),
         Text(tr('Взято из письма, проверьте', 'Taken from the letter, have a look'), style: Styles.small(context)),
       ],
       _trouble(context),
-      const SizedBox(height: 18),
-      Rows(
-        note: tr(
-          'Пароль остаётся в памяти приложения, пока идёт установка, и никуда не записывается.',
-          'The password stays in the memory of the app during the installation and is not written down anywhere.',
+      const SizedBox(height: 14),
+      Text(
+        tr(
+          'Пароль и ключ остаются в памяти приложения, пока идёт установка, и никуда не записываются.',
+          'The password and the key stay in the memory of the app during the installation and are not written down anywhere.',
         ),
-        [
-          if (_setup.key.isEmpty)
-            RowTile(
-              tr('Войти с файлом ключа', 'Come in with a key file'),
-              leading: const Icon(Icons.vpn_key_outlined),
-              onTap: _chooseKey,
-            )
-          else
-            RemoveTile(
-              _setup.keyName,
-              subtitle: tr('Вместо пароля', 'Instead of a password'),
-              onRemove: () => setState(() => _setup.key = ''),
-            ),
-        ],
+        style: Styles.small(context),
       ),
     ],
   );
@@ -963,10 +980,7 @@ class _LogScreen extends StatelessWidget {
       },
     ),
     children: [
-      SelectableText(
-        context.model.setup.log,
-        style: Styles.small(context).copyWith(fontFamily: 'monospace', fontSize: 12),
-      ),
+      SelectableText(context.model.setup.log, style: Styles.small(context).merge(monospace).copyWith(fontSize: 12)),
     ],
   );
 }

@@ -13,6 +13,7 @@ import '../pairing.dart';
 import '../setup.dart';
 import '../tv.dart';
 import '../ui.dart';
+import '../wide.dart';
 import '../words.dart';
 import 'home_hub.dart';
 import 'move.dart';
@@ -29,6 +30,58 @@ class StartScreen extends StatelessWidget {
     if (onTv) return const TvScreen();
     if (onIPhone) return const ConnectScreen();
     void open(Widget screen) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+    final cards = [
+      Rows(
+        title: tr('Есть хаб', 'With a hub'),
+        note: [
+          tr(
+            'Хаб — это сервер с панелью VPN Hub: ваш или того, кто дал вам VPN. Ключи и новые серверы приходят от него сами.',
+            'A hub is a server with the VPN Hub panel: yours, or of the person who gave you the VPN. Keys and new servers come from it by themselves.',
+          ),
+          if (!onComputer)
+            trDevice(
+              'Панель открыта на этом телефоне? Нажмите в ней «Открыть в приложении».',
+              'Is the panel open on this phone? Tap "Open in the app" there.',
+            ),
+        ].join(' '),
+        [
+          if (!onComputer)
+            RowTile(
+              tr('Сканировать код', 'Scan the code'),
+              subtitle: tr('Из панели или с другого устройства', 'Of the panel or of another device'),
+              leading: const Icon(Icons.qr_code_scanner_rounded),
+              onTap: () => _scan(context, own: true),
+            ),
+          RowTile(
+            connectHubText,
+            subtitle: tr('По адресу панели', 'With the address of the panel'),
+            leading: const Icon(Icons.home_outlined),
+            onTap: () => open(const AddressScreen()),
+          ),
+        ],
+      ),
+      Rows(title: tr('Хаба нет', 'Without a hub'), [
+        if (context.model.home.there) const MyVpnTile(),
+        const SetupTile(),
+        RowTile(
+          addServerText,
+          subtitle: tr('От друга, продавца VPN или из другой программы', 'Of a friend, a seller or another program'),
+          leading: const Icon(Icons.vpn_key_outlined),
+          onTap: () => addOwn(context),
+        ),
+      ]),
+      Rows([
+        RowTile(
+          moveHereText,
+          subtitle: tr('Свои подключения и настройки', 'Your own connections and settings'),
+          leading: const Icon(Icons.devices_rounded),
+          onTap: () => open(const MoveScreen(gives: false)),
+        ),
+      ]),
+    ];
+    if (context.wide) {
+      return Page2(title: tr('С чего начнём?', 'Where do we start?'), columns: true, children: cards);
+    }
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -44,56 +97,7 @@ class StartScreen extends StatelessWidget {
             SizedBox(height: onComputer ? 22 : 32),
             Semantics(header: true, child: Text(tr('С чего начнём?', 'Where do we start?'), style: Styles.title)),
             const SizedBox(height: 18),
-            Rows(
-              title: tr('Есть хаб', 'With a hub'),
-              note: [
-                tr(
-                  'Хаб — это сервер с панелью VPN Hub: ваш или того, кто дал вам VPN. Ключи и новые серверы приходят от него сами.',
-                  'A hub is a server with the VPN Hub panel: yours, or of the person who gave you the VPN. Keys and new servers come from it by themselves.',
-                ),
-                if (!onComputer)
-                  trDevice(
-                    'Панель открыта на этом телефоне? Нажмите в ней «Открыть в приложении».',
-                    'Is the panel open on this phone? Tap "Open in the app" there.',
-                  ),
-              ].join(' '),
-              [
-                if (!onComputer)
-                  RowTile(
-                    tr('Сканировать код', 'Scan the code'),
-                    subtitle: tr('Из панели или с другого устройства', 'Of the panel or of another device'),
-                    leading: const Icon(Icons.qr_code_scanner_rounded),
-                    onTap: () => _scan(context, own: true),
-                  ),
-                RowTile(
-                  connectHubText,
-                  subtitle: tr('По адресу панели', 'With the address of the panel'),
-                  leading: const Icon(Icons.home_outlined),
-                  onTap: () => open(const AddressScreen()),
-                ),
-              ],
-            ),
-            Rows(title: tr('Хаба нет', 'Without a hub'), [
-              if (context.model.home.there) const MyVpnTile(),
-              const SetupTile(),
-              RowTile(
-                addServerText,
-                subtitle: tr(
-                  'От друга, продавца VPN или из другой программы',
-                  'Of a friend, a seller or another program',
-                ),
-                leading: const Icon(Icons.vpn_key_outlined),
-                onTap: () => addOwn(context),
-              ),
-            ]),
-            Rows([
-              RowTile(
-                moveHereText,
-                subtitle: tr('Свои подключения и настройки', 'Your own connections and settings'),
-                leading: const Icon(Icons.devices_rounded),
-                onTap: () => open(const MoveScreen(gives: false)),
-              ),
-            ]),
+            ...cards,
           ],
         ),
       ),

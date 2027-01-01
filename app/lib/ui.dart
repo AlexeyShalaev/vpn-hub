@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'i18n.dart';
 import 'native.dart';
+import 'wide.dart';
 
 /// White with grey rows. Green is the way through the VPN, orange the way past it, and nothing else has these colours.
 class Palette extends ThemeExtension<Palette> {
@@ -135,16 +136,26 @@ ThemeData appTheme(Brightness brightness) {
 
 /// A screen with a way back, a title and a list; [bottom] stays in place above the keyboard.
 class Page2 extends StatelessWidget {
-  const Page2({super.key, required this.title, required this.children, this.bottom, this.intro, this.onRefresh});
+  const Page2({
+    super.key,
+    required this.title,
+    required this.children,
+    this.bottom,
+    this.intro,
+    this.onRefresh,
+    this.columns = false,
+  });
   final String title;
   final String? intro;
   final List<Widget> children;
   final Widget? bottom;
   final Future<void> Function()? onRefresh;
+  final bool columns; // the cards at its end stand side by side in a wide window
 
   @override
   Widget build(BuildContext context) {
     if (onTv) return _television(context);
+    if (context.wide) return _wide(context);
     final list = ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
       children: [
@@ -173,6 +184,73 @@ class Page2 extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Everything begins at one line on the left, on every page. A field or a card never gets as long as the window.
+  Widget _wide(BuildContext context) {
+    final back = Navigator.canPop(context) && !(Wide.screensOf(context)?.isSection(ModalRoute.of(context)) ?? false);
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (context, room) {
+          final side = math.max(40.0, (room.maxWidth - _page) / 2), width = room.maxWidth - side * 2;
+          Widget line(Widget child, [double most = _line]) => Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: math.min(width, most), child: child),
+          );
+          final (above, left, right) = columns && width >= 720
+              ? _split()
+              : (children, const <Widget>[], const <Widget>[]);
+          final list = ListView(
+            padding: EdgeInsets.fromLTRB(side, back ? 14 : 40, side, 40),
+            children: [
+              if (back) ...[
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: Transform.translate(offset: const Offset(-10, 0), child: const BackButton()),
+                ),
+                const SizedBox(height: 4),
+              ],
+              line(Semantics(header: true, child: Text(title, style: Styles.title.copyWith(fontSize: 27)))),
+              if (intro != null) ...[const SizedBox(height: 8), line(Text(intro!, style: Styles.body(context)))],
+              const SizedBox(height: 22),
+              for (final child in above) line(child),
+              if (left.isNotEmpty)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: left),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: right),
+                    ),
+                  ],
+                ),
+              if (bottom != null) Padding(padding: const EdgeInsets.only(top: 18), child: line(bottom!, 320)),
+            ],
+          );
+          return onRefresh == null ? list : RefreshIndicator(onRefresh: onRefresh!, child: list);
+        },
+      ),
+    );
+  }
+
+  static const _page = 980.0, _line = 620.0;
+
+  /// The cards after everything else, in two columns of about the same height. They are read down the left one first.
+  (List<Widget>, List<Widget>, List<Widget>) _split() {
+    final from = children.lastIndexWhere((one) => one is! Rows) + 1, cards = children.skip(from).toList();
+    if (cards.length < 2) return (children, const [], const []);
+    final high = [for (final one in cards) (one as Rows)._height];
+    final all = high.fold(0.0, (sum, one) => sum + one);
+    var cut = 1, least = double.infinity, left = 0.0;
+    for (var i = 1; i < cards.length; i++) {
+      left += high[i - 1];
+      final gap = (all - left * 2).abs();
+      if (gap < least) (least, cut) = (gap, i);
+    }
+    return (children.sublist(0, from), cards.sublist(0, cut), cards.sublist(cut));
   }
 
   /// What the page is about on the left, everything for the remote in one list on the right. The remote has "back".
@@ -234,6 +312,9 @@ class Rows extends StatelessWidget {
   const Rows(this.children, {super.key, this.title, this.note});
   final List<Widget> children;
   final String? title, note;
+
+  /// In rows, roughly.
+  double get _height => children.length + (title == null ? 0 : 0.7) + (note == null ? 0 : 0.8) + 0.4;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -509,6 +590,49 @@ class ChoiceTile extends StatelessWidget {
   );
 }
 
+/// For a key and a log. Windows knows no font by the name of "monospace".
+const monospace = TextStyle(fontFamily: 'Consolas', fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono', 'monospace']);
+
+/// One of two, and what is below depends on it.
+class TwoWays extends StatelessWidget {
+  const TwoWays(this.one, this.two, {super.key, required this.second, required this.onChanged});
+  final String one, two;
+  final bool second;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget side(String title, bool value) => Expanded(
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: second == value,
+        child: Material(
+          color: second == value ? context.c.bg : Colors.transparent,
+          borderRadius: BorderRadius.circular(11),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onChanged(value),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: onComputer ? 9 : 12),
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Styles.row.copyWith(color: second == value ? null : context.c.text2),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: context.c.surface2, borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [side(one, false), side(two, true)]),
+    );
+  }
+}
+
 class BigButton extends StatelessWidget {
   const BigButton(
     this.text, {
@@ -612,7 +736,9 @@ class VMark extends CustomPainter {
 
 void say(BuildContext context, String text) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text)));
+  ..showSnackBar(
+    SnackBar(content: Text(text), width: context.getInheritedWidgetOfExactType<Wide>()?.wide ?? false ? 460 : null),
+  );
 
 Future<bool> confirm(
   BuildContext context, {
@@ -639,10 +765,9 @@ Future<bool> confirm(
     false;
 
 void chooseOne<T>(BuildContext context, String title, Map<T, String> options, T now, ValueChanged<T> done) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SingleChildScrollView(
+    showSheet<void>(
+      context,
+      (context) => SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -677,10 +802,9 @@ Future<String?> askText(
   int lines = 1,
   bool secret = false,
   Future<String?> Function(String)? check,
-}) => showModalBottomSheet<String>(
-  context: context,
-  isScrollControlled: true,
-  builder: (_) => _TextSheet(
+}) => showSheet<String>(
+  context,
+  (_) => _TextSheet(
     title: title,
     action: action,
     value: value,

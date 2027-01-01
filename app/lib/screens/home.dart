@@ -12,10 +12,12 @@ import '../notice.dart';
 import '../others.dart';
 import '../own.dart';
 import '../ui.dart';
+import '../wide.dart';
 import '../ways.dart';
 import '../words.dart';
 import 'blocked.dart';
 import 'help.dart';
+import 'menu.dart';
 import 'others.dart';
 import 'needs.dart';
 import 'own.dart';
@@ -50,7 +52,7 @@ class HomeScreen extends StatelessWidget {
         ? (long ? 320 : 240)
         : (long ? 345 : 300);
     final least = letters * (alone + (two ? (long ? 130 : 90) : 0));
-    void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    void open(Widget screen) => Navigator.push(context, pageOf<void>(screen));
 
     // everything between the picture and the switch
     final notices = [
@@ -108,7 +110,7 @@ class HomeScreen extends StatelessWidget {
       ],
     ];
     // the switch stays in its place also when the rest has to be scrolled
-    final ready = model.hubs.isNotEmpty || model.active != null || !model.status.off, off = model.wholeFiles.isNotEmpty;
+    final ready = canSwitch(model), off = model.wholeFiles.isNotEmpty;
     final toggle = !ready
         ? BigButton(
             off ? tr('Открыть свои подключения', 'Open your own connections') : addServerText,
@@ -127,7 +129,7 @@ class HomeScreen extends StatelessWidget {
             color: status.off ? context.c.ok : null,
             quiet: !status.off,
             first: true,
-            onPressed: () => _toggle(context, model),
+            onPressed: () => toggleVpn(context, model),
           );
     final route = _Route(
       view.look,
@@ -136,116 +138,153 @@ class HomeScreen extends StatelessWidget {
       onDirect: () => open(const RoutesScreen()),
     );
     if (onTv) return _television(context, view.title, text, notices, toggle, route);
-    final icon = onComputer ? 21.0 : 24.0;
+    final icon = onComputer ? 21.0 : 24.0, wide = context.wide;
+    final pause = IconButton(
+      tooltip: tr('Пауза', 'Pause'),
+      onPressed: () => choosePause(context, model),
+      icon: Icon(Icons.pause_rounded, size: icon + 2),
+    );
 
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, onComputer ? 6 : 8, 20, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Logo(size: onComputer ? 24 : 28),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    // the buttons next to it never change their width, so nothing here can run into them
-                    child: model.updating
-                        ? FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              updatingText(model),
-                              maxLines: 1,
-                              style: Styles.row.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                          )
-                        : Text(
-                            model.hubs.length > 1 ? model.active?.name ?? 'VPN Hub' : 'VPN Hub',
+    final page = Padding(
+      padding: wide ? EdgeInsets.zero : EdgeInsets.fromLTRB(20, onComputer ? 6 : 8, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!wide)
+            Row(
+              // the menu has the name, the update and the settings
+              children: [
+                Logo(size: onComputer ? 24 : 28),
+                const SizedBox(width: 10),
+                Expanded(
+                  // the buttons next to it never change their width, so nothing here can run into them
+                  child: model.updating
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            updatingText(model),
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: Styles.row.copyWith(fontWeight: FontWeight.w600),
                           ),
-                  ),
-                  Transform.translate(
-                    offset: const Offset(10, 0),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (model.updating)
-                          _Loading(model.status.loading)
-                        else if (model.update case final offer?)
-                          IconButton(
-                            tooltip: tr('Обновить', 'Update'),
-                            onPressed: () => offerUpdate(context, offer),
-                            icon: Icon(Icons.download_rounded, size: icon, color: context.c.ok),
-                          ),
-                        if (model.canPause)
-                          IconButton(
-                            tooltip: tr('Пауза', 'Pause'),
-                            onPressed: () => choosePause(context, model),
-                            icon: Icon(Icons.pause_rounded, size: icon + 2),
-                          ),
-                        IconButton(
-                          tooltip: tr('Настройки', 'Settings'),
-                          onPressed: () => open(const SettingsScreen()),
-                          icon: Icon(Icons.tune_rounded, size: icon),
+                        )
+                      : Text(
+                          model.hubs.length > 1 ? model.active?.name ?? 'VPN Hub' : 'VPN Hub',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Styles.row.copyWith(fontWeight: FontWeight.w600),
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              Expanded(
-                child: CustomScrollView(
-                  slivers: [
-                    // fills the screen, and scrolls when the phone is small or the text is large
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(height: onComputer ? 8 : 16),
-                          Semantics(
-                            liveRegion: true,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(view.title, style: Styles.title),
-                                if (text.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Text(text, style: Styles.body(context)),
-                                ],
-                              ],
-                            ),
-                          ),
-                          const NoticeCards(),
-                          if (model.news) ...[
-                            const SizedBox(height: 12),
-                            _News(onOpen: () => open(const RoutesScreen())),
-                          ],
-                          Expanded(
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(minHeight: least, maxHeight: max(480, least)),
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(vertical: onComputer ? 14 : 24),
-                                  child: route,
-                                ),
-                              ),
-                            ),
-                          ),
-                          ...notices,
-                        ],
-                      ),
-                    ),
-                  ],
                 ),
-              ),
-              toggle,
-            ],
+                Transform.translate(
+                  offset: const Offset(10, 0),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (model.updating)
+                        _Loading(model.status.loading)
+                      else if (model.update case final offer?)
+                        IconButton(
+                          tooltip: tr('Обновить', 'Update'),
+                          onPressed: () => offerUpdate(context, offer),
+                          icon: Icon(Icons.download_rounded, size: icon, color: context.c.ok),
+                        ),
+                      if (model.canPause) pause,
+                      IconButton(
+                        tooltip: tr('Настройки', 'Settings'),
+                        onPressed: () => open(const SettingsScreen()),
+                        icon: Icon(Icons.tune_rounded, size: icon),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          Expanded(
+            child: CustomScrollView(
+              slivers: [
+                // fills the screen, and scrolls when the phone is small or the text is large
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(height: onComputer ? 8 : 16),
+                      Semantics(
+                        liveRegion: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (wide && model.canPause)
+                              Row(
+                                children: [
+                                  Expanded(child: Text(view.title, style: Styles.title)),
+                                  pause,
+                                ],
+                              )
+                            else
+                              Text(view.title, style: Styles.title),
+                            if (text.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(text, style: Styles.body(context)),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const NoticeCards(),
+                      if (model.news) ...[const SizedBox(height: 12), _News(onOpen: () => open(const RoutesScreen()))],
+                      Expanded(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: least, maxHeight: max(480, least)),
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(vertical: onComputer ? 14 : 24),
+                              child: route,
+                            ),
+                          ),
+                        ),
+                      ),
+                      ...notices,
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
+          toggle,
+        ],
+      ),
+    );
+    return Scaffold(body: wide ? _desk(context, page) : SafeArea(child: page));
+  }
+
+  static const _route = 400.0;
+
+  /// The same as on a phone on the left, and the cities beside it, so that another one is a click away.
+  Widget _desk(BuildContext context, Widget page) {
+    final model = context.model;
+    final two = MediaQuery.sizeOf(context).width >= 860 && (model.hubs.isNotEmpty || model.active != null);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: two ? 1060 : _route + 80),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(width: 40),
+            SizedBox(
+              width: _route,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 780),
+                child: Padding(padding: const EdgeInsets.fromLTRB(0, 32, 0, 32), child: page),
+              ),
+            ),
+            if (two) ...[
+              const SizedBox(width: 56),
+              const Expanded(
+                child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(0, 40, 40, 24), child: CityCards()),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -261,7 +300,7 @@ class HomeScreen extends StatelessWidget {
     Widget route,
   ) {
     final model = context.model;
-    void open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    void open(Widget screen) => Navigator.push(context, pageOf<void>(screen));
     return Scaffold(
       body: Padding(
         padding: const EdgeInsets.fromLTRB(48, 32, 48, 32),
@@ -361,57 +400,58 @@ class HomeScreen extends StatelessWidget {
   }
 
   /// The line on the main screen stands for both kinds of own ways.
-  static void _chooseWay(BuildContext context, AppModel model, void Function(Widget) open) =>
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (context) => SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom + 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(tr('Идёт своим путём', 'Goes its own way'), style: Styles.sheet),
-              const SizedBox(height: 14),
-              Rows([
-                for (final (title, text, screen) in [
-                  (tr('Сайты и программы', 'Sites and programs'), waysText(model), const RoutesScreen()),
-                  (tr('Свои подключения', 'Your own connections'), ownText(model), const OwnScreen()),
-                ])
-                  RowTile(
-                    title,
-                    subtitle: text,
-                    onTap: () {
-                      Navigator.pop(context);
-                      open(screen);
-                    },
-                  ),
-              ]),
-            ],
-          ),
-        ),
-      );
+  static void _chooseWay(BuildContext context, AppModel model, void Function(Widget) open) => showSheet<void>(
+    context,
+    (context) => SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 24, 20, MediaQuery.viewPaddingOf(context).bottom + 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Идёт своим путём', 'Goes its own way'), style: Styles.sheet),
+          const SizedBox(height: 14),
+          Rows([
+            for (final (title, text, screen) in [
+              (tr('Сайты и программы', 'Sites and programs'), waysText(model), const RoutesScreen()),
+              (tr('Свои подключения', 'Your own connections'), ownText(model), const OwnScreen()),
+            ])
+              RowTile(
+                title,
+                subtitle: text,
+                onTap: () {
+                  Navigator.pop(context);
+                  open(screen);
+                },
+              ),
+          ]),
+        ],
+      ),
+    ),
+  );
+}
 
-  static Future<void> _toggle(BuildContext context, AppModel model) async {
-    HapticFeedback.mediumImpact();
-    if (model.status.off && await Native.otherVpn()) {
-      final sure =
-          context.mounted &&
-          await confirm(
-            context,
-            title: tr('Сейчас включён другой VPN', 'Another VPN is on'),
-            text: trDevice(
-              'Телефон держит только один VPN: когда включится VPN Hub, другой выключится. Если он вернётся сам, уберите у него «Постоянную VPN» в настройках телефона.',
-              'The phone keeps only one VPN: when VPN Hub turns on, the other one goes off. If it comes back by itself, turn off "Always-on VPN" for it in the phone settings.',
-            ),
-            action: tr('Включить VPN Hub', 'Turn VPN Hub on'),
-            danger: false,
-          );
-      if (!sure) return;
-    }
-    if (!await model.toggle() && context.mounted) {
-      say(context, trDevice('Без разрешения телефона VPN не включить', 'The VPN needs the permission of the phone'));
-    }
+/// There is something to turn on, or the VPN is on already.
+bool canSwitch(AppModel model) => model.hubs.isNotEmpty || model.active != null || !model.status.off;
+
+Future<void> toggleVpn(BuildContext context, AppModel model) async {
+  HapticFeedback.mediumImpact();
+  if (model.status.off && await Native.otherVpn()) {
+    final sure =
+        context.mounted &&
+        await confirm(
+          context,
+          title: tr('Сейчас включён другой VPN', 'Another VPN is on'),
+          text: trDevice(
+            'Телефон держит только один VPN: когда включится VPN Hub, другой выключится. Если он вернётся сам, уберите у него «Постоянную VPN» в настройках телефона.',
+            'The phone keeps only one VPN: when VPN Hub turns on, the other one goes off. If it comes back by itself, turn off "Always-on VPN" for it in the phone settings.',
+          ),
+          action: tr('Включить VPN Hub', 'Turn VPN Hub on'),
+          danger: false,
+        );
+    if (!sure) return;
+  }
+  if (!await model.toggle() && context.mounted) {
+    say(context, trDevice('Без разрешения телефона VPN не включить', 'The VPN needs the permission of the phone'));
   }
 }
 
@@ -485,7 +525,11 @@ class _News extends StatelessWidget {
 }
 
 /// How much room the route has from left to right.
-double _width(BuildContext context) => onTv ? 380 : MediaQuery.sizeOf(context).width - 40;
+double _width(BuildContext context) => onTv
+    ? 380
+    : context.wide
+    ? HomeScreen._route
+    : MediaQuery.sizeOf(context).width - 40;
 
 /// The label of the line past the VPN would cover the last stop of the route.
 bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 350;

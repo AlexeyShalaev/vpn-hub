@@ -9,6 +9,7 @@ import '../model.dart';
 import '../native.dart';
 import '../needs.dart';
 import '../ui.dart';
+import '../wide.dart';
 import '../ways.dart';
 import 'ways.dart';
 
@@ -801,12 +802,7 @@ class AdviceLine extends StatelessWidget {
         '${a.name} took ${bytes(a.vpn)} of ${bytes(a.all)}. ${opens ? 'It opens here without the VPN' : 'Does it need the VPN?'}',
       ),
       warn: false,
-      onTap: () => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (_) => AdviceSheet(a),
-      ),
+      onTap: () => showSheet<void>(context, (_) => AdviceSheet(a)),
     );
   }
 }

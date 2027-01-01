@@ -167,7 +167,7 @@ class Setup {
   String? wrong;
 
   // what the letter of the hosting company tells
-  String host = '', user = '', password = '', key = '', keyName = '';
+  String host = '', user = '', password = '', key = '';
   int port = 0;
   String _fingerprint = '';
 

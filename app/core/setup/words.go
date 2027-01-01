@@ -73,7 +73,7 @@ var troubles = map[string]Trouble{
 			"Copy the user and the password from the letter of the hosting company, without spaces. Some hosting companies let you in only with a key."}},
 	"only_key": {
 		Title: Words{"Сервер пускает только по ключу", "The server lets you in only with a key"},
-		Text:  Words{"Выберите файл ключа, который вы добавляли у хостера.", "Choose the file of the key that you have added at the hosting company."}},
+		Text:  Words{"Вставьте закрытый ключ от того открытого, который вы добавляли у хостера.", "Paste the private key that belongs to the public one you have added at the hosting company."}},
 	"wrong_key": {
 		Title: Words{"Ключ не подошёл", "The key does not fit"},
 		Text:  Words{"Проверьте пользователя: у некоторых хостеров это ubuntu, debian или admin, а не root. И что выбран тот самый ключ.", "Check the user: at some hosting companies it is ubuntu, debian or admin and not root. And check that it is the right key."}},
@@ -88,7 +88,7 @@ var troubles = map[string]Trouble{
 		Text:  Words{"Откройте его в PuTTYgen и сохраните: Conversions → Export OpenSSH key. Полученный файл подойдёт.", "Open it in PuTTYgen and save it: Conversions → Export OpenSSH key. That file will do."}},
 	"bad_key": {
 		Title: Words{"Это не закрытый ключ", "This is not a private key"},
-		Text:  Words{"Нужен файл без окончания .pub, он начинается с «-----BEGIN».", "The file without .pub is needed, it starts with “-----BEGIN”."}},
+		Text:  Words{"Нужен ключ из файла без окончания .pub, целиком: от «-----BEGIN» до «END-----».", "The key from the file without .pub is needed, all of it: from “-----BEGIN” to “END-----”."}},
 	"no_root": {
 		Title: Words{"Не хватает прав", "Not enough rights"},
 		Text:  Words{"Этот пользователь не может управлять сервером. Войдите как root или как пользователь, которому разрешён sudo.", "This user may not manage the server. Come in as root or as a user who may use sudo."}},

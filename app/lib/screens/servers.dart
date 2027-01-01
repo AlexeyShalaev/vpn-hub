@@ -7,6 +7,7 @@ import '../native.dart';
 import '../own.dart';
 import '../pairing.dart';
 import '../ui.dart';
+import '../wide.dart';
 import '../words.dart';
 import 'connect.dart';
 import 'own.dart';
@@ -29,6 +30,20 @@ class ServersScreen extends StatelessWidget {
               quiet: true,
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddHubScreen())),
             ),
+      children: const [CityCards()],
+    );
+  }
+}
+
+/// Also on the first screen of a wide window.
+class CityCards extends StatelessWidget {
+  const CityCards({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.model;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final hub in model.hubs.isEmpty ? [?model.active] : model.hubs) _HubServers(hub),
         if (model.active case final hub? when model.besideCities.isNotEmpty) _OwnCities(hub),
@@ -488,12 +503,8 @@ class _OrderedTile extends StatelessWidget {
 }
 
 /// Asks how to connect to one server.
-void chooseProtocol(BuildContext context, Hub hub, String server) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  builder: (_) => ProtocolSheet(hub, server),
-);
+void chooseProtocol(BuildContext context, Hub hub, String server) =>
+    showSheet<void>(context, (_) => ProtocolSheet(hub, server));
 
 /// The protocols that the automatic choice uses for a server, the first one first.
 String protocolsOf(Hub hub, Server server) {
