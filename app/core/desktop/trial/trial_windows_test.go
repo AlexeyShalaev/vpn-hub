@@ -154,6 +154,36 @@ func addIPv6(t *testing.T, card *net.Interface) {
 
 func knockLikeApple(*testing.T) {}
 
+// sendFromOurAddress sends what Windows sends when the interface of the VPN is gone together with the service: packets
+// that have its address leave through the ordinary card. That lasts for milliseconds, so here the computer itself has the
+// address, on its loopback interface: another address on the card would cost it the ones from DHCP.
+func sendFromOurAddress(t *testing.T, card *net.Interface, to string) {
+	t.Helper()
+	const loopback = "1"
+	both := []string{loopback, fmt.Sprint(card.Index)}
+	for _, one := range both { // a packet may leave through a card that does not have its address
+		run(t, "netsh", "interface", "ipv4", "set", "interface", one, "weakhostsend=enabled", "store=active")
+	}
+	for _, from := range []string{"172.19.0.1", strange} {
+		run(t, "netsh", "interface", "ipv4", "add", "address", loopback, from, "255.255.255.255", "store=active", "skipassource=true")
+		dialer, sent := net.Dialer{LocalAddr: &net.UDPAddr{IP: net.ParseIP(from)}}, 0
+		for range 20 { // Windows looks first whether somebody else has the address
+			if conn, err := dialer.Dial("udp4", to); err == nil {
+				if _, err = conn.Write([]byte("stray")); err == nil {
+					sent++
+				}
+				conn.Close()
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		t.Logf("sent from %s: %d", from, sent)
+		run(t, "netsh", "interface", "ipv4", "delete", "address", loopback, from, "store=active")
+	}
+	for _, one := range both {
+		run(t, "netsh", "interface", "ipv4", "set", "interface", one, "weakhostsend=disabled", "store=active")
+	}
+}
+
 // watchCard gives the text of what has gone through the card.
 func watchCard(t *testing.T, card *net.Interface) (seen func() string) {
 	t.Helper()

@@ -20,7 +20,10 @@ import (
 	D "github.com/miekg/dns"
 )
 
-const nobody6 = "2001:db8:9::9"
+const (
+	nobody6 = "2001:db8:9::9"
+	strange = "203.0.113.77" // not an address of the VPN
+)
 
 // traces of what must not be seen on the network card. An answer to something older may still come.
 var traces = map[string]string{"IPv4": "> " + nobody, "IPv6": "> " + nobody6, "DNS": "> 8.8.8.8", "names": secret}
@@ -267,10 +270,14 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 				}
 				time.Sleep(time.Second)
 			}
+			sendFromOurAddress(t, card, router+":9998")
 		})
 	})
 	if !strings.Contains(seen, router+".9998") {
 		t.Error("the home network is closed")
+	}
+	if runtime.GOOS == "windows" && (strings.Contains(seen, "172.19.0.1.") || !strings.Contains(seen, strange+".")) {
+		t.Error("packets from the address of the VPN must not leave through the card, others must:", strings.Count(seen, "172.19.0.1."), strings.Count(seen, strange+"."))
 	}
 	closeAtStart(t)
 	quiet(func() {
