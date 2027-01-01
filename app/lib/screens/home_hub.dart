@@ -30,8 +30,11 @@ Future<bool> _try(BuildContext context, Future<void> Function() work) async {
     return true;
   } on ApiError catch (e) {
     if (context.mounted) say(context, e.message);
-    return false;
+  } on PlatformException {
+    final text = tr('Браузер не открылся. Попробуйте ещё раз.', 'The browser did not open. Try again.');
+    if (context.mounted) say(context, text);
   }
+  return false;
 }
 
 Future<void> _copy(BuildContext context, String text, [String? told]) async {
@@ -145,8 +148,11 @@ class _MyVpnScreenState extends State<MyVpnScreen> {
   Future<void> _do(Future<void> Function() work) async {
     if (_busy) return;
     setState(() => _busy = true);
-    await _try(context, work);
-    if (mounted) setState(() => _busy = false);
+    try {
+      await _try(context, work);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
