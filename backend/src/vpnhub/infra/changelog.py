@@ -27,6 +27,20 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.37.0",
+        "date": "2027-01-01",
+        "notes": [
+            {
+                "ru": "Исправлено: SSH-ключ, вставленный в форму сервера, терял переносы строк, и хаб не мог с ним войти. Поле стало большим и принимает ключ целиком, а ключи, которые уже сохранились испорченными, снова работают: вводить их заново не нужно",  # noqa: E501
+                "en": "Fixed: an SSH key pasted into the form of a server lost its line breaks, and the hub could not come in with it. The field is bigger now and takes the whole key, and the keys that were saved damaged work again: there is no need to enter them once more",  # noqa: E501
+            },
+            {
+                "ru": "Если ключ не подходит, хаб говорит почему и что сделать: вставлен открытый ключ вместо закрытого, ключ закрыт паролем или сохранён в виде PuTTY",  # noqa: E501
+                "en": "When a key does not suit, the hub says why and what to do: it is the public key and not the private one, the key has a password, or it is in the form of PuTTY",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.36.0",
         "date": "2026-12-31",
         "notes": [

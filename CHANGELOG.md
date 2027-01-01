@@ -5,20 +5,10 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
-## [0.37.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.36.0...v0.37.0) (2027-01-01)
+## [0.37.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.36.0...v0.37.0) - 2027-01-01
 
-
-### Features
-
-* **app:** a hub moves between a server and this computer ([a2644ed](https://github.com/AlexeyShalaev/vpn-hub/commit/a2644ed6cec336fac3b1bce36079d2ee155da02c))
-* **app:** a wide window gets a menu and pages for a computer ([e923959](https://github.com/AlexeyShalaev/vpn-hub/commit/e923959206f5d43e0660d8b6a7f5aac61768c0a0))
-* **app:** a wide window gets a menu and pages for a computer, an SSH key can be pasted ([adab216](https://github.com/AlexeyShalaev/vpn-hub/commit/adab216c3dccc3e0ddb496f658e8234b679ee14e))
-
-
-### Bug Fixes
-
-* **servers:** a pasted SSH key keeps its line breaks ([c0c0313](https://github.com/AlexeyShalaev/vpn-hub/commit/c0c031322588c5a785b581226d0e357706ccaaa7))
-* **servers:** a pasted SSH key keeps its line breaks ([2cff6ac](https://github.com/AlexeyShalaev/vpn-hub/commit/2cff6ac56876d9221ffa2cd3c8a19461071eacdc))
+- Fixed: an SSH key pasted into the form of a server lost its line breaks, and the hub could not come in with it. The field is bigger now and takes the whole key, and the keys that were saved damaged work again: there is no need to enter them once more
+- When a key does not suit, the hub says why and what to do: it is the public key and not the private one, the key has a password, or it is in the form of PuTTY
 
 ## [0.36.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.35.0...v0.36.0) - 2026-12-31
 
