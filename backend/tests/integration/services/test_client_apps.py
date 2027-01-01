@@ -40,6 +40,7 @@ from vpnhub.services.auth import Identity
 from vpnhub.services.client_apps import KIND_APP, KIND_LINK, AppInfo, ClientAppService, challenge_of
 from vpnhub.services.client_gate import container_swap
 from vpnhub.services.configs import ConfigService
+from vpnhub.services.devices import DeviceService
 from vpnhub.services.server_access import ServerAccessService
 from vpnhub.services.sync_logic import parse_pending
 
@@ -143,7 +144,7 @@ async def test__pair__code_works_once_and_in_any_spelling(svc, settings, session
     result = await svc.pair(typed, PHONE)
     async with session_maker() as s:
         device = await s.get(m.Device, result["deviceId"])
-        app = await s.get(m.DeviceApp, result["deviceId"])
+        app = await s.get(m.DeviceApp, (result["deviceId"], "vpnhub"))
         events = (await s.scalars(select(m.AuditEvent.type))).all()
     assert (device.name, device.platform, device.user_id) == ("Планшет", "android", member.id)
     assert (app.kind, app.app_version) == ("app", "1.0.0")
@@ -291,7 +292,7 @@ async def test__pairing_for_another_person__admin_only(svc, settings, session_ma
         assert (await s.get(m.Device, device_id)).user_id == member.id
 
 
-async def test__code_for_an_existing_device__takes_over_its_name_and_keys(svc, settings, session_maker, ssh):
+async def test__code_for_an_existing_device__keeps_its_name_and_the_other_keys(svc, settings, session_maker, ssh):
     _owner, member, server = await _world(session_maker, settings)
     async with seed(session_maker) as s:
         device = await make_device(s, user_id=member.id, name="Мамин телефон", platform="android")
@@ -308,21 +309,126 @@ async def test__code_for_an_existing_device__takes_over_its_name_and_keys(svc, s
     result = await svc.pair(pairing["code"], PHONE)
     assert result["deviceId"] == device.id
     await svc.provisioner.provision(device.id)
-    assert ssh == ["awg"]  # only the key that was not there
+    assert sorted(ssh) == ["awg", "xray"]  # the app never takes a key that another program uses
     async with session_maker() as s:
-        assert (await s.get(m.DeviceConfig, config.id)).client_id == "OLD"
+        old = await s.get(m.DeviceConfig, config.id)
+        assert (old.client_id, old.program) == ("OLD", "")
         assert (await s.get(m.Device, device.id)).name == "Мамин телефон"
 
 
-async def test__existing_device__a_new_connection_ends_the_old_one(svc, settings, session_maker):
+async def test__existing_device__one_program_does_not_end_another(svc, settings, session_maker):
     _owner, member, _server = await _world(session_maker, settings)
     first = await svc.login("+79000000002", "Passw0rd!", PHONE)
     link = await svc.create_link(_ident(member), user_id=None, name="", platform="", device_id=first["deviceId"])
     assert link["deviceId"] == first["deviceId"]
+    incy = await svc.create_link(
+        _ident(member), user_id=None, name="", platform="", device_id=first["deviceId"], program="incy"
+    )
+    assert (await svc.resolve(first["token"], KIND_APP)).program == "vpnhub"
+    for path, program in ((link["path"], "link"), (incy["path"], "incy")):
+        ident = await svc.resolve(path.removeprefix("/sub/"), KIND_LINK)
+        assert (ident.device_id, ident.program) == (first["deviceId"], program)
+
+
+async def test__the_same_program_again__the_old_link_stops_and_the_keys_stay(svc, uow, settings, session_maker, ssh):
+    _owner, member, _server = await _world(session_maker, settings, ("xray",))
+    args = {"user_id": None, "name": "iPhone", "platform": "ios", "program": "incy"}
+    old = await svc.create_link(_ident(member), **args)
+    await AppProvisioner(uow, settings).provision(old["deviceId"])
+    new = await svc.create_link(_ident(member), **args, device_id=old["deviceId"])
     with pytest.raises(Unauthorized):
-        await svc.resolve(first["token"], KIND_APP)
-    ident = await svc.resolve(link["path"].removeprefix("/sub/"), KIND_LINK)
-    assert ident.device_id == first["deviceId"]
+        await svc.resolve(old["path"].removeprefix("/sub/"), KIND_LINK)
+    await svc.resolve(new["path"].removeprefix("/sub/"), KIND_LINK)
+    await AppProvisioner(uow, settings).provision(old["deviceId"])
+    assert ssh == ["xray"]
+
+
+@pytest.mark.parametrize("program", ["vpnhub", "amnezia", "no-such"])
+async def test__link__only_for_a_program_that_takes_links(svc, settings, session_maker, program):
+    _owner, member, _server = await _world(session_maker, settings)
+    with pytest.raises(BadRequest) as error:
+        await svc.create_link(_ident(member), user_id=None, name="d", platform="ios", program=program)
+    assert error.value.key == "config.unknown_program"
+
+
+async def test__two_programs__each_has_its_own_keys_and_goes_alone(svc, uow, settings, session_maker, ssh, monkeypatch):
+    _owner, member, server = await _world(session_maker, settings, ("xray",))
+    monkeypatch.setattr("vpnhub.services.configs.SshClient", lambda creds: nullcontext())
+    revoked: list[str] = []
+
+    async def revoke(self, refs):
+        revoked.extend(client_id for _server, _proto, client_id in refs)
+        return set()
+
+    monkeypatch.setattr("vpnhub.services.devices.ProvisioningService.revoke_on_servers", revoke)
+    ident = await _paired(svc, member)
+    await AppProvisioner(uow, settings).provision(ident.device_id)
+    configs = ConfigService(uow, settings)
+
+    async def key(program: str, name: str = "Xray") -> str:
+        answer = await configs.generate(
+            member.id, server.id, "amnezia", ident.device_id, name, bundle=False, program=program
+        )
+        return next(f["text"] for f in answer["formats"] if f["id"] == "xray")
+
+    amnezia, karing = await key("amnezia"), await key("karing")
+    assert amnezia != karing
+    assert await key("karing") == karing  # the second time it is the same key
+    async with session_maker() as s:
+        rows = {c.program: c for c in await s.scalars(select(m.DeviceConfig))}
+    assert set(rows) == {"vpnhub", "amnezia", "karing"}
+    assert len({c.client_id for c in rows.values()}) == 3
+    assert rows["karing"].client_name == "Мама · Телефон · Karing"
+    assert rows["vpnhub"].client_name == "Мама · Телефон"
+
+    devices = DeviceService(uow, settings)
+    [view] = await devices.list(member.id)
+    assert [app["program"] for app in view["apps"]] == ["vpnhub"]
+    assert {c["program"] for c in view["configs"]} == set(rows)
+    await devices.disconnect(member.id, ident.device_id, "karing")
+    assert revoked == [rows["karing"].client_id]
+
+    # the app leaves by itself: the device stays for the program that is still on it
+    await svc.disconnect(ident)
+    assert revoked == [rows["karing"].client_id, rows["vpnhub"].client_id]
+    [view] = await devices.list(member.id)
+    assert (view["apps"], [c["program"] for c in view["configs"]]) == ([], ["amnezia"])
+
+    # and it comes back to the same device, whatever the limit
+    again = await svc.login(member.phone, "Passw0rd!", AppInfo("android", "Телефон"))
+    assert again["deviceId"] == ident.device_id
+    another = await svc.login(member.phone, "Passw0rd!", AppInfo("android", "Телефон"))
+    assert another["deviceId"] != ident.device_id
+    with pytest.raises(NotFound):
+        await devices.disconnect("somebody else", ident.device_id, "amnezia")
+
+
+async def test__key__not_for_a_program_that_takes_its_keys_itself(uow, settings, session_maker):
+    _owner, member, server = await _world(session_maker, settings)
+    for program in ("vpnhub", "incy", "no-such"):
+        with pytest.raises(BadRequest) as error:
+            await ConfigService(uow, settings).generate(member.id, server.id, "amnezia", "any", "Xray", program=program)
+        assert error.value.key == "config.unknown_program"
+
+
+async def test__program_disconnected_during_ssh__new_key_is_revoked(
+    svc, uow, settings, session_maker, ssh, monkeypatch
+):
+    _owner, member, _server = await _world(session_maker, settings, ("xray",))
+    ident = await _paired(svc, member)
+    async with session_maker() as s:  # something else is on the device, so it stays
+        s.add(m.DeviceConfig(device_id=ident.device_id, server_id="gone", vpn_type="amnezia", program="amnezia"))
+        await s.commit()
+
+    async def leave_then_add(self, ssh, server_ip, port, name):
+        await svc.disconnect(ident)
+        return ClientMaterial(client_id="LATE")
+
+    monkeypatch.setattr(XrayProvisioner, "add_client", leave_then_add)
+    await AppProvisioner(uow, settings).provision(ident.device_id)
+    async with session_maker() as s:
+        assert [c.program for c in await s.scalars(select(m.DeviceConfig))] == ["amnezia"]
+        assert parse_pending((await s.scalars(select(m.ServerProtocol))).one().pending_revoke_json) == {"LATE"}
 
 
 async def test__existing_device__only_of_the_person_or_for_an_administrator(svc, settings, session_maker):
@@ -458,12 +564,25 @@ async def test__paused_and_suspended__no_settings_and_no_new_key(svc, uow, setti
                 proto=proto,
                 status=status,
                 client_id=proto,
+                program="vpnhub",
             )
     await AppProvisioner(uow, settings).provision(ident.device_id)
     assert ssh == []
     assert await _states(svc, ident) == {"awg": ("paused", None), "xray": ("suspended", "traffic_limit")}
     profile, _ = await svc.profile(ident)
     assert [c["core"] for c in profile["servers"][0]["connections"]] == [None, None]
+
+    # a pause holds the whole device: a key for another program is no way around it
+    with pytest.raises(BadRequest) as error:
+        await ConfigService(uow, settings).generate(
+            member.id, server.id, "amnezia", ident.device_id, "AmneziaWG", bundle=False, program="amnezia"
+        )
+    assert error.value.key == "config.on_pause"
+    await svc.create_link(_ident(member), user_id=None, name="", platform="", device_id=ident.device_id, program="incy")
+    await AppProvisioner(uow, settings).provision(ident.device_id)
+    async with session_maker() as s:
+        rows = [(c.program, c.proto) for c in await s.scalars(select(m.DeviceConfig))]
+    assert ("incy", "AmneziaWG") not in rows
 
 
 @pytest.mark.parametrize(
@@ -597,7 +716,7 @@ async def test__single_key_of_a_managed_device__cannot_be_deleted(svc, uow, sett
     async with session_maker() as s:
         config = (await s.scalars(select(m.DeviceConfig))).one()
     for call in (
-        ConfigService(uow, settings).remove(member.id, server.id, "amnezia", ident.device_id, "Xray"),
+        ConfigService(uow, settings).remove(member.id, server.id, "amnezia", ident.device_id, "Xray", "vpnhub"),
         ServerAccessService(uow, settings).revoke_client(owner.id, server.id, config.id),
     ):
         with pytest.raises(DomainError) as error:

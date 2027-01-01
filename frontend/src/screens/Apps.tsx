@@ -52,7 +52,7 @@ export function AppsScreen() {
             items={[
               t("setup.stepRouterFw"),
               <>
-                {t("apps.takeKey")} <NavLink to="available">{t("nav.servers")}</NavLink>
+                {t("apps.takeKey")} <NavLink to="devices">{t("nav.myVpn")}</NavLink>
               </>,
               t("setup.stepRouterImport"),
             ]}
@@ -70,7 +70,7 @@ export function AppsScreen() {
         <div>
           <h2 className="title">{t("apps.other")}</h2>
           <p className="muted small">
-            {t("apps.otherSub")} <NavLink to="available">{t("nav.servers")}</NavLink>
+            {t("apps.otherSub")} <NavLink to="devices">{t("nav.myVpn")}</NavLink>
           </p>
         </div>
         <div className="card rows">

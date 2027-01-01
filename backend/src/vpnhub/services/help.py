@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import delete, select
 
 from vpnhub.api.config import Settings
+from vpnhub.common import programs
 from vpnhub.core.errors import BadRequest, NotFound, TooManyRequests
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.events import TOPIC_HELP, get_event_bus
@@ -197,7 +198,7 @@ class HelpService:
         return row, device
 
     async def _views(self, tx: UowTransaction, device: m.Device) -> list[ServerState]:
-        return await self.profiles.inspect(tx, device, failure_reason(device.id))
+        return await self.profiles.inspect(tx, device, programs.OWN, failure_reason(device.id, programs.OWN))
 
     async def _own(self, tx: UowTransaction, ident: Identity, device: m.Device) -> list[ServerState]:
         """An owner sees and proposes only their own servers, also when the person has others."""
@@ -213,13 +214,14 @@ class HelpService:
         why = conclusion(row.seen, states)
         options = self._options(views)
         groups = await tx.groups.groups_for_user(device.user_id)
+        app = device.app(programs.OWN)
         return {
             "device": {
                 "id": device.id,
                 "name": device.name,
                 "platform": device.platform,
-                "appVersion": device.app.app_version if device.app else "",
-                "osVersion": device.app.os_version if device.app else "",
+                "appVersion": app.app_version if app else "",
+                "osVersion": app.os_version if app else "",
             },
             "user": {"id": device.user_id, "name": user.name if user else ""},
             "groupId": next((g.id for g in groups if g.owner_user_id == ident.id), None),

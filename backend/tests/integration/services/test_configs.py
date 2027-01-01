@@ -81,7 +81,7 @@ async def test__build_amnezia_bundle__awg_and_xray_installed__one_vpn_url_two_co
     svc = ConfigService(uow, settings)
 
     # Act
-    bundle = await svc._build_amnezia_bundle(owner.id, server.id, dev.id)
+    bundle = await svc._build_amnezia_bundle(owner.id, server.id, dev.id, "")
 
     # Assert — один vpn:// с двумя контейнерами в каталожном порядке, defaultContainer = xray
     assert bundle is not None and bundle.startswith("vpn://")
@@ -119,7 +119,7 @@ async def test__build_amnezia_bundle__only_xray_xhttp__returns_none(uow, setting
     svc = ConfigService(uow, settings)
 
     # Act
-    bundle = await svc._build_amnezia_bundle(owner.id, server.id, dev.id)
+    bundle = await svc._build_amnezia_bundle(owner.id, server.id, dev.id, "")
 
     # Assert
     assert bundle is None
@@ -415,7 +415,7 @@ async def test__generate__awg_marked_3_1__is_not_offered_or_bundled(uow, setting
 
     res = await svc._generate_provisioned("amnezia", owner.id, server.id, dev.id, "AmneziaWG", "ios", peek=True)
     assert "AmneziaWG" not in res["protos"] and "AmneziaWG" not in res["bundle"]
-    doc = vpn_uri.decode_vpn_url(await svc._build_amnezia_bundle(owner.id, server.id, dev.id) or "")
+    doc = vpn_uri.decode_vpn_url(await svc._build_amnezia_bundle(owner.id, server.id, dev.id, "") or "")
     assert [c["container"] for c in doc["containers"]] == ["amnezia-xray"]
 
 
@@ -487,7 +487,7 @@ async def test__build_amnezia_bundle__later_failure_keeps_keys_already_added(uow
     monkeypatch.setattr(XrayProvisioner, "add_client", xray_add)
 
     with pytest.raises(BadRequest) as error:
-        await ConfigService(uow, settings)._build_amnezia_bundle(owner.id, server.id, dev.id)
+        await ConfigService(uow, settings)._build_amnezia_bundle(owner.id, server.id, dev.id, "")
     assert error.value.key == "config.create_failed"
     async with session_maker() as s:
         rows = (await s.scalars(select(m.DeviceConfig).where(m.DeviceConfig.device_id == dev.id))).all()

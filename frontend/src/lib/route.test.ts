@@ -12,14 +12,17 @@ const server = (id: string, status: AvailableServer["status"] = "online"): Avail
   lastCheck: null,
   fromGroup: "",
   vpns: [],
+  protos: [],
 });
 const device = (id: string, via: string | null = null): Device => ({
   id,
   name: id,
   platform: "ios",
-  app: null,
+  apps: [],
   via,
-  configs: via ? [{ serverId: via, serverName: `${via} (закрыт)`, type: "amnezia", proto: "awg" }] : [],
+  configs: via
+    ? [{ serverId: via, serverName: `${via} (закрыт)`, type: "amnezia", proto: "awg", program: "amnezia" }]
+    : [],
 });
 
 describe("routeView", () => {

@@ -64,8 +64,7 @@ From here on, the member acts (or you do, after switching to the
 For other apps and for a router, instead of the second step:
 
 1. On the screen **My VPN**, add your device.
-2. In the section **Servers**, press **"Get a key"** next to the server, choose the device and get a QR code, a file or
-   a link for the app.
+2. Choose the app and get its link or key: as a QR code, as text or as a file.
 
 The whole path of a member: [Servers and keys](../member/get-config.md).
 

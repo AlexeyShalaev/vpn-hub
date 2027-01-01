@@ -364,7 +364,7 @@ async def test_timeline_records_operations_and_access(uow, settings, session_mak
     )
     await GroupService(uow, settings).toggle_server(owner.id, group.id, server.id)
     await ConfigService(uow, settings).persist_client(
-        device.id, server.id, pc.spec_by_id("awg"), ClientMaterial(client_id="client-1"), "Member iPhone"
+        device.id, "amnezia", server.id, pc.spec_by_id("awg"), ClientMaterial(client_id="client-1"), "Member iPhone"
     )
 
     data = await history.overview(uow, owner.id, server.id, "24h", None)

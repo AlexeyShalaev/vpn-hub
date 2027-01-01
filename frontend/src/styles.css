@@ -1180,6 +1180,46 @@ a.setting:hover {
   border-top: 1px solid var(--border);
 }
 
+/* приложение на устройстве: буква вместо чужого значка, страница не шире удобной строки */
+.program-letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-weight: 700;
+}
+button.setting:hover .program-letter {
+  background: var(--surface-3);
+}
+.program-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 560px;
+}
+.program-page input[type="radio"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--text-3);
+  border-radius: 50%;
+  appearance: none;
+}
+.program-page input[type="radio"]:checked {
+  border: 6px solid var(--ink);
+}
+.program-protos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 14px 52px;
+}
+
 /* список строк внутри одной карточки */
 .rows {
   padding: 0;

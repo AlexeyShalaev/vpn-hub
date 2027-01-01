@@ -606,7 +606,8 @@ export interface DeviceConfig {
   serverName?: string;
   type: VpnType;
   proto: string | null;
-  status?: string; // active | revoked
+  program: string; // для какого приложения ключ, см. lib/programs.ts
+  status?: string; // active | revoked | suspended | paused
   serverArchived?: boolean; // сервер в архиве: конфиг сохранён, но не работает
   outdated?: boolean; // у сервера новый адрес: скачанный файл надо взять заново
 }
@@ -615,8 +616,8 @@ export interface Device {
   id: string;
   name: string;
   platform: "ios" | "android" | "mac" | "windows" | "linux" | "router";
-  // устройство само забирает настройки: приложение или ссылка; null — конфиги ставят вручную
-  app: { kind: "app" | "link"; version: string; os: string; seen: string | null } | null;
+  // приложения, которые сами забирают настройки: наше и те, что со ссылкой
+  apps: { program: string; kind: "app" | "link"; version: string; os: string; seen: string | null }[];
   via?: string | null; // сервер, через который устройство сейчас в сети; null — не в сети
   configs: DeviceConfig[];
 }
@@ -631,6 +632,7 @@ export interface AvailableServer {
   lastCheck: string | null;
   fromGroup: string;
   vpns: VpnType[];
+  protos: string[]; // протоколы, ключ для которых хаб может дать сейчас
 }
 
 // способы оплаты провайдера (бэкенд отбрасывает неизвестные значения, порядок — канонический)

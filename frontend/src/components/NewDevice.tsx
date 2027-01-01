@@ -1,69 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n";
-import { appFile, pairAppUrl, pairPageUrl, spaced } from "../lib/pairing";
+import { appFile, pairAppUrl, pairPageUrl, spaced, visitorPlatform } from "../lib/pairing";
+import { PROGRAMS, programById } from "../lib/programs";
 import { toDataUrl } from "../lib/qr";
 import * as q from "../lib/queries";
-import { incyUrl, installUrl, linkApps } from "../lib/subscription";
+import { incyUrl, installUrl } from "../lib/subscription";
 import type { Device } from "../lib/types";
 import { PLATFORM_LABEL } from "../lib/types";
+import { useNav } from "../nav";
 import { copyText, useStore } from "../store";
 import { Btn, Field, Icon, Modal } from "./ui";
 
 type Platform = Device["platform"];
-type Method = "app" | "link" | "manual";
 
 const PLATFORMS: Platform[] = ["ios", "android", "mac", "windows", "linux", "router"];
-
-function MethodCard({
-  selected,
-  title,
-  sub,
-  onSelect,
-}: {
-  selected: boolean;
-  title: string;
-  sub: string;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className="card-row"
-      style={{
-        width: "100%",
-        textAlign: "left",
-        alignItems: "flex-start",
-        padding: 13,
-        borderRadius: 13,
-        cursor: "pointer",
-        background: selected ? "var(--surface-2)" : "var(--surface)",
-        border: `1px solid ${selected ? "var(--ink)" : "var(--border)"}`,
-        color: "inherit",
-        font: "inherit",
-      }}
-    >
-      <span
-        aria-hidden
-        style={{
-          width: 18,
-          height: 18,
-          marginTop: 1,
-          flex: "none",
-          borderRadius: 999,
-          border: `${selected ? 6 : 1.5}px solid ${selected ? "var(--ink)" : "var(--text-3)"}`,
-        }}
-      />
-      <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-        <span style={{ fontWeight: 700, fontSize: 14 }}>{title}</span>
-        <span style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--text-2)" }}>{sub}</span>
-      </span>
-    </button>
-  );
-}
 
 const SYSTEM: Record<string, string> = { mac: "macOS", windows: "Windows", linux: "Linux" };
 
@@ -131,28 +82,36 @@ export function CodeReady({ code, platform, owner }: { code: string; platform: P
 }
 
 /** Ссылка показывается один раз: хаб хранит только её отпечаток. */
-export function LinkReady({ link, platform, owner }: { link: string; platform: Platform; owner?: string }) {
+export function LinkReady({
+  link,
+  program,
+  platform,
+  owner,
+}: {
+  link: string;
+  program: string;
+  platform: Platform;
+  owner?: string;
+}) {
   const t = useT();
   const toast = useStore((s) => s.toast);
   const [qr, setQr] = useState("");
-  const apps = linkApps(platform);
+  const app = programById(program);
+  const incy = program === "incy";
   useEffect(() => {
     toDataUrl(link, 420).then(setQr, () => setQr(""));
   }, [link]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
-        <li>
-          {t("newDevice.stepInstall")}{" "}
-          {apps.map((app, i) => (
-            <span key={app.url}>
-              {i > 0 && (i === apps.length - 1 ? ` ${t("newDevice.or")} ` : ", ")}
-              <a href={app.url} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>
-                {app.name}
-              </a>
-            </span>
-          ))}
-        </li>
+        {app && (
+          <li>
+            {t("newDevice.stepInstall")}{" "}
+            <a href={app.systems[platform]} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>
+              {app.name}
+            </a>
+          </li>
+        )}
         <li>{t("newDevice.stepAdd")}</li>
         <li>{t("newDevice.stepWait")}</li>
       </ol>
@@ -171,22 +130,21 @@ export function LinkReady({ link, platform, owner }: { link: string; platform: P
         onFocus={(e) => e.target.select()}
         style={{ fontFamily: "ui-monospace, monospace", fontSize: 12.5 }}
       />
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <Btn onClick={() => copyText(link, toast, t("newDevice.copied"))} style={{ flex: "1 1 100%" }}>
+      <div className="stack" style={{ gap: 8 }}>
+        <a className="btn primary block" href={incy ? incyUrl(link) : installUrl(link, "VPN Hub")}>
+          {t("newDevice.openIn", { name: app?.name ?? "Clash" })}
+        </a>
+        <Btn block onClick={() => copyText(link, toast, t("newDevice.copied"))}>
           <Icon name="copy" size={16} />
           {t("newDevice.copy")}
         </Btn>
-        <a className="btn" href={installUrl(link, "VPN Hub")} style={{ flex: "1 1 160px", justifyContent: "center" }}>
-          {t("newDevice.openIn", { name: platform === "ios" ? "Clash Mi" : "Clash" })}
-        </a>
-        <a className="btn" href={incyUrl(link)} style={{ flex: "1 1 160px", justifyContent: "center" }}>
-          {t("newDevice.openIn", { name: "INCY" })}
-        </a>
       </div>
-      <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, margin: 0 }}>
-        {t("newDevice.incyNote")}
-        {platform === "ios" && ` ${t("newDevice.incyStore")}`}
-      </p>
+      {incy && (
+        <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, margin: 0 }}>
+          {t("newDevice.incyNote")}
+          {platform === "ios" && ` ${t("newDevice.incyStore")}`}
+        </p>
+      )}
       {link.startsWith("http:") && (
         <p style={{ fontSize: 13, lineHeight: 1.5, margin: 0, color: "var(--danger)" }}>{t("newDevice.noHttps")}</p>
       )}
@@ -197,124 +155,29 @@ export function LinkReady({ link, platform, owner }: { link: string; platform: P
   );
 }
 
-function Ready(props: {
-  code: string;
-  link: string;
-  name: string;
-  platform: Platform;
-  owner?: string;
-  onClose: () => void;
-}) {
-  const t = useT();
-  const { code, link, name, platform, owner, onClose } = props;
-  return (
-    <Modal
-      title={t(code ? "newDevice.codeTitle" : "newDevice.readyTitle", { name })}
-      onClose={onClose}
-      footer={
-        <Btn variant="primary" block onClick={onClose}>
-          {t("common.done")}
-        </Btn>
-      }
-    >
-      {code ? (
-        <CodeReady code={code} platform={platform} owner={owner} />
-      ) : (
-        <LinkReady link={link} platform={platform} owner={owner} />
-      )}
-    </Modal>
-  );
-}
-
-/** Есть ли чем подключить уже добавленное устройство. У роутера только отдельные конфиги. */
-export const canConnect = (platform: Platform) => !!appFile(platform) || linkApps(platform).length > 0;
-
-/** Код или ссылка для устройства, которое уже есть: имя, ключи и место в лимите остаются прежними. */
-export function ConnectDeviceModal({ device, onClose }: { device: Device; onClose: () => void }) {
-  const t = useT();
-  const qc = useQueryClient();
-  const toast = useStore((s) => s.toast);
-  const canApp = !!appFile(device.platform);
-  const [method, setMethod] = useState<"app" | "link">(canApp ? "app" : "link");
-  const [link, setLink] = useState("");
-  const [code, setCode] = useState("");
-  const { id: deviceId, name, platform } = device;
-  const get = useMutation({
-    mutationFn: async () => {
-      if (method === "app") return setCode((await q.createPairing({ name, deviceId })).code);
-      setLink(window.location.origin + (await q.createDeviceLink({ name, platform, deviceId })).path);
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["devices"] }),
-    onError: (e) => toast(e instanceof Error ? e.message : t("devices.addDeviceFailed")),
-  });
-  if (link || code) {
-    const close = () => {
-      qc.invalidateQueries({ queryKey: ["devices"] });
-      onClose();
-    };
-    return <Ready code={code} link={link} name={name} platform={platform} onClose={close} />;
-  }
-  return (
-    <Modal
-      title={t("connectDevice.title", { name })}
-      onClose={onClose}
-      footer={
-        <>
-          <Btn block onClick={onClose}>
-            {t("common.cancel")}
-          </Btn>
-          <Btn variant="primary" block onClick={() => get.mutate()} disabled={get.isPending}>
-            {t(method === "app" ? "newDevice.getCode" : "newDevice.getLink")}
-          </Btn>
-        </>
-      }
-    >
-      <p style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.5 }}>
-        {t(device.app ? "connectDevice.again" : "connectDevice.keeps")}
-      </p>
-      <div role="radiogroup" aria-label={t("newDevice.method")} style={{ display: "grid", gap: 8 }}>
-        {canApp && (
-          <MethodCard
-            selected={method === "app"}
-            title={t("newDevice.appTitle")}
-            sub={t("newDevice.appSub")}
-            onSelect={() => setMethod("app")}
-          />
-        )}
-        <MethodCard
-          selected={method === "link"}
-          title={t("newDevice.linkTitle")}
-          sub={t("newDevice.linkSub")}
-          onSelect={() => setMethod("link")}
-        />
-      </div>
-    </Modal>
-  );
-}
-
+/** Новое устройство. Себе: только имя и система, приложение выбирают на его странице. Другому человеку администратор
+ * сразу отдаёт код или ссылку: страницы чужого устройства у него нет. */
 export function NewDeviceModal({ onClose }: { onClose: () => void }) {
   const t = useT();
   const qc = useQueryClient();
+  const go = useNav((n) => n.go);
   const toast = useStore((s) => s.toast);
   const me = useStore((s) => s.me);
   const isAdmin = me?.kind === "admin" && !me.onComputer;
   const [name, setName] = useState("");
-  const [platform, setPlatform] = useState<Platform>("ios");
-  const [wanted, setMethod] = useState<Method | null>(null); // null — лучший для выбранной платформы
+  const [platform, setPlatform] = useState<Platform>(
+    () => visitorPlatform(navigator.userAgent, navigator.maxTouchPoints) ?? "ios",
+  );
   const [userId, setUserId] = useState("");
-  const [link, setLink] = useState("");
-  const [code, setCode] = useState("");
+  const [picked, setProgram] = useState("");
+  const [ready, setReady] = useState("");
 
   const usersQ = useQuery({ queryKey: ["adminUsers"], queryFn: q.adminUsers, enabled: isAdmin });
   const people = (usersQ.data ?? []).filter((u) => u.id !== me?.id && (u.status === "active" || u.isAdmin));
   const other = people.find((u) => u.id === userId);
-
-  const canLink = linkApps(platform).length > 0;
-  const canApp = !!appFile(platform);
-  const best: Method = canApp ? "app" : canLink ? "link" : "manual";
-  const usual: Method = !wanted || (wanted === "app" && !canApp) || (wanted === "link" && !canLink) ? best : wanted;
-  const method: Method = me?.onComputer ? "manual" : usual; // код и ссылка ведут сюда, а другие устройства сюда не попадут
-  const blocked = method === "manual" && !!other; // чужие конфиги вручную не ставим
+  const offered = PROGRAMS.filter((p) => p.kind !== "key" && p.systems[platform]);
+  const program = offered.find((p) => p.id === picked) ?? offered[0];
+  const code = program?.kind === "app";
 
   function refresh() {
     qc.invalidateQueries({ queryKey: ["devices"] });
@@ -322,28 +185,39 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
   }
   const save = useMutation({
     mutationFn: async () => {
-      if (method === "manual") {
-        await q.addDevice({ name: name.trim(), platform });
-        toast(t("devices.deviceAdded"));
-        return onClose();
+      if (!other) {
+        const device = await q.addDevice({ name: name.trim(), platform });
+        // страница устройства ищет его в списке: без этого она бы на миг сказала, что его нет
+        await qc.fetchQuery({ queryKey: ["devices"], queryFn: q.listDevices, staleTime: 0 });
+        onClose();
+        return go("device", { deviceId: device.id, page: "add" });
       }
-      if (method === "app") {
-        return setCode((await q.createPairing({ name: name.trim(), userId: other?.id })).code);
-      }
-      const res = await q.createDeviceLink({ name: name.trim(), platform, userId: other?.id });
-      setLink(window.location.origin + res.path);
+      if (code) return setReady((await q.createPairing({ name: name.trim(), userId: other.id })).code);
+      const made = await q.createDeviceLink({ name: name.trim(), platform, userId: other.id, program: program.id });
+      setReady(window.location.origin + made.path);
     },
     onSuccess: refresh,
     onError: (e) => toast(e instanceof Error ? e.message : t("devices.addDeviceFailed")),
   });
 
-  if (link || code) {
-    const close = () => {
-      refresh(); // устройство по коду появляется, пока окно открыто
-      onClose();
-    };
-    return <Ready code={code} link={link} name={name.trim()} platform={platform} owner={other?.name} onClose={close} />;
-  }
+  if (ready && program)
+    return (
+      <Modal
+        title={t(code ? "newDevice.codeTitle" : "newDevice.readyTitle", { name: name.trim() })}
+        onClose={onClose}
+        footer={
+          <Btn variant="primary" block onClick={onClose}>
+            {t("common.done")}
+          </Btn>
+        }
+      >
+        {code ? (
+          <CodeReady code={ready} platform={platform} owner={other?.name} />
+        ) : (
+          <LinkReady link={ready} program={program.id} platform={platform} owner={other?.name} />
+        )}
+      </Modal>
+    );
 
   return (
     <Modal
@@ -358,9 +232,9 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
             variant="primary"
             block
             onClick={() => (name.trim() ? save.mutate() : toast(t("devices.enterName")))}
-            disabled={save.isPending || blocked}
+            disabled={save.isPending || (!!other && !program)}
           >
-            {t(method === "app" ? "newDevice.getCode" : method === "link" ? "newDevice.getLink" : "common.add")}
+            {t(!other ? "newDevice.next" : code ? "newDevice.getCode" : "newDevice.getLink")}
           </Btn>
         </>
       }
@@ -388,59 +262,51 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
         </Field>
       )}
       <Field label={t("devices.platformLabel")}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {PLATFORMS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              className={`chip ${platform === p ? "selected" : ""}`}
-              aria-pressed={platform === p}
-              style={{ cursor: "pointer", padding: "8px 14px", gap: 7 }}
-              onClick={() => setPlatform(p)}
-            >
-              <Icon name={p} size={15} />
-              {PLATFORM_LABEL[p]}
-            </button>
-          ))}
-        </div>
+        <Chips items={PLATFORMS.map((p) => [p, PLATFORM_LABEL[p], p])} value={platform} onPick={setPlatform} />
       </Field>
-      {me?.onComputer ? (
+      {other && program && (
+        <Field label={t("newDevice.program")}>
+          <Chips items={offered.map((p) => [p.id, p.name])} value={program.id} onPick={setProgram} />
+        </Field>
+      )}
+      {other && !program && (
+        <p style={{ fontSize: 13, margin: 0, color: "var(--danger)" }}>
+          {t("newDevice.manualOnlySelf", { name: other.name })}
+        </p>
+      )}
+      {me?.onComputer && (
         <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, margin: 0 }}>
           {t("newDevice.onComputer")}
         </p>
-      ) : canLink ? (
-        <div role="radiogroup" aria-label={t("newDevice.method")} style={{ display: "grid", gap: 8 }}>
-          {canApp && (
-            <MethodCard
-              selected={method === "app"}
-              title={t("newDevice.appTitle")}
-              sub={t("newDevice.appSub")}
-              onSelect={() => setMethod("app")}
-            />
-          )}
-          <MethodCard
-            selected={method === "link"}
-            title={t("newDevice.linkTitle")}
-            sub={t("newDevice.linkSub")}
-            onSelect={() => setMethod("link")}
-          />
-          <MethodCard
-            selected={method === "manual"}
-            title={t("newDevice.manualTitle")}
-            sub={t("newDevice.manualSub")}
-            onSelect={() => setMethod("manual")}
-          />
-        </div>
-      ) : (
-        <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-          {t("newDevice.routerHint")}
-        </p>
-      )}
-      {blocked && (
-        <p style={{ fontSize: 13, margin: "10px 0 0", color: "var(--danger)" }}>
-          {t("newDevice.manualOnlySelf", { name: other?.name ?? "" })}
-        </p>
       )}
     </Modal>
+  );
+}
+
+function Chips<T extends string>({
+  items,
+  value,
+  onPick,
+}: {
+  items: (readonly [T, string, icon?: string])[];
+  value: T;
+  onPick: (value: T) => void;
+}) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {items.map(([id, label, icon]) => (
+        <button
+          key={id}
+          type="button"
+          className={`chip ${value === id ? "selected" : ""}`}
+          aria-pressed={value === id}
+          style={{ padding: "8px 14px", gap: 7 }}
+          onClick={() => onPick(id)}
+        >
+          {icon && <Icon name={icon} size={15} />}
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }

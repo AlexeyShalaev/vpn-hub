@@ -7,8 +7,10 @@ import time
 from sqlalchemy import func, select
 
 from vpnhub.api.config import Settings
+from vpnhub.common.catalog import PROTOS
 from vpnhub.common.serializers import latency_str, rel_time
 from vpnhub.infra.db.orm import models as m
+from vpnhub.infra.provisioning import constants as pc
 from vpnhub.infra.uow import Uow
 from vpnhub.services.access import effective_access
 from vpnhub.services.limits import effective_byte_limit, period_start, period_usage
@@ -87,6 +89,11 @@ class MeService:
                 if not s or s.archived_at is not None:  # архивный сервер участникам не показываем
                     continue
                 order = {"amnezia": 0, "openvpn": 1, "outline": 2, "hysteria2": 3}
+                ready = {
+                    p.proto
+                    for p in s.protocols
+                    if p.installed and p.error_code != "awg_unsupported" and p.state != "installing"
+                }
                 out.append(
                     {
                         "id": s.id,
@@ -98,6 +105,13 @@ class MeService:
                         "lastCheck": rel_time(s.last_check_at),
                         "fromGroup": from_group.get(sid, ""),
                         "vpns": sorted(vtypes, key=lambda t: order.get(t, 9)),
+                        # what a key can be given for, by the names of the catalogue
+                        "protos": [
+                            label
+                            for vendor in sorted(vtypes, key=lambda t: order.get(t, 9))
+                            for label in PROTOS.get(vendor, [])
+                            if (spec := pc.spec_by_label(label)) and spec.id in ready
+                        ],
                     }
                 )
             out.sort(key=lambda x: x["name"])

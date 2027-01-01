@@ -10,8 +10,8 @@ Clash Mi is made by other people, and we do not answer for it. It is open source
 
 1. Install [Clash Mi from the App Store](https://apps.apple.com/app/clash-mi/id6744321968). The developer in the store is
    Supernova Nebula LLC.
-2. Open the panel on the iPhone and [add a device](devices.md): the platform **"iPhone / iPad"**, the way **"One link for
-   all servers"**.
+2. Open the panel on the iPhone and [add a device](devices.md): the system **"iPhone / iPad"**, the app
+   **"Clash Mi"**. Press **"Get the link"**.
 3. Press **"Open in Clash Mi"**. If the panel is open on another screen, scan the QR code from Clash Mi: **+** next to "My
    Profiles", then "Scan QR Code".
 4. Wait about a minute: the hub is creating the keys.

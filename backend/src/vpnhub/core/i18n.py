@@ -222,6 +222,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Достигнут лимит конфигов на «{proto}» этого сервера ({used}/{max}). Владелец может увеличить лимит.",
         "en": 'Reached the config limit for "{proto}" on this server ({used}/{max}). The owner can increase the limit.',
     },
+    "config.on_pause": {
+        "ru": "Владелец поставил доступ этого устройства к «{server}» на паузу",
+        "en": 'The owner has paused the access of this device to "{server}"',
+    },
     "config.no_vpn_access": {"ru": "Нет доступа к этому VPN", "en": "No access to this VPN"},
     "config.proto_not_installed": {
         "ru": "Протокол ещё не установлен на этом сервере",
@@ -238,6 +242,7 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "en": 'Reached the traffic limit on "{server}" for this period ({used} / {limit}). Access will be restored after the period resets.',  # noqa: E501
     },
     "config.unknown_vpn_type": {"ru": "Неизвестный тип VPN", "en": "Unknown VPN type"},
+    "config.unknown_program": {"ru": "Хаб не знает такого приложения", "en": "The hub does not know this app"},
     "deps.admin_required": {"ru": "Требуются права администратора", "en": "Administrator privileges required"},
     "client.app_file_unavailable": {
         "ru": "Хаб не смог получить файл приложения. Попробуйте позже.",
@@ -274,8 +279,8 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "en": "This user was not found or is not active yet",
     },
     "device.app_managed": {
-        "ru": "Ключами этого устройства управляет приложение: удалённый ключ появится снова. Поставьте ключ на паузу или удалите устройство целиком.",  # noqa: E501
-        "en": "The app manages the keys on this device, so a deleted key would come back. Pause the key or delete the whole device.",  # noqa: E501
+        "ru": "Этими ключами управляет приложение: удалённый ключ появится снова. Поставьте ключ на паузу или отключите приложение на странице устройства.",  # noqa: E501
+        "en": "The app manages these keys, so a deleted key would come back. Pause the key, or disconnect the app on the page of the device.",  # noqa: E501
     },
     "help.closed": {"ru": "Эта просьба о помощи уже закрыта", "en": "This request for help is already closed"},
     "help.empty": {

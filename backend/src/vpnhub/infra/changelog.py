@@ -27,6 +27,24 @@ class Release(TypedDict):
 # Самая свежая версия — первая. Пункты: пользовательские формулировки (не commit-стиль).
 RELEASES: list[Release] = [
     {
+        "v": "0.38.0",
+        "date": "2027-01-01",
+        "notes": [
+            {
+                "ru": "Получать VPN стало проще: выбираете устройство, потом приложение, а хаб даёт ровно то, что этому приложению нужно. Для VPN Hub это код, для INCY и Clash одна ссылка на все серверы, для AmneziaVPN сервер и ключ сразу со всеми протоколами",  # noqa: E501
+                "en": "Getting the VPN is simpler: you choose a device, then an app, and the hub gives exactly what this app needs. For VPN Hub it is a code, for INCY and Clash one link for all servers, for AmneziaVPN a server and a key with all its protocols at once",  # noqa: E501
+            },
+            {
+                "ru": "На одном устройстве может быть несколько приложений, например INCY и AmneziaVPN. У каждого свои ключи, поэтому они не мешают друг другу, и отключить можно любое отдельно. В лимите по-прежнему считаются устройства",  # noqa: E501
+                "en": "One device can have several apps, such as INCY and AmneziaVPN. Each has keys of its own, so they do not get in each other's way, and you can disconnect any of them alone. The limit still counts devices",  # noqa: E501
+            },
+            {
+                "ru": "Потерялась ссылка? Новую можно взять на странице устройства, удалять его больше не нужно. Ключи и ссылки, взятые раньше, продолжают работать",  # noqa: E501
+                "en": "Lost the link? Get a new one on the page of the device, there is no need to delete it any more. Keys and links taken earlier go on working",  # noqa: E501
+            },
+        ],
+    },
+    {
         "v": "0.37.0",
         "date": "2027-01-01",
         "notes": [

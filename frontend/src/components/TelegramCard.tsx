@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { useT } from "../lib/i18n";
 import * as q from "../lib/queries";
 import type { MyTelegram } from "../lib/types";
-import { ConfigQr } from "../screens/Available";
 import { copyText, useStore } from "../store";
+import { ConfigQr } from "./KeyQr";
 import { Btn, Icon, Modal, Spinner } from "./ui";
 
 /** «Приложения»: Telegram через прокси тех серверов, где он есть. Нет ни одного — нет и карточки. */

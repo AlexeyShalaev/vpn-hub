@@ -411,14 +411,18 @@ class Device(BaseTable, DatetimeColumnsMixin):
     configs: Mapped[list[DeviceConfig]] = relationship(
         back_populates="device", cascade="all, delete-orphan", lazy="selectin"
     )
-    app: Mapped[DeviceApp | None] = relationship(
-        back_populates="device", cascade="all, delete-orphan", lazy="selectin", uselist=False
+    apps: Mapped[list[DeviceApp]] = relationship(
+        back_populates="device", cascade="all, delete-orphan", lazy="selectin", order_by="DeviceApp.connected_at"
     )
     help: Mapped[HelpRequest | None] = relationship(cascade="all, delete-orphan", uselist=False)
 
+    def app(self, program: str) -> DeviceApp | None:
+        """The program that takes its settings by itself; None for one that is given keys by hand."""
+        return next((app for app in self.apps if app.program == program), None)
+
 
 class DeviceApp(BaseTable):
-    """Client that takes its settings from the Hub by itself. Such a device gets keys in the background.
+    """Client that takes its settings from the Hub by itself. It gets its keys in the background.
 
     kind="app": VPN Hub app, the token works only in /api/v1/client/*.
     kind="link": subscription link for a third-party client, the token works only in /sub/<token>.
@@ -426,6 +430,7 @@ class DeviceApp(BaseTable):
 
     __tablename__ = "device_apps"
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True)
+    program: Mapped[str] = mapped_column(String(24), primary_key=True)  # see common/programs.py
     kind: Mapped[str] = mapped_column(String(8))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     app_version: Mapped[str] = mapped_column(String(32), default="")
@@ -433,7 +438,7 @@ class DeviceApp(BaseTable):
     connected_at: Mapped[float] = mapped_column()  # epoch seconds
     last_seen_at: Mapped[float | None] = mapped_column(nullable=True)
 
-    device: Mapped[Device] = relationship(back_populates="app")
+    device: Mapped[Device] = relationship(back_populates="apps")
 
 
 class HelpRequest(BaseTable):
@@ -499,6 +504,8 @@ class DeviceConfig(BaseTable):
     vpn_type: Mapped[str] = mapped_column(String(16))
     proto: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="active")  # active | revoked (снят на сервере)
+    # the program the key is for; "" is a key from before the Hub asked. Two programs never share a key.
+    program: Mapped[str] = mapped_column(String(24), default="")
 
     # реальный клиентский материал (заполняется после add_client на сервере)
     client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)  # pubkey (wg/awg) | uuid (xray)

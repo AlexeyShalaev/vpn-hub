@@ -195,15 +195,17 @@ def device_to_dict(
         "id": d.id,
         "name": d.name,
         "platform": d.platform,
-        # устройство само забирает настройки (приложение или ссылка-подписка); None — конфиги ставят вручную
-        "app": {
-            "kind": d.app.kind,
-            "version": d.app.app_version,
-            "os": d.app.os_version,
-            "seen": rel_time(d.app.last_seen_at) if d.app.last_seen_at else None,
-        }
-        if d.app
-        else None,
+        # программы, которые сами забирают настройки (наше приложение, ссылка-подписка)
+        "apps": [
+            {
+                "program": app.program,
+                "kind": app.kind,
+                "version": app.app_version,
+                "os": app.os_version,
+                "seen": rel_time(app.last_seen_at) if app.last_seen_at else None,
+            }
+            for app in d.apps
+        ],
         # сервер, через который устройство сейчас в сети; None — VPN на нём выключен
         "via": route,
         "configs": [
@@ -213,6 +215,7 @@ def device_to_dict(
                 "type": c.vpn_type,
                 "proto": c.proto,
                 "status": c.status,
+                "program": c.program,
                 # сервер в архиве: конфиг сохранён, но не работает, пока владелец не вернёт сервер
                 "serverArchived": c.server_id in archived_server_ids,
                 # у сервера другой адрес, чем в скачанном файле: файл надо скачать заново

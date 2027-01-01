@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import builtins
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 
 from vpnhub.api.config import Settings
+from vpnhub.common.programs import OWN
 from vpnhub.common.serializers import device_to_dict
 from vpnhub.core.errors import BadRequest, NotFound
 from vpnhub.infra.db.orm import models as m
@@ -52,9 +55,11 @@ class DeviceService:
             moved = {
                 c.id
                 for d in devices
-                if d.app is None  # an app and a subscription link take the new address themselves
                 for c in d.configs
-                if c.handed_ip and c.server_id in servers and c.handed_ip != servers[c.server_id].ip
+                if d.app(c.program) is None  # an app and a subscription link take the new address themselves
+                and c.handed_ip
+                and c.server_id in servers
+                and c.handed_ip != servers[c.server_id].ip
             }
             route = await self._routes(tx, devices)
             return [device_to_dict(d, archived, names, route.get(d.id), moved) for d in devices]
@@ -104,16 +109,11 @@ class DeviceService:
             return device_to_dict(await add_device(tx, user_id, name, platform))
 
     async def delete(self, user_id: str, did: str) -> None:
-        prov = ProvisioningService(self.uow, self.settings)
         async with self.uow.query() as tx:
             d = await tx.devices.get(did)
             if not d or d.user_id != user_id:
                 raise NotFound(key="device.not_found")
-            refs = [
-                (c.server_id, c.proto or "", c.client_id or "")
-                for c in d.configs
-                if c.vpn_type in PROVISIONED_VENDORS and c.client_id
-            ]
+            refs = self._refs(d.configs)
         # durable: фиксируем долг на снятие И удаляем устройство в одной транзакции (атомарно).
         # Долг живёт на ServerProtocol → переживёт cascade-удаление DeviceConfig и снятие подстрахует sync.
         async with self.uow.transaction() as tx:
@@ -123,9 +123,47 @@ class DeviceService:
             await require_changes(tx, (c.server_id for c in d.configs))
             await record_pending_revoke(tx, refs)
             await tx.session.delete(d)  # cascade удалит DeviceConfig
-        # Быстрый путь (best-effort). Устройство уже удалено: если сервер успели защитить или SSH
-        # недоступен, ошибку не показываем — ключ остаётся в долге, его снимет sync.
-        failed = await prov.revoke_on_servers(refs)
+        await self._settle(refs)
+
+    async def disconnect(self, user_id: str, did: str, program: str) -> None:
+        """Отключить одну программу: её ключи и ссылка перестают работать, остальные на устройстве работают."""
+        async with self.uow.transaction() as tx:
+            d = await tx.devices.get(did)
+            if not d or d.user_id != user_id:
+                raise NotFound(key="device.not_found")
+            configs = [c for c in d.configs if c.program == program]
+            await require_changes(tx, (c.server_id for c in configs))
+            refs = self._refs(configs)
+            await record_pending_revoke(tx, refs)
+            app = d.app(program)
+            for row in [*configs, *([app] if app else [])]:
+                await tx.session.delete(row)
+            if program == OWN:  # nobody is there to read the answer
+                await tx.session.execute(sa_delete(m.HelpRequest).where(m.HelpRequest.device_id == did))
+        await self._settle(refs)
+
+    async def leave(self, user_id: str, did: str, program: str) -> None:
+        """Программа ушла сама. Устройство без других программ уходит вместе с ней."""
+        async with self.uow.query() as tx:
+            d = await tx.devices.get(did)
+            others = d and ({app.program for app in d.apps} | {c.program for c in d.configs}) - {program}
+        if others:
+            await self.disconnect(user_id, did, program)
+        else:
+            await self.delete(user_id, did)
+
+    @staticmethod
+    def _refs(configs: Iterable[m.DeviceConfig]) -> builtins.list[tuple[str, str, str]]:
+        return [
+            (c.server_id, c.proto or "", c.client_id or "")
+            for c in configs
+            if c.vpn_type in PROVISIONED_VENDORS and c.client_id
+        ]
+
+    async def _settle(self, refs: builtins.list[tuple[str, str, str]]) -> None:
+        """Быстрый путь (best-effort). Записи уже удалены: если сервер успели защитить или SSH
+        недоступен, ошибку не показываем — ключ остаётся в долге, его снимет sync."""
+        failed = await ProvisioningService(self.uow, self.settings).revoke_on_servers(refs)
         confirmed = [ref for ref in refs if ref not in failed]
         if confirmed:
             async with self.uow.transaction() as tx:

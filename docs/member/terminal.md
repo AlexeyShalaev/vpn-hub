@@ -334,7 +334,7 @@ $ vpnhub move take 'https://alexeyshalaev.github.io/vpn-hub/move/#…'
 - **По адресу:** `vpnhub connect hub.example.com`. Откроется браузер, войдите там как обычно. Если браузер спросит,
   открыть ли VPN Hub, согласитесь.
 - **По коду:** `vpnhub connect hub.example.com --code ABCD2345`. Так подключают по SSH, где браузера нет. Код выдаёт
-  панель: **Мой VPN → Добавить устройство → Приложение VPN Hub**.
+  панель: **Мой VPN → Добавить устройство → VPN Hub**.
 - **По ссылке из панели:** `vpnhub connect 'https://hub.example.com/pair#ABCD2345'`. Кавычки нужны. Команда покажет,
   чей это хаб, и спросит согласия, `--yes` отвечает заранее.
 

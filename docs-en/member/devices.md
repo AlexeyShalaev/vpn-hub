@@ -22,7 +22,7 @@ a device with the server it is using now.
 When you have opened the panel through one of your servers, a line above the picture says **"This page is open through …"**.
 It means that the VPN on this device works. No line does not mean that the VPN is off: the app may open the hub past it.
 
-Click a device to see what is installed on it, connect it again or remove it.
+Click a device to see its apps, add one more or remove the device.
 
 A device is a phone, tablet, computer or router of yours that you put the VPN on. In VPN Hub every key is issued
 **for one particular device**. This makes keys easy to tell apart and, when needed, to revoke one by one.
@@ -37,42 +37,36 @@ You can open the panel from the Home Screen like an app, without the address bar
 The first time you open the panel from this icon, it may ask you to sign in again. The icon does not turn the VPN on: the
 app does that.
 
-## Why add a device
-
-Before you get a key, you have to say **where** you are going to install it. So the order is this: first add a device,
-then connect the app or take a key from the section [Servers](get-config.md).
-
 ## Add a device
 
 1. Press **"Add device"**.
 2. Enter a **name** that makes sense to you, such as "Work laptop" or "iPhone".
-3. Choose the **platform**:
+3. Choose the **system**: iPhone / iPad, Android, macOS, Windows, Linux or a router.
+4. Press **"Next"** and choose an app.
 
-    | Platform | What it is for |
-    |---|---|
-    | iPhone / iPad | Apple phones and tablets |
-    | Android | Android phones and tablets |
-    | macOS | Mac computers |
-    | Windows | Windows computers |
-    | Linux | Linux computers |
-    | Router | Home routers that support a VPN |
+## Apps on a device {#existing}
 
-4. Choose **how to set up** the device:
+A device can have as many apps as you like. Click the device, then **"Add an app"**. The panel shows those that exist for
+its system and suit your servers:
 
-    | Way | When to choose it |
-    |---|---|
-    | [VPN Hub app](app.md) | An Android phone or a computer. The easiest way: a code, one button, and the rest happens by itself |
-    | One link for all servers | You want to set it up once. New servers and keys appear by themselves |
-    | Separate keys | You use AmneziaVPN, Outline or OpenVPN and install the keys yourself. This is the only way for a router |
+| App | What to do |
+|---|---|
+| [VPN Hub](app.md) | Enter a code. The easiest way for Android and a computer: servers and keys are always up to date |
+| INCY, Clash Mi, FlClash, Clash Verge Rev | Open [one link](#link) for all servers |
+| AmneziaVPN, AmneziaWG, Karing, Outline, OpenVPN and others | Choose a server and get a [key](get-config.md) |
 
-5. Press **"Get the code"**, **"Get the link"** or **"Add"**.
+For a router only keys will do.
 
-With separate keys, the platform decides which apps the panel suggests.
+Every app has keys of its own, so they do not get in each other's way. The limit counts devices and not apps.
 
-## The VPN Hub app
+**Installed the app again or changed the phone?** Open the app on the page of the device and get a new code or a new link.
+The previous ones stop working.
 
-This is the easiest way for Android, Windows, macOS and Linux: servers and keys in the app are always up to date, and you
-do not need separate keys. The page [The VPN Hub app](app.md) tells how to download and connect it.
+**No longer need an app?** Click it, then **"Disconnect"**. Only its own keys and link stop working.
+
+??? question "What are "Keys taken earlier""
+    Before version 0.38.0 the hub did not ask which app a key was for. Such keys work as before and stand in one line.
+    When you have new ones for the app you need, you can disconnect the earlier ones.
 
 ## One link for all servers {#link}
 
@@ -84,7 +78,7 @@ These apps understand the link:
 | Android | Clash Mi, FlClash, [INCY](#incy) |
 | macOS, Windows, Linux | Clash Verge Rev, FlClash, [INCY](#incy) |
 
-1. Install the app.
+1. Choose the app on the page of the device, install it and press **"Get the link"**.
 2. Scan the QR code in it, or open the link on the device itself.
 3. Wait about a minute while the hub creates the keys. If there are no servers yet, refresh the subscription in the app.
 
@@ -96,7 +90,7 @@ limit counts on every server apart, and here you see the sum for all your server
 
 !!! warning "The link is your access"
     The panel shows it once. Anyone who has it uses the VPN in your name. If the link gets lost or into the wrong hands,
-    delete the device and create a new one.
+    get a new one in the same place: the previous one stops working.
 
 ### INCY {#incy}
 
@@ -117,28 +111,18 @@ How it differs from Clash:
 - Sites that the panel allows past the VPN come together with the servers: INCY turns them on as the set of rules
   "VPN Hub".
 
-An administrator can create a code or a link for another person: choose that person in the field **"For whom"**.
+An administrator can create a code or a link for another person: when adding a device, choose that person in the field
+**"For whom"**.
 
-## The device is already added {#existing}
+## What it says next to an app
 
-There is no need to delete it. Click the device, then **"Connect the app"**, and get a code or a link: the name, the keys
-and the place in the limit stay the same. When the VPN works in the new app, turn it off in the old one: two apps with the
-same key get in each other's way.
-
-If the app was installed again or you have a new phone, there is also **"Connect again"**. After that the previous
-connection no longer gets updates.
-
-## The device card
-
-The card shows the **issued keys**: from which server and with which protocol. While there are none, it tells you to
-get them in "Servers".
-
-The mark **"Server archived"** next to a server means that the owner has turned it off and moved it to the archive. Such
-keys do not work, but they are not deleted either. If the owner brings the server back, they work again.
-
-A device with the VPN Hub app or with a link says **"Updates itself"** and when the app last fetched its settings. You
-cannot delete a single key on it: the hub would create the key again. Delete the whole device, or ask the owner of the
-server to pause the key.
+- For VPN Hub and the apps with a link you see when they last fetched their settings. You cannot delete a single key of
+  theirs: the hub would create it again. Disconnect the whole app, or ask the owner of the server to pause the key.
+- For the others you see which servers their keys are from. You can revoke a key you do not need: choose the server and
+  press **"Revoke the key"**.
+- **"Download again"** means that the server has a new address and the previous key leads to the old one. Get it once more.
+- **"Server archived"** means that the owner has turned the server off. Such keys do not work, but they are not deleted
+  either: if the owner brings the server back, they work again.
 
 ## Telegram without the VPN
 
@@ -148,7 +132,7 @@ how to turn it on and off.
 
 ## Removing a device
 
-Click the device, then **"Delete"**. Confirm:
+Click the device, then **"Delete the device"**. Confirm:
 
 > "…" will be removed, and its keys will stop working.
 

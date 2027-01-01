@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from vpnhub.api.config import get_settings
 from vpnhub.infra.db.orm import models as m
+from vpnhub.infra.provisioning.constants import spec_by_id
 from vpnhub.infra.security import data_secret, encrypt_secret, hash_password, normalize_phone
 from vpnhub.services.limits import period_start
 
@@ -312,7 +313,8 @@ async def main() -> None:
                     cip = f"10.8.1.{RND.randint(2, 250)}" if proto in IS_WG else None
                     status = RND.choices(["active", "active", "active", "active", "revoked"], k=1)[0]
                     cname = f"{u.name.split()[0]}-{dev.platform}"
-                    cfg = m.DeviceConfig(device_id=dev.id, server_id=tsrv.id, vpn_type=VENDOR[proto], proto=proto,
+                    cfg = m.DeviceConfig(device_id=dev.id, program="karing" if proto == "xray_xhttp" else "amnezia",
+                                         server_id=tsrv.id, vpn_type=VENDOR[proto], proto=spec_by_id(proto).label,
                                          status=status, client_id=cid, client_ip=cip,
                                          client_public_key=(cid if proto in IS_WG else ""),
                                          client_secret_encrypted=_enc({"private_key": _b64(32)}),
