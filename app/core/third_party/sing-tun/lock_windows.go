@@ -24,6 +24,7 @@ type Passes struct {
 	Servers  []netip.Addr   // open completely
 	DNS      []netip.Addr   // open for DNS only
 	Networks []netip.Prefix // of the home, without DNS
+	Address  netip.Addr     // IPv4 of this VPN, or nothing. Packets from it leave only through Own and Others
 }
 
 const (
@@ -45,6 +46,8 @@ var (
 	lockProvider, lockSubLayer = lockKey(0), lockKey(1)
 
 	conditionFlags     = windows.GUID{Data1: 0x632ce23b, Data2: 0x5167, Data3: 0x435c, Data4: [8]byte{0x86, 0xd7, 0xe9, 0x03, 0x68, 0x4a, 0xa8, 0x0c}}
+	conditionLocal     = windows.GUID{Data1: 0xd9ee00de, Data2: 0xc1ef, Data3: 0x4617, Data4: [8]byte{0xbf, 0xe3, 0xff, 0xd8, 0xf5, 0xa0, 0x89, 0x57}}
+	layerPacket4       = windows.GUID{Data1: 0x1e5c9fae, Data2: 0x8a84, Data3: 0x4135, Data4: [8]byte{0xa3, 0x31, 0x95, 0x0b, 0x54, 0x22, 0x9e, 0xcd}}
 	conditionInterface = windows.GUID{Data1: 0x4cd62a49, Data2: 0x59c3, Data3: 0x4969, Data4: [8]byte{0xb7, 0xf3, 0xbd, 0xa5, 0xd3, 0x28, 0x90, 0xa4}}
 
 	fwpuclnt          = windows.NewLazySystemDLL("fwpuclnt.dll")
@@ -189,6 +192,21 @@ func lockRules(passes Passes, app uintptr) *lockList {
 	}
 	for _, kind := range []uint16{133, 135, 136} { // finding the router and the neighbours
 		rules.add(v6, 11, true, is(winsys.FWPM_CONDITION_IP_PROTOCOL, winsys.FWP_UINT8, uintptr(winsys.IPPROTO_ICMPV6)), port(winsys.FWPM_CONDITION_ICMP_TYPE, kind))
+	}
+	if passes.Address.Is4() {
+		// The rules above look at a connection when it starts. One that started inside the VPN goes on through the card of
+		// the provider for a moment when the interface is gone after a crash, so its packets are looked at one by one.
+		loopback := is(conditionFlags, winsys.FWP_UINT32, 1)
+		loopback.MatchType = winsys.FWP_MATCH_FLAGS_ALL_SET
+		rules.add(layerPacket4, 15, true, loopback)
+		for _, card := range append([]uint64{passes.Own}, passes.Others...) {
+			if card != 0 {
+				rules.add(layerPacket4, 14, true, rules.card(card))
+			}
+		}
+		from := rules.address(netip.PrefixFrom(passes.Address, 32))
+		from.FieldKey = conditionLocal
+		rules.add(layerPacket4, 0, false, from)
 	}
 	return rules
 }

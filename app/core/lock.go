@@ -25,6 +25,7 @@ type passes struct {
 	Cards   []string     // of other VPNs that have only their own networks
 	Servers []netip.Addr // that hold the connections of other VPNs
 	DNS     []netip.Addr // of another VPN, asked by a rule of Windows, see letDNS
+	Address netip.Addr   // of our VPN: nothing may leave from it through another card, only for Windows
 }
 
 var lock struct {
@@ -134,7 +135,7 @@ func fitLock() {
 }
 
 func passesNow() passes {
-	now := passes{Card: cardOf(ownCard), Servers: slices.Clone(lock.servers), DNS: lock.dns}
+	now := passes{Card: cardOf(ownCard), Servers: slices.Clone(lock.servers), DNS: lock.dns, Address: ownAddress()}
 	if others := around.Load(); others != nil {
 		for _, card := range others.cards {
 			if id := cardOf(card.Card); id != "" && !card.whole() {

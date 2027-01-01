@@ -5,6 +5,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strings"
@@ -27,6 +28,9 @@ func closeSystem(now passes) error {
 	}
 	return nft(rules)
 }
+
+// ownAddress is not needed: nftables looks at every packet.
+func ownAddress() netip.Addr { return netip.Addr{} }
 
 func openSystem() error {
 	if _, err := exec.LookPath("nft"); err != nil {
