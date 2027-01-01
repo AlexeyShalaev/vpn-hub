@@ -374,7 +374,7 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 	step("somebody sets the clock back in a pause", func(t *testing.T) {
 		end = pausing(t, 20)
 		began := time.Now()
-		setClock(t, began.Add(-time.Hour))
+		setClock(t, began.Add(-2*time.Minute)) // more, and GitHub gives up on the machine
 		t.Cleanup(func() { setClock(t, began.Add(time.Since(began))) })
 		w.until("back in time", func(s status) bool { return s.State != "off" })
 		if late := time.Since(end); late < -time.Second || late > 5*time.Second {
