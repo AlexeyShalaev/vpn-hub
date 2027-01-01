@@ -63,21 +63,22 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 	for _, own := range slices.Concat(tun.Inet4Address, tun.Inet6Address) {
 		servers = append(servers, own.Addr().Next().String()) // the same ones as the core sets
 	}
-	wanted := [][]string{{"dns", tun.Device}, {"domain", tun.Device, "~."}, {"default-route", tun.Device, "yes"}}
-	wanted[0] = append(wanted[0], servers...)
+	// The server comes last: with it and without the domain, names are asked both here and past the VPN for a moment.
+	wanted := [][]string{{"domain", tun.Device, "~."}, {"default-route", tun.Device, "yes"}, append([]string{"dns", tun.Device}, servers...)}
 	// ready is false while systemd-resolved cannot use the VPN yet: it learns about a new interface and its address
 	// from the kernel, a moment later than this process, and refuses to set anything before
 	repair := func() (lost, ready bool) {
 		ready = true
+		missing := false
 		for _, setting := range wanted {
 			now, err := resolvectl(setting[:2]...)
-			if err == nil && linkHas(now, setting[2:]) {
-				continue
+			missing, ready = missing || err == nil && !linkHas(now, setting[2:]), ready && err == nil
+		}
+		if missing { // all of them: the ones that were still there may be gone by now
+			for _, setting := range wanted {
+				_, err := resolvectl(setting...)
+				lost, ready = lost || err == nil, ready && err == nil
 			}
-			if err == nil {
-				_, err = resolvectl(setting...)
-			}
-			lost, ready = lost || err == nil, ready && err == nil
 		}
 		if ready {
 			now, err := resolvectl("status", tun.Device)
@@ -106,6 +107,7 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 			case <-time.After(pause):
 			}
 			if lost, _ := repair(); lost {
+				refused.forget() // the names of that moment were looked up past us too, so their programs refuse nothing
 				log.Printf("the DNS server of the VPN was lost; it is put back")
 			}
 		}
