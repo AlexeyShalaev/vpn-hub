@@ -62,11 +62,11 @@ There is no iPhone app yet. [Clash Mi with one link for all servers](iphone.md) 
 
 ## Connect
 
-The panel gives you a code and a QR code for connecting: **My VPN → Add device → VPN Hub app**. You can also do without a
+The panel gives you a code and a QR code for connecting: **My VPN → Add device → VPN Hub**. You can also do without a
 code: [through the browser](#browser), with your face or fingerprint, or with the phone and password of the panel.
 
 Did you use another app, and the device is already in the panel? Take the code
-[on its card](devices.md#existing), then no second entry appears.
+[on its page](devices.md#existing), then no second entry appears.
 
 ### On a phone
 

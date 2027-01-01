@@ -187,6 +187,7 @@ async def make_device_config(
     status: str = "active",
     client_id: str | None = None,
     client_ip: str | None = None,
+    program: str = "",
 ) -> m.DeviceConfig:
     """Строка DeviceConfig (выданный на устройство конфиг)."""
     cfg = m.DeviceConfig(
@@ -197,6 +198,7 @@ async def make_device_config(
         status=status,
         client_id=client_id,
         client_ip=client_ip,
+        program=program,
     )
     session.add(cfg)
     await session.flush()

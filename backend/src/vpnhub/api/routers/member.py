@@ -100,6 +100,18 @@ async def remove_device(
     return {"ok": True}
 
 
+@router.post("/me/devices/{did}/disconnect")
+async def disconnect_program(
+    did: str,
+    body: dict[str, Any] = Body(...),
+    ident: Identity = Depends(require_user),
+    svc: DeviceService = Depends(service(DeviceService)),
+) -> dict:
+    """One program of the device: its keys stop working, the other programs there go on."""
+    await svc.disconnect(ident.id, did, str(body.get("program", "")))
+    return {"ok": True}
+
+
 @router.post("/configs")
 async def gen_config(
     body: dict[str, Any] = Body(...),
@@ -115,6 +127,7 @@ async def gen_config(
         body.get("proto"),
         bool(body.get("peek", False)),
         bool(body.get("bundle", True)),
+        str(body.get("program", "")),
     )
 
 
@@ -131,6 +144,7 @@ async def install_config(
         body.get("deviceId", ""),
         body.get("proto"),
         bool(body.get("bundle", True)),
+        str(body.get("program", "")),
     )
 
 
@@ -141,5 +155,10 @@ async def remove_config(
     svc: ConfigService = Depends(service(ConfigService)),
 ) -> dict:
     return await svc.remove(
-        ident.id, body.get("serverId", ""), body.get("vpn", ""), body.get("deviceId", ""), body.get("proto")
+        ident.id,
+        body.get("serverId", ""),
+        body.get("vpn", ""),
+        body.get("deviceId", ""),
+        body.get("proto"),
+        str(body.get("program", "")),
     )

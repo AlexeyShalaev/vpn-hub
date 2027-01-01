@@ -55,5 +55,9 @@ export function routeView(devices: Device[], servers: AvailableServer[]): RouteV
   return { state, devices: ordered, cities, hidden: known.size - cities.length, lines };
 }
 
-/** Файл на устройстве ведёт на прежний адрес сервера. Приложение берёт новый адрес само. */
-export const isOutdated = (d: Device): boolean => !d.app && d.configs.some((c) => c.outdated);
+/** Файл на устройстве ведёт на прежний адрес сервера. Приложение берёт новый адрес само, его хаб не отмечает. */
+export const isOutdated = (d: Device): boolean => d.configs.some((c) => c.outdated);
+
+/** Устройством ещё ни разу не пользовались: ни приложение не выходило на связь, ни ключа не брали. */
+export const isNew = (d: Device): boolean =>
+  !d.apps.some((a) => a.seen) && d.configs.every((c) => d.apps.some((a) => a.program === c.program));

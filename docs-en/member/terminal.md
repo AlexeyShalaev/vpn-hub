@@ -338,7 +338,7 @@ administrator rights:
 - **By its address:** `vpnhub connect hub.example.com`. The browser opens, sign in there as usual. If the browser asks
   whether to open VPN Hub, agree.
 - **With a code:** `vpnhub connect hub.example.com --code ABCD2345`. This is the way over SSH, where there is no browser.
-  The panel gives you the code: **My VPN → Add device → VPN Hub app**.
+  The panel gives you the code: **My VPN → Add device → VPN Hub**.
 - **With a link from the panel:** `vpnhub connect 'https://hub.example.com/pair#ABCD2345'`. The quotes are needed. The
   command shows whose hub it is and asks you to agree, `--yes` answers in advance.
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -90,8 +91,40 @@ def _scenario(conn: Connection, schema: str) -> None:
     assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == PREVIOUS_RELEASE_HEAD
 
 
+def _programs(conn: Connection, schema: str) -> None:
+    """One app for a device becomes one of several: nobody has to connect again."""
+    _alembic(conn, schema, "upgrade", "5d2f8a61c9e4")
+    app = "INSERT INTO device_apps (device_id, kind, token_hash, app_version, os_version, connected_at) VALUES "
+    config = "INSERT INTO device_configs (id, device_id, server_id, vpn_type, status) VALUES "
+    for stmt in (
+        "INSERT INTO devices (id, user_id, name, platform) VALUES ('d1', 'u', 'A', 'android'),"
+        " ('d2', 'u', 'B', 'ios'), ('d3', 'u', 'C', 'router')",
+        app + "('d1', 'app', 't1', '', '', 1), ('d2', 'link', 't2', '', '', 1)",
+        config + "('c1', 'd1', 's', 'amnezia', 'active'), ('c2', 'd2', 's', 'amnezia', 'active'),"
+        " ('c3', 'd3', 's', 'amnezia', 'active')",
+    ):
+        conn.execute(text(stmt))
+    _alembic(conn, schema, "upgrade", "b27f4c0e9d15")
+    apps = "SELECT device_id, program, token_hash FROM device_apps ORDER BY device_id, program"
+    assert [tuple(r) for r in conn.execute(text(apps))] == [("d1", "vpnhub", "t1"), ("d2", "link", "t2")]
+    keys = "SELECT id, program FROM device_configs ORDER BY id"
+    assert [tuple(r) for r in conn.execute(text(keys))] == [("c1", "vpnhub"), ("c2", "link"), ("c3", "")]
+    conn.execute(
+        text(
+            "INSERT INTO device_apps (device_id, program, kind, token_hash, app_version, os_version, connected_at)"
+            " VALUES ('d1', 'incy', 'link', 't3', '', '', 2)"
+        )
+    )
+    _alembic(conn, schema, "downgrade", "5d2f8a61c9e4")
+    left = "SELECT device_id, token_hash FROM device_apps ORDER BY device_id"
+    assert [tuple(r) for r in conn.execute(text(left))] == [("d1", "t3"), ("d2", "t2")]
+
+
 @pytest.mark.skipif("postgresql" not in _DB_URL, reason="needs Postgres — set DATABASE_URL to a postgresql+asyncpg DSN")
-async def test__populated_previous_release__upgrades_and_downgrades_without_data_loss() -> None:
+@pytest.mark.parametrize("scenario", [_scenario, _programs])
+async def test__populated_previous_release__upgrades_and_downgrades_without_data_loss(
+    scenario: Callable[[Connection, str], None],
+) -> None:
     schema = f"upgrade_{uuid.uuid4().hex[:12]}"
     engine = create_async_engine(_DB_URL)
     try:
@@ -99,7 +132,7 @@ async def test__populated_previous_release__upgrades_and_downgrades_without_data
             await conn.execute(text(f'CREATE SCHEMA "{schema}"'))
             await conn.commit()
             try:
-                await conn.run_sync(_scenario, schema)
+                await conn.run_sync(scenario, schema)
             finally:
                 await conn.rollback()
                 await conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))

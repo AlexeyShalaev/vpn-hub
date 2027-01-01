@@ -25,6 +25,7 @@ import { AppsScreen } from "../screens/Apps";
 import { AvailableScreen } from "../screens/Available";
 import { CatalogScreen } from "../screens/Catalog";
 import { ConnectAppScreen } from "../screens/ConnectApp";
+import { DeviceScreen } from "../screens/Device";
 import { DevicesScreen } from "../screens/Devices";
 import { EventsScreen } from "../screens/Events";
 import { FinanceScreen } from "../screens/Finance";
@@ -596,6 +597,8 @@ function Shell({ me }: { me: Me }) {
         return <AvailableScreen />;
       case "devices":
         return <DevicesScreen />;
+      case "device":
+        return <DeviceScreen />;
       case "apps":
         return <AppsScreen />;
       case "setup":

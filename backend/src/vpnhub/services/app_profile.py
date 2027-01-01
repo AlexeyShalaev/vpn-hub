@@ -1,4 +1,4 @@
-"""What a self-configuring device (app or subscription link) should have, and what it already has.
+"""What a self-configuring program (app or subscription link) should have, and what it already has.
 
 One pass over the servers the user can reach gives every connection a state. The profile shows it, the
 background worker adds the keys that are still missing, so the two can never disagree.
@@ -90,7 +90,9 @@ class AppProfile:
         self.prov = ProvisioningService(uow, settings)
         self.configs = ConfigService(uow, settings)
 
-    async def inspect(self, tx: UowTransaction, device: m.Device, failure: FailureLookup) -> list[ServerState]:
+    async def inspect(
+        self, tx: UowTransaction, device: m.Device, program: str, failure: FailureLookup
+    ) -> list[ServerState]:
         access, _ = await effective_access(tx, device.user_id)
         limit = await effective_byte_limit(tx.session, device.user_id)
         out: list[ServerState] = []
@@ -104,14 +106,20 @@ class AppProfile:
             view = ServerState(server, received, sent, limit)
             for sp in sorted(server.protocols, key=lambda p: _order(p.proto)):
                 if sp.installed and sp.vendor in vendors and sp.proto in pc.PROTOCOLS:
-                    view.connections.append(await self._connection(tx, device, view, sp, failure))
+                    view.connections.append(await self._connection(tx, device, program, view, sp, failure))
             if view.connections:
                 out.append(view)
         out.sort(key=lambda v: (v.server.name.casefold(), v.server.id))
         return out
 
     async def _connection(
-        self, tx: UowTransaction, device: m.Device, view: ServerState, sp: m.ServerProtocol, failure: FailureLookup
+        self,
+        tx: UowTransaction,
+        device: m.Device,
+        program: str,
+        view: ServerState,
+        sp: m.ServerProtocol,
+        failure: FailureLookup,
     ) -> Connection:
         spec = pc.spec_by_id(sp.proto)
         server = view.server
@@ -121,7 +129,7 @@ class AppProfile:
 
         if sp.error_code == "awg_unsupported":
             return state("unavailable", "unsupported")
-        config = self.configs.find_config(device, server.id, spec)
+        config = self.configs.find_config(device, server.id, spec, program)
         if config is not None:
             if config.status == "paused":
                 return state("paused")

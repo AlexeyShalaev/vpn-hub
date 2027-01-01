@@ -16,32 +16,30 @@ If the section is empty, the owner has not given your group access yet or has no
 
 ## How to get a key
 
-Press **"Get a key"** next to the server you want. If it has several VPNs, the panel asks which one you need. Then there
-are two steps.
+You take a key for an app on your device:
 
-### Step 1. Device and app
+1. Open [My VPN](devices.md) and click the device. If it is not there yet, add it first.
+2. Press **"Add an app"** and choose what you use: AmneziaVPN, Outline, OpenVPN or another one. At the top there is a link
+   to download it.
+3. Choose the **server**. If it has several protocols, AmneziaVPN takes all of them with one key, so there is nothing to
+   change.
+4. Press **"Get a key"**.
 
-1. Choose the **device** the key is for. If you have no devices yet, the panel suggests
-   [adding a device](devices.md) first.
-2. If the VPN has several **protocols**, choose the one you need (the first one is fine by default).
-3. The panel shows suitable **apps** with links to the stores. Install one of them beforehand.
-4. Press **"Show the key"**.
+You can start from a server as well: press **"Get a key"** in the section "Servers" and choose the device and the app.
 
-### Step 2. The key
+You can pass the key to the app like this:
 
-The panel creates a personal key for your device and shows it. You can use:
+- **QR code**: the fastest way, just point the camera of the app at it. Click the QR code to make it larger.
+- **Open in the app**: if the panel is open on the same device.
+- **Copy**: the text of the key.
+- **File**: for a router and for programs that open files.
+- **Share**: if the device supports it.
 
-- **QR code**: the fastest way, just point the camera of the VPN app at it. Click the QR code to make it larger.
-- **Copy**: copies the text of the key or the link.
-- **Download**: saves the file.
-- **Share**: if the device supports it (for example, to send the file to an app).
+Need one more server? Press **"Another server"** and get its key. Where you already have one, it says "has a key".
 
-At the bottom there is a **hint** for this particular VPN that tells you how to import the key.
-
-!!! info "A key belongs to a device"
-    The first time you get a key for a device, the panel creates a personal client for you on the server. When you open
-    it again, you get the same key and not a new one. If the key was revoked, the next time you get it a new one is
-    issued.
+!!! info "Every app has keys of its own"
+    When you open a key again, the panel shows the same one. For another app on the same device it makes a separate key:
+    two apps do not get in each other's way, and you can disconnect each of them on its own.
 
 ## What opens a key on iPhone {#iphone}
 

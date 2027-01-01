@@ -18,7 +18,7 @@ from dataclasses import replace
 from typing import Any
 
 import structlog
-from sqlalchemy import delete, select, update
+from sqlalchemy import and_, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vpnhub.api.config import Settings
@@ -67,7 +67,7 @@ async def outdated(session: AsyncSession, server_id: str, current: str, target: 
         select(m.User.name, m.Device.id, m.Device.name, m.Device.platform, config.proto, config.handed_ip)
         .join(m.Device, m.Device.user_id == m.User.id)
         .join(config, config.device_id == m.Device.id)
-        .outerjoin(m.DeviceApp, m.DeviceApp.device_id == m.Device.id)
+        .outerjoin(m.DeviceApp, and_(m.DeviceApp.device_id == m.Device.id, m.DeviceApp.program == config.program))
         .where(
             config.server_id == server_id,
             config.status != "revoked",
@@ -121,7 +121,10 @@ class ServerAddressService:
         )
         apps = await tx.session.scalars(
             select(m.DeviceApp.device_id)
-            .join(m.DeviceConfig, m.DeviceConfig.device_id == m.DeviceApp.device_id)
+            .join(
+                m.DeviceConfig,
+                and_(m.DeviceConfig.device_id == m.DeviceApp.device_id, m.DeviceConfig.program == m.DeviceApp.program),
+            )
             .where(m.DeviceConfig.server_id == server.id, m.DeviceConfig.status != "revoked")
             .distinct()
         )

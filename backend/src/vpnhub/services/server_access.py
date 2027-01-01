@@ -362,7 +362,7 @@ class ServerAccessService:
             if not cfg or cfg.server_id != sid:
                 raise NotFound(key="serverAccess.config_not_found")
             device = await tx.devices.get(cfg.device_id)
-            if device is not None and device.app is not None:
+            if device is not None and device.app(cfg.program) is not None:
                 raise BadRequest(key="device.app_managed")
             vpn_type, proto, client_id, cfg_id = cfg.vpn_type, cfg.proto, cfg.client_id, cfg.id
             device_id, client_name = cfg.device_id, cfg.client_name

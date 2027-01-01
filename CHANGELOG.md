@@ -5,6 +5,12 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.38.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.37.0...v0.38.0) - 2027-01-01
+
+- Getting the VPN is simpler: you choose a device, then an app, and the hub gives exactly what this app needs. For VPN Hub it is a code, for INCY and Clash one link for all servers, for AmneziaVPN a server and a key with all its protocols at once
+- One device can have several apps, such as INCY and AmneziaVPN. Each has keys of its own, so they do not get in each other's way, and you can disconnect any of them alone. The limit still counts devices
+- Lost the link? Get a new one on the page of the device, there is no need to delete it any more. Keys and links taken earlier go on working
+
 ## [0.37.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.36.0...v0.37.0) - 2027-01-01
 
 - Fixed: an SSH key pasted into the form of a server lost its line breaks, and the hub could not come in with it. The field is bigger now and takes the whole key, and the keys that were saved damaged work again: there is no need to enter them once more

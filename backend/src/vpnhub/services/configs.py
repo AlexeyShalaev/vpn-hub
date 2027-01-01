@@ -15,6 +15,7 @@ from sqlalchemy import update as sa_update
 
 from vpnhub.api.config import Settings
 from vpnhub.common.catalog import PROTOS, clients_for
+from vpnhub.common.programs import EARLIER, OWN, PROGRAMS, is_kind
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, Forbidden, NotFound
 from vpnhub.core.i18n import say
@@ -168,13 +169,18 @@ class ConfigService:
         proto: str | None,
         peek: bool = False,
         bundle: bool = True,
+        program: str = EARLIER,
     ) -> dict:
         """peek=True: вернуть только список протоколов/клиентов для выбора в модалке БЕЗ провижининга
         (не создаёт клиента на сервере и не собирает бандл). Реальная выдача — с peek=False.
 
         bundle=True (по умолчанию): для amnezia склеиваемые протоколы (awg/awg_legacy/xray) выдаются
         одним vpn://. bundle=False: выдаётся ТОЛЬКО запрошенный протокол (по одному), даже если он
-        склеиваемый — так пользователь может получить конфиг конкретного протокола."""
+        склеиваемый — так пользователь может получить конфиг конкретного протокола.
+
+        program: для какой программы ключ, см. common/programs.py. У каждой свои ключи: один и тот же ключ
+        в двух программах рвал бы связь обеим."""
+        self._require_key_program(program)
         async with self.uow.query() as tx:
             access, _ = await effective_access(tx, user_id)
             if vpn_type not in access.get(server_id, set()):
@@ -192,7 +198,9 @@ class ConfigService:
 
         if vpn_type not in PROVISIONED_VENDORS:
             raise BadRequest(key="config.unknown_vpn_type")
-        return await self._generate_provisioned(vpn_type, user_id, server_id, device_id, proto, platform, peek, bundle)
+        return await self._generate_provisioned(
+            vpn_type, user_id, server_id, device_id, proto, platform, peek, bundle, program
+        )
 
     async def _generate_provisioned(
         self,
@@ -204,6 +212,7 @@ class ConfigService:
         platform: str,
         peek: bool = False,
         bundle: bool = True,
+        program: str = EARLIER,
     ) -> dict:
         if not device_id:
             raise BadRequest(key="config.select_device")
@@ -259,8 +268,8 @@ class ConfigService:
             creds = prov.creds(s)
             prov_obj = prov.loaded_provisioner(sp)
             user = await tx.users.get(user_id)
-            client_name = self.client_name(user, device)
-            existing = self.find_config(device, server_id, spec)
+            client_name = self.client_name(user, device, program)
+            existing = self.find_config(device, server_id, spec, program)
             client = self.client_from_config(existing) if existing else None
             # лимит конфигов на протоколе (soft-cap владельца): проверяем только на НОВУЮ выдачу
             if existing is None and sp.max_clients is not None:
@@ -326,7 +335,7 @@ class ConfigService:
                         client = await prov_obj.add_client(ssh, server_ip, port, client_name)
                 except (SshError, ProvisioningError) as e:
                     raise BadRequest(key="config.create_failed", params={"error": str(e)}) from e
-                await self.persist_client(device_id, server_id, spec, client, client_name)
+                await self.persist_client(device_id, program, server_id, spec, client, client_name)
 
         # Имя, которое увидит клиент (description в vpn://). Для amnezia, когда выдаётся ОДИН протокол
         # (не объединённый бандл awg/awg_legacy/xray), добавляем метку протокола — иначе конфиги разных
@@ -342,12 +351,12 @@ class ConfigService:
         # (awg2/awg_legacy/xray). Подмешиваем его, только когда запрошен бандл (bundle=True) и выбран
         # склеиваемый протокол. При bundle=False (выдача по одному) или xray_xhttp — свой конфиг протокола.
         if bundle and vpn_type == pc.VENDOR_AMNEZIA and spec.id in _BUNDLABLE_AMNEZIA:
-            bundle_uri = await self._build_amnezia_bundle(user_id, server_id, device_id)
+            bundle_uri = await self._build_amnezia_bundle(user_id, server_id, device_id, program)
             formats = self._with_bundle_format(formats, bundle_uri, server_name)
             if bundle_uri:
                 uri = bundle_uri
         whole = bundle and spec.id in _BUNDLABLE_AMNEZIA
-        await self._mark_handed(device_id, server_id, server_ip, bundle_labels if whole else [spec.label])
+        await self._mark_handed(device_id, program, server_id, server_ip, bundle_labels if whole else [spec.label])
         await self._audit_download(user_id, server_id, server_owner_id, vpn_type, spec, device_id)
         return {
             "type": vpn_type,
@@ -382,7 +391,9 @@ class ConfigService:
             )
         return out
 
-    async def _build_amnezia_bundle(self, user_id: str, server_id: str, device_id: str | None) -> str | None:
+    async def _build_amnezia_bundle(
+        self, user_id: str, server_id: str, device_id: str | None, program: str
+    ) -> str | None:
         """Собрать ОДИН vpn:// со всеми установленными бандлящимися amnezia-протоколами сервера.
 
         Клиент импортирует его как один сервер с переключателем протоколов. Для протоколов без
@@ -399,7 +410,7 @@ class ConfigService:
             if not device or device.user_id != user_id:
                 return None
             user = await tx.users.get(user_id)
-            client_name = self.client_name(user, device)
+            client_name = self.client_name(user, device, program)
             server_ip, server_name = s.ip, s.name
             creds = prov.creds(s)
             plan: list[tuple[pc.ProtoSpec, str, Any, ClientMaterial | None]] = []
@@ -409,7 +420,7 @@ class ConfigService:
                 if sp.error_code == "awg_unsupported" or sp.state == "installing":
                     continue
                 spec = pc.spec_by_id(sp.proto)
-                existing = self.find_config(device, server_id, spec)
+                existing = self.find_config(device, server_id, spec, program)
                 client = self.client_from_config(existing) if existing else None
                 plan.append((spec, sp.port, prov.loaded_provisioner(sp), client))
         if not plan:
@@ -432,7 +443,7 @@ class ConfigService:
                 # their keys stay on the server with nobody in the Hub owning them
                 for spec, _port, _prov in missing:
                     if spec.id in created:
-                        await self.persist_client(device_id, server_id, spec, created[spec.id], client_name)
+                        await self.persist_client(device_id, program, server_id, spec, created[spec.id], client_name)
             if error is not None:
                 raise BadRequest(key="config.create_failed", params={"error": str(error)}) from error
 
@@ -460,8 +471,16 @@ class ConfigService:
     # -------------------------------------------------------------- install ---
 
     async def install(
-        self, user_id: str, server_id: str, vpn_type: str, device_id: str, proto: str | None, bundle: bool = True
+        self,
+        user_id: str,
+        server_id: str,
+        vpn_type: str,
+        device_id: str,
+        proto: str | None,
+        bundle: bool = True,
+        program: str = EARLIER,
     ) -> dict:
+        self._require_key_program(program)
         if not device_id:
             raise BadRequest(key="config.select_device")
         async with self.uow.query() as tx:
@@ -472,7 +491,7 @@ class ConfigService:
         if vpn_type in PROVISIONED_VENDORS:
             # реальный provisioning: создаст клиента на сервере и сохранит DeviceConfig
             await self._generate_provisioned(
-                vpn_type, user_id, server_id, device_id, proto, platform="ios", bundle=bundle
+                vpn_type, user_id, server_id, device_id, proto, platform="ios", bundle=bundle, program=program
             )
             return {"ok": True}
         # outline — только пометка на устройстве
@@ -481,15 +500,27 @@ class ConfigService:
             if not d or d.user_id != user_id:
                 raise NotFound(key="config.device_not_found")
             for c in list(d.configs):
-                if c.server_id == server_id and c.vpn_type == vpn_type and c.proto == proto:
+                if (c.server_id, c.vpn_type, c.proto, c.program) == (server_id, vpn_type, proto, program):
                     await tx.session.delete(c)
-            tx.session.add(m.DeviceConfig(device_id=device_id, server_id=server_id, vpn_type=vpn_type, proto=proto))
+            tx.session.add(
+                m.DeviceConfig(
+                    device_id=device_id, server_id=server_id, vpn_type=vpn_type, proto=proto, program=program
+                )
+            )
             await tx.session.flush()
             return {"ok": True}
 
     # --------------------------------------------------------------- remove ---
 
-    async def remove(self, user_id: str, server_id: str, vpn_type: str, device_id: str, proto: str | None) -> dict:
+    async def remove(
+        self,
+        user_id: str,
+        server_id: str,
+        vpn_type: str,
+        device_id: str,
+        proto: str | None,
+        program: str = EARLIER,
+    ) -> dict:
         """Снять конфиг с устройства + отозвать клиента на сервере (симметрично generate)."""
         if not device_id:
             raise BadRequest(key="config.select_device")
@@ -499,12 +530,16 @@ class ConfigService:
             if not d or d.user_id != user_id:
                 raise NotFound(key="config.device_not_found")
             target = next(
-                (c for c in d.configs if c.server_id == server_id and c.vpn_type == vpn_type and c.proto == proto),
+                (
+                    c
+                    for c in d.configs
+                    if (c.server_id, c.vpn_type, c.proto, c.program) == (server_id, vpn_type, proto, program)
+                ),
                 None,
             )
             if target is None:
                 return {"ok": True}
-            if d.app is not None:
+            if d.app(program) is not None:
                 raise BadRequest(key="device.app_managed")
             await require_changes(tx, [server_id])
             await ProvisioningService.require_not_busy(tx, server_id, [proto or ""])
@@ -527,10 +562,17 @@ class ConfigService:
     # --------------------------------------------------------------- helpers ---
 
     @staticmethod
-    def client_name(user: m.User | None, device: m.Device) -> str:
+    def _require_key_program(program: str) -> None:
+        if not is_kind(program, "key"):
+            raise BadRequest(key="config.unknown_program")
+
+    @staticmethod
+    def client_name(user: m.User | None, device: m.Device, program: str) -> str:
+        """The name on the server. Several programs of one device are told apart by their names."""
         uname = (user.name if user and user.name else "").strip()
         dname = (device.name or "").strip() or device.platform
-        return f"{uname} · {dname}" if uname else dname
+        label = "" if program == OWN else PROGRAMS[program].label
+        return " · ".join(filter(None, (uname, dname, label)))[:120]
 
     async def _owned_server(self, tx: UowTransaction, server_id: str) -> m.Server:
         s: m.Server | None = await tx.servers.get(server_id)
@@ -539,10 +581,11 @@ class ConfigService:
         return s
 
     @staticmethod
-    def find_config(device: m.Device, server_id: str, spec: pc.ProtoSpec) -> m.DeviceConfig | None:
+    def find_config(device: m.Device, server_id: str, spec: pc.ProtoSpec, program: str) -> m.DeviceConfig | None:
         for c in device.configs:
             if (
-                c.server_id == server_id
+                c.program == program
+                and c.server_id == server_id
                 and c.vpn_type == spec.vendor
                 and c.proto == spec.label
                 and c.client_id
@@ -565,13 +608,14 @@ class ConfigService:
             client_ip=c.client_ip or "",
         )
 
-    async def _mark_handed(self, device_id: str, server_id: str, ip: str, labels: list[str]) -> None:
+    async def _mark_handed(self, device_id: str, program: str, server_id: str, ip: str, labels: list[str]) -> None:
         """Remember the address in the file: after a change of the address the file has to be given out again."""
         async with self.uow.transaction() as tx:
             await tx.session.execute(
                 sa_update(m.DeviceConfig)
                 .where(
                     m.DeviceConfig.device_id == device_id,
+                    m.DeviceConfig.program == program,
                     m.DeviceConfig.server_id == server_id,
                     m.DeviceConfig.proto.in_(labels),
                 )
@@ -603,17 +647,23 @@ class ConfigService:
             )
 
     async def persist_client(
-        self, device_id: str, server_id: str, spec: pc.ProtoSpec, client: ClientMaterial, client_name: str
+        self,
+        device_id: str,
+        program: str,
+        server_id: str,
+        spec: pc.ProtoSpec,
+        client: ClientMaterial,
+        client_name: str,
     ) -> None:
         async with self.uow.transaction() as tx:
             d = await tx.devices.get(device_id)
-            if not d:
-                # the device was deleted while the server was adding its key: sync revokes the key
+            if not d or (not is_kind(program, "key") and d.app(program) is None):
+                # the device or the program went away while the server was adding its key: sync revokes the key
                 await record_pending_revoke(tx, [(server_id, spec.label, client.client_id)])
                 return
             replaced: list[tuple[str, str, str]] = []
             for c in list(d.configs):
-                if c.server_id == server_id and c.vpn_type == spec.vendor and c.proto == spec.label:
+                if (c.server_id, c.vpn_type, c.proto, c.program) == (server_id, spec.vendor, spec.label, program):
                     if c.vpn_type in PROVISIONED_VENDORS and c.client_id and c.client_id != client.client_id:
                         replaced.append((server_id, c.proto or "", c.client_id))
                     await tx.session.delete(c)
@@ -626,6 +676,7 @@ class ConfigService:
                     server_id=server_id,
                     vpn_type=spec.vendor,
                     proto=spec.label,
+                    program=program,
                     client_id=client.client_id,
                     client_ip=client.client_ip,
                     client_public_key=client.client_public_key,

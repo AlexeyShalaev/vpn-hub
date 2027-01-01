@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from starlette.types import Receive, Scope, Send
 
 from vpnhub.api.deps import client_meta, rate_limit, require_admin, require_user, service
+from vpnhub.common.programs import SOME_LINK
 from vpnhub.infra.app_files import APP_FILES, AppFile, open_app_file
 from vpnhub.services.app_lists import AppListService
 from vpnhub.services.app_notice import NoticeService
@@ -48,6 +49,7 @@ class PairingIn(BaseModel):
 
 class LinkIn(PairingIn):
     platform: str = "ios"
+    program: str = Field(SOME_LINK, max_length=24)
 
 
 class CodeIn(BaseModel):
@@ -192,7 +194,12 @@ async def create_pairing(
 @router.post("/links")
 async def create_link(body: LinkIn, ident: Identity = Depends(require_user), svc: ClientAppService = Apps) -> dict:
     return await svc.create_link(
-        ident, user_id=body.userId, name=body.name, platform=body.platform, device_id=body.deviceId
+        ident,
+        user_id=body.userId,
+        name=body.name,
+        platform=body.platform,
+        device_id=body.deviceId,
+        program=body.program,
     )
 
 

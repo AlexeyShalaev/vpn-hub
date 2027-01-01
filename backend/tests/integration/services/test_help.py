@@ -57,6 +57,7 @@ async def _keys(session_maker, device_id: str, server_id: str) -> None:
         for proto, key in (("AmneziaWG", "K"), ("Xray", "U")):
             await make_device_config(
                 s,
+                program="vpnhub",
                 device_id=device_id,
                 server_id=server_id,
                 vpn_type="amnezia",

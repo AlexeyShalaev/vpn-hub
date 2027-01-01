@@ -331,11 +331,16 @@ export const listDevices = () => http.get<Device[]>("/me/devices");
 export const deviceLimit = () => http.get<DeviceLimit>("/me/devices/limit");
 export const myUsage = () => http.get<MyUsage[]>("/me/usage");
 export const addDevice = (b: { name: string; platform: string }) => http.post<Device>("/me/devices", b);
-/** Устройство со ссылкой-подпиской. Ссылку хаб отдаёт один раз. userId — для другого человека (админ). */
-export const createDeviceLink = (b: { name: string; platform: string; userId?: string; deviceId?: string }) =>
-  http.post<{ deviceId: string; path: string }>("/client/links", b);
+/** Ссылка-подписка для одного приложения. Хаб отдаёт её один раз. userId — для другого человека (админ). */
+export const createDeviceLink = (b: {
+  name: string;
+  platform: string;
+  userId?: string;
+  deviceId?: string;
+  program: string;
+}) => http.post<{ deviceId: string; path: string }>("/client/links", b);
 /** Одноразовый код для нашего приложения. userId — для другого человека (админ), deviceId — для уже добавленного
- * устройства: имя и ключи у него останутся. */
+ * устройства. */
 export const createPairing = (b: { name: string; userId?: string; deviceId?: string }) =>
   http.post<{ code: string; expiresAt: number; userName: string }>("/client/pairings", b);
 /** Чья учётная запись откроется по коду. Код при этом не тратится. */
@@ -345,25 +350,26 @@ export const peekPairing = (code: string) =>
 export const authorizeApp = ({ challenge, name, platform, wait }: AppRequest) =>
   http.post<{ code: string; expiresAt: number }>("/client/authorize", { challenge, name, platform, wait });
 export const removeDevice = (id: string) => http.del(`/me/devices/${id}`);
-// peek=true: только список протоколов/приложений для выбора, БЕЗ провижининга конфига на сервере
+/** Отключить одно приложение: его ключи и ссылка перестанут работать, остальные на устройстве не заметят. */
+export const disconnectProgram = (id: string, program: string) =>
+  http.post<{ ok: boolean }>(`/me/devices/${id}/disconnect`, { program });
+/** Ключ сервера для приложения. Второй раз приходит тот же. */
 export const genConfig = (b: {
   serverId: string;
   vpn: string;
   deviceId?: string;
   proto?: string;
   bundle?: boolean; // amnezia: true — склеить awg/awg_legacy/xray в один vpn://; false — только proto
-  peek?: boolean;
+  program: string;
 }) => http.post<ConfigResult>("/configs", b);
-export const installConfig = (b: {
+// отозвать свой конфиг: снимает клиента на сервере (SSH) и удаляет запись (симметрично generate)
+export const removeConfig = (b: {
   serverId: string;
   vpn: string;
   deviceId: string;
-  proto?: string;
-  bundle?: boolean;
-}) => http.post<{ ok: boolean }>("/configs/install", b);
-// отозвать свой конфиг: снимает клиента на сервере (SSH) и удаляет запись (симметрично generate)
-export const removeConfig = (b: { serverId: string; vpn: string; deviceId: string; proto?: string | null }) =>
-  http.post<{ ok: boolean }>("/configs/remove", b);
+  proto?: string | null;
+  program: string;
+}) => http.post<{ ok: boolean }>("/configs/remove", b);
 
 // events (аудит-лог): admin — все события, owner — только свои ресурсы/действия
 export const listEvents = (params?: { type?: string; since?: number; until?: number; limit?: number }) => {

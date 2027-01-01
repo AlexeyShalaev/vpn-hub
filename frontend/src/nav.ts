@@ -34,6 +34,7 @@ export type Screen =
   | "access"
   | "available"
   | "devices"
+  | "device"
   | "apps"
   | "setup"
   | "events"
@@ -75,6 +76,7 @@ const SECTION: Partial<Record<Screen, Screen>> = {
   group: "groups",
   access: "groups",
   users: "groups",
+  device: "devices",
 };
 export const sectionOf = (screen: Screen): Screen => SECTION[screen] ?? screen;
 
@@ -107,6 +109,7 @@ const SCREEN_ROLE: Partial<Record<Screen, ViewRole>> = {
   events: "owner",
   available: "member",
   devices: "member",
+  device: "member",
   apps: "member",
   setup: "member",
 };
@@ -163,6 +166,10 @@ export function screenToPath(screen: Screen, params: Params): string {
       return "/available";
     case "devices":
       return "/devices";
+    case "device": {
+      const path = ["/devices", params.deviceId, params.page].filter(Boolean).join("/");
+      return params.serverId ? `${path}?server=${encodeURIComponent(params.serverId)}` : path;
+    }
     case "apps":
       return "/apps";
     case "setup":
@@ -217,7 +224,8 @@ function pathToState(pathname: string, search: string): { screen: Screen; params
     case "available":
       return { screen: "available", params: {} };
     case "devices":
-      return { screen: "devices", params: {} };
+      if (!b) return { screen: "devices", params: {} };
+      return { screen: "device", params: { deviceId: b, page: c, serverId: sp.get("server") ?? undefined } };
     case "apps":
       return { screen: "apps", params: {} };
     case "setup":

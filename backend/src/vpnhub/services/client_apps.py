@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import delete, select
 
 from vpnhub.api.config import Settings
+from vpnhub.common.programs import OWN, SOME_LINK, is_kind
 from vpnhub.core import audit_types
 from vpnhub.core.errors import BadRequest, Forbidden, NotFound, Unauthorized
 from vpnhub.core.i18n import Lang
@@ -65,6 +66,7 @@ class AppInfo:
 class AppIdentity:
     device_id: str
     user_id: str
+    program: str = OWN
 
 
 def clean_code(raw: str) -> str:
@@ -92,7 +94,7 @@ class ClientAppService:
     ) -> dict:
         """One-time code for the app. Only an administrator may create one for somebody else.
 
-        With `device_id` the app takes over that device, its name and its keys, instead of adding a new one.
+        With `device_id` the app joins that device instead of adding a new one. Other programs there stay as they are.
         """
         now = time.time()
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
@@ -220,7 +222,7 @@ class ClientAppService:
             if device is not None and device.platform != app.platform:
                 raise BadRequest(key="client.other_platform", params={"device": device.name})
             method = "browser" if verifier else "code"
-            result = await self._connect(tx, user, name or app.name, app, KIND_APP, method=method, device=device)
+            result = await self._connect(tx, user, name or app.name, app, OWN, method=method, device=device)
         self.provisioner.schedule(result["deviceId"])
         return result
 
@@ -229,21 +231,30 @@ class ClientAppService:
         async with self.uow.transaction() as tx:
             user = await AuthService.user_by_password(tx, phone, password)
             await AuthService.admit(tx, user)
-            result = await self._connect(tx, user, app.name, app, KIND_APP, method="password")
+            result = await self._connect(tx, user, app.name, app, OWN, method="password")
         self.provisioner.schedule(result["deviceId"])
         return result
 
     async def create_link(
-        self, actor: Identity, *, user_id: str | None, name: str, platform: str, device_id: str | None = None
+        self,
+        actor: Identity,
+        *,
+        user_id: str | None,
+        name: str,
+        platform: str,
+        device_id: str | None = None,
+        program: str = SOME_LINK,
     ) -> dict:
         """Subscription link for a third-party client. The token is shown once and never stored."""
+        if not is_kind(program, "link"):
+            raise BadRequest(key="config.unknown_program")
         async with self.uow.transaction() as tx:
             device = await self._existing(tx, actor, device_id)
             if device is None:
                 self._check_platform(platform)
             user = await self._target(tx, actor, device.user_id if device else user_id)
             app = AppInfo(device.platform if device else platform)
-            result = await self._connect(tx, user, name, app, KIND_LINK, method="link", device=device)
+            result = await self._connect(tx, user, name, app, program, method="link", device=device)
         self.provisioner.schedule(result["deviceId"])
         return {"deviceId": result["deviceId"], "path": f"/sub/{result['token']}"}
 
@@ -275,27 +286,30 @@ class ClientAppService:
         user: m.User,
         name: str,
         app: AppInfo,
-        kind: str,
+        program: str,
         *,
         method: str,
         device: m.Device | None = None,
     ) -> dict:
         if device is None:
             device = await add_device(tx, user.id, name.strip()[:120], app.platform)
-        else:  # the app or the link that was there before loses access
-            await tx.session.execute(delete(m.DeviceApp).where(m.DeviceApp.device_id == device.id))
+        else:  # the same program again: the old token or link stops working, the keys stay
+            await tx.session.execute(
+                delete(m.DeviceApp).where(m.DeviceApp.device_id == device.id, m.DeviceApp.program == program)
+            )
         token = new_session_token()
         tx.session.add(
             m.DeviceApp(
                 device_id=device.id,
-                kind=kind,
+                program=program,
+                kind=KIND_APP if program == OWN else KIND_LINK,
                 token_hash=hash_token(token),
                 app_version=app.version[:32],
                 os_version=app.os[:64],
                 connected_at=time.time(),
             )
         )
-        self._audit(tx, user, device, audit_types.DEVICE_CONNECT, method=method)
+        self._audit(tx, user, device, audit_types.DEVICE_CONNECT, method=method, program=program)
         return {"token": token, "deviceId": device.id}
 
     @staticmethod
@@ -333,11 +347,11 @@ class ClientAppService:
                 app.app_version = version[:32]
             if os and os[:64] != app.os_version:
                 app.os_version = os[:64]
-            return AppIdentity(device.id, device.user_id)
+            return AppIdentity(device.id, device.user_id, app.program)
 
     async def disconnect(self, ident: AppIdentity) -> None:
-        """The app leaves this Hub: the device goes away together with its keys on the servers."""
-        await DeviceService(self.uow, self.settings).delete(ident.user_id, ident.device_id)
+        """The app leaves this Hub: its keys on the servers go, and the device too when nothing else is on it."""
+        await DeviceService(self.uow, self.settings).leave(ident.user_id, ident.device_id, ident.program)
         async with self.uow.transaction() as tx:
             user = await tx.users.get(ident.user_id)
             if user is not None:
@@ -351,11 +365,11 @@ class ClientAppService:
 
     # ------------------------------------------------------------- profile ---
 
-    async def _views(self, tx: UowTransaction, device_id: str) -> tuple[m.Device, list[ServerState], list[str]]:
-        device = await tx.devices.get(device_id)
+    async def _views(self, tx: UowTransaction, ident: AppIdentity) -> tuple[m.Device, list[ServerState], list[str]]:
+        device = await tx.devices.get(ident.device_id)
         if device is None:
             raise NotFound(key="device.not_found")
-        views = await self.profiles.inspect(tx, device, failure_reason(device_id))
+        views = await self.profiles.inspect(tx, device, ident.program, failure_reason(device.id, ident.program))
         return device, views, await direct_sites(tx)
 
     async def profile(self, ident: AppIdentity, reach: str = "") -> tuple[dict[str, Any], str]:
@@ -368,7 +382,7 @@ class ClientAppService:
         a word about the old address of a server says nothing about the new one.
         """
         async with self.uow.query() as tx:
-            device, views, sites = await self._views(tx, ident.device_id)
+            device, views, sites = await self._views(tx, ident)
             lists = await offered(tx, self.lists)
             asked = person_view(await tx.session.get(m.HelpRequest, device.id))
             notice, addresses = await app_notice(tx), await hub_addresses(tx, self.settings)
@@ -425,7 +439,7 @@ class ClientAppService:
         Clash Mi, FlClash and Clash Verge take a Clash config; `as_links` is a list of links for INCY.
         """
         async with self.uow.query() as tx:
-            _device, views, sites = await self._views(tx, ident.device_id)
+            _device, views, sites = await self._views(tx, ident)
             if as_links:
                 lines = [
                     (view.server.name, [(c.spec, c.artifact) for c in view.connections if c.artifact is not None])

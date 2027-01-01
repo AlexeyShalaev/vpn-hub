@@ -13,6 +13,7 @@ const server = (over: Partial<AvailableServer> = {}): AvailableServer => ({
   lastCheck: null,
   fromGroup: "Семья",
   vpns: ["amnezia"],
+  protos: ["Xray"],
   ...over,
 });
 const row = (over: Partial<AvailableServer>, mine: string[] = [], showGroup = false) =>
@@ -35,6 +36,6 @@ describe("a server in the list of a member", () => {
   });
 
   it("offers no key when the server has no VPN", () => {
-    expect(row({ vpns: [] })).not.toContain("Получить ключ");
+    expect(row({ protos: [] })).not.toContain("Получить ключ");
   });
 });

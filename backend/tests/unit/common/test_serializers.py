@@ -526,7 +526,9 @@ def test__device_to_dict__maps_configs_to_camelcase() -> None:
     # Arrange
     dev = m.Device(id="d1", user_id="u1", name="iPhone 15", platform="ios")
     dev.configs = [
-        m.DeviceConfig(id="c1", device_id="d1", server_id="s1", vpn_type="amnezia", proto="awg", status="active"),
+        m.DeviceConfig(
+            id="c1", device_id="d1", server_id="s1", vpn_type="amnezia", proto="awg", status="active", program="amnezia"
+        ),
     ]
     # Act
     result = s.device_to_dict(dev)
@@ -535,7 +537,7 @@ def test__device_to_dict__maps_configs_to_camelcase() -> None:
         "id": "d1",
         "name": "iPhone 15",
         "platform": "ios",
-        "app": None,
+        "apps": [],
         "via": None,
         "configs": [
             {
@@ -544,6 +546,7 @@ def test__device_to_dict__maps_configs_to_camelcase() -> None:
                 "type": "amnezia",
                 "proto": "awg",
                 "status": "active",
+                "program": "amnezia",
                 "serverArchived": False,
                 "outdated": False,
             }
@@ -563,9 +566,11 @@ def test__device_to_dict__no_configs__empty_configs_list() -> None:
 
 def test__device_to_dict__self_configuring_device__shows_app() -> None:
     dev = m.Device(id="d3", user_id="u1", name="iPhone", platform="ios")
-    dev.app = m.DeviceApp(kind="link", token_hash="secret", app_version="", os_version="", connected_at=1.0)
+    dev.apps = [
+        m.DeviceApp(program="incy", kind="link", token_hash="secret", app_version="", os_version="", connected_at=1.0)
+    ]
     result = s.device_to_dict(dev)
-    assert result["app"] == {"kind": "link", "version": "", "os": "", "seen": None}
+    assert result["apps"] == [{"program": "incy", "kind": "link", "version": "", "os": "", "seen": None}]
     assert "secret" not in str(result)
 
 

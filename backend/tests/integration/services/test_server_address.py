@@ -143,7 +143,7 @@ async def ids(session_maker, settings) -> tuple[str, str]:
             device = await make_device(s, user_id=owner.id, name=name)
             await make_device_config(s, device_id=device.id, server_id=server.id, vpn_type="amnezia", proto="Xray")
             if kind:
-                s.add(m.DeviceApp(device_id=device.id, kind=kind, token_hash=name, connected_at=1))
+                s.add(m.DeviceApp(device_id=device.id, program="", kind=kind, token_hash=name, connected_at=1))
     return owner.id, server.id
 
 
