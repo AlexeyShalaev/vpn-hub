@@ -238,11 +238,14 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 			w.until("on again", closed)
 		})
 		step("a crash of the service", func(t *testing.T) {
-			for range 5 { // what has started inside the VPN must not go on past it, and it is a matter of milliseconds
+			for range 8 { // what has started inside the VPN must not go on past it, and that is a matter of milliseconds
+				defer knock()()
+			}
+			for range 3 { // after one more the service leaves the VPN off, see crashes
 				killService(t)
 				time.Sleep(time.Second)
 				w.until("on again", closed)
-				time.Sleep(2 * time.Second) // Linux gives up on a service that crashes five times in ten seconds
+				time.Sleep(time.Second)
 			}
 			site(t, "ours")
 			byAddress(t, true)
