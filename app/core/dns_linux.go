@@ -5,10 +5,13 @@ package core
 import (
 	"context"
 	"log"
+	"net"
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,31 +66,42 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 	for _, own := range slices.Concat(tun.Inet4Address, tun.Inet6Address) {
 		servers = append(servers, own.Addr().Next().String()) // the same ones as the core sets
 	}
-	wanted := [][]string{{"dns", tun.Device}, {"domain", tun.Device, "~."}, {"default-route", tun.Device, "yes"}}
-	wanted[0] = append(wanted[0], servers...)
+	// The server comes last: with it and without the domain, names are asked both here and past the VPN for a moment.
+	wanted := [][]string{{"domain", tun.Device, "~."}, {"default-route", tun.Device, "yes"}, append([]string{"dns", tun.Device}, servers...)}
 	// ready is false while systemd-resolved cannot use the VPN yet: it learns about a new interface and its address
 	// from the kernel, a moment later than this process, and refuses to set anything before
-	repair := func() (lost, ready bool) {
+	look := func() (missing, ready bool) {
 		ready = true
 		for _, setting := range wanted {
 			now, err := resolvectl(setting[:2]...)
-			if err == nil && linkHas(now, setting[2:]) {
-				continue
-			}
-			if err == nil {
-				_, err = resolvectl(setting...)
-			}
-			lost, ready = lost || err == nil, ready && err == nil
+			missing, ready = missing || err == nil && !linkHas(now, setting[2:]), ready && err == nil
 		}
-		if ready {
-			now, err := resolvectl("status", tun.Device)
-			ready = err == nil && asksLink(now)
+		if missing || !ready {
+			return missing, false
 		}
+		now, err := resolvectl("status", tun.Device)
+		return false, err == nil && asksLink(now)
+	}
+	repair := func() (lost, ready bool) {
+		missing, ready := look()
+		if !missing {
+			return false, ready
+		}
+		for _, setting := range wanted { // all of them: the ones that were still there may be gone by now
+			_, err := resolvectl(setting...)
+			lost = lost || err == nil
+		}
+		_, ready = look()
 		return lost, ready
 	}
 	// nobody hears "on" before this
-	for started := time.Now(); ; time.Sleep(50 * time.Millisecond) {
-		if _, ready := repair(); ready {
+	for started, good := time.Now(), 0; ; time.Sleep(50 * time.Millisecond) {
+		if _, ready := repair(); ready && linkSettled(netifLinks, tun.Device) {
+			good++
+		} else {
+			good = 0
+		}
+		if _, err := os.Stat(netifLinks); good > 1 || good > 0 && err != nil {
 			break
 		}
 		if _, err := resolvectl("dns"); err != nil {
@@ -105,7 +119,12 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 				return
 			case <-time.After(pause):
 			}
-			if lost, _ := repair(); lost {
+			lost, ready := repair()
+			if lost && !ready { // another program is still at it
+				pause = time.Second / 2
+			}
+			if lost {
+				refused.forget() // the names of that moment were looked up past us too, so their programs refuse nothing
 				log.Printf("the DNS server of the VPN was lost; it is put back")
 			}
 		}
@@ -113,6 +132,32 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 }
 
 const dnsLimit = 5 * time.Second
+
+// netifLinks is where systemd-networkd writes what it thinks of every interface.
+var netifLinks = "/run/systemd/netif/links"
+
+// linkSettled waits for systemd-networkd to decide that the interface is not its business. The systemd-resolved of
+// Ubuntu 22.04 drops all the settings of the interface at that moment, also the ones that have just been set.
+func linkSettled(dir, name string) bool {
+	if _, err := os.Stat(dir); err != nil {
+		return true // another program looks after the network
+	}
+	link, err := net.InterfaceByName(name)
+	if err != nil {
+		return false
+	}
+	text, _ := os.ReadFile(filepath.Join(dir, strconv.Itoa(link.Index)))
+	return settled(string(text))
+}
+
+func settled(state string) bool {
+	for line := range strings.Lines(state) {
+		if word, found := strings.CutPrefix(strings.TrimSpace(line), "ADMIN_STATE="); found {
+			return word != "pending" && word != "initialized"
+		}
+	}
+	return false
+}
 
 // asksLink reads from "resolvectl status" whether names are looked up through the interface: "Current Scopes: DNS".
 func asksLink(status string) bool {

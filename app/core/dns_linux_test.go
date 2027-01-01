@@ -48,6 +48,9 @@ func resolved(t *testing.T, script string) (dir string) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	kept := netifLinks
+	netifLinks = filepath.Join(dir, "none")
+	defer func() { netifLinks = kept }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	keepDNS(ctx, LC.Tun{Device: "vpnhub", Inet4Address: []netip.Prefix{netip.MustParsePrefix("172.19.0.1/30")}})
@@ -81,6 +84,20 @@ func TestNoWaitWithoutTheDNSService(t *testing.T) {
 	resolved(t, "exit 1\n")
 	if time.Since(started) > dnsLimit/2 {
 		t.Error("the VPN waits for a service that does not run")
+	}
+}
+
+func TestSettled(t *testing.T) {
+	for state, want := range map[string]bool{
+		"# This is private data. Do not parse.\nADMIN_STATE=unmanaged\nOPER_STATE=routable\n": true,
+		"ADMIN_STATE=pending\n": false, "ADMIN_STATE=initialized\n": false, "": false,
+	} {
+		if got := settled(state); got != want {
+			t.Errorf("%q: %v", state, got)
+		}
+	}
+	if !linkSettled(filepath.Join(t.TempDir(), "none"), "vpnhub") {
+		t.Error("waits for a service that does not run")
 	}
 }
 
