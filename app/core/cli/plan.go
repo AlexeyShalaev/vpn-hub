@@ -213,7 +213,7 @@ func (c *cli) try(steps []string) (*changes, error) {
 	if sameState(out.before, out.after) {
 		out.takes = byItself
 	}
-	out.Reconnects = out.takes == again
+	out.Reconnects = out.takes == again && !onlyRules(out.before, out.after)
 	return out, nil
 }
 
@@ -224,6 +224,26 @@ func decoded(state string) map[string]any {
 	reader.UseNumber()
 	_ = reader.Decode(&out)
 	return out
+}
+
+// onlyRules tells that a change only says what goes where: the running VPN takes that without a new connection, see
+// core/rules.go.
+func onlyRules(a, b string) bool {
+	rest := func(state string) map[string]any {
+		out := decoded(state)
+		for _, key := range []string{"sites", "vpnSites", "inside", "onlySites", "lists", "lan", "apps", "vpnApps", "onlyApps",
+			"services", "shared", "noAds", "fraud", "allowed"} {
+			delete(out, key)
+		}
+		hubs, _ := out["hubs"].([]any)
+		for _, one := range hubs {
+			if one, ok := one.(map[string]any); ok {
+				delete(one, "hubSites")
+			}
+		}
+		return out
+	}
+	return reflect.DeepEqual(rest(a), rest(b))
 }
 
 func sameState(a, b string) bool { return a == b || reflect.DeepEqual(decoded(a), decoded(b)) }

@@ -38,7 +38,11 @@ func main() {
 			return dialer.DialContext(ctx, "tcp4", address)
 		}}}
 	address := ""
+	opened := 0
 	trace := &httptrace.ClientTrace{GotConn: func(got httptrace.GotConnInfo) {
+		if !got.Reused {
+			opened++
+		}
 		address, _, _ = net.SplitHostPort(got.Conn.RemoteAddr().String())
 	}}
 	request, err := http.NewRequestWithContext(httptrace.WithClientTrace(context.Background(), trace), http.MethodGet, os.Args[1], nil)
@@ -57,6 +61,13 @@ func main() {
 	switch os.Args[2] {
 	case "stay": // connected for a while
 		time.Sleep(5 * time.Second)
+	case "talk": // one connection for twenty seconds, like a call
+		for end := time.Now().Add(20 * time.Second); err == nil && time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
+			if _, err = io.Copy(io.Discard, answer.Body); err == nil {
+				answer, err = client.Do(request)
+			}
+		}
+		fmt.Println("connections:", opened, err)
 	case "slow": // for a minute
 		n := int64(0)
 		for {

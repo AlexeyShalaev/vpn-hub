@@ -349,10 +349,16 @@ func TestPhone(t *testing.T) {
 		seek(t, "python.org", "python.org\nThe site")
 		look(t, "Which way")
 		photo(t, "5-which-way")
+		talk := make(chan string) // a call goes on meanwhile
+		go func() { _, got := visit("http://" + speedSite + "/talk talk"); talk <- got }()
+		time.Sleep(2 * time.Second)
 		tap(t, "Direct")
 		adb(t, "shell", "input", "keyevent", "BACK")
 		look(t, "python.org")
 		adb(t, "shell", "input", "keyevent", "BACK")
+		if got := <-talk; !strings.Contains(got, "connections: 1 <nil>") {
+			t.Error("a new rule has broken what was open:", got)
+		}
 		look(t, "VPN is on")
 		time.Sleep(3 * time.Second)
 		before := server.count("www.python.org")

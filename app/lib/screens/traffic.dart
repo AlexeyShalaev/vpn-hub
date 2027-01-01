@@ -192,12 +192,12 @@ class _TrafficScreenState extends State<TrafficScreen> {
       title: v.site,
       text: toVpn
           ? tr(
-              'Открывать этот сайт через VPN? VPN переподключится, это займёт пару секунд.',
-              'Open this site through the VPN? The VPN reconnects, it takes a couple of seconds.',
+              'Открывать этот сайт через VPN? Остальное при этом не прервётся.',
+              'Open this site through the VPN? Nothing else is interrupted.',
             )
           : tr(
-              'Открывать этот сайт напрямую, мимо VPN? VPN переподключится, это займёт пару секунд.',
-              'Open this site directly, past the VPN? The VPN reconnects, it takes a couple of seconds.',
+              'Открывать этот сайт напрямую, мимо VPN? Остальное при этом не прервётся.',
+              'Open this site directly, past the VPN? Nothing else is interrupted.',
             ),
       action: toVpn ? tr('Через VPN', 'In the VPN') : tr('Напрямую', 'Direct'),
       danger: false,

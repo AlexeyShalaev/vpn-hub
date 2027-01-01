@@ -17,7 +17,12 @@ import (
 const speedSite, speedSize = "speed.example.com", 200 << 20
 
 func speed(conn net.Conn) {
-	request, err := http.ReadRequest(bufio.NewReaderSize(conn, 64<<10))
+	reader := bufio.NewReaderSize(conn, 64<<10)
+	request, err := http.ReadRequest(reader)
+	for err == nil && request.URL.Path == "/talk" { // one word after another
+		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n.")
+		request, err = http.ReadRequest(reader)
+	}
 	if err != nil {
 		return
 	}

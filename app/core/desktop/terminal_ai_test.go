@@ -56,6 +56,12 @@ func TestAPlanChangesNothing(t *testing.T) {
 	if got["reconnects"] != false || len(got["moves"].([]any)) != 1 || got["vpnBytesAfter"].(float64) != 2<<30+12 {
 		t.Error(got)
 	}
+	if got := pc.json(0, "plan", "direct add new.example", "need youtube direct", "settings home-network off"); got["reconnects"] != false {
+		t.Error("a site does not need a new connection:", got)
+	}
+	if got := pc.json(0, "plan", "direct add new.example", "city warsaw"); got["reconnects"] != true {
+		t.Error("another city needs one:", got)
+	}
 	if pc.state() != before || pc.core.starts != starts {
 		t.Error("the plan has changed something")
 	}

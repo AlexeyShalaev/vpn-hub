@@ -17,6 +17,7 @@ func (ownerRule) RuleType() C.RuleType    { return C.Uid }
 func (ownerRule) Adapter() string         { return "REJECT" }
 func (ownerRule) Payload() string         { return "an app outside the VPN" }
 func (ownerRule) ProviderNames() []string { return nil }
+func (ownerRule) ofSystem()               {}
 
 func (r ownerRule) Match(m *C.Metadata, _ C.RuleMatchHelper) (bool, string) {
 	from, _ := netAddress(m.RawSrcAddr)

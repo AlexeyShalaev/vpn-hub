@@ -134,6 +134,8 @@ type world struct {
 	port   string // of every site
 	keeper *keeper
 	lanes  map[string]*lane
+
+	home, profile, settings string // what it runs
 }
 
 const worldDNS = "192.0.2.53" // answered by the servers, see newCity
@@ -162,7 +164,8 @@ func newWorld(t *testing.T, rests time.Duration, settings map[string]any, cities
 	settings["dns"] = worldDNS
 	mu.Lock()
 	defer mu.Unlock()
-	cfg, err := prepare(t.TempDir(), asText(map[string]any{"servers": list}), asText(settings))
+	w.home, w.profile, w.settings = t.TempDir(), asText(map[string]any{"servers": list}), asText(settings)
+	cfg, err := prepare(w.home, w.profile, w.settings)
 	if err != nil {
 		t.Fatal(err)
 	}

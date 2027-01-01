@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/sirupsen/logrus"
@@ -22,6 +23,9 @@ func LogTo(file io.Writer) { logrus.SetOutput(withoutOwn{file}) }
 func StartDesktop(home, profileJSON, settingsJSON string) error {
 	mu.Lock()
 	defer mu.Unlock()
+	if rerule(home, profileJSON, settingsJSON, desktopRules) {
+		return nil
+	}
 	chooseAddress()
 	lookAround(true)
 	findDirectDNS()
@@ -31,8 +35,7 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	}
 	Guard(home, settingsJSON)
 	runs(home, profileJSON, settingsJSON)
-	knowPrograms(cfg)
-	cfg.Rules = append([]C.Rule{besideRule{}}, cfg.Rules...)
+	desktopRules(cfg)
 	tun := LC.Tun{Device: ownCard, AutoRoute: true, AutoDetectInterface: true}
 	if runtime.GOOS != "darwin" {
 		// refuses IPv6 when the VPN has no address for it, on Windows also DNS requests that try to pass by
@@ -61,6 +64,11 @@ func StartDesktop(home, profileJSON, settingsJSON string) error {
 	defer guests.Unlock()
 	moveGuests(home, guestsOf(settingsJSON))
 	return nil
+}
+
+func desktopRules(cfg *config.Config) {
+	knowPrograms(cfg)
+	cfg.Rules = append([]C.Rule{besideRule{}}, cfg.Rules...)
 }
 
 func deviceName() string {

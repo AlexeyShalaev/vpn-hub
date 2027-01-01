@@ -6,7 +6,9 @@ import (
 	"errors"
 	"net/netip"
 	"runtime/debug"
+	"slices"
 
+	"github.com/metacubex/mihomo/config"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"golang.org/x/sys/unix"
 )
@@ -39,6 +41,9 @@ func StartTunnel(home, profileJSON, settingsJSON string, tunFd int, servers []st
 	defer mu.Unlock()
 	if tunFd <= 0 {
 		return errors.New("no VPN interface")
+	}
+	if slices.Equal(directDNS, servers) && rerule(home, profileJSON, settingsJSON, func(*config.Config) {}) {
+		return nil
 	}
 	directDNS = servers
 	cfg, err := prepare(home, profileJSON, settingsJSON)
