@@ -42,6 +42,10 @@ class PasswordExpiredError(SshError):
         super().__init__(MESSAGES[self.code])
 
 
+KEY_WRONG = "SSH-ключ не читается. Вставьте закрытый ключ целиком, вместе со строками BEGIN и END"
+KEY_PUBLIC = "Это открытый ключ, а нужен закрытый: файл без окончания .pub"
+KEY_LOCKED = "SSH-ключ закрыт паролем. Снимите с него пароль командой ssh-keygen -p и вставьте ключ заново"
+KEY_PUTTY = "Это ключ PuTTY. Откройте его в PuTTYgen и сохраните: Conversions → Export OpenSSH key"
 DROPPED = "Соединение оборвалось, пока сервер выполнял команду"
 
 # What sshd (PAM) and sudo say in place of running the command. New servers of some providers start like this.
@@ -78,6 +82,30 @@ class SshResult:
     def output(self) -> str:
         """Объединённый вывод — Amnezia матчит ошибки по нему целиком."""
         return (self.stdout or "") + (self.stderr or "")
+
+
+_KEY = re.compile(r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----(.*?)-----END \1-----", re.DOTALL)
+
+
+def read_key(text: str) -> asyncssh.SSHKey:
+    """The private key of a server. The panel once took it in a field of one line, which drops the line breaks."""
+    text = text.strip()
+    found = _KEY.search(text)
+    # an old form of a key with a password has headers with a colon, and their lines must stay as they are
+    if found and ":" not in found[2]:
+        body = "".join(found[2].split())
+        lines = [body[i : i + 64] for i in range(0, len(body), 64)]
+        text = "\n".join([f"-----BEGIN {found[1]}-----", *lines, f"-----END {found[1]}-----", ""])
+    try:
+        return asyncssh.import_private_key(text)
+    except (asyncssh.KeyImportError, asyncssh.KeyEncryptionError, ValueError) as e:
+        if text.startswith("PuTTY-User-Key-File"):
+            raise SshError(KEY_PUTTY) from e
+        if text.startswith(("ssh-", "ecdsa-", "sk-")):
+            raise SshError(KEY_PUBLIC) from e
+        if "passphrase" in str(e).lower():
+            raise SshError(KEY_LOCKED) from e
+        raise SshError(KEY_WRONG) from e
 
 
 _QUESTION = re.compile(r"password:\s*$", re.IGNORECASE)
@@ -165,11 +193,7 @@ class SshClient:
         if self.creds.auth == "password":
             opts["password"] = self.creds.secret
         else:
-            try:
-                key = asyncssh.import_private_key(self.creds.secret)
-            except (asyncssh.KeyImportError, ValueError) as e:
-                raise SshError(f"Некорректный SSH-ключ: {e}") from e
-            opts["client_keys"] = [key]
+            opts["client_keys"] = [read_key(self.creds.secret)]
         try:
             started = asyncio.get_running_loop().time()
             opts["sock"] = (await dial(opts["host"], opts["port"], self._connect_timeout)).sock

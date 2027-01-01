@@ -1105,13 +1105,28 @@ export function ServerFormScreen() {
 
         {/* Ключ / пароль */}
         <Field label={secretLabel}>
-          <input
-            className="input mono"
-            type={form.auth === "password" ? "password" : "text"}
-            value={form.secret}
-            onChange={(e) => set("secret", e.target.value)}
-            placeholder={secretPlaceholder}
-          />
+          {form.auth === "key" ? (
+            // a field of one line would drop the line breaks of the key, and it would not work
+            <textarea
+              className="input mono"
+              rows={5}
+              value={form.secret}
+              onChange={(e) => set("secret", e.target.value)}
+              placeholder={secretPlaceholder}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              style={{ resize: "vertical", minHeight: 110, fontSize: 12.5 }}
+            />
+          ) : (
+            <input
+              className="input mono"
+              type="password"
+              value={form.secret}
+              onChange={(e) => set("secret", e.target.value)}
+              placeholder={secretPlaceholder}
+            />
+          )}
         </Field>
 
         {/* Действия */}

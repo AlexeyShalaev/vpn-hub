@@ -111,7 +111,19 @@ _EN: dict[str, str] = {
     "SNI содержит недопустимые символы": "SNI has characters that are not allowed",
     "SNI должен оканчиваться доменной зоной, а не числом": "SNI must end with a domain zone, not with a number",
     # SSH, контейнеры и файлы на сервере
-    "Некорректный SSH-ключ": "Wrong SSH key",
+    "Некорректный SSH-ключ": "Wrong SSH key",  # of earlier versions, it is still in the history
+    "SSH-ключ не читается. Вставьте закрытый ключ целиком, вместе со строками BEGIN и END": (
+        "The SSH key cannot be read. Paste the whole private key, with the lines BEGIN and END"
+    ),
+    "Это открытый ключ, а нужен закрытый: файл без окончания .pub": (
+        "This is the public key, and the private one is needed: the file without .pub"
+    ),
+    "SSH-ключ закрыт паролем. Снимите с него пароль командой ssh-keygen -p и вставьте ключ заново": (
+        "The SSH key has a password. Take it off with ssh-keygen -p and paste the key again"
+    ),
+    "Это ключ PuTTY. Откройте его в PuTTYgen и сохраните: Conversions → Export OpenSSH key": (
+        "This is a key of PuTTY. Open it in PuTTYgen and save it: Conversions → Export OpenSSH key"
+    ),
     "Не удалось подключиться к": "Could not connect to",
     "SSH-соединение не установлено": "There is no SSH connection",
     "Ошибка выполнения команды": "The command failed",

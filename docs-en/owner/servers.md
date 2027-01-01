@@ -118,7 +118,7 @@ Fill in the fields of the form:
 | **Authentication method** | "SSH key" or "Password" |
 | **SSH user / Login** | Usually `root` |
 | **Port** | Usually `22` |
-| **SSH key / Password** | A private key (path or content) or a password |
+| **SSH key / Password** | The text of the whole private key, with the lines `BEGIN` and `END`, or a password. The key must not have a password of its own |
 
 **Name** and **IP address** are required. Press **"Save"**: the panel opens the page of the server
 and checks at once whether it can be reached.
