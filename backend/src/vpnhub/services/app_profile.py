@@ -148,6 +148,8 @@ class AppProfile:
             return Connection(spec, sp.port, "ready", core=core, artifact=artifact)
 
         # no key yet: can the Hub create one now?
+        if self.configs.on_pause(device, server.id, spec):
+            return state("paused")
         if view.limit is not None and view.used >= view.limit:
             return state("suspended", "traffic_limit")
         if over_limit(await used_clients(tx.session, sp), sp.max_clients):

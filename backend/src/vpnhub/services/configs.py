@@ -271,6 +271,8 @@ class ConfigService:
             client_name = self.client_name(user, device, program)
             existing = self.find_config(device, server_id, spec, program)
             client = self.client_from_config(existing) if existing else None
+            if existing is None and self.on_pause(device, server_id, spec):
+                raise BadRequest(key="config.on_pause", params={"server": server_name})
             # лимит конфигов на протоколе (soft-cap владельца): проверяем только на НОВУЮ выдачу
             if existing is None and sp.max_clients is not None:
                 used = await used_clients(tx.session, sp)
@@ -421,6 +423,8 @@ class ConfigService:
                     continue
                 spec = pc.spec_by_id(sp.proto)
                 existing = self.find_config(device, server_id, spec, program)
+                if existing is None and self.on_pause(device, server_id, spec):
+                    continue
                 client = self.client_from_config(existing) if existing else None
                 plan.append((spec, sp.port, prov.loaded_provisioner(sp), client))
         if not plan:
@@ -596,6 +600,15 @@ class ConfigService:
             ):
                 return c
         return None
+
+    @staticmethod
+    def on_pause(device: m.Device, server_id: str, spec: pc.ProtoSpec) -> bool:
+        """Владелец поставил доступ устройства на паузу. Она держит и другие программы этого устройства: иначе
+        паузу обходили бы ключом для соседней программы."""
+        return any(
+            c.status == "paused" and c.server_id == server_id and c.vpn_type == spec.vendor and c.proto == spec.label
+            for c in device.configs
+        )
 
     def client_from_config(self, c: m.DeviceConfig) -> ClientMaterial:
         priv = ""

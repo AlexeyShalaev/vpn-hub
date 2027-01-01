@@ -188,7 +188,7 @@ export function NewDeviceModal({ onClose }: { onClose: () => void }) {
       if (!other) {
         const device = await q.addDevice({ name: name.trim(), platform });
         // страница устройства ищет его в списке: без этого она бы на миг сказала, что его нет
-        await qc.fetchQuery({ queryKey: ["devices"], queryFn: q.listDevices });
+        await qc.fetchQuery({ queryKey: ["devices"], queryFn: q.listDevices, staleTime: 0 });
         onClose();
         return go("device", { deviceId: device.id, page: "add" });
       }

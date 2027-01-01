@@ -447,7 +447,7 @@ function Keys({
     list[0];
   const [serverPick, setServer] = useState(first?.id);
   const [protoPick, setProto] = useState<string>();
-  const [asked, setAsked] = useState(false);
+  const [askedFor, setAskedFor] = useState("");
   const [revoking, setRevoking] = useState(false);
   const place = list.find((p) => p.id === serverPick) ?? first;
 
@@ -462,6 +462,8 @@ function Keys({
   const inKey = proto === WHOLE ? protos.filter((x) => (WHOLE_KEY as readonly string[]).includes(x)) : [proto];
   const mine = place?.given.filter((c) => c.proto && inKey.includes(c.proto)) ?? [];
   const server = servers.find((s) => s.id === place?.id);
+  // доступ к серверу могли закрыть, пока ключ на экране: для соседнего сервера его никто не просил
+  const asked = !!server && askedFor === `${server.id} ${proto}`;
 
   const vpn = proto ? vendorOf(proto) : "amnezia";
   const key = useQuery({
@@ -499,14 +501,14 @@ function Keys({
     onError: (e) => toast(e instanceof Error ? e.message : t("devices.revokeConfigFailed")),
     onSettled: () => {
       setRevoking(false);
-      setAsked(false);
+      setAskedFor("");
       qc.invalidateQueries({ queryKey: ["devices"] });
     },
   });
 
   if (!place) return <Empty title={t("available.emptyTitle")} sub={t("available.emptySub")} />;
   const choose = (next: { server?: string; proto?: string }) => {
-    setAsked(false);
+    setAskedFor("");
     if (next.server) setServer(next.server);
     setProto(next.proto);
   };
@@ -595,7 +597,7 @@ function Keys({
                 {t("device.xrayRestart")}
               </p>
             )}
-            <Btn variant="primary" block onClick={() => setAsked(true)}>
+            <Btn variant="primary" block onClick={() => setAskedFor(`${place.id} ${proto}`)}>
               {t(mine.length ? "available.showConfig" : "available.getKey")}
             </Btn>
           </>

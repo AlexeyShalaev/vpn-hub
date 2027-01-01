@@ -393,6 +393,12 @@ async def test__two_programs__each_has_its_own_keys_and_goes_alone(svc, uow, set
     assert revoked == [rows["karing"].client_id, rows["vpnhub"].client_id]
     [view] = await devices.list(member.id)
     assert (view["apps"], [c["program"] for c in view["configs"]]) == ([], ["amnezia"])
+
+    # and it comes back to the same device, whatever the limit
+    again = await svc.login(member.phone, "Passw0rd!", AppInfo("android", "Телефон"))
+    assert again["deviceId"] == ident.device_id
+    another = await svc.login(member.phone, "Passw0rd!", AppInfo("android", "Телефон"))
+    assert another["deviceId"] != ident.device_id
     with pytest.raises(NotFound):
         await devices.disconnect("somebody else", ident.device_id, "amnezia")
 
@@ -565,6 +571,18 @@ async def test__paused_and_suspended__no_settings_and_no_new_key(svc, uow, setti
     assert await _states(svc, ident) == {"awg": ("paused", None), "xray": ("suspended", "traffic_limit")}
     profile, _ = await svc.profile(ident)
     assert [c["core"] for c in profile["servers"][0]["connections"]] == [None, None]
+
+    # a pause holds the whole device: a key for another program is no way around it
+    with pytest.raises(BadRequest) as error:
+        await ConfigService(uow, settings).generate(
+            member.id, server.id, "amnezia", ident.device_id, "AmneziaWG", bundle=False, program="amnezia"
+        )
+    assert error.value.key == "config.on_pause"
+    await svc.create_link(_ident(member), user_id=None, name="", platform="", device_id=ident.device_id, program="incy")
+    await AppProvisioner(uow, settings).provision(ident.device_id)
+    async with session_maker() as s:
+        rows = [(c.program, c.proto) for c in await s.scalars(select(m.DeviceConfig))]
+    assert ("incy", "AmneziaWG") not in rows
 
 
 @pytest.mark.parametrize(

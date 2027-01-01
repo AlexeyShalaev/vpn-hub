@@ -179,7 +179,7 @@ export function protosFor(id: string, server: Pick<AvailableServer, "protos">): 
 
 /** Можно ли взять все протоколы сервера одним ключом. */
 export const canBeWhole = (id: string, protos: string[]): boolean =>
-  (programById(id)?.whole ?? id === OTHER) &&
+  (programById(id)?.whole ?? [OTHER, EARLIER].includes(id)) &&
   protos.filter((p) => (WHOLE_KEY as readonly string[]).includes(p)).length > 1;
 
 /** Что предложить для устройства: приложения его системы, которым на этих серверах есть что открыть. */

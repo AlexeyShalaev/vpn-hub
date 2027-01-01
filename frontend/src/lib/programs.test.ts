@@ -45,6 +45,7 @@ describe("programs", () => {
     expect(protosFor("karing", full)).toEqual(["Xray", "Xray XHTTP", "Hysteria2"]);
     expect(protosFor(OTHER, full)).toEqual(full.protos);
     expect(canBeWhole("amnezia", ["AmneziaWG", "Xray"])).toBe(true);
+    expect(canBeWhole(EARLIER, ["AmneziaWG", "Xray"])).toBe(true);
     expect(canBeWhole("amnezia", ["Xray"])).toBe(false);
     expect(canBeWhole("karing", ["Xray", "Hysteria2"])).toBe(false);
   });

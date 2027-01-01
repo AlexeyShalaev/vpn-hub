@@ -222,6 +222,10 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         "ru": "Достигнут лимит конфигов на «{proto}» этого сервера ({used}/{max}). Владелец может увеличить лимит.",
         "en": 'Reached the config limit for "{proto}" on this server ({used}/{max}). The owner can increase the limit.',
     },
+    "config.on_pause": {
+        "ru": "Владелец поставил доступ этого устройства к «{server}» на паузу",
+        "en": 'The owner has paused the access of this device to "{server}"',
+    },
     "config.no_vpn_access": {"ru": "Нет доступа к этому VPN", "en": "No access to this VPN"},
     "config.proto_not_installed": {
         "ru": "Протокол ещё не установлен на этом сервере",

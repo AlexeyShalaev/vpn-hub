@@ -13,6 +13,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vpnhub.api.config import Settings
+from vpnhub.common.programs import OWN
 from vpnhub.infra.db.orm import models as m
 from vpnhub.infra.probe import ProbeResult
 from vpnhub.infra.provisioning.constants import PROTOCOLS
@@ -80,7 +81,9 @@ async def sightings(session: AsyncSession, sids: Collection[str]) -> dict[str, l
         )
     ).all()
     devices = {row.run_id.split("/")[1] for row in rows}
-    known = set(await session.scalars(select(m.DeviceApp.device_id).where(m.DeviceApp.device_id.in_(devices))))
+    # only our own app tells what it reaches: once it is gone, its word does not count
+    own = select(m.DeviceApp.device_id).where(m.DeviceApp.device_id.in_(devices), m.DeviceApp.program == OWN)
+    known = set(await session.scalars(own))
     out: dict[str, list[Sighting]] = defaultdict(list)
     for row in rows:
         _, device, network, protocol = row.run_id.split("/")

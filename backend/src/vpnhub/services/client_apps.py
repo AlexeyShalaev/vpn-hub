@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, select
 
 from vpnhub.api.config import Settings
 from vpnhub.common.programs import OWN, SOME_LINK, is_kind
@@ -276,6 +276,22 @@ class ClientAppService:
         return device
 
     @staticmethod
+    async def _left_by_app(tx: UowTransaction, user_id: str, name: str, platform: str) -> m.Device | None:
+        """The app was signed out while other programs stayed on the device: it comes back to the same device."""
+        found = await tx.session.scalars(
+            select(m.Device)
+            .where(
+                m.Device.user_id == user_id,
+                m.Device.name == name,
+                m.Device.platform == platform,
+                ~exists().where(m.DeviceApp.device_id == m.Device.id, m.DeviceApp.program == OWN),
+            )
+            .order_by(m.Device.id)
+        )
+        device: m.Device | None = found.first()
+        return device
+
+    @staticmethod
     def _check_platform(platform: str) -> None:
         if platform not in PLATFORMS:
             raise BadRequest(key="client.platform_unknown")
@@ -291,6 +307,8 @@ class ClientAppService:
         method: str,
         device: m.Device | None = None,
     ) -> dict:
+        if device is None and program == OWN:
+            device = await self._left_by_app(tx, user.id, name.strip()[:120], app.platform)
         if device is None:
             device = await add_device(tx, user.id, name.strip()[:120], app.platform)
         else:  # the same program again: the old token or link stops working, the keys stay
