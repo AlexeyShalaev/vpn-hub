@@ -113,6 +113,24 @@ func TestOtherRulesKeepWhatIsOpen(t *testing.T) {
 		t.Error("the list does nothing")
 	}
 
+	// a server that has been silent for a while is asked at once when the person sends something more to it
+	w.cities["s2"].lost.Store(true)
+	w.comes("video.example", "s1", 20*time.Second)
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
+		w.goes("video.example")
+	}
+	w.cities["s2"].lost.Store(false)
+	if !take("ways", []Way{{Sites: []string{"video.example", "chat.example", "news.example"}, Server: "s2"}}) {
+		t.Fatal("one more site for a silent server starts the VPN again")
+	}
+	if got := w.goes("news.example"); got != "s2" {
+		t.Error("the silent server is not asked again, the site goes by", got, "\n", Journal())
+	}
+	if got := waysHealth(tunnel.Proxies())["s2"]; got == "away" {
+		t.Error("the server still counts as silent")
+	}
+	video = w.call("video.example", "")
+
 	if take("lists", []string{"ru"}) {
 		t.Error("nothing new, somebody wants a new start")
 	}

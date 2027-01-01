@@ -62,6 +62,11 @@ func rerule(home, profileJSON, settingsJSON string, dress func(*config.Config)) 
 	}
 	Guard(home, settingsJSON)
 	CountUsage(home, settingsJSON)
+	for _, l := range lanesOf(proxies) {
+		if was, now := linesOf(atWork.settings, l.target), linesOf(settingsJSON, l.target); !reflect.DeepEqual(was, now) {
+			l.chosen()
+		}
+	}
 	tunnel.UpdateRules(cfg.Rules, cfg.SubRules, cfg.RuleProviders)
 	changed := time.Now()
 	goBy(cfg)
@@ -85,6 +90,18 @@ func rerule(home, profileJSON, settingsJSON string, dress func(*config.Config)) 
 	closeAll(moved, turns)
 	note("other rules, %d connections change their way", len(moved))
 	return true
+}
+
+// linesOf gives what the person sends to this server.
+func linesOf(settingsJSON, target string) (lines []Way) {
+	var set Settings
+	_ = json.Unmarshal([]byte(settingsJSON), &set)
+	for _, way := range set.Ways {
+		if way.target() == target {
+			lines = append(lines, way)
+		}
+	}
+	return lines
 }
 
 // sameButRules compares the config of these choices with the running one.
