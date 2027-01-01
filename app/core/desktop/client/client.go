@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -99,12 +100,28 @@ func Choose(state map[string]any, id, city string) {
 
 // OpenURL opens a web page in the browser of the person.
 func OpenURL(text string) error {
-	u, err := url.Parse(text)
-	if err != nil || u.Scheme != "https" {
-		return errors.New("not a web page")
+	page, err := WebPage(text)
+	if err != nil {
+		return err
 	}
-	return open(u.String())
+	return open(page)
 }
+
+// WebPage refuses everything but sites and the hub on this computer, which has no certificate: the system would run
+// a program or open a file by such an address too.
+func WebPage(text string) (string, error) {
+	u, err := url.Parse(text)
+	if err != nil {
+		return "", errNoPage
+	}
+	place, err := netip.ParseAddr(u.Hostname())
+	if here := err == nil && place.IsLoopback(); u.Scheme != "https" && (u.Scheme != "http" || !here) {
+		return "", errNoPage
+	}
+	return u.String(), nil
+}
+
+var errNoPage = errors.New("not a web page")
 
 // OpenProgram opens a program with a window for the person, and with the rights of the person.
 func OpenProgram(file string) error {

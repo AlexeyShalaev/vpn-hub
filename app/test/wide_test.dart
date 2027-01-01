@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,6 +11,7 @@ import 'package:vpnhub/main.dart';
 import 'package:vpnhub/model.dart';
 import 'package:vpnhub/native.dart';
 import 'package:vpnhub/screens/home.dart';
+import 'package:vpnhub/screens/home_hub.dart';
 import 'package:vpnhub/screens/menu.dart';
 
 import 'app_test.dart' show Phone, hub, profile, server;
@@ -140,6 +142,18 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await settle(tester);
     expect(find.byType(BackButton), findsNothing);
+
+    final pages = navigator.currentState!; // one page of the menu leads to another, and the menu follows
+    await go(tester, 'Город');
+    unawaited(pages.push(pageOf<void>(const MyVpnScreen())));
+    await settle(tester);
+    bool chosen(String title) => tester
+        .widgetList<Semantics>(find.ancestor(of: menu(title), matching: find.byType(Semantics)))
+        .any((one) => one.properties.selected ?? false);
+    expect([chosen('Город'), chosen('Мой VPN')], [false, true]);
+    pages.pop();
+    await settle(tester);
+    expect([chosen('Город'), chosen('Мой VPN')], [true, false]);
 
     await tester.tap(find.byType(Switch)); // the VPN is at hand on every page
     await settle(tester);

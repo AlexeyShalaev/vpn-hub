@@ -5,6 +5,11 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.37.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.36.0...v0.37.0) - 2027-01-01
+
+- Fixed: an SSH key pasted into the form of a server lost its line breaks, and the hub could not come in with it. The field is bigger now and takes the whole key, and the keys that were saved damaged work again: there is no need to enter them once more
+- When a key does not suit, the hub says why and what to do: it is the public key and not the private one, the key has a password, or it is in the form of PuTTY
+
 ## [0.36.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.35.0...v0.36.0) - 2026-12-31
 
 - The app on the computer of an administrator can keep a copy of the hub, one a day, the last 14. "System", the block of backups, shows who does it, and you can forbid it there. It needs the app 0.29 or newer
