@@ -67,23 +67,28 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 	wanted := [][]string{{"domain", tun.Device, "~."}, {"default-route", tun.Device, "yes"}, append([]string{"dns", tun.Device}, servers...)}
 	// ready is false while systemd-resolved cannot use the VPN yet: it learns about a new interface and its address
 	// from the kernel, a moment later than this process, and refuses to set anything before
-	repair := func() (lost, ready bool) {
+	look := func() (missing, ready bool) {
 		ready = true
-		missing := false
 		for _, setting := range wanted {
 			now, err := resolvectl(setting[:2]...)
 			missing, ready = missing || err == nil && !linkHas(now, setting[2:]), ready && err == nil
 		}
-		if missing { // all of them: the ones that were still there may be gone by now
-			for _, setting := range wanted {
-				_, err := resolvectl(setting...)
-				lost, ready = lost || err == nil, ready && err == nil
-			}
+		if missing || !ready {
+			return missing, false
 		}
-		if ready {
-			now, err := resolvectl("status", tun.Device)
-			ready = err == nil && asksLink(now)
+		now, err := resolvectl("status", tun.Device)
+		return false, err == nil && asksLink(now)
+	}
+	repair := func() (lost, ready bool) {
+		missing, ready := look()
+		if !missing {
+			return false, ready
 		}
+		for _, setting := range wanted { // all of them: the ones that were still there may be gone by now
+			_, err := resolvectl(setting...)
+			lost = lost || err == nil
+		}
+		_, ready = look() // systemd-resolved drops everything once when it gets to know a new interface, maybe in between
 		return lost, ready
 	}
 	// nobody hears "on" before this
@@ -106,7 +111,11 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 				return
 			case <-time.After(pause):
 			}
-			if lost, _ := repair(); lost {
+			lost, ready := repair()
+			if lost && !ready { // another program is still at it
+				pause = time.Second / 2
+			}
+			if lost {
 				refused.forget() // the names of that moment were looked up past us too, so their programs refuse nothing
 				log.Printf("the DNS server of the VPN was lost; it is put back")
 			}
