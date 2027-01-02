@@ -5,6 +5,14 @@ All notable changes to this project are documented here.
 Generated from `backend/src/vpnhub/infra/changelog.py` via `make changelog` — do not edit by hand.
 Release notes are hand-written and bilingual (RU/EN); the panel shows them in the selected language.
 
+## [0.39.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.38.0...v0.39.0) (2027-01-02)
+
+
+### Features
+
+* **app:** a new rule does not break what is open ([879454d](https://github.com/AlexeyShalaev/vpn-hub/commit/879454ddd4050f6b9b5bdb5edc7e80d873a8b806))
+* **app:** a new rule does not break what is open ([55d3bce](https://github.com/AlexeyShalaev/vpn-hub/commit/55d3bce80712e52d24c4977b7405f79a12677318))
+
 ## [0.38.0](https://github.com/AlexeyShalaev/vpn-hub/compare/v0.37.0...v0.38.0) - 2027-01-01
 
 - Getting the VPN is simpler: you choose a device, then an app, and the hub gives exactly what this app needs. For VPN Hub it is a code, for INCY and Clash one link for all servers, for AmneziaVPN a server and a key with all its protocols at once
