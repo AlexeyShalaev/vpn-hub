@@ -524,7 +524,7 @@ installation. After that there are no more questions if the phone has Android 12
 You do not want to wait? Open "Settings" → "The app" → "About" and press **"Check for updates"**. If there is a new version,
 the app offers to install it at once.
 
-Hubs, keys and settings stay. Only versions signed by the author of the app are installed.
+Hubs, keys and settings stay. Only versions [signed by the author of the app](../help/signing.md) are installed.
 
 **There are no new screens on your Mac, and the menu "About VPN Hub" shows an old version?** You have opened a copy of the
 app, for example from the desktop: only the one in the "Applications" folder is updated. Close the copy ("Quit" in the menu

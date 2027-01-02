@@ -69,7 +69,7 @@ curl -fsSL https://raw.githubusercontent.com/AlexeyShalaev/vpn-hub/master/deploy
 
 Те же файлы раздаёт сама панель на странице `/app`.
 
-Это пробная версия без подписи Microsoft и Apple, поэтому система предупредит, что не знает разработчика. [Что нажать и как подключиться](https://alexeyshalaev.github.io/vpn-hub/member/app/). На Mac можно [установить одной командой](https://alexeyshalaev.github.io/vpn-hub/member/app/#mac-command), тогда предупреждения не будет. Приложения для iPhone пока нет, там подойдёт [одна ссылка на все серверы](https://alexeyshalaev.github.io/vpn-hub/member/devices/#link) в другом приложении.
+Это пробная версия без подписи Microsoft и Apple, поэтому система предупредит, что не знает разработчика. [Что нажать и как подключиться](https://alexeyshalaev.github.io/vpn-hub/member/app/). На Mac можно [установить одной командой](https://alexeyshalaev.github.io/vpn-hub/member/app/#mac-command), тогда предупреждения не будет. [Чем подписаны файлы (code signing policy)](https://alexeyshalaev.github.io/vpn-hub/help/signing/) и [что уходит с устройства](https://alexeyshalaev.github.io/vpn-hub/help/privacy/). Приложения для iPhone пока нет, там подойдёт [одна ссылка на все серверы](https://alexeyshalaev.github.io/vpn-hub/member/devices/#link) в другом приложении.
 
 ![Приложение: VPN включён, порядок городов, что идёт напрямую](docs/assets/screenshots/app.png)
 
