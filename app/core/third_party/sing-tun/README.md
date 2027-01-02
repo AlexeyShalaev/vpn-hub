@@ -45,5 +45,14 @@ How it was measured, with the installed app on Windows Server 2022 and 2025, `cu
 one alone: 0.14.0 broke 12 of 50 downloads. With the change none of 100 broke, and the slowest took 23 s where the limit
 allows 20. Before it was up to a minute. Every broken one was in the log of the stack as given up. `core/held_test.go` watches the second thing, the trial both.
 
+**The eighth change:** `dll_windows.go` in `internal/wintun`. `wintun.dll` is loaded from a file next to the service, and from memory
+only when there is none. For a library in memory `memmod` puts a Go callback into kernelbase.dll, and Windows calls it while it
+loads any other library. The first check of a certificate does that right after the start, and then the service
+
+- died, because Windows wrote its answer to a stack that had moved meanwhile: https://github.com/golang/go/issues/79247, or
+- stood still for ever with the VPN on, so the computer had no internet: https://github.com/MetaCubeX/mihomo/issues/3300.
+
+Killing the service of 0.31.0 again and again showed both, on x64 and on ARM, about once in 100 to 250 starts.
+
 To update: copy the version that `go.mod` of mihomo asks for, repeat the changes if they are still needed, and run the trial
 on Windows (`desktop/trial`), its part "switching while other programs load".

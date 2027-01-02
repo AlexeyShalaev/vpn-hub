@@ -9,6 +9,8 @@ flutter build windows --release
 build=build/windows/x64/runner/Release
 (cd core && CGO_ENABLED=0 go build -trimpath -tags with_gvisor,no_easytier,no_tailscale,no_zerotier \
   -ldflags "-s -w -H windowsgui -X main.version=$version" -o "../$build/vpnhub-service.exe" ./cmd/vpnhub-service)
+# not from memory, see core/third_party/sing-tun
+cp core/third_party/sing-tun/internal/wintun/amd64/wintun.dll "$build/"
 # the command for the terminal has a folder of its own, because the window has the same name
 (cd core && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "../$build/cli/vpnhub.exe" ./cmd/vpnhub)
 

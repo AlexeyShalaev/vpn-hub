@@ -629,6 +629,10 @@ func TestInstalledApp(t *testing.T) {
 		killService(t)
 		time.Sleep(time.Second)
 		w.until("on again", working)
+		// from memory it makes the service die or hang now and then, see third_party/sing-tun
+		if runtime.GOOS == "windows" && !strings.Contains(output("tasklist", "/m", "wintun.dll"), "vpnhub-service.exe") {
+			t.Error("the library of the driver is not loaded from its file")
+		}
 		// a question to DNS that was on its way in that second is lost, and Windows waits before it asks again
 		for started := time.Now(); ; {
 			code, ip := curl("https://example.com")
