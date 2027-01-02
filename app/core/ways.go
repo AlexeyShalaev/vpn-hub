@@ -215,6 +215,7 @@ type lane struct {
 	silent atomic.Int32       // the network, as a number of networks plus one, where the server does not answer
 	lent   *statistic.Manager // what goes the usual way meanwhile
 	awake  atomic.Bool
+	anew   atomic.Bool // the person has just chosen it, so the server is asked at once
 }
 
 // openLanes puts them in the places of their groups.
@@ -316,6 +317,21 @@ func (l *lane) back() {
 		l.silent.Store(0)
 		note("%s: answers again", l.target)
 	}
+}
+
+// chosen is for a new line of the person: whoever sends something to a silent server wants to know whether it works now. Its
+// programs wait for the answer, like after a new start.
+func (l *lane) chosen() {
+	if !l.away() {
+		return
+	}
+	l.silent.Store(0)
+	note("%s: asked again, it has just been chosen", l.target)
+	l.mu.Lock()
+	l.calm = time.Time{}
+	l.mu.Unlock()
+	l.anew.Store(true)
+	l.call()
 }
 
 // shares tells that the usual way, which goes through another server, holds the very tunnel that the way wants. The server

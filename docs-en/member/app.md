@@ -252,6 +252,9 @@ choose **"In the VPN"**.
     last few days may be missing. What is not in the lists goes through the VPN, while sites on `.ru`, `.рф` and `.su` go
     direct.
 
+A choice works at once. Calls and downloads go on: only the connections whose way has changed are closed. The VPN connects
+again when you change the city itself, or lead something through another city for the first time.
+
 Did you change this list before the update? Then the app has kept your choice. You can turn the new one on in the same
 place.
 
@@ -279,7 +282,7 @@ choose:
 - **"As in the general settings"**: take your choice back.
 
 All sites of a service change their way together. The choice works at once, and the VPN does not break off. Only for
-a city it reconnects, which takes a couple of seconds. The numbers also stand next to the names in "What goes where".
+a new city it reconnects, which takes a couple of seconds. The numbers also stand next to the names in "What goes where".
 
 **Advice on the main screen.** If one service has taken a notable part of the VPN, the app asks: "Does it need the VPN?"
 Press the line, then "Check". Does the service open without the VPN? The app offers to let it go direct and changes

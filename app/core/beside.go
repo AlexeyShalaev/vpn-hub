@@ -236,6 +236,7 @@ func (besideRule) RuleType() C.RuleType    { return C.ProcessName }
 func (besideRule) Adapter() string         { return "DIRECT" }
 func (besideRule) Payload() string         { return "another VPN" }
 func (besideRule) ProviderNames() []string { return nil }
+func (besideRule) ofSystem()               {}
 
 func (besideRule) Match(m *C.Metadata, helper C.RuleMatchHelper) (bool, string) {
 	if m.Type != C.TUN {

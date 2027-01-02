@@ -88,6 +88,7 @@ func run(cfg *config.Config, tun LC.Tun) error {
 		freeRoutes()
 	}
 	executor.ApplyConfig(cfg, true)
+	goBy(cfg)
 	closeConnections()
 	closeProxies(old)
 	statistic.DefaultManager.ResetStatistic()
@@ -178,6 +179,7 @@ func stop() {
 	closeProxies(forgetProxies())
 	leaveGuard()
 	sights.forget()
+	ruling.rules, ruling.parts = nil, nil
 	running = false
 }
 

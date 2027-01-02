@@ -155,6 +155,10 @@ func (k *keeper) look(ctx context.Context) time.Duration {
 			k.pause = firstWait
 		}
 	}
+	if k.lane != nil && k.lane.anew.CompareAndSwap(true, false) {
+		clear(k.resting)
+		check, k.pause, k.vain = true, firstWait, false
+	}
 	if all {
 		k.swept = now
 		k.checkAll(ctx, name, begins)

@@ -53,8 +53,8 @@ func CanWait(profileJSON, settingsJSON string) bool {
 	return now.Sub(calm.since) < quietFor
 }
 
-// sameChoices leaves out what a running VPN takes without a new start, see Guard, CountUsage and LetGuests.
-func sameChoices(one, other string) bool {
+// sameChoices leaves out what a running VPN takes without a new start, see Guard, CountUsage and LetGuests, and also these.
+func sameChoices(one, other string, also ...string) bool {
 	if one == other {
 		return true
 	}
@@ -62,7 +62,7 @@ func sameChoices(one, other string) bool {
 	if json.Unmarshal([]byte(one), &a) != nil || json.Unmarshal([]byte(other), &b) != nil {
 		return false
 	}
-	for _, key := range []string{"noAds", "fraud", "allowed", "services", "usage", "guests"} {
+	for _, key := range append([]string{"noAds", "fraud", "allowed", "services", "usage", "guests"}, also...) {
 		delete(a, key)
 		delete(b, key)
 	}

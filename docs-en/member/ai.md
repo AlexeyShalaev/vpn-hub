@@ -72,7 +72,6 @@ $ vpnhub plan "need youtube auto" "direct add example.com"
   direct add example.com
 In 30 days 12 GB went through the VPN, with these rules it would be 4.0 GB:
   YouTube, 8.0 GB: through the VPN → direct
-The VPN connects again, which takes some seconds
 ```
 
 `vpnhub apply` with the same commands carries them out at once. When the VPN worked before and does not after that, everything goes

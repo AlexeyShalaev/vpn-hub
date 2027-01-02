@@ -116,7 +116,7 @@ func (w *window) until(what string, ok func(status) bool) {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	w.t.Fatalf("not %s: %+v", what, w.status())
+	w.t.Fatalf("not %s: %+v\n%s", what, w.status(), strings.ReplaceAll(string(w.ask("journal", nil)), `\n`, "\n"))
 }
 
 func working(s status) bool { return s.State == "on" && s.Error == "" && s.Core.Health == "ok" }

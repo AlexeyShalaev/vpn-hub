@@ -56,7 +56,7 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 	}
 	defer func() {
 		hub.lists.Store(map[string]packedList(nil))
-		for name, value := range map[string]any{"lists": []string{}, "allowed": []string{}, "noAds": false} {
+		for name, value := range map[string]any{"lists": []string{}, "sites": []string{}, "allowed": []string{}, "noAds": false} {
 			save(name, value)
 		}
 		w.ask("refresh", "hub-trial")
@@ -109,6 +109,12 @@ func adsAndFraud(t *testing.T, w *window, server *vpnServer, hub *fakeHub, save 
 	hub.offer(t, map[string][]string{"ads": {ad}, "fraud": {other}})
 	until("another list", closed(other))
 	open("not in the list any more", fraud, true)
+	save("sites", []string{fraud}) // and while a site is sent past the VPN
+	again()
+	before := server.count(fraud)
+	if open("past the VPN", fraud, true); server.count(fraud) > before {
+		t.Error("the new choice does nothing")
+	}
 	select {
 	case got := <-done:
 		t.Fatal("the download was too short to try anything:", got)

@@ -150,6 +150,7 @@ class HubVpnService : VpnService(), Host {
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     @Volatile private var divided = false // some apps are in the VPN and some are not
     @Volatile private var led = emptySet<String>() // apps with a way of their own
+    private var split: Pair<Boolean, Set<String>>? = null // of the interface, see splitOf
 
     override fun onCreate() {
         super.onCreate()
@@ -336,6 +337,7 @@ class HubVpnService : VpnService(), Host {
             Log.w(TAG, "the profile cannot be used: ${e.message}")
             return if (Core.gone(plan.settings)) shutDown("no_server", by) else unusable("no_server", by)
         }
+        if (takesRules(home, plan)) return works(plan)
         watcher.start()
         val tun = try {
             val assumed = Vpn.lockdown
@@ -352,6 +354,19 @@ class HubVpnService : VpnService(), Host {
             Log.w(TAG, "cannot start: ${e.message}")
             return shutDown("failed", by)
         }
+        works(plan)
+    }
+
+    /** Most choices only say what goes where. The interface stays then, and a call does not break, see core/rules.go. */
+    private fun takesRules(home: String, plan: Plan): Boolean {
+        if (Vpn.state != Vpn.State.ON) return false
+        lookAtLockdown()
+        if (split != splitOf(plan)) return false // only a new interface leads other apps around it
+        led = plan.led
+        return Core.retune(home, plan.profile, plan.settings, this)
+    }
+
+    private fun works(plan: Plan) {
         revision = plan.revision
         Vpn.hubId = plan.hubId
         Vpn.set(this, Vpn.State.ON)
@@ -396,6 +411,10 @@ class HubVpnService : VpnService(), Host {
             .joinToString(" ") { "${it.address.hostAddress}/${it.networkPrefixLength}" }
     }.getOrDefault("")
 
+    /** The apps that Android has to lead another way than all others, and whether only these use the VPN. */
+    private fun splitOf(plan: Plan) = plan.onlyApps to packageManager.getInstalledApplications(0).map { it.packageName }
+        .filter { it != packageName && plan.marks(it, Vpn.lockdown) }.toSet()
+
     private fun open(plan: Plan): ParcelFileDescriptor? {
         Core.chooseAddress(networks())
         // No IPv6 address and no route for it: Android then refuses IPv6 connections instead of letting
@@ -408,8 +427,7 @@ class HubVpnService : VpnService(), Host {
             .addDnsServer(Core.tunDNS())
             .setConfigureIntent(openApp(this))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
-        val apps = packageManager.getInstalledApplications(0).map { it.packageName }
-            .filter { it != packageName && plan.marks(it, Vpn.lockdown) }
+        val apps = splitOf(plan).also { split = it }.second
         divided = apps.isNotEmpty()
         led = plan.led
         if (plan.onlyApps && apps.isNotEmpty()) {

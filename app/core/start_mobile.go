@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/metacubex/mihomo/component/process"
+	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"golang.org/x/sys/unix"
@@ -22,6 +23,18 @@ type Host interface {
 	Program(udp bool, from string, fromPort int32, to string, toPort int32) string
 }
 
+// Retune lets the running core take new choices when they only say what goes where. The interface stays, and with it
+// whatever the apps have open. False means that the VPN has to start again.
+func Retune(home, profileJSON, settingsJSON string, host Host) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return host != nil && rerule(home, profileJSON, settingsJSON, phoneRules(host))
+}
+
+func phoneRules(host Host) func(*config.Config) {
+	return func(cfg *config.Config) { cfg.Rules = append([]C.Rule{ownerRule{host}}, cfg.Rules...) }
+}
+
 // Start runs the profile on the VPN interface tunFd that the phone has made. The core works with its own
 // copy, so the caller closes tunFd in any case. Calling it again replaces the previous run.
 func Start(home, profileJSON, settingsJSON string, tunFd int32, host Host) error {
@@ -36,7 +49,7 @@ func Start(home, profileJSON, settingsJSON string, tunFd int32, host Host) error
 	}
 	Guard(home, settingsJSON)
 	runs(home, profileJSON, settingsJSON)
-	cfg.Rules = append([]C.Rule{ownerRule{host}}, cfg.Rules...)
+	phoneRules(host)(cfg)
 	process.DefaultPackageNameResolver = func(m *C.Metadata) (string, error) {
 		from, _ := netAddress(m.RawSrcAddr)
 		to, udp := netAddress(m.RawDstAddr)
