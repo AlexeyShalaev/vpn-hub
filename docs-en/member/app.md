@@ -29,6 +29,19 @@ Or take the file here:
 The app does not work on Windows 8 and older systems. On Linux it needs systemd and a 64-bit processor. The command `uname -m` tells which
 one you have: `x86_64` is the ordinary file, `aarch64` is the file for ARM64. There is no package for Arch and other systems.
 
+### Android: “unverified developer” {#android-unverified}
+
+In 2027 Google starts to [verify developers](https://developer.android.com/developer-verification) in all countries. Stores of
+apps come first, files from web sites follow some months later. Then Android may refuse to install and update VPN Hub.
+There is nothing to do now. Once it refuses, allow such apps one time:
+
+1. Open “Settings” → “System” → **“Developer options”** and turn on **“Allow apps from unverified developers”**.
+2. Wait for a day: this is how Google protects people from scammers who hurry them.
+3. Choose for how long, a week or with no end, and install the app. Answer the warning with **“Install anyway”**.
+
+The names may be different on your phone, here is [the description by Google](https://support.google.com/android/answer/17588095).
+Take the file only from here or from your own panel.
+
 ### Windows: with one command {#windows-command}
 
 This way the blue window "Windows protected your PC" does not appear: it checks files that a browser has downloaded. Press
@@ -524,7 +537,7 @@ installation. After that there are no more questions if the phone has Android 12
 You do not want to wait? Open "Settings" → "The app" → "About" and press **"Check for updates"**. If there is a new version,
 the app offers to install it at once.
 
-Hubs, keys and settings stay. Only versions signed by the author of the app are installed.
+Hubs, keys and settings stay. Only versions [signed by the author of the app](../help/signing.md) are installed.
 
 **There are no new screens on your Mac, and the menu "About VPN Hub" shows an old version?** You have opened a copy of the
 app, for example from the desktop: only the one in the "Applications" folder is updated. Close the copy ("Quit" in the menu

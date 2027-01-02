@@ -71,6 +71,8 @@ nav = [
     { "Help" = [
         { "Questions and problems" = "help/faq.md" },
         { "Profile and security" = "help/profile.md" },
+        { "What leaves your device" = "help/privacy.md" },
+        { "How the files are signed" = "help/signing.md" },
         { "Glossary" = "help/glossary.md" },
     ] },
     { "What's new" = "changelog.md" },

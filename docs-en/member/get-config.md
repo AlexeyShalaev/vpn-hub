@@ -44,7 +44,7 @@ Need one more server? Press **"Another server"** and get its key. Where you alre
 ## What opens a key on iPhone {#iphone}
 
 The easiest way is [one link for all servers](iphone.md): you need no keys then. For separate keys not everything that other
-systems have will do: some of the apps are not in the Russian App Store. We checked on 30 December 2026.
+systems have will do: some of the apps are not in the Russian App Store. We checked on 2 January 2027.
 
 | Key | In the Russian App Store | Not there |
 |---|---|---|

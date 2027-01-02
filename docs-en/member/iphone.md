@@ -58,6 +58,26 @@ The Shortcuts app has the action **"Set VPN"**,
 You can put the shortcuts on the Home Screen. On the "Automation" tab the iPhone can run them by itself, for example when a
 certain app opens.
 
+## If you need another app {#others}
+
+Clash Mi suits almost everybody. The others help when you have a single key or the app is already there. All of them are free, we
+looked into the store on 2 January 2027.
+
+| App | What it takes from the hub | Russian App Store | Chosen sites past the VPN | New servers by themselves |
+|---|---|---|---|---|
+| [Clash Mi](https://apps.apple.com/app/clash-mi/id6744321968) | One link to all servers | Yes | Yes | Yes |
+| [INCY](https://apps.apple.com/app/incy/id6756943388) | [One link](devices.md#incy) to all servers | No, it takes an account of another country | Yes | Yes |
+| [Karing](https://apps.apple.com/app/karing/id6472431552) | `vless://` and `hysteria2://` keys | Yes | Yes, you set it up yourself | No |
+| [DefaultVPN](https://apps.apple.com/ru/app/defaultvpn/id6744725017) | An Amnezia key, `vpn://` | Yes | No | No |
+| [AmneziaWG](https://apps.apple.com/app/amneziawg/id6478942365) | A WireGuard file, `.conf` | Yes | No | No |
+| [Outline](https://apps.apple.com/app/outline-app/id1356177741) | An Outline key, `ss://` | Yes | No | No |
+| [OpenVPN Connect](https://apps.apple.com/app/openvpn-connect/id590379981) | An `.ovpn` file | Yes | No | No |
+
+A key is one server. When the owner adds a new one, you have to take one more key. How to take them is described in
+[“Servers and keys”](get-config.md#iphone).
+
+Use the links from here instead of searching by name: the store has similar apps by other people.
+
 ## If it does not work
 
 - **There are no servers.** Less than a minute has passed? Open "My Profiles" and press the update icon at the top.
