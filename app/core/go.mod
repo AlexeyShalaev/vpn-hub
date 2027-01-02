@@ -5,6 +5,7 @@ module github.com/AlexeyShalaev/vpn-hub/app/core
 go 1.26.12
 
 require (
+	github.com/fsnotify/fsnotify v1.9.0
 	github.com/klauspost/compress v1.20.2
 	github.com/metacubex/amneziawg-go v0.0.0-20260908071407-0c1c6f40ecd7
 	github.com/metacubex/gvisor v0.0.0-20260922041103-e2cbcd6e7400
@@ -43,7 +44,6 @@ require (
 	github.com/ericlagergren/polyval v0.0.0-20220411101811-e25bc10ba391 // indirect
 	github.com/ericlagergren/siv v0.0.0-20220507050439-0b757b3aa5f1 // indirect
 	github.com/ericlagergren/subtle v0.0.0-20220507045147-890d697da010 // indirect
-	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.0 // indirect
 	github.com/gaukas/godicttls v0.0.4 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect

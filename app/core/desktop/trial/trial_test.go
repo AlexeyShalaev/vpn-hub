@@ -600,24 +600,26 @@ func TestInstalledApp(t *testing.T) {
 	})
 
 	part("the DNS server of the VPN is lost", func(t *testing.T) {
-		if strings.Contains(serviceLog(), "DNS server of the VPN was lost") {
+		const noticed = "DNS server of the VPN was lost"
+		before := strings.Count(serviceLog(), noticed)
+		if before > 0 {
 			t.Log("it was lost by itself before:", serviceLog())
 		}
 		if !loseDNS(t) {
 			t.Skip("the core does not depend on it here")
 		}
-		if _, ip := curl("https://example.com"); strings.HasPrefix(ip, "198.18.") {
+		patience := 45 * time.Second
+		if runtime.GOOS == "linux" { // the service hears about it there
+			patience = 5 * time.Second
+		} else if _, ip := curl("https://example.com"); strings.HasPrefix(ip, "198.18.") {
 			t.Error("it is not lost:", ip)
 		}
 		for started := time.Now(); ; time.Sleep(time.Second) {
-			if code, ip := curl("https://example.com"); code == "200" && strings.HasPrefix(ip, "198.18.") {
+			if code, ip := curl("https://example.com"); code == "200" && strings.HasPrefix(ip, "198.18.") && strings.Count(serviceLog(), noticed) > before {
 				t.Logf("the DNS server is back after %.1f s", time.Since(started).Seconds())
-				if !strings.Contains(serviceLog(), "DNS server of the VPN was lost") {
-					t.Error("not by the service:", serviceLog())
-				}
 				return
 			}
-			if time.Since(started) > 45*time.Second {
+			if time.Since(started) > patience {
 				t.Fatal("no DNS server of the VPN:", network(), serviceLog())
 			}
 		}

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	LC "github.com/metacubex/mihomo/listener/config"
 )
 
@@ -113,22 +114,67 @@ func keepDNS(ctx context.Context, tun LC.Tun) {
 		}
 	}
 	go func() {
+		moved := watchLinks(ctx, resolvedLinks)
 		for pause := time.Second; ; pause = min(2*pause, 30*time.Second) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(pause):
+			case <-moved:
+			case <-time.After(pause): // the files may be somewhere else, or tell nothing
 			}
 			lost, ready := repair()
-			if lost && !ready { // another program is still at it
+			if !lost {
+				continue
+			}
+			refused.forget() // the names of that moment were looked up past us too, so their programs refuse nothing
+			log.Printf("the DNS server of the VPN was lost; it is put back")
+			if pause = time.Second; !ready { // another program is still at it
 				pause = time.Second / 2
 			}
-			if lost {
-				refused.forget() // the names of that moment were looked up past us too, so their programs refuse nothing
-				log.Printf("the DNS server of the VPN was lost; it is put back")
+			select { // and if it never stops, this must not keep the computer busy
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Second / 5):
 			}
 		}
 	}()
+}
+
+// resolvedLinks is where systemd-resolved keeps what it was told about every interface, so that it survives its own restart.
+var resolvedLinks = "/run/systemd/resolve/netif"
+
+// watchLinks tells when a file there changes: waiting for the next look would let the names of sites go past the VPN
+// for up to half a minute.
+func watchLinks(ctx context.Context, dir string) <-chan struct{} {
+	moved := make(chan struct{}, 1)
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		log.Printf("the settings of DNS are only looked at now and then: %v", err)
+		return moved
+	}
+	go func() {
+		defer watcher.Close()
+		again := time.NewTicker(10 * time.Second) // the folder may appear later, or be made anew
+		defer again.Stop()
+		for {
+			_ = watcher.Add(dir)
+			select {
+			case <-ctx.Done():
+				return
+			case <-again.C:
+			case <-watcher.Errors:
+			case event := <-watcher.Events:
+				if event.Op == fsnotify.Chmod {
+					continue
+				}
+				select {
+				case moved <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}()
+	return moved
 }
 
 const dnsLimit = 5 * time.Second
