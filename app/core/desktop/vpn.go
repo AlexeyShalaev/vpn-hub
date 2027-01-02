@@ -125,10 +125,13 @@ func (v *VPN) Resume() {
 		}
 	}
 	v.setWanted(true)
-	if v.crashes() > 3 {
-		log.Print("the VPN stops the service again and again, it stays off")
+	if extra := v.crashes() - 3; extra > 0 {
+		rest := min(crashRest<<min(extra-1, 10), longestRest)
+		log.Printf("the VPN stops the service again and again, it stays off for %v", rest)
 		v.shutDown("failed")
-		return
+		if !v.restsOff(rest) {
+			return
+		}
 	}
 	if v.due {
 		v.mu.Lock()
@@ -146,6 +149,24 @@ func (v *VPN) Resume() {
 		}
 		time.Sleep(5 * time.Second)
 	}
+	v.mu.Lock()
+	v.broken = v.broken || v.state == off && v.err == "failed" // from here on keepFresh goes on trying
+	v.mu.Unlock()
+}
+
+// After a few crashes in a row the computer gets a rest, longer and longer: a person who does not look at the window
+// must not stay without the VPN for good, and the one whose Windows falls with it needs the time to turn it off.
+var crashRest, longestRest = 5 * time.Minute, 6 * time.Hour
+
+// restsOff waits while the VPN is off and still wanted. It gives false when the person has decided something meanwhile.
+func (v *VPN) restsOff(rest time.Duration) bool {
+	for started := time.Now(); time.Since(started) < rest; time.Sleep(min(time.Second, rest)) {
+		if state, _ := v.now(); state != off || !v.isWanted() {
+			return false
+		}
+	}
+	state, _ := v.now()
+	return state == off && v.isWanted()
 }
 
 // crashes counts the starts of the service with the VPN on, since it last worked for a minute.
