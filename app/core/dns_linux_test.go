@@ -111,3 +111,34 @@ func TestAsksLink(t *testing.T) {
 		}
 	}
 }
+
+func TestALostDNSServerIsSeenAtOnce(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "netif")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	moved := watchLinks(t.Context(), dir)
+	time.Sleep(200 * time.Millisecond)
+	file := filepath.Join(dir, "7")
+	sees := func(what string) {
+		t.Helper()
+		select {
+		case <-moved:
+		case <-time.After(2 * time.Second):
+			t.Error("nobody has noticed:", what)
+		}
+		time.Sleep(200 * time.Millisecond)
+		select { // one change may be several events
+		case <-moved:
+		default:
+		}
+	}
+	if err := os.WriteFile(file, []byte("SERVERS=172.19.0.2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sees("written")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	sees("removed")
+}

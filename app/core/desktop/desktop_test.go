@@ -136,7 +136,10 @@ func TestRequestsOfTheWindow(t *testing.T) {
 	}
 }
 
-func TestAServiceThatCrashesWithTheVPNStaysOff(t *testing.T) {
+func TestAServiceThatCrashesWithTheVPNRests(t *testing.T) {
+	kept := crashRest
+	defer func() { crashRest = kept }()
+	crashRest = 300 * time.Millisecond
 	dir := t.TempDir()
 	for start := 1; start <= 5; start++ {
 		v, err := Open(dir, "1") // every start is a new process that never comes to Close
@@ -146,13 +149,17 @@ func TestAServiceThatCrashesWithTheVPNStaysOff(t *testing.T) {
 		if err := v.store.Write("on", "1"); err != nil {
 			t.Fatal(err)
 		}
-		want := "no_hub" // it was tried
+		done := make(chan struct{})
+		go func() { defer close(done); v.Resume() }()
 		if start > 3 {
-			want = "failed"
+			time.Sleep(crashRest / 3)
+			if state, why := v.now(); state != off || why != "failed" {
+				t.Errorf("start %d does not rest: %s %s", start, state, why)
+			}
 		}
-		v.Resume()
-		if state, why := v.now(); state != off || why != want {
-			t.Errorf("start %d: %s %s", start, state, why)
+		<-done
+		if state, why := v.now(); state != off || why != "no_hub" {
+			t.Errorf("start %d was not tried: %s %s", start, state, why)
 		}
 	}
 	v, err := Open(dir, "1")
@@ -162,6 +169,23 @@ func TestAServiceThatCrashesWithTheVPNStaysOff(t *testing.T) {
 	v.Close() // a proper end
 	if got := v.crashes(); got != 1 {
 		t.Error("still counted:", got)
+	}
+}
+
+func TestThePersonEndsTheRestAfterCrashes(t *testing.T) {
+	v := opened(t, "https://hub.example")
+	v.setWanted(true)
+	if !v.restsOff(10 * time.Millisecond) {
+		t.Error("nobody has decided anything")
+	}
+	v.state = on // by hand
+	if v.restsOff(time.Hour) {
+		t.Error("it is on already")
+	}
+	v.state = off
+	v.setWanted(false)
+	if v.restsOff(time.Hour) {
+		t.Error("the person has turned it off")
 	}
 }
 

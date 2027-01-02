@@ -244,7 +244,7 @@ func TestNoInternetWithoutTheVPN(t *testing.T) {
 			for range 8 { // what has started inside the VPN must not go on past it, and that is a matter of milliseconds
 				defer knock()()
 			}
-			for range 3 { // after one more the service leaves the VPN off, see crashes
+			for range 3 { // after one more the service leaves the VPN off for a while, see crashes
 				killService(t)
 				time.Sleep(time.Second)
 				w.until("on again", closed)
